@@ -1,0 +1,51 @@
+{
+  "stage": "96B-F2C",
+  "base": "9a47b13",
+  "python_tests": 701,
+  "python_subtests": 387,
+  "python_files": 93,
+  "full_grouped_python_regression": true,
+  "groups": {
+    "performance_listener_core": {
+      "tests": 107,
+      "subtests": 6
+    },
+    "sriov": {
+      "tests": 150,
+      "subtests": 75
+    },
+    "vnvme_cgroup_timesync": {
+      "tests": 184,
+      "subtests": 236
+    },
+    "general_1": {
+      "tests": 117,
+      "subtests": 58
+    },
+    "general_2_storage": {
+      "tests": 136,
+      "subtests": 7
+    },
+    "installer": {
+      "tests": 7,
+      "subtests": 5
+    }
+  },
+  "javascript_tests": 97,
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "package_digests_match": true,
+  "changed_packages": [
+    "pve-toolkit-core"
+  ],
+  "structural_source_audit": true,
+  "external_rights_audit": false,
+  "initial_source_scope_failure": "generated Python cache; removed and complete group rerun passed",
+  "cgroup_mount": "read-only",
+  "containment_verified": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

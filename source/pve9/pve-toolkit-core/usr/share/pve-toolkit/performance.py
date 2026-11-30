@@ -81,6 +81,11 @@ _EXECUTION_CLAIM: ContextVar[tuple[str, int, tuple[bytes, tuple[int, ...]]] | No
 )
 
 
+_OBSERVED_CANCEL: ContextVar[tuple[int, ...] | None] = (
+    ContextVar('performance_observed_cancel', default=None)
+)
+
+
 class ProcessCleanupUncertain(RuntimeError):
     """The owned process group's termination could not be reconciled."""
 
@@ -157,12 +162,12 @@ def _capture_command(proc: subprocess.Popen[bytes], command: list[str],
         while True:
             cancelled = _execution_cancel_requested(cancel_path)
             exited = _leader_exited(proc)
-            if not selector.get_map() and exited:
-                return output
             if cancelled:
                 if exited:
                     raise ExecutionStateUncertain('Cancellation observed after leader exit')
                 raise BenchmarkCancelled('Benchmark cancelled by user')
+            if not selector.get_map() and exited:
+                return output
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(command, timeout)
@@ -801,6 +806,15 @@ def _marker_present(path: Path) -> bool:
     return True
 
 
+def _cancel_identity(directory: int, job: str) -> tuple[int, ...] | None:
+    """Observe marker identity without following links or opening special files."""
+    try:
+        info = os.stat(cancel_file(job).name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    return _file_identity(info)
+
+
 def _execution_cancel_requested(path: Path | None) -> bool:
     """Corroborate the executing worker's claim before observing cancellation."""
     claim = _EXECUTION_CLAIM.get()
@@ -812,14 +826,15 @@ def _execution_cancel_requested(path: Path | None) -> bool:
             raise ValueError('Execution cancellation scope changed')
         if _state_snapshot(directory, job) != expected:
             raise ValueError('Execution claim changed')
-        try:
-            os.stat(cancel_file(job).name, dir_fd=directory, follow_symlinks=False)
-            present = True
-        except FileNotFoundError:
-            present = False
+        marker = _cancel_identity(directory, job)
+        previous = _OBSERVED_CANCEL.get()
+        if previous is not None and marker != previous:
+            raise ValueError('Previously observed cancellation intent changed')
+        if marker is not None:
+            _OBSERVED_CANCEL.set(marker)
         if _state_snapshot(directory, job) != expected:
             raise ValueError('Execution claim changed')
-        return present
+        return marker is not None
     except (OSError, ValueError) as exc:
         raise ExecutionStateUncertain('Execution claim unavailable; do not replay') from exc
 
@@ -1270,6 +1285,22 @@ def terminal_state(state: dict[str, Any]) -> dict[str, Any]:
     return report
 
 
+def _reconcile_terminal_cancel(directory: int, job: str, report: dict[str, Any],
+                               observed: tuple[int, ...] | None) -> None:
+    """Withhold a definite terminal result when cancellation evidence conflicts."""
+    try:
+        marker = _cancel_identity(directory, job)
+        uncertain = (observed is not None and marker != observed
+                     or report['status'] == 'complete' and marker is not None
+                     or report['status'] == 'cancelled' and observed is None)
+    except OSError:
+        uncertain = True
+    if uncertain:
+        report.pop('result', None)
+        report.update(ok=False, status='error', operation_outcome='unknown',
+                      error='Cancellation evidence changed or arrived late; do not replay')
+
+
 def run_job_worker(job: str, owner: str) -> dict[str, Any]:
     """Execute exactly one claimed reservation; no automatic replay."""
     state, claimed = _claim_worker(job, owner)
@@ -1280,9 +1311,12 @@ def run_job_worker(job: str, owner: str) -> dict[str, Any]:
         if _state_snapshot(fd, job) != claimed:
             raise ValueError('Performance reservation changed before execution')
         token = _EXECUTION_CLAIM.set((job, fd, claimed))
+        cancel_token = _OBSERVED_CANCEL.set(None)
         try:
             report = terminal_state(state)
+            observed_cancel = _OBSERVED_CANCEL.get()
         finally:
+            _OBSERVED_CANCEL.reset(cancel_token)
             _EXECUTION_CLAIM.reset(token)
     finally:
         os.close(fd)
@@ -1290,6 +1324,7 @@ def run_job_worker(job: str, owner: str) -> dict[str, Any]:
         if (state['pid'] != os.getpid()
                 or state['identity'] != process_identity(os.getpid())):
             raise ValueError('Performance worker identity changed; do not replay')
+        _reconcile_terminal_cancel(directory, job, report, observed_cancel)
         write_state(job, report, directory=directory, expected=claimed)
         # Retain cancellation intent until an explicit retention policy exists.
     return _public_job_state(report)
@@ -1488,9 +1523,22 @@ def _observe_retained_process(state: dict[str, Any], role: str) -> str:
 
 def observe_listener_reconciliation(job: str, owner: str) -> dict[str, Any]:
     """Read-only private diagnostics; snapshots never prove safe release."""
-    state = _load_listener_record(job, owner)
+    fd = open_state_directory()
+    try:
+        snapshot = _state_snapshot(fd, job)
+        state = _validate_listener_record(_decode_state_record(snapshot[0]), job, owner)
+        report = _project_listener_reconciliation(state)
+        if _state_snapshot(fd, job) != snapshot:
+            raise ValueError('Listener state changed during reconciliation')
+        return report
+    finally:
+        os.close(fd)
+
+
+def _project_listener_reconciliation(state: dict[str, Any]) -> dict[str, Any]:
+    """Project process and port evidence from a single retained record."""
     report = {'schema': 'pve-toolkit/listener-reconciliation/1',
-              'job': job, 'node': state['node'], 'persisted_status': state['status'],
+              'job': state['job'], 'node': state['node'], 'persisted_status': state['status'],
               'lease': _observe_retained_lease(state),
               'worker': _observe_retained_process(state, 'worker'),
               'child': _observe_retained_process(state, 'child'),
@@ -1538,11 +1586,11 @@ def _require_listener_worker(state: dict[str, Any]) -> None:
         raise ValueError('Listener worker identity changed; reconciliation required')
 
 
-def associate_listener_child(job: str, owner: str,
+def _associate_listener_child(job: str, owner: str,
                              proc: subprocess.Popen[bytes], *,
                              expected: tuple[bytes, tuple[int, ...]] | None = None
-                             ) -> dict[str, Any]:
-    """Associate a single owned child after a persisted claim; never spawn."""
+                             ) -> tuple[dict[str, Any], tuple[bytes, tuple[int, ...]]]:
+    """Associate a single owned child and return the exact published snapshot."""
     require_fresh_namespace()
     with state_lock() as directory:
         original = _state_snapshot(directory, job)
@@ -1559,12 +1607,23 @@ def associate_listener_child(job: str, owner: str,
         _require_listener_lease(state)
         _require_listener_worker(state)
         state.update(status='associated', child_pid=proc.pid, child_identity=identity)
-        write_state(job, state, directory=directory, expected=original)
-    return state
+        associated = write_state(job, state, directory=directory, expected=original)
+    return state, associated
+
+
+def associate_listener_child(job: str, owner: str,
+                             proc: subprocess.Popen[bytes], *,
+                             expected: tuple[bytes, tuple[int, ...]] | None = None
+                             ) -> dict[str, Any]:
+    """Associate a single owned child after a persisted claim; never spawn."""
+    return _associate_listener_child(job, owner, proc, expected=expected)[0]
 
 
 @contextmanager
-def owned_listener_child(job: str, owner: str, command: list[str]) -> Iterator[subprocess.Popen[bytes]]:
+def _owned_listener_association(job: str, owner: str, command: list[str]
+                                ) -> Iterator[tuple[subprocess.Popen[bytes],
+                                                    dict[str, Any], int,
+                                                    tuple[bytes, tuple[int, ...]]]]:
     """Own a private fixture child; no public listener admission or replay.
 
     The caller may observe the borrowed handle but must not poll, wait, reap
@@ -1575,23 +1634,47 @@ def owned_listener_child(job: str, owner: str, command: list[str]) -> Iterator[s
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             start_new_session=True)
     try:
-        associate_listener_child(job, owner, proc, expected=claimed)
-        yield proc
+        state, associated = _associate_listener_child(job, owner, proc, expected=claimed)
+        fd = open_state_directory()
+        try:
+            if _state_snapshot(fd, job) != associated:
+                raise ValueError('Listener association changed before supervision')
+            yield proc, state, fd, associated
+        finally:
+            os.close(fd)
     finally:
         # Only the locally created, unreaped handle can authorize cleanup.
         # Never release a reservation based on leader reaping alone.
         _terminate_process_group(proc)
 
 
-def _wait_listener_lease(proc: subprocess.Popen[bytes],
-                         state: dict[str, Any]) -> str:
-    """Wait without reaping; exit on lease loss or observed leader exit."""
+@contextmanager
+def owned_listener_child(job: str, owner: str,
+                         command: list[str]) -> Iterator[subprocess.Popen[bytes]]:
+    """Borrow a locally owned child handle without reaping or signalling it."""
+    with _owned_listener_association(job, owner, command) as association:
+        yield association[0]
+
+
+def _wait_listener_lease(proc: subprocess.Popen[bytes], state: dict[str, Any],
+                         directory: int, expected: tuple[bytes, tuple[int, ...]]) -> str:
+    """Observe the exact associated claim before and after each leader check."""
     while True:
         try:
             _require_listener_lease(state)
         except (OSError, ValueError):
             return 'lease-unavailable-or-expired'
-        if _leader_exited(proc):
+        try:
+            if _state_snapshot(directory, state['job']) != expected:
+                return 'association-unavailable-or-changed'
+            _require_listener_worker(state)
+            exited = _leader_exited(proc)
+            if _state_snapshot(directory, state['job']) != expected:
+                return 'association-unavailable-or-changed'
+            _require_listener_worker(state)
+        except (OSError, ValueError, IndexError):
+            return 'association-unavailable-or-changed'
+        if exited:
             return 'leader-exited'
         time.sleep(0.05)
 
@@ -1599,9 +1682,9 @@ def _wait_listener_lease(proc: subprocess.Popen[bytes],
 def supervise_owned_listener(job: str, owner: str,
                              command: list[str]) -> dict[str, Any]:
     """Private supervisor; no callback, readiness publication or API admission."""
-    state = load_listener_reservation(job, owner)
-    with owned_listener_child(job, owner, command) as proc:
-        outcome = _wait_listener_lease(proc, state)
+    with _owned_listener_association(job, owner, command) as association:
+        proc, state, directory, expected = association
+        outcome = _wait_listener_lease(proc, state, directory, expected)
     # A failed group cleanup raises instead of reporting a successful return.
     return {'schema': LISTENER_SCHEMA, 'job': job, 'node': state['node'],
             'outcome': outcome, 'leader_exit_code': proc.returncode,

@@ -148,3 +148,50 @@ class WorkerReconciliationTests(unittest.TestCase):
             report = PERF.terminal_state({'status': 'running'})
         self.assertEqual(report['status'], 'error')
         self.assertEqual(report['operation_outcome'], 'unknown')
+
+    def test_disappearing_observed_cancel_is_unknown(self):
+        """A marker observed by the worker cannot be silently retracted."""
+        self.write(expires=int(PERF.time.time()) + 60)
+
+        def execute(state):
+            marker = PERF.cancel_file(self.job)
+            marker.touch()
+            self.assertTrue(PERF._cancel_requested(self.job))
+            marker.unlink()
+            with self.assertRaises(PERF.ExecutionStateUncertain):
+                PERF._cancel_requested(self.job)
+            raise PERF.BenchmarkCancelled('fixture')
+
+        with patch.object(PERF, '_execute_background_job', side_effect=execute):
+            report = PERF.run_job_worker(self.job, self.owner)
+        self.assertEqual(report['status'], 'error')
+        self.assertEqual(report['operation_outcome'], 'unknown')
+        self.assertIsNone(PERF._OBSERVED_CANCEL.get())
+
+    def test_terminal_late_cancel_withholds_returned_result(self):
+        """A cancellation between command return and publication is ambiguous."""
+        self.write(expires=int(PERF.time.time()) + 60)
+
+        def execute(state):
+            PERF.cancel_file(self.job).touch()
+            return {'ok': True}
+
+        with patch.object(PERF, '_execute_background_job', side_effect=execute):
+            report = PERF.run_job_worker(self.job, self.owner)
+        self.assertEqual(report['status'], 'error')
+        self.assertEqual(report['operation_outcome'], 'unknown')
+        self.assertNotIn('result', report)
+        self.assertTrue(PERF.cancel_file(self.job).exists())
+
+    def test_retained_observed_cancel_can_be_reported(self):
+        """A consistent observed marker keeps the existing cancellation result."""
+        self.write(expires=int(PERF.time.time()) + 60)
+
+        def execute(state):
+            PERF.cancel_file(self.job).touch()
+            PERF._raise_if_cancelled(self.job)
+
+        with patch.object(PERF, '_execute_background_job', side_effect=execute):
+            report = PERF.run_job_worker(self.job, self.owner)
+        self.assertEqual(report['status'], 'cancelled')
+        self.assertTrue(PERF.cancel_file(self.job).exists())

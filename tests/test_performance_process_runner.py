@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'source/pve9/pve-toolkit-core/usr/share/pve-toolkit/performance.py'
@@ -122,3 +122,16 @@ class ProcessRunnerTests(unittest.TestCase):
         self.assertEqual(report['status'], 'error')
         self.assertEqual(report['operation_outcome'], 'unknown')
         self.assertEqual(report['cleanup'], 'unverified')
+
+    def test_late_cancel_with_exited_leader_is_unknown_even_if_drained(self):
+        """An exited leader is not proof the observed cancel preceded completion."""
+        for streams in ({}, {'stdout': object()}):
+            with self.subTest(streams=bool(streams)):
+                selector = MagicMock()
+                selector.__enter__.return_value.get_map.return_value = streams
+                with patch.object(PERF.selectors, 'DefaultSelector', return_value=selector), \
+                        patch.object(PERF.os, 'set_blocking'), \
+                        patch.object(PERF, '_execution_cancel_requested', return_value=True), \
+                        patch.object(PERF, '_leader_exited', return_value=True):
+                    with self.assertRaises(PERF.ExecutionStateUncertain):
+                        PERF._capture_command(MagicMock(), [], 1, time.monotonic() + 1, None)

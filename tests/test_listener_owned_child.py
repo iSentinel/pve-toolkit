@@ -34,7 +34,7 @@ class OwnedChildTests(unittest.TestCase):
 
         with patch.object(PERF, 'validate_endpoint_guard'), \
                 patch.object(PERF.subprocess, 'Popen', side_effect=spawn), \
-                patch.object(PERF, 'associate_listener_child', side_effect=OSError('write failed')):
+                patch.object(PERF, '_associate_listener_child', side_effect=OSError('write failed')):
             with self.assertRaisesRegex(OSError, 'write failed'):
                 with self.spawn_scope(state):
                     self.fail('Unassociated child escaped the scope')

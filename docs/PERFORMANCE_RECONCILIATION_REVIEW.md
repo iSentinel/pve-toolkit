@@ -72,3 +72,25 @@ at the end of process/port observations. The direct association API's optional
 expected claim does not itself establish historical provenance. Test marker
 disappearance and the late-cancellation branches directly. External writer
 exclusion, CAS, crash durability and descendant containment remain open.
+
+## F2C — exact association and cancellation observation (offline)
+
+The association helper returns the snapshot of its synced publication. The
+private supervisor pins the directory and corroborates the record and worker
+before and after every leader observation. A changed or missing association
+ends supervision; only the locally owned child group is cleaned. Reconciliation
+rechecks its snapshot after process and port observations and raises on loss.
+Cancellation is classified before drained-stream completion; an observed
+exited leader plus cancellation is uncertain. A claimed worker latches the
+first observed marker identity and rechecks it before terminal publication.
+A disappeared/replaced observed marker or late marker before publishing a
+complete result withholds definite completion. The marker is never removed.
+Seven new tests include actual non-networking local children, same-byte record
+replacement, deletion, marker disappearance, consistent cancellation, and
+late cancellation with drained/undrained streams. Full grouped regression and
+private package checks passed. Public listener/measurement admission is unchanged.
+
+A marker created and removed before any observation cannot be detected; a
+queued cancellation is still a separate claim-time observation. No atomic
+CAS, crash/power-loss persistence, arbitrary writer exclusion or descendant
+containment is proven. No live workloads were touched.

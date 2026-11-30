@@ -68,3 +68,19 @@ class ListenerReconciliationTests(unittest.TestCase):
         self.assertEqual(report['lease'], 'invalid')
         self.assertEqual(report['port'], 'listener-observed')
         self.assertFalse(report['release_allowed'])
+
+    def test_changed_record_withholds_reconciliation(self):
+        """Same-byte replacement during port observation invalidates report."""
+        state = self.claim(self.reserve())
+        path = PERF.state_file(state['job'])
+
+        def observe(port):
+            replacement = self.root / 'replacement'
+            replacement.write_bytes(path.read_bytes())
+            replacement.chmod(0o600)
+            replacement.replace(path)
+            return set()
+
+        with patch.object(PERF, '_observed_tcp_port_listeners', side_effect=observe):
+            with self.assertRaisesRegex(ValueError, 'changed during reconciliation'):
+                PERF.observe_listener_reconciliation(state['job'], self.owner)
