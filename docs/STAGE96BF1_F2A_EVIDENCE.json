@@ -1,0 +1,31 @@
+{
+  "stage": "96B-F1/F2A",
+  "base": "21190b1",
+  "python_tests": 115,
+  "python_subtests": 25,
+  "full_python_regression": false,
+  "groups": {
+    "performance": {
+      "tests": 62,
+      "subtests": 4
+    },
+    "core_listener_namespace": {
+      "tests": 53,
+      "subtests": 21
+    }
+  },
+  "javascript_tests": 97,
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "package_digests_match": true,
+  "changed_packages": [
+    "pve-toolkit-core"
+  ],
+  "structural_source_audit": true,
+  "external_rights_audit": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

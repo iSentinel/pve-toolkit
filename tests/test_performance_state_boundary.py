@@ -312,10 +312,10 @@ class PerformancePollingBoundary(unittest.TestCase):
         """A failed terminal write retains running evidence, not a fake success."""
         self.write(expires=int(PERF.time.time()) + 60)
         real_write = PERF.write_state
-        def write(job, state):
+        def write(job, state, **kwargs):
             if state['status'] != 'running':
                 raise OSError('fixture terminal write failure')
-            real_write(job, state)
+            return real_write(job, state, **kwargs)
         with patch.object(PERF, 'process_identity', return_value={'boot_id': 'test'}), \
                 patch.object(PERF, '_execute_background_job', return_value={'ok': True}) as execute, \
                 patch.object(PERF, 'write_state', side_effect=write):

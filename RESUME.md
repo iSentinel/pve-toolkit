@@ -1,19 +1,22 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-E3
+# PVE Toolkit 0.1.0 — private Stage 96B-F1/F2A
 
-Base `ee19c89`; archive/bundle SHA-256 and Git fsck PASS. Time Sync
-initial reservation uses hard-link create-only publication with synced
-readback. Compare retained byte/metadata snapshots before completion and
-after native status; recheck ACL. Capacity: 200 entries and 16 MiB logical
-budget, pending entries charged 1 MiB each, unrecognized entries held.
-No pruning or replay. This is cooperating-writer protection, not CAS
-against arbitrary external writers or a physical filesystem quota.
+Base `21190b1`; previous archive/bundle SHA-256 and Git fsck PASS.
+Performance background reservation publication is create-only, with synced
+readback. Claim and terminal publication use pinned directory and retained
+byte/metadata identity; terminal worker incarnation is rechecked. Spawn-error
+publication cannot replace a changed reservation. Cancellation acknowledgement
+rechecks the synced marker and reservation; polling rechecks the retained state.
+These are cooperating-writer checks, not CAS or arbitrary writer isolation.
 
-Grouped regression: 680 Python tests across 91 files, 383 subtests;
-97 JS tests. Six reproducible DEBs; 287 payload files, zero collisions,
-six disposable dpkg refusal probes; three package digest reports agree.
-Only Time Sync changed. Structural source audit only.
+Current targeted regression: 62 Performance tests / 4 subtests; 53 Core,
+Listener and namespace tests / 21 subtests; 97 JS tests. Total 115 Python tests,
+25 subtests. Full Python regression is pending for this changed tree.
+Six reproducible DEBs, 287 payload files, zero collisions, six disposable dpkg
+refusal probes. All three package digest reports agree; only Core changed.
+Structural source audit passed; external rights audit not repeated.
 
-Next F1: Performance retained worker identity and stale terminal
-publication; initial review recorded. Time Sync live filesystem/crash,
-D4C startup, hardware, native publication, cgroup, rights, installation
-and publication remain HOLD. No production changes.
+Next F2B: cancellation during execution still uses a pathname observation;
+listener claim/association still use the unguarded write default and readiness
+is not re-bound to a retained snapshot. Review these separately. No real
+measurement, process signal on production, install, release, replay, retention
+removal, hardware or native crash qualification. All prior HOLD gates remain.

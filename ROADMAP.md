@@ -41,7 +41,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-E2 (offline slice): bounded peer network I/O, strict JSON and HTTP framing, bounded membership lookup and repeated selected address/leaf checks; local TLS and socket tests. No live peer rotation/freshness qualification.
 - [x] Stage 96B-E3 (offline slice): create-only initial publication, synced readback, retained byte/inode identity checks before terminal transition and after native observation, repeated ACL checks, bounded logical capacity admission. No deletion or replay.
 - [ ] Stage 96B-E3: qualify actual filesystem support, boot persistence, external writers, crash/power-loss behavior and retention policy.
-- [ ] Stage 96B-F1: review Performance retained worker identity and stale terminal publication; see docs/PERFORMANCE_RECONCILIATION_REVIEW.md.
+- [x] Stage 96B-F1 (offline slice): publish background reservations create-only; bind worker claim/terminal and spawn-error publication to exact bytes, file/directory identity and current worker incarnation; corroborate publication readback. Targeted regression, no live measurement.
+- [x] Stage 96B-F2A (offline slice): corroborate synced cancellation marker and retained reservation; repeat snapshot after job status observation. No intent removal or replay.
+- [ ] Stage 96B-F2B: qualify cancellation during execution, namespace replacement, listener claim/association, readiness and process containment; see docs/PERFORMANCE_RECONCILIATION_REVIEW.md.
+- [ ] Repeat full Python regression against F1/F2A before release qualification; targeted suite and private package checks passed.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.

@@ -845,32 +845,75 @@ def encode_state(data: dict[str, Any]) -> bytes:
     return raw
 
 
-def write_state(job: str, data: dict[str, Any]) -> None:
-    """Publish bounded state atomically within the private directory."""
+def _directory_identity(fd: int) -> tuple[int, int]:
+    """Require the locked directory to remain the configured namespace."""
+    info = os.fstat(fd)
+    named = STATE_DIR.lstat()
+    if (not stat.S_ISDIR(named.st_mode) or named.st_uid != os.geteuid()
+            or stat.S_IMODE(named.st_mode) != 0o700
+            or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
+        raise ValueError('Performance state directory changed')
+    return info.st_dev, info.st_ino
+
+
+def _file_identity(info: os.stat_result) -> tuple[int, ...]:
+    """Compare metadata without the access time modified by reads."""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid,
+            info.st_gid, info.st_nlink, info.st_size, info.st_mtime_ns,
+            info.st_ctime_ns)
+
+
+def _publish_state(fd: int, job: str, raw: bytes, *,
+                   expected: tuple[bytes, tuple[int, ...]] | None = None,
+                   create_only: bool = False) -> tuple[bytes, tuple[int, ...]]:
+    """Publish within the pinned directory; never replace a stale claim."""
     name = state_file(job).name
-    raw = encode_state(data)
-    fd = open_state_directory()
     tmp = f'.{job}.{uuid.uuid4().hex}.tmp'
+    _directory_identity(fd)
+    raw_fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=fd)
     try:
-        raw_fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                         0o600, dir_fd=fd)
-        try:
-            with os.fdopen(raw_fd, 'wb') as handle:
-                handle.write(raw)
-                handle.flush()
-                os.fsync(handle.fileno())
+        with os.fdopen(raw_fd, 'wb') as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+            written = os.fstat(handle.fileno())
+        _directory_identity(fd)
+        if expected is not None and _state_snapshot(fd, job) != expected:
+            raise ValueError('Performance reservation changed; do not replay')
+        if create_only:
+            os.link(tmp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            os.unlink(tmp, dir_fd=fd)
+        else:
             os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
-            try:
-                os.fsync(fd)
-            except OSError as exc:
-                # The new record may already be visible. Never roll back or replay.
-                raise StateDurabilityUncertain(
-                    'Performance state published; durability unknown; do not replay') from exc
-        finally:
-            try:
-                os.unlink(tmp, dir_fd=fd)
-            except FileNotFoundError:
-                pass
+        try:
+            os.fsync(fd)
+            snapshot = _state_snapshot(fd, job)
+            if (snapshot[0] != raw
+                    or snapshot[1][2:4] != (written.st_dev, written.st_ino)):
+                raise ValueError('Performance publication readback differs')
+            return snapshot
+        except (OSError, ValueError) as exc:
+            raise StateDurabilityUncertain(
+                'Performance state published; durability unknown; do not replay') from exc
+    finally:
+        try:
+            os.unlink(tmp, dir_fd=fd)
+        except FileNotFoundError:
+            pass
+
+
+def write_state(job: str, data: dict[str, Any], *, directory: int | None = None,
+                expected: tuple[bytes, tuple[int, ...]] | None = None,
+                create_only: bool = False) -> tuple[bytes, tuple[int, ...]]:
+    """Publish bounded state, optionally against a locked record snapshot."""
+    raw = encode_state(data)
+    if directory is not None:
+        return _publish_state(directory, job, raw, expected=expected,
+                              create_only=create_only)
+    fd = open_state_directory()
+    try:
+        return _publish_state(fd, job, raw, expected=expected, create_only=create_only)
     finally:
         os.close(fd)
 
@@ -893,28 +936,39 @@ def _finite_state_number(value: str) -> float:
     return number
 
 
-def _read_state_bytes(job: str, limit: int = MAX_STATE_BYTES) -> bytes:
-    """Read private state within both the record and caller byte budgets."""
+def _state_snapshot(fd: int, job: str, limit: int = MAX_STATE_BYTES
+                    ) -> tuple[bytes, tuple[int, ...]]:
+    """Read bounded state with descriptor, name and namespace corroboration."""
     limit = min(limit, MAX_STATE_BYTES)
     if limit <= 0:
         raise ValueError('Performance state scan budget exhausted')
+    directory = _directory_identity(fd)
     name = state_file(job).name
+    raw_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    with os.fdopen(raw_fd, 'rb') as handle:
+        info = os.fstat(handle.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise ValueError('Unsafe performance job file')
+        if info.st_size > limit:
+            raise ValueError('Performance job state exceeds limit')
+        raw = handle.read(limit + 1)
+        identity = _file_identity(info)
+        named = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if (len(raw) != info.st_size or identity != _file_identity(named)
+                or identity != _file_identity(os.fstat(handle.fileno()))
+                or directory != _directory_identity(fd)):
+            raise ValueError('Performance state changed during read')
+    return raw, directory + identity
+
+
+def _read_state_bytes(job: str, limit: int = MAX_STATE_BYTES) -> bytes:
+    """Read private state within both the record and caller byte budgets."""
     fd = open_state_directory()
     try:
-        raw_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-        with os.fdopen(raw_fd, 'rb') as handle:
-            info = os.fstat(handle.fileno())
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
-                raise ValueError('Unsafe performance job file')
-            if info.st_size > limit:
-                raise ValueError('Performance job state exceeds limit')
-            raw = handle.read(limit + 1)
+        return _state_snapshot(fd, job, limit)[0]
     finally:
         os.close(fd)
-    if len(raw) > limit:
-        raise ValueError('Performance job state exceeds limit')
-    return raw
 
 
 def _decode_state_record(raw: bytes) -> Any:
@@ -935,8 +989,12 @@ def _read_state_record(job: str) -> Any:
 
 def load_state(job: str, owner: str) -> dict[str, Any]:
     """Read background state and require exact owner, node and schema."""
+    return _validate_job_state(_read_state_record(job), job, owner)
+
+
+def _validate_job_state(payload: Any, job: str, owner: str) -> dict[str, Any]:
+    """Validate the record obtained from a single pinned observation."""
     validate_owner(owner)
-    payload = _read_state_record(job)
     if (not isinstance(payload, dict) or payload.get('job') != job
             or payload.get('node') != socket.gethostname().split('.')[0]
             or payload.get('schema') != JOB_SCHEMA or payload.get('owner') != owner
@@ -984,25 +1042,26 @@ def start_background_job(kind: str, params: dict[str, Any], owner: str) -> dict[
         'node': socket.gethostname().split('.')[0], 'created': now,
         'expires': now + _job_lifetime(kind, params), 'params': params,
     }
-    with state_lock(create=True):
+    with state_lock(create=True) as directory:
         require_state_capacity()
-        if os.path.lexists(state_file(job)):
-            raise ValueError('Duplicate performance job ID')
-        write_state(job, state)
+        reservation = write_state(job, state, directory=directory, create_only=True)
     try:
         subprocess.Popen(
             [SELF, '--owner', owner, 'job-worker', '--job', job], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True, close_fds=True)
     except OSError as exc:
-        state.update(ok=False, status='error', error=str(exc), finished=int(time.time()))
-        write_state(job, state)
+        state.update(ok=False, status='error', error=bounded_error(exc),
+                     finished=int(time.time()))
+        with state_lock() as directory:
+            write_state(job, state, directory=directory, expected=reservation)
         raise RuntimeError(f'Unable to start performance worker: {exc}') from exc
     return _public_job_state(state)
 
 
 def _sync_cancellation_marker(directory: int, name: str) -> None:
     """Durably acknowledge intent, including retries after uncertain sync."""
+    _directory_identity(directory)
     flags = os.O_NOFOLLOW | os.O_NONBLOCK
     created = False
     try:
@@ -1026,7 +1085,11 @@ def _sync_cancellation_marker(directory: int, name: str) -> None:
                     raise OSError('Incomplete cancellation marker write')
             os.fsync(fd)
             os.fsync(directory)
-        except OSError as exc:
+            named = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if _file_identity(os.fstat(fd)) != _file_identity(named):
+                raise ValueError('Cancellation marker changed')
+            _directory_identity(directory)
+        except (OSError, ValueError) as exc:
             # The intent may already be observed. Never remove it on failure.
             raise StateDurabilityUncertain(
                 'Cancellation intent visible; durability unknown; observe job') from exc
@@ -1037,16 +1100,33 @@ def _sync_cancellation_marker(directory: int, name: str) -> None:
 def cancel_job(job: str, owner: str) -> dict[str, Any]:
     """Durably request cancellation only for an owned background job."""
     with state_lock() as directory:
-        state = load_state(job, owner)
+        snapshot = _state_snapshot(directory, job)
+        state = _validate_job_state(_decode_state_record(snapshot[0]), job, owner)
         if state['status'] in TERMINAL_JOB_STATES:
             return _public_job_state(state)
         _sync_cancellation_marker(directory, cancel_file(job).name)
+        if _state_snapshot(directory, job) != snapshot:
+            raise StateDurabilityUncertain(
+                'Cancellation reservation changed; intent retained; observe job')
     return {'ok': True, 'job': job, 'status': 'cancelling'}
 
 
 def job_status(job: str, owner: str) -> dict[str, Any]:
     """Return a read-only observation, not a persisted task transition."""
-    state = load_state(job, owner)
+    fd = open_state_directory()
+    try:
+        snapshot = _state_snapshot(fd, job)
+        state = _validate_job_state(_decode_state_record(snapshot[0]), job, owner)
+        public = _observe_job_status(state)
+        if _state_snapshot(fd, job) != snapshot:
+            raise ValueError('Performance state changed during observation')
+        return public
+    finally:
+        os.close(fd)
+
+
+def _observe_job_status(state: dict[str, Any]) -> dict[str, Any]:
+    """Project a process observation without modifying the saved job."""
     status = state.get('status')
     now = int(time.time())
     reason = None
@@ -1083,11 +1163,13 @@ def _execute_background_job(state: dict[str, Any]) -> dict[str, Any]:
     raise ValueError(f'Unsupported performance job kind: {kind}')
 
 
-def claim_worker(job: str, owner: str) -> dict[str, Any]:
-    """Claim one queued reservation once; never replay a running job."""
+def _claim_worker(job: str, owner: str
+                  ) -> tuple[dict[str, Any], tuple[bytes, tuple[int, ...]]]:
+    """Claim one queued reservation and retain its exact file identity."""
     require_fresh_namespace()
-    with state_lock():
-        state = load_state(job, owner)
+    with state_lock() as directory:
+        original = _state_snapshot(directory, job)
+        state = _validate_job_state(_decode_state_record(original[0]), job, owner)
         if state['status'] != 'queued':
             raise ValueError('Performance job is not queued')
         expires = state.get('expires')
@@ -1099,8 +1181,13 @@ def claim_worker(job: str, owner: str) -> dict[str, Any]:
         else:
             state.update(status='running', pid=os.getpid(), started=int(time.time()))
             state['identity'] = process_identity(os.getpid())
-        write_state(job, state)
-        return state
+        claimed = write_state(job, state, directory=directory, expected=original)
+        return state, claimed
+
+
+def claim_worker(job: str, owner: str) -> dict[str, Any]:
+    """Claim one queued reservation once; never replay a running job."""
+    return _claim_worker(job, owner)[0]
 
 
 def bounded_error(exc: Exception) -> str:
@@ -1142,12 +1229,15 @@ def terminal_state(state: dict[str, Any]) -> dict[str, Any]:
 
 def run_job_worker(job: str, owner: str) -> dict[str, Any]:
     """Execute exactly one claimed reservation; no automatic replay."""
-    state = claim_worker(job, owner)
+    state, claimed = _claim_worker(job, owner)
     if state['status'] == 'cancelled':
         return _public_job_state(state)
     report = terminal_state(state)
-    with state_lock():
-        write_state(job, report)
+    with state_lock() as directory:
+        if (state['pid'] != os.getpid()
+                or state['identity'] != process_identity(os.getpid())):
+            raise ValueError('Performance worker identity changed; do not replay')
+        write_state(job, report, directory=directory, expected=claimed)
         # Retain cancellation intent until an explicit retention policy exists.
     return _public_job_state(report)
 
