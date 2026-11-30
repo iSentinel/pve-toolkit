@@ -12,7 +12,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution.
 
 ## Safety and native integration
-- [ ] Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty.
+- [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
+- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty.
+- [x] Initial source review of native task identity; see docs/NATIVE_TASK_REVIEW.md.
 - [ ] Verify native task/UPID identity, exact owner, node and VM authorization at submission, execution and observation; qualify API worker attribution and journal delivery.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.

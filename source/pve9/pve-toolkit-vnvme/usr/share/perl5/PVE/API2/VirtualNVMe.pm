@@ -13,7 +13,7 @@ use PVE::RESTHandler;
 use PVE::SSHInfo;
 use PVE::RPCEnvironment;
 use PVE::Storage;
-use PVE::Tools qw(run_command);
+use PVE::VirtualNVMe::Capture qw(capture_command);
 use PVE::VirtualNVMe::Activation;
 use PVE::VirtualNVMe::Log qw(log_event);
 use Time::HiRes qw(time);
@@ -53,58 +53,48 @@ sub _helper_error_message {
     return ($message, $failed);
 }
 
+sub _unknown_mutation {
+    my ($reason) = @_;
+    $BUSY_CONTEXT->{native_unknown} = 1 if $BUSY_CONTEXT;
+    die "Virtual NVMe mutation outcome unknown; do not replay or roll back: $reason\n";
+}
+
+sub _capture_or_die {
+    my ($cmd, $timeout, $limit, $readonly) = @_;
+    my $result = eval { capture_command($cmd, $timeout, $limit) };
+    if (my $error = $@) {
+        _unknown_mutation($error) if !$readonly;
+        die "Virtual NVMe read-only capture failed: $error";
+    }
+    return $result;
+}
+
 sub _run_helper {
     my (@args) = @_;
-    my ($out, $err) = ('', '');
-    my $failure = '';
-
-    eval {
-        run_command(
-            [$HELPER, @args],
-            outfunc => sub { my $line = shift; $out .= "$line\n"; },
-            errfunc => sub { my $line = shift; $err .= "$line\n"; },
-        );
-    };
-    $failure = $@ if $@;
-
-    my $decoded = eval { decode_json($out) };
-    if ($failure) {
-        my ($message, $failed) = _helper_error_message($decoded, $err, $failure);
-        my $semantic = ref($decoded) eq 'HASH'
-            && ($decoded->{status} // '') eq 'error' && @$failed;
-        log_event(
-            $semantic ? 'WARN' : 'ERROR',
-            $semantic ? 'helper.status-error' : 'helper.error',
-            %$LOG_CONTEXT, command => join(' ', $HELPER, @args),
-            status => (ref($decoded) eq 'HASH' ? ($decoded->{status} // '') : ''),
-            failed_checks => $failed, error => $message,
-        );
-        die "$message\n";
+    my $readonly = @args == 3 && ($args[0] // '') =~ /\A(?:preflight|layout|verify|candidates|repair)\z/
+        && $args[1] eq '--vmid' && $args[2] =~ /\A[0-9]+\z/;
+    my $result = _capture_or_die([$HELPER, @args], 60, 2 * 1024 * 1024, $readonly);
+    my $decoded = eval { decode_json($result->{stdout}) };
+    if ($result->{status} || ref($decoded) ne 'HASH'
+        || ($decoded->{operation_outcome} // '') eq 'unknown') {
+        my ($message, $failed) = _helper_error_message(
+            $decoded, $result->{stderr}, 'helper failed or returned invalid JSON');
+        log_event('ERROR', 'helper.error', %$LOG_CONTEXT,
+            failed_checks => $failed, error => substr($message, 0, 4096));
+        _unknown_mutation(substr($message, 0, 4096)) if !$readonly;
+        die substr($message, 0, 4096) . "\n";
     }
-    if (ref($decoded) ne 'HASH') {
-        log_event(
-            'ERROR', 'helper.invalid-json', %$LOG_CONTEXT,
-            command => join(' ', $HELPER, @args),
-            error => 'Virtual NVMe helper returned invalid JSON',
-        );
-        die "Virtual NVMe helper returned invalid JSON\n";
-    }
+    _unknown_mutation('helper returned non-success status')
+        if !$readonly && ($decoded->{status} // '') ne 'ok';
     return $decoded;
 }
 
 sub _helper_version {
-    my $out = '';
-    my $ok = eval {
-        run_command(
-            [$HELPER, '--version'],
-            outfunc => sub { $out .= shift },
-            errfunc => sub { },
-        );
-        1;
-    };
-    return 'unknown' if !$ok;
+    my $result = eval { capture_command([$HELPER, '--version'], 5, 4096) };
+    return 'unknown' if !$result || $result->{status};
+    my $out = $result->{stdout};
     $out =~ s/[\r\n]+$//;
-    return $out || 'unknown';
+    return $out =~ /\A[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?\z/ ? $out : 'unknown';
 }
 
 sub _check_mutation_permissions {
@@ -275,9 +265,11 @@ sub _logged_fork_worker {
                 error => "$error",
             );
             PVE::VirtualNVMe::Activation::finish_operation($vmid,$upid,$action)
-                if $busy && $BUSY_CONTEXT->{started} && $BUSY_CONTEXT->{rollback_proved};
+                if $busy && $BUSY_CONTEXT->{started} && $BUSY_CONTEXT->{rollback_proved}
+                    && !$BUSY_CONTEXT->{native_unknown};
             die $error;
         }
+        _unknown_mutation('uncertain native result') if $busy && $BUSY_CONTEXT->{native_unknown};
         PVE::VirtualNVMe::Activation::finish_operation($vmid, $upid, $action) if $busy && $BUSY_CONTEXT->{started};
         log_event('INFO', 'operation.ok', %context, duration_ms => $duration);
     };
@@ -556,8 +548,7 @@ __PACKAGE__->register_method({
                 my $attached = eval { _run_helper(@args) };
                 if (my $attach_error = $@) {
                     print encode_json($result) . "\n";
-                    die "volume was created and preserved as $created->{slot}, "
-                        . "but NVMe attach failed: $attach_error";
+                    die "Volume was created as $created->{slot}; current mapping requires verification: $attach_error";
                 }
                 $result->{action} = 'create-and-attach';
                 $result->{message} =
@@ -664,8 +655,7 @@ __PACKAGE__->register_method({
                     _delete_detached_backing($vmid, $slot, $expected_volid);
                 };
                 if (my $error = $@) {
-                    die "Virtual NVMe was detached, but backing volume was preserved as "
-                        . "$slot because deletion failed: $error";
+                    die "Virtual NVMe was detached; backing volume state requires verification: $error";
                 }
                 $result->{data}->{backing_deleted} = 1;
                 $result->{data}->{delete_result} = $deleted;
@@ -906,6 +896,7 @@ sub _cleanup_preserved_source {
 
     eval { _run_logged(['qm', 'set', "$vmid", '--delete', $slot]); };
     if (my $err = $@) {
+        die $err if $BUSY_CONTEXT && $BUSY_CONTEXT->{native_unknown};
         log_event(
             'WARN', 'cleanup.error', %$LOG_CONTEXT, volid => $source, error => "$err",
         );
@@ -918,35 +909,21 @@ sub _cleanup_preserved_source {
 
 sub _run_logged {
     my ($cmd) = @_;
-    my ($out, $err) = ('', '');
     my $command = join(' ', @$cmd);
     log_event('INFO', 'command.start', %$LOG_CONTEXT, command => $command);
-    my $ok = eval {
-        run_command(
-            $cmd,
-            outfunc => sub {
-                my $line = shift;
-                $out .= "$line\n";
-                print "$line\n";
-            },
-            errfunc => sub {
-                my $line = shift;
-                $err .= "$line\n";
-                print STDERR "$line\n";
-            },
-        );
-        1;
-    };
-    if (!$ok) {
-        my $error = $@;
-        log_event(
-            'ERROR', 'command.error', %$LOG_CONTEXT, command => $command, error => $error,
-            message => $err,
-        );
-        die $error;
+    # Treat native and remote commands as mutations unless separately proven.
+    my $result = _capture_or_die($cmd, 60, 2 * 1024 * 1024, 0);
+    my ($out, $err) = @{$result}{qw(stdout stderr)};
+    print $out;
+    print STDERR $err;
+    if ($result->{status}) {
+        log_event('ERROR', 'command.error', %$LOG_CONTEXT, command => $command,
+            error => 'nonzero child status', message => substr($err, 0, 4096));
+        _unknown_mutation('native command returned nonzero status');
     }
     if ($err ne '') {
-        log_event('WARN', 'command.stderr', %$LOG_CONTEXT, command => $command, message => $err);
+        log_event('WARN', 'command.stderr', %$LOG_CONTEXT, command => $command,
+            message => substr($err, 0, 4096));
     }
     log_event('INFO', 'command.ok', %$LOG_CONTEXT, command => $command);
     return ($out, $err);
@@ -1290,6 +1267,7 @@ sub _rollback_staged_move {
 
 sub _rollback_all_disk_moves {
     my ($vmid, $nvme_results, $standard_results) = @_;
+    _unknown_mutation('rollback refused') if $BUSY_CONTEXT && $BUSY_CONTEXT->{native_unknown};
     my $standard = _rollback_standard_moves($vmid, $standard_results);
     my $nvme = _rollback_staged_move($vmid, $nvme_results);
     my $ok = ($standard->{status} // '') ne 'error' && ($nvme->{status} // '') ne 'error';
