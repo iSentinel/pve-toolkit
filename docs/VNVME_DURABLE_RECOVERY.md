@@ -43,3 +43,25 @@ engine functions and native activation hooks remain independently unqualified.
 Current disposable container reports a read-only cgroup v2 mount; delegation,
 containment and release are not qualified. All installation and publication
 remain HOLD. No host or VM mutation was performed.
+
+## Offline intent contract and activation guard (96B-C1/C2)
+
+`tools/vnvme_recovery_contract.py` is development-only, not a packaged writer.
+It validates a bounded canonical JSON intent with exact keys, action-to-worker
+identity, VMID, node, full user/token, PID/start fields, operation ID and three
+SHA-256 bindings (configuration, backing and requested operation). Duplicate
+keys, noncanonical encoding, invalid task identity and cross-intent outcome
+records refuse. A held outcome is a caller-provided claim bound by digest, not
+a verified observation; no state allows mutation, replay, rollback or release.
+The hash is not a signature, and no transition persistence is implemented.
+
+The Perl activation primitive now refuses every nonempty backing activation
+before calling the native storage backend. Empty volume lists remain no-ops.
+This closes the direct activation, boot and native pre-start mutation paths in
+the private candidate; bulk activation returns error when any VM fails. The
+change may block managed VM startup if installed, which is not authorized.
+Internal engine paths remain unqualified. No live state was modified.
+
+Next: design and test the read-only cluster authority observation contract,
+then qualify real atomic publication and lock/epoch ownership only in an
+isolated multi-node lab. Keep all public writes and lifecycle HOLD.

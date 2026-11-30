@@ -169,6 +169,7 @@ sub managed_volids {
 sub activate_volids {
     my ($volids) = @_;
     return { activated => 0, volids => [], paths => [] } if !@$volids;
+    assert_mutation_admitted();
     my $storecfg = PVE::Storage::config();
     PVE::Storage::activate_volumes($storecfg, $volids);
     my @paths;
@@ -254,7 +255,7 @@ sub activate_all_local {
         }
         push @results, { vmid => "$vmid", status => 'ok', %$result };
     }
-    return { status => $errors ? 'warning' : 'ok', errors => $errors, results => \@results };
+    return { status => $errors ? 'error' : 'ok', errors => $errors, results => \@results };
 }
 
 1;

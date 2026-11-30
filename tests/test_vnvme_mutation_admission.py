@@ -77,3 +77,35 @@ print encode_json($PVE::RESTHandler::methods{index}->{code}->({}));
                 cli.dispatch(cli.parser().parse_args([action, '--vmid', '101']), adapter)
                 fn.assert_called_once()
                 self.assertEqual(fn.call_args.args[:2], (adapter, '101'))
+
+    def test_nonempty_activation_refused_before_storage_access(self):
+        """Direct activation, VM start and bulk activation cannot bypass HOLD."""
+        result = self.perl(r'''
+no warnings 'redefine';
+my $calls=0;
+local *PVE::Storage::config=sub { $calls++; die 'unexpected storage'; };
+local *PVE::VirtualNVMe::Activation::managed_volids=sub { ['fixture:vm-101-disk-0'] };
+local *PVE::VirtualNVMe::Activation::volids_for_slots=sub { ['fixture:vm-101-disk-0'] };
+local *PVE::VirtualNVMe::Activation::vm_has_virtual_nvme=sub { $_[0] == 101 };
+local *PVE::VirtualNVMe::Activation::local_vmids=sub { [101] };
+my @errors;
+for my $code (
+    sub { PVE::VirtualNVMe::Activation::activate_volids(['fixture:disk']) },
+    sub { PVE::VirtualNVMe::Activation::activate_vm(101) },
+    sub { PVE::VirtualNVMe::Activation::activate_slots(101,['unused0']) },
+    sub { PVE::VirtualNVMe::Activation::activate_before_start(101) }) {
+    eval { $code->() }; push @errors,"$@";
+}
+my $empty=PVE::VirtualNVMe::Activation::activate_volids([]);
+my $unmanaged=PVE::VirtualNVMe::Activation::activate_before_start(102);
+my $bulk=PVE::VirtualNVMe::Activation::activate_all_local();
+print encode_json({errors=>\@errors,calls=>$calls,empty=>$empty,
+    unmanaged=>$unmanaged,bulk=>$bulk});
+''')
+        self.assertEqual(result['calls'], 0)
+        self.assertTrue(all('mutation admission HOLD' in err
+                            for err in result['errors']), result)
+        self.assertEqual(result['empty']['activated'], 0)
+        self.assertEqual(result['unmanaged']['managed'], 0)
+        self.assertEqual(result['bulk']['status'], 'error')
+        self.assertEqual(result['bulk']['errors'], 1)

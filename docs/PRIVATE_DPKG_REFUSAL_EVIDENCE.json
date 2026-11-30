@@ -47,8 +47,8 @@
       "not_installed": true,
       "unpacked_files": 0,
       "guard_verified": true,
-      "sha256": "d763e775eba52d7f5002cbcb6f20a9f722cedb32757decc283b5f543645196d4",
-      "bytes": 84372
+      "sha256": "7682db7c0baa45b71551dc7cb37c092980ccd6b1a2a15ec056e48b8859f42a29",
+      "bytes": 84376
     },
     {
       "package": "pve-toolkit-addon-qa",

@@ -18,6 +18,8 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Native task first slice: verify installed PVE 9.3.1 source contracts; bind Virtual NVMe callback UPID to process, owner and VM; refresh ACL and placement, recheck backing access; validate task status owner in UI. See docs/NATIVE_TASK_REVIEW.md.
 - [x] Stage 96B-B2: bind Core directed SSH worker to native UPID, process, caller and fresh node/peer ACL; reconcile current and historical worker types in deferred refresh. Offline tests passed.
 - [x] Stage 96B-B3: refuse public Virtual NVMe writes at REST, worker submission/dispatch, CLI and UI until durable recovery is qualified. Read-only repair preview remains available.
+- [x] Stage 96B-C1: offline-only canonical intent and held outcome validation; bind operation, native task, VM, owner, config/backing/request digests. Refuse ambiguous records; no persistence, replay, rollback or release authority.
+- [x] Stage 96B-C2: guard nonempty native Virtual NVMe activation, including boot/pre-start and direct activation helper; bulk failure is an error. Unmanaged/empty activation no-op remains. Offline regression only.
 - [ ] Finish native task/UPID qualification: native task log/observation delivery, live non-root/token tests and cross-worker state changes. Offline gates are not live qualified.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
