@@ -107,3 +107,11 @@ def guard_write():
     guard = _GUARD.get()
     if guard is not None:
         guard()
+
+
+def require_execution_scope() -> None:
+    """Refuse a direct repair without a cooperating API authorization scope."""
+    require_default_lock_held()
+    if _GUARD.get() is None:
+        raise RuntimeError("SR-IOV repair requires an admitted execution scope")
+    guard_write()

@@ -30,7 +30,8 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
 - [x] Stage 96B-D1: offline SR-IOV indexed PF/VF identity, independent MAC readback, same-count drift refusal, reviewed no-op guard and retained receipt identity checks; see docs/SRIOV_RESTORE_REVIEW.md.
 - [x] Stage 96B-D2: fresh persisted scope and independent runtime MAC observation; report count drift, MAC drift, held or unknown evidence without advertising automatic repair. Validate MAC-only reviewed plans in UI; offline regression.
-- [ ] Stage 96B-D3: boot/root-local admission and retained receipt lifecycle, including node identity, competing writers, durable outcomes and real adapter qualification.
+- [x] Stage 96B-D3: enforce cooperating root-local intent admission for bulk restore, reject foreign-node receipts and implicit preflight restore; check marker identity before guarded writes/completion; stop on failed PF and retain uncertain outcome. Offline regression only.
+- [ ] Stage 96B-D4: qualify systemd boot/guest startup ordering and failure policy, per-PF durable recovery, competing writers and real adapter/reboot behavior. `Before=pve-guests.service` alone is not a failure gate.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.

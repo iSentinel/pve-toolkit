@@ -13,6 +13,7 @@ from loguru import logger
 from dataclasses import asdict
 
 from .audit import write_event
+from .cluster import local_node
 from .constants import MAX_VF_COUNT, SYSFS_NET_DEVICE, SYSFS_NUMVFS, SYSFS_TOTALVFS
 from .discovery import get_netdevs
 from .mac import build_vf_mac
@@ -39,18 +40,13 @@ def apply_runtime(
         execution_guard()
     guard_write()
     config.validate()
+    _check_retained_receipt(config, execution_guard)
     iface = _resolve_iface(config)
     device = require_physical_interface(iface)
     maximum = _read_max_vfs(device)
     if maximum is None or config.vf_count > maximum:
         raise RuntimeError("Runtime VF capacity unavailable or insufficient")
     current = _vf_count(iface)
-    from . import runtime_recovery
-    retained = runtime_recovery.read(config.pci)
-    if retained and retained.get("desired") != asdict(config):
-        raise RuntimeError("Retained VF restore identity requires manual review")
-    if retained and retained['phase'] != 'VERIFIED' and execution_guard is None:
-        raise RuntimeError('Interrupted reviewed VF restore requires fresh Review & restore; automatic restore is blocked')
     if force_macs and execution_guard is None:
         raise RuntimeError('MAC recovery requires reviewed execution guard')
     if current == config.vf_count and not force_macs:
@@ -67,6 +63,19 @@ def apply_runtime(
     verify_runtime(config, iface)
     logger.success("Applied SR-IOV runtime state for {} ({})", config.pci, iface)
     return _apply_result(config, iface, current, changed=True)
+
+
+def _check_retained_receipt(config, execution_guard) -> None:
+    """Reject retained foreign-node evidence, even in VERIFIED phase."""
+    from . import runtime_recovery
+
+    retained = runtime_recovery.read(config.pci)
+    if retained is None:
+        return
+    if retained.get("node") != local_node() or retained.get("desired") != asdict(config):
+        raise RuntimeError("Retained VF restore identity requires manual review")
+    if retained['phase'] != 'VERIFIED' and execution_guard is None:
+        raise RuntimeError("Interrupted reviewed VF restore requires fresh Review & restore")
 
 
 def _vf_count(iface: str) -> int:
@@ -154,18 +163,38 @@ def verify_runtime(config, iface: str) -> None:
 
 @mutating
 def restore_all(*, protect_running_vms: bool = True) -> dict:
-    """Restore every persisted PF and aggregate failures after all attempts."""
+    """Restore admitted PFs; stop the batch after the first failure."""
+    from .jobs import require_root_restore_scope
+
+    require_root_restore_scope()
+    if protect_running_vms is not True:
+        raise RuntimeError("Running-VM protection cannot be disabled")
     _settle_udev()
-    results = [
-        _restore_one(config, protect_running_vms=protect_running_vms)
-        for config in list_configs()
-    ]
-    if any(item.get("changed") for item in results):
+    results = _restore_batch(list_configs())
+    if any(item.get("changed") is not False for item in results):
         from .hardware_cache import hardware_cache
         from .vf_cache import vf_cache
         hardware_cache.invalidate()
         vf_cache.invalidate()
     return _restore_summary(results)
+
+
+def _restore_batch(configs) -> list[dict]:
+    """Never start a later PF after an uncertain or failed restoration."""
+    from .jobs import require_root_restore_scope
+
+    results = []
+    stopped = False
+    for config in configs:
+        if stopped:
+            results.append({"pci": config.pci, "status": "not_attempted",
+                            "changed": False, "error": "Earlier PF failed"})
+            continue
+        require_root_restore_scope()
+        result = _restore_one(config, protect_running_vms=True)
+        results.append(result)
+        stopped = result.get("status") not in {"applied", "verified"}
+    return results
 
 
 @mutating
@@ -199,7 +228,7 @@ def _attempt_apply(config, iface, attempt: int, protect_running_vms: bool) -> di
             config, protect_running_vms=protect_running_vms
         )
     except Exception as exc:  # noqa: BLE001 - aggregate restore failures
-        return _restore_failure(config, iface, attempt, str(exc))
+        return _restore_failure(config, iface, attempt, str(exc), uncertain=True)
     changed = bool(result.get("changed"))
     result.update({
         "status": "applied" if changed else "verified",
@@ -351,8 +380,9 @@ def _log_retry(config, iface, attempt: int, total: int, reason: str) -> None:
     )
 
 
-def _restore_failure(config, iface, attempts: int, error: str) -> dict:
-    """Audit and return one adapter restore failure without stopping others."""
+def _restore_failure(config, iface, attempts: int, error: str, *,
+                     uncertain: bool = False) -> dict:
+    """Audit failure without claiming that an attempted write had no effect."""
     write_event(
         "ERROR", "restore.failed", "Persisted SR-IOV restore failed",
         pci=config.pci, iface=iface, desired_vfs=config.vf_count,
@@ -362,7 +392,7 @@ def _restore_failure(config, iface, attempts: int, error: str) -> dict:
         "pci": config.pci,
         "iface": iface,
         "desired_vfs": config.vf_count,
-        "changed": False,
+        "changed": None if uncertain else False,
         "status": "failed",
         "attempts": attempts,
         "error": error,
@@ -370,15 +400,17 @@ def _restore_failure(config, iface, attempts: int, error: str) -> dict:
 
 
 def _restore_summary(results: list[dict]) -> dict:
-    """Return aggregate restore status after every PF has been attempted."""
-    failed = [item for item in results if item.get("status") == "failed"]
+    """Return aggregate status, including held and unattempted PFs."""
+    failed = [item for item in results
+              if item.get("status") not in {"applied", "verified"}]
     applied = [item["pci"] for item in results if item.get("status") == "applied"]
     verified = [item["pci"] for item in results if item.get("status") == "verified"]
     return {
         "ok": not failed,
         "applied": applied,
         "verified": verified,
-        "changed": bool(applied),
+        "changed": any(item.get("changed") is not False for item in results),
+        "outcome_uncertain": any(item.get("changed") is None for item in results),
         "failed": failed,
         "results": results,
     }

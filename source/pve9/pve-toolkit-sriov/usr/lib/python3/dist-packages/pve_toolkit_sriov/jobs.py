@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 from loguru import logger
 
@@ -27,6 +28,7 @@ MAX_JOB_BYTES = 1024 * 1024
 MAX_SCAN_BYTES = 16 * 1024 * 1024
 MAX_JOB_ENTRIES = 200
 SCAN_SECONDS = 2
+_ROOT_INTENT = ContextVar("sriov_root_intent", default=None)
 JOB_ID = re.compile(r"[0-9a-f]{32}")
 JOB_STATES = {"queued", "running", "success", "failed", "interrupted"}
 JOB_KINDS = {"adapter-apply", "boot-config-apply", "vm-vf-apply",
@@ -178,19 +180,66 @@ def _finish_intent(marker: Path) -> None:
         os.fsync(parent)
 
 
+def _intent_identity(marker: Path, expected: bytes) -> tuple:
+    """Observe the same private marker and its exact bounded content."""
+    with _job_directory(marker.parent) as parent:
+        if parent is None:
+            raise JobPublicationError("Root-local intent directory unavailable")
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        fd = os.open(marker.name, flags, dir_fd=parent)
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                    or info.st_nlink != 1 or info.st_mode & 0o077
+                    or info.st_size != len(expected)
+                    or os.read(fd, len(expected) + 1) != expected):
+                raise JobPublicationError("Root-local intent identity unconfirmed")
+            identity = (info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns)
+            current = os.stat(marker.name, dir_fd=parent, follow_symlinks=False)
+            if identity != (current.st_dev, current.st_ino, current.st_ctime_ns, current.st_mtime_ns):
+                raise JobPublicationError("Root-local intent changed")
+            return identity
+        finally:
+            os.close(fd)
+
+
+def require_root_restore_scope() -> None:
+    """Only the admitted boot/CLI restore callback may restore all PFs."""
+    scope = _ROOT_INTENT.get()
+    if scope is None or scope[0] != "restore-all":
+        raise RuntimeError("Root-local restore requires an active admitted intent")
+    scope[1]()
+
+
 def execute_root_local_intent(action: str, function: Callable[[], dict]) -> dict:
-    """Retain intent on failure; caller holds the default node writer lock."""
+    """Keep failed or replaced intent; recheck it before cooperating writes."""
     if action not in {"adapter-apply", "restore-all"}:
         raise ValueError("Unsupported root-local operation")
     writer_lock.require_default_lock_held()
+    require_root_local_admission()
     marker = writer_lock.PUBLICATION_MARKER
-    _begin_intent(marker, f"root-local:{action}\n".encode("ascii"))
-    result = function()
-    if not isinstance(result, dict) or type(result.get("ok")) is not bool:
-        raise JobPublicationError("Root-local outcome unconfirmed; intent retained")
-    if result["ok"]:
-        _finish_intent(marker)
-    return result
+    content = f"root-local:{action}\n".encode("ascii")
+    _begin_intent(marker, content)
+    identity = _intent_identity(marker, content)
+
+    def guard():
+        writer_lock.require_default_lock_held()
+        if _intent_identity(marker, content) != identity:
+            raise JobPublicationError("Root-local intent changed; preserve evidence")
+
+    token = _ROOT_INTENT.set((action, guard))
+    try:
+        with writer_lock.execution_scope(guard):
+            guard()
+            result = function()
+            guard()
+        if not isinstance(result, dict) or type(result.get("ok")) is not bool:
+            raise JobPublicationError("Root-local outcome unconfirmed; intent retained")
+        if result["ok"]:
+            _finish_intent(marker)
+        return result
+    finally:
+        _ROOT_INTENT.reset(token)
 
 
 def require_root_local_admission() -> None:
@@ -198,6 +247,7 @@ def require_root_local_admission() -> None:
     from .backups import BACKUP_DIR, transaction_completion_observation
     from .reboot_state import RECOVERY_MARKER
 
+    writer_lock.require_default_lock_held()
     writer_lock.require_clear_publication(writer_lock.PUBLICATION_MARKER)
     with _job_directory(JOB_DIR.parent) as parent:
         if parent is None:

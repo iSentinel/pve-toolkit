@@ -69,3 +69,14 @@ desired config but not against the local node, unlike reviewed `pending()`;
 verify and correct this boundary next. Audit direct calls to `restore_all` and
 `apply_preflight_repairs` for equivalent admission and recovery handling. No
 claim of external-writer exclusion, crash safety or live boot qualification.
+
+## Stage 96B-D3 — root-local admission and partial outcomes
+
+- Retained receipts, including VERIFIED, must match the local node and desired state before runtime observation. The root-local intent entrypoint repeats admission under the default lock; bulk restore requires a matching active callback scope and running-VM protection. The bounded intent observation checks exact content, private regular-file metadata and identity before cooperating writes and completion. A replaced marker is not deliberately removed.
+- Preflight repair defaults to no runtime restore, refuses implicit VF restore and requires a cooperating execution scope plus a reviewed guard. The current API already supplies both. This is an internal call contract, not protection against arbitrary privileged Python or external writers.
+- Stop bulk restore after the first failed PF, mark later PFs not attempted, report unknown change after attempted apply failure, and retain the root-local intent. No automatic rollback or release on failure.
+- Marker comparison is not an atomic compare-and-unlink against noncooperating processes; crash/power-loss durability and hardware postconditions are unqualified. Offline tests only.
+
+## Stage 96B-D4 — initial boot review
+
+The SR-IOV oneshot is ordered before `pve-guests.service` and wanted by multi-user.target. Ordering alone does not require the guest service to fail if restore fails. Investigate a scoped policy for guests actually using affected PF/VFs, without introducing an unqualified global guest-start dependency. Verify native startup paths, manual starts, service restart, retained intent after reboot, and no unrelated guest disruption on an isolated lab. No live action or boot dependency change performed.

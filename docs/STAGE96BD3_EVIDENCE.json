@@ -1,0 +1,25 @@
+{
+  "stage": "96B-D3",
+  "base": "dc44a4b",
+  "python_tests": 633,
+  "python_files": 87,
+  "python_subtests": 296,
+  "javascript_tests": 97,
+  "groups": {
+    "vnvme_cgroup": 109,
+    "sriov_timesync": 174,
+    "performance_listener": 73,
+    "common_1": 124,
+    "common_2": 146,
+    "installer": 7
+  },
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "package_hash_agreement": true,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "source_audit": "structural only",
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "hardware_qualified": false
+}

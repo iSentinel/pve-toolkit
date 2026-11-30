@@ -1,6 +1,6 @@
 """Headless preflight inspection and repair for API/automation use."""
 
-from .writer_lock import mutating, guard_write
+from .writer_lock import mutating, guard_write, require_execution_scope
 
 from dataclasses import asdict
 from pathlib import Path
@@ -137,11 +137,16 @@ def apply_preflight_repairs(
     iommu: bool = True,
     modules: bool = True,
     boot_cleanup: bool = True,
-    runtime_restore: bool = True,
+    runtime_restore: bool = False,
     execution_guard=None,
 ) -> dict:
     """Apply requested preflight repairs without prompts and report reboot need."""
-    guard = execution_guard or (lambda: None)
+    if runtime_restore is not False:
+        raise RuntimeError("Preflight runtime restore requires a separate reviewed operation")
+    if execution_guard is None:
+        raise RuntimeError("Preflight repair requires a reviewed execution guard")
+    require_execution_scope()
+    guard = execution_guard
     guard()
     before = inspect_preflight()
     failed_checks = _failed_preflight_checks(before)

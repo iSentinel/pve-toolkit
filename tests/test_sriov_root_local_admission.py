@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from test_sriov_retired_diagnostics import jobs
 from pve_toolkit_sriov import backups, cli, ctl, reboot_state, service, workflow
-from pve_toolkit_sriov import writer_lock
+from pve_toolkit_sriov import writer_lock, runtime, preflight_core
 
 
 class RootLocalAdmission(unittest.TestCase):
@@ -173,8 +173,11 @@ class RootLocalAdmission(unittest.TestCase):
     def test_real_process_exit_retains_intent(self):
         code = (
             'import os, sys\nfrom pathlib import Path\n'
-            'from pve_toolkit_sriov import jobs, writer_lock\n'
+            'from pve_toolkit_sriov import jobs, writer_lock, backups, reboot_state\n'
             'root=Path(sys.argv[1])\n'
+            'jobs.JOB_DIR=root/"jobs"\n'
+            'backups.BACKUP_DIR=root/"backups"\n'
+            'reboot_state.RECOVERY_MARKER=root/"recovery.json"\n'
             'writer_lock.LOCK_PATH=root/"writer.lock"\n'
             'writer_lock.PUBLICATION_MARKER=root/"job-publication.pending"\n'
             'with writer_lock.mutation_lock():\n'
@@ -191,3 +194,76 @@ class RootLocalAdmission(unittest.TestCase):
         other.reconcile()
         self.assertTrue(other.publication_failed)
         self.assert_held()
+
+    def test_direct_restore_refused_before_udev(self):
+        with patch.object(runtime, '_settle_udev') as settle:
+            with self.assertRaisesRegex(RuntimeError, 'active admitted intent'):
+                runtime.restore_all()
+            settle.assert_not_called()
+
+    def test_admitted_restore_cannot_disable_protection(self):
+        with patch.object(runtime, '_settle_udev') as settle, writer_lock.mutation_lock():
+            with self.assertRaisesRegex(RuntimeError, 'protection'):
+                jobs.execute_root_local_intent('restore-all', lambda: runtime.restore_all(protect_running_vms=False))
+            settle.assert_not_called()
+        self.assertTrue(self.manager.marker.exists())
+
+    def test_restore_scope_expires_after_callback(self):
+        with patch.object(runtime, '_settle_udev'), patch.object(runtime, 'list_configs', return_value=[]):
+            with writer_lock.mutation_lock():
+                result = jobs.execute_root_local_intent('restore-all', runtime.restore_all)
+                self.assertTrue(result['ok'])
+                with self.assertRaises(RuntimeError):
+                    runtime.restore_all()
+
+    def test_replaced_intent_not_removed(self):
+        def replace():
+            marker = self.manager.marker
+            marker.unlink()
+            marker.write_text('root-local:restore-all\n')
+            marker.chmod(0o600)
+            return {'ok': True}
+        with writer_lock.mutation_lock(), self.assertRaises(jobs.JobPublicationError):
+            jobs.execute_root_local_intent('restore-all', replace)
+        self.assertTrue(self.manager.marker.exists())
+
+    def test_direct_intent_cannot_bypass_retained_jobs(self):
+        self.record(0, 'running')
+        callback = Mock()
+        with writer_lock.mutation_lock(), self.assertRaises(jobs.JobObservationError):
+            jobs.execute_root_local_intent('restore-all', callback)
+        callback.assert_not_called()
+        self.assertFalse(self.manager.marker.exists())
+
+    def test_preflight_direct_and_runtime_paths_refused(self):
+        with patch.object(preflight_core, 'inspect_preflight') as inspect:
+            with self.assertRaisesRegex(RuntimeError, 'reviewed execution guard'):
+                preflight_core.apply_preflight_repairs()
+            with self.assertRaisesRegex(RuntimeError, 'admitted execution scope'):
+                preflight_core.apply_preflight_repairs(execution_guard=lambda: None)
+            with writer_lock.execution_scope(lambda: None):
+                with self.assertRaisesRegex(RuntimeError, 'separate reviewed operation'):
+                    preflight_core.apply_preflight_repairs(runtime_restore=True, execution_guard=lambda: None)
+            inspect.assert_not_called()
+
+    def test_failed_pf_stops_batch_and_retains_intent(self):
+        configs = [Mock(pci='01:00.0'), Mock(pci='02:00.0')]
+        failure = {'pci': '01:00.0', 'status': 'failed', 'changed': None}
+        with patch.object(runtime, '_settle_udev'), \
+             patch.object(runtime, 'list_configs', return_value=configs), \
+             patch.object(runtime, '_restore_one', return_value=failure) as restore, \
+             writer_lock.mutation_lock():
+            result = jobs.execute_root_local_intent('restore-all', runtime.restore_all)
+        restore.assert_called_once_with(configs[0], protect_running_vms=True)
+        self.assertFalse(result['ok'])
+        self.assertTrue(result['outcome_uncertain'])
+        self.assertEqual(result['results'][1]['status'], 'not_attempted')
+        self.assertTrue(self.manager.marker.exists())
+
+    def test_attempt_failure_does_not_claim_unchanged(self):
+        config = Mock(pci='01:00.0', vf_count=1)
+        with patch.object(runtime, 'apply_runtime', side_effect=OSError('fixture')), \
+             patch.object(runtime, 'write_event'):
+            result = runtime._attempt_apply(config, 'eth0', 1, True)
+        self.assertIsNone(result['changed'])
+        self.assertEqual(result['status'], 'failed')

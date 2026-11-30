@@ -96,6 +96,16 @@ class RuntimeReadback(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'identity'):
             runtime_recovery.pending('01:00.0', 'b', {'new': True})
 
+    def test_foreign_node_verified_receipt_blocks_before_observation(self):
+        from dataclasses import asdict
+        runtime_recovery.read.return_value = {'phase': 'VERIFIED', 'node': 'foreign', 'desired': asdict(self.config)}
+        with patch.object(runtime, 'local_node', return_value='local'), \
+             patch.object(writer_lock, 'LOCK_PATH', self.root / 'lock'), \
+             patch.object(writer_lock, 'PUBLICATION_MARKER', self.root / 'pending'):
+            with self.assertRaisesRegex(RuntimeError, 'identity'):
+                runtime.apply_runtime(self.config)
+            runtime._resolve_iface.assert_not_called()
+
     def test_zero_vfs_and_duplicate_index(self):
         self.assertEqual(runtime._observed_macs([{'ifname': 'eth0'}], 'eth0', 0), {})
         rows = self.payload()[0]['vfinfo_list'] * 2
