@@ -1,0 +1,54 @@
+{
+  "stage": "96B-F2B",
+  "base": "7255054",
+  "python_tests": 694,
+  "python_subtests": 385,
+  "python_files": 93,
+  "full_grouped_python_regression": true,
+  "groups": {
+    "performance_listener_core": {
+      "tests": 123,
+      "subtests": 31
+    },
+    "sriov": {
+      "tests": 150,
+      "subtests": 75
+    },
+    "vnvme_cgroup_timesync": {
+      "tests": 184,
+      "subtests": 236
+    },
+    "general_1": {
+      "tests": 72,
+      "subtests": 28
+    },
+    "general_2": {
+      "tests": 88,
+      "subtests": 3
+    },
+    "storage_support": {
+      "tests": 70,
+      "subtests": 7
+    },
+    "installer": {
+      "tests": 7,
+      "subtests": 5
+    }
+  },
+  "javascript_tests": 97,
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "package_digests_match": true,
+  "changed_packages": [
+    "pve-toolkit-core"
+  ],
+  "structural_source_audit": true,
+  "external_rights_audit": false,
+  "cgroup_mount": "read-only",
+  "containment_verified": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

@@ -6,6 +6,7 @@ import argparse
 import heapq
 import fcntl
 from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import ipaddress
 import json
@@ -68,6 +69,16 @@ MAX_COMMAND_OUTPUT = 2 * 1024 * 1024
 
 class BenchmarkCancelled(RuntimeError):
     """Raised after a benchmark process group is cancelled by the user."""
+
+
+class ExecutionStateUncertain(RuntimeError):
+    """Execution could not be reconciled with its retained claim."""
+
+
+# Only set by the local claimed worker; direct diagnostics have no claim.
+_EXECUTION_CLAIM: ContextVar[tuple[str, int, tuple[bytes, tuple[int, ...]]] | None] = (
+    ContextVar('performance_execution_claim', default=None)
+)
 
 
 class ProcessCleanupUncertain(RuntimeError):
@@ -144,9 +155,13 @@ def _capture_command(proc: subprocess.Popen[bytes], command: list[str],
             os.set_blocking(stream.fileno(), False)
             selector.register(stream, selectors.EVENT_READ, name)
         while True:
-            if not selector.get_map() and _leader_exited(proc):
+            cancelled = _execution_cancel_requested(cancel_path)
+            exited = _leader_exited(proc)
+            if not selector.get_map() and exited:
                 return output
-            if cancel_path is not None and _marker_present(cancel_path):
+            if cancelled:
+                if exited:
+                    raise ExecutionStateUncertain('Cancellation observed after leader exit')
                 raise BenchmarkCancelled('Benchmark cancelled by user')
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -161,6 +176,8 @@ def run(command: list[str], timeout: float,
         cancel_path: Path | None = None) -> subprocess.CompletedProcess[str]:
     """Bound output, execution and leader reaping for an owned process group."""
     deadline = time.monotonic() + timeout
+    if _execution_cancel_requested(cancel_path):
+        raise BenchmarkCancelled('Benchmark cancelled before command start')
     proc = subprocess.Popen(command, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             start_new_session=True)
@@ -784,8 +801,31 @@ def _marker_present(path: Path) -> bool:
     return True
 
 
+def _execution_cancel_requested(path: Path | None) -> bool:
+    """Corroborate the executing worker's claim before observing cancellation."""
+    claim = _EXECUTION_CLAIM.get()
+    if claim is None:
+        return path is not None and _marker_present(path)
+    job, directory, expected = claim
+    try:
+        if path is not None and path != cancel_file(job):
+            raise ValueError('Execution cancellation scope changed')
+        if _state_snapshot(directory, job) != expected:
+            raise ValueError('Execution claim changed')
+        try:
+            os.stat(cancel_file(job).name, dir_fd=directory, follow_symlinks=False)
+            present = True
+        except FileNotFoundError:
+            present = False
+        if _state_snapshot(directory, job) != expected:
+            raise ValueError('Execution claim changed')
+        return present
+    except (OSError, ValueError) as exc:
+        raise ExecutionStateUncertain('Execution claim unavailable; do not replay') from exc
+
+
 def _cancel_requested(job: str | None) -> bool:
-    return bool(job and _marker_present(cancel_file(job)))
+    return _execution_cancel_requested(cancel_file(job) if job else None)
 
 
 def _raise_if_cancelled(job: str | None) -> None:
@@ -1210,6 +1250,9 @@ def terminal_state(state: dict[str, Any]) -> dict[str, Any]:
     except ProcessCleanupUncertain as exc:
         report.update(ok=False, status='error', operation_outcome='unknown',
                       cleanup='unverified', error=bounded_error(exc))
+    except ExecutionStateUncertain as exc:
+        report.update(ok=False, status='error', operation_outcome='unknown',
+                      error=bounded_error(exc))
     except Exception as exc:  # noqa: BLE001 - report worker failure without replay.
         report.update(ok=False, status='error', error=bounded_error(exc))
     else:
@@ -1232,7 +1275,17 @@ def run_job_worker(job: str, owner: str) -> dict[str, Any]:
     state, claimed = _claim_worker(job, owner)
     if state['status'] == 'cancelled':
         return _public_job_state(state)
-    report = terminal_state(state)
+    fd = open_state_directory()
+    try:
+        if _state_snapshot(fd, job) != claimed:
+            raise ValueError('Performance reservation changed before execution')
+        token = _EXECUTION_CLAIM.set((job, fd, claimed))
+        try:
+            report = terminal_state(state)
+        finally:
+            _EXECUTION_CLAIM.reset(token)
+    finally:
+        os.close(fd)
     with state_lock() as directory:
         if (state['pid'] != os.getpid()
                 or state['identity'] != process_identity(os.getpid())):
@@ -1342,21 +1395,25 @@ def reserve_tcp_listener(bind: str, port: int, owner: str,
              'node': socket.gethostname().split('.')[0], 'kind': 'tcp-listener',
              'status': 'reserved', 'created': now, 'expires': now + SERVER_LIFETIME,
              'bind': bind, 'port': port, 'endpoint_guard': dict(guard), 'lease': lease}
-    with state_lock(create=True):
+    with state_lock(create=True) as directory:
         require_state_capacity()
         _require_listener_port_available(port)
         _require_external_tcp_port_clear(port)
         _require_listener_lease(state)
         if os.path.lexists(state_file(job)):
             raise ValueError('Duplicate listener reservation ID')
-        write_state(job, state)
+        write_state(job, state, directory=directory, create_only=True)
     return state
 
 
 def _load_listener_record(job: str, owner: str) -> dict[str, Any]:
     """Validate retained identity and endpoint without admitting execution."""
+    return _validate_listener_record(_read_state_record(job), job, owner)
+
+
+def _validate_listener_record(state: Any, job: str, owner: str) -> dict[str, Any]:
+    """Validate the same bytes used for a guarded transition."""
     validate_owner(owner)
-    state = _read_state_record(job)
     if (not isinstance(state, dict) or state.get('schema') != LISTENER_SCHEMA
             or state.get('job') != job or state.get('owner') != owner
             or state.get('node') != socket.gethostname().split('.')[0]
@@ -1449,11 +1506,14 @@ def observe_listener_reconciliation(job: str, owner: str) -> dict[str, Any]:
     return report
 
 
-def claim_listener_reservation(job: str, owner: str) -> dict[str, Any]:
-    """Persist an exclusive worker claim before any child creation."""
+def _claim_listener(job: str, owner: str
+                    ) -> tuple[dict[str, Any], tuple[bytes, tuple[int, ...]]]:
+    """Persist an exclusive claim and return its synced identity."""
     require_fresh_namespace()
-    with state_lock():
-        state = load_listener_reservation(job, owner)
+    with state_lock() as directory:
+        original = _state_snapshot(directory, job)
+        state = _validate_listener_record(_decode_state_record(original[0]), job, owner)
+        _require_listener_lease(state)
         if state['status'] != 'reserved':
             raise ValueError('Listener reservation already claimed; do not replay')
         validate_endpoint_guard(state['endpoint_guard'])
@@ -1462,8 +1522,13 @@ def claim_listener_reservation(job: str, owner: str) -> dict[str, Any]:
         state.update(status='claimed', worker_pid=os.getpid(),
                      worker_identity=process_identity(os.getpid()),
                      claimed=int(time.time()))
-        write_state(job, state)
-    return state
+        claimed = write_state(job, state, directory=directory, expected=original)
+    return state, claimed
+
+
+def claim_listener_reservation(job: str, owner: str) -> dict[str, Any]:
+    """Persist an exclusive worker claim before any child creation."""
+    return _claim_listener(job, owner)[0]
 
 
 def _require_listener_worker(state: dict[str, Any]) -> None:
@@ -1474,11 +1539,17 @@ def _require_listener_worker(state: dict[str, Any]) -> None:
 
 
 def associate_listener_child(job: str, owner: str,
-                             proc: subprocess.Popen[bytes]) -> dict[str, Any]:
+                             proc: subprocess.Popen[bytes], *,
+                             expected: tuple[bytes, tuple[int, ...]] | None = None
+                             ) -> dict[str, Any]:
     """Associate a single owned child after a persisted claim; never spawn."""
     require_fresh_namespace()
-    with state_lock():
-        state = load_listener_reservation(job, owner)
+    with state_lock() as directory:
+        original = _state_snapshot(directory, job)
+        if expected is not None and original != expected:
+            raise ValueError('Listener claim changed; reconciliation required')
+        state = _validate_listener_record(_decode_state_record(original[0]), job, owner)
+        _require_listener_lease(state)
         if state['status'] != 'claimed':
             raise ValueError('Listener child association is not available')
         _require_listener_worker(state)
@@ -1486,8 +1557,9 @@ def associate_listener_child(job: str, owner: str,
         if not _listener_child_current(proc, identity):
             raise ValueError('Listener child identity unavailable')
         _require_listener_lease(state)
+        _require_listener_worker(state)
         state.update(status='associated', child_pid=proc.pid, child_identity=identity)
-        write_state(job, state)
+        write_state(job, state, directory=directory, expected=original)
     return state
 
 
@@ -1498,12 +1570,12 @@ def owned_listener_child(job: str, owner: str, command: list[str]) -> Iterator[s
     The caller may observe the borrowed handle but must not poll, wait, reap
     or signal it. The claim is retained even after successful cleanup.
     """
-    claim_listener_reservation(job, owner)
+    _, claimed = _claim_listener(job, owner)
     proc = subprocess.Popen(command, stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             start_new_session=True)
     try:
-        associate_listener_child(job, owner, proc)
+        associate_listener_child(job, owner, proc, expected=claimed)
         yield proc
     finally:
         # Only the locally created, unreaped handle can authorize cleanup.
@@ -1623,8 +1695,27 @@ def _listener_child_current(proc: subprocess.Popen[bytes],
 def observe_tcp_listener(job: str, owner: str, proc: subprocess.Popen[bytes],
                          identity: dict[str, str]) -> dict[str, Any]:
     """Observe an exact child-owned TCP socket, never authorize measurement."""
-    state = load_listener_reservation(job, owner)
-    report = {'schema': LISTENER_SCHEMA, 'job': job, 'node': state['node'],
+    fd = open_state_directory()
+    try:
+        snapshot = _state_snapshot(fd, job)
+        state = _validate_listener_record(_decode_state_record(snapshot[0]), job, owner)
+        _require_listener_lease(state)
+        report = _observe_tcp_socket(state, proc, identity)
+        try:
+            stable = _state_snapshot(fd, job) == snapshot
+        except (OSError, ValueError):
+            stable = False
+        if not stable:
+            report.update(socket_observed=False, observation='unavailable')
+        return report
+    finally:
+        os.close(fd)
+
+
+def _observe_tcp_socket(state: dict[str, Any], proc: subprocess.Popen[bytes],
+                        identity: dict[str, str]) -> dict[str, Any]:
+    """Project socket and process evidence against a single retained state."""
+    report = {'schema': LISTENER_SCHEMA, 'job': state['job'], 'node': state['node'],
               'socket_observed': False, 'measurement_allowed': False}
     try:
         _require_listener_worker(state)

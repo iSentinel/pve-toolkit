@@ -7,8 +7,8 @@
       "not_installed": true,
       "unpacked_files": 0,
       "guard_verified": true,
-      "sha256": "421756d690cb1fdc8431e0e5463959b17cf7ad3c39757100cb5fe8bd672cd313",
-      "bytes": 206224
+      "sha256": "e533868ed5a57b94899fb42b9a16133d01c8679a6629e366e1599c3981aa7954",
+      "bytes": 206776
     },
     {
       "package": "pve-toolkit-sriov",

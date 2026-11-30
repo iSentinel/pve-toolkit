@@ -43,8 +43,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Stage 96B-E3: qualify actual filesystem support, boot persistence, external writers, crash/power-loss behavior and retention policy.
 - [x] Stage 96B-F1 (offline slice): publish background reservations create-only; bind worker claim/terminal and spawn-error publication to exact bytes, file/directory identity and current worker incarnation; corroborate publication readback. Targeted regression, no live measurement.
 - [x] Stage 96B-F2A (offline slice): corroborate synced cancellation marker and retained reservation; repeat snapshot after job status observation. No intent removal or replay.
-- [ ] Stage 96B-F2B: qualify cancellation during execution, namespace replacement, listener claim/association, readiness and process containment; see docs/PERFORMANCE_RECONCILIATION_REVIEW.md.
-- [ ] Repeat full Python regression against F1/F2A before release qualification; targeted suite and private package checks passed.
+- [x] Stage 96B-F2B (offline slice): pin worker execution claim for cancellation observations; publish listener reservations create-only; bind claim, child association and readiness to retained snapshots.
+- [ ] Stage 96B-F2C: bind supervisor lease and reconciliation reports to the exact associated record throughout observation; qualify marker disappearance, late cancellation and external writers. Process containment remains unqualified; see docs/PERFORMANCE_RECONCILIATION_REVIEW.md.
+- [x] Repeat full grouped Python and JavaScript regression against F1/F2B; 694 tests, 385 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes. Offline only.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.

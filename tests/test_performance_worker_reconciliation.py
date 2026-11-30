@@ -120,3 +120,31 @@ class WorkerReconciliationTests(unittest.TestCase):
             with self.assertRaises(PERF.StateDurabilityUncertain):
                 PERF.cancel_job(self.job, self.owner)
         self.assertTrue(marker.exists())
+
+    def test_execution_checks_namespace_at_cancellation_poll(self):
+        """A swapped directory cannot make a running claim appear uncancelled."""
+        self.write(expires=int(PERF.time.time()) + 60)
+
+        def execute(state):
+            raw = self.record.read_bytes()
+            self.root.rename(self.root.with_name('retired'))
+            self.root.mkdir(mode=0o700)
+            self.record.write_bytes(raw)
+            self.record.chmod(0o600)
+            with self.assertRaises(PERF.ExecutionStateUncertain):
+                PERF._cancel_requested(self.job)
+            raise PERF.ExecutionStateUncertain('fixture')
+
+        with patch.object(PERF, '_execute_background_job', side_effect=execute):
+            with self.assertRaisesRegex(ValueError, 'reservation changed'):
+                PERF.run_job_worker(self.job, self.owner)
+        self.assertEqual(PERF.load_state(self.job, self.owner)['status'], 'running')
+        self.assertIsNone(PERF._EXECUTION_CLAIM.get())
+
+    def test_execution_uncertainty_is_not_cancellation(self):
+        """Unknown execution outcome cannot be reported as confirmed cancellation."""
+        with patch.object(PERF, '_execute_background_job',
+                          side_effect=PERF.ExecutionStateUncertain('fixture')):
+            report = PERF.terminal_state({'status': 'running'})
+        self.assertEqual(report['status'], 'error')
+        self.assertEqual(report['operation_outcome'], 'unknown')

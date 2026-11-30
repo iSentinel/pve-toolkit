@@ -19,7 +19,7 @@ class StateDurabilityTests(unittest.TestCase):
     def test_sync_order(self):
         """The parent, record and containing directory are synced in order."""
         real_sync = os.fsync
-        real_replace = os.replace
+        real_link = os.link
         calls = []
 
         def sync(fd):
@@ -30,14 +30,14 @@ class StateDurabilityTests(unittest.TestCase):
                 calls.append('file')
             real_sync(fd)
 
-        def replace(*args, **kwargs):
-            calls.append('rename')
-            real_replace(*args, **kwargs)
+        def link(*args, **kwargs):
+            calls.append('link')
+            real_link(*args, **kwargs)
 
         with patch.object(PERF.os, 'fsync', side_effect=sync), \
-                patch.object(PERF.os, 'replace', side_effect=replace):
+                patch.object(PERF.os, 'link', side_effect=link):
             self.reserve()
-        self.assertEqual(calls, ['parent', 'parent', 'file', 'rename', 'directory'])
+        self.assertEqual(calls, ['parent', 'parent', 'file', 'link', 'directory'])
 
     def test_parent_failure_refuses_reservation(self):
         """An uncertain root creation cannot admit a new reservation."""

@@ -40,3 +40,35 @@ unconditional write default under a cooperative lock, and
 `observe_tcp_listener()` checks child identity and socket ownership but does not
 corroborate a retained record snapshot after observation. Keep listener and
 network benchmark admission held; investigate separately without live spawn.
+
+
+## F2B — retained execution and listener identity
+
+Listener reservation is create-only, and claim and association publish
+against their observed byte and metadata identities. The owned scope carries
+the synced claim across child creation; failed association still cleans up
+only the locally created child. Readiness is withheld if the retained record
+changes or cannot be re-read. The background worker pins its claim directory
+and compares the claim around cancellation observations; loss of this
+identity is an uncertain execution outcome. The pipe-drain branch distinguishes
+an observed exited leader from an observed running leader on cancellation.
+
+Six new tests cover reservation and claim replacement, readback replacement,
+create-only collision, namespace loss and classification of uncertainty. The
+old sync-order assertion was adjusted to check link rather than rename. Full
+grouped offline regression and private package checks passed. The cgroup mount
+remains read-only. No actual benchmark, live deployment or release is admitted.
+
+## F2C — initial review (open)
+
+`supervise_owned_listener()` reads the reserved state before claim;
+`_wait_listener_lease()` subsequently observes that original lease and the
+leader, not the exact synced associated record. A replacement after association
+can therefore leave the private fixture supervisor running until its old lease
+expires. Capture the association's publication snapshot and verify it during
+lease polling; ensure the locally owned child is cleaned on observation loss.
+`observe_listener_reconciliation()` should also corroborate its retained record
+at the end of process/port observations. The direct association API's optional
+expected claim does not itself establish historical provenance. Test marker
+disappearance and the late-cancellation branches directly. External writer
+exclusion, CAS, crash durability and descendant containment remain open.
