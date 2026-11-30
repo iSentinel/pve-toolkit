@@ -1,7 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-C4
+# PVE Toolkit 0.1.0 — private Stage 96B-C5B
 
-Base: Stage 96B-C2 (`4636aa8`), verified archive and Git bundle. C3 adds offline exact-schema cluster observation comparison; C4 adds an in-memory create-only publication and readback model. All authority, durability, mutation, replay, rollback and release flags remain false. No native collector/writer, persistence or distributed fencing implementation. No changes to packaged source, addons or installer.
+Base: Stage 96B-C4 (`c26855b`), verified archive and bundle. C5A adds bounded fixed-command read-only lab preflight (always HOLD); C5B checks candidate-bound evidence bytes for seven scenarios and 21 roles. Neither verifies live authority, voting topology, isolation, signature authenticity or delegation. No runtime files changed.
 
-Executed: 582 Python tests across 82 root test files, 243 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes. All package digests agree with Stage 96B-C2 and across three fresh reports. Structural source audit only; no fresh external identity or provenance audit.
+Executed: 597 Python tests across 84 root test files, 286 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes. All six hashes match C4 and all three current reports. Structural source audit only. Fresh read-only host observations: PVE 9.3.1, single online node, native mount/quorum true, cgroup2 rw; local preflight exit 2, cgroup ro.
 
-Next: Stage 96B-C5 isolated multi-node publication/fencing qualification design documented; actual lab execution requires a separate approved multi-node cluster and delegated cgroup. Preserve runtime and lifecycle HOLD. Stage 97G external historical materials remain open. No live mutation, deployment or publication.
+Next: actual isolated multi-node lab/delegation and independent signed evidence review before native writer qualification. No production writes, fault tests, installation, release or publication. External historical materials and rights review remain open. Preserve all runtime and lifecycle HOLD.

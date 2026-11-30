@@ -106,3 +106,32 @@ PVE host; this does not establish cross-node exclusion. The local development
 container reported read-only cgroup v2. Native writer, epoch/fencing mechanism,
 crash durability, independent release protocol and actual lab execution remain
 unqualified. Preserve all current runtime and lifecycle holds.
+
+## Stage 96B-C5A/C5B — read-only preflight and evidence intake
+
+`python3 tools/vnvme_lab_preflight.py` uses fixed, bounded native GET calls
+and the native Perl mount/quorum probe. It reports a redacted node census,
+PVE 9.3 version compatibility and cgroup mount mode. Exit 2 is intentional,
+even with all prerequisites observed: a census is not voting topology, a
+writable mount is not delegation, and no observation authorizes fault tests.
+A three-node census is a conservative prerequisite, not a general quorum
+policy. The separate quorum-device alternative is not implemented here.
+
+A fresh read-only Gateway observation on the existing PVE 9.3.1 host confirmed
+one online node, no cluster record, native mounted/quorate flags both true and
+cgroup2 mounted read-write. The local development preflight returned exit 2:
+no native PVE commands and read-only cgroup. The host was not used as a fault
+lab, and no cgroup was created or delegated there.
+
+`tools/vnvme_lab_evidence.py` verifies a fixed matrix of seven cases and 21
+logical evidence roles against a caller-supplied exact candidate digest. It
+checks SHA-256 of bounded, nonempty bytes and refuses incomplete/foreign
+manifests, changed bytes and duplicate evidence envelopes. For independently
+captured observations, supply distinct envelopes even if the underlying
+retained record is identical. This is an offline byte-integrity check, not
+signature validation, independent observation verification, semantic case
+review or release authority. No native writer or runtime gate is added.
+
+Next: qualify actual lab isolation and delegated scope on a separate approved
+multi-node lab, and independently review signed case evidence and fencing
+before enabling any writer. Neither helper is packaged. No fault cases run.
