@@ -337,10 +337,20 @@ def _read_authorized(app: ApiApplication, task_id: str, user: AuthUser) -> dict[
 
 
 
+def _native_owner_matches(data: dict[str, Any], owner: str) -> bool:
+    """Require an exact owner; native task status may split API token IDs."""
+    user, token = data.get('user'), data.get('tokenid')
+    if 'tokenid' not in data:
+        return isinstance(user, str) and user == owner
+    username, separator, subid = owner.partition('!')
+    return bool(separator and subid and isinstance(user, str)
+                and isinstance(token, str) and user == username and token == subid)
+
+
 def native_status(row: dict[str, Any]) -> str:
-    """Observe the exact native task, without trusting normalized user fields."""
+    """Observe exact native task and corroborate its reported owner."""
     upid = row['upid']
-    _, node, pid, pstart, starttime, kind, resource, _, _ = upid.split(':')
+    _, node, pid, pstart, starttime, kind, resource, owner, _ = upid.split(':')
     expected = {'upid': upid, 'node': node, 'pid': int(pid, 16),
                 'pstart': int(pstart, 16), 'starttime': int(starttime, 16),
                 'type': kind, 'id': resource}
@@ -353,6 +363,8 @@ def native_status(row: dict[str, Any]) -> str:
         if not isinstance(data, dict) or any(
                 type(data.get(key)) is not type(value) or data[key] != value
                 for key, value in expected.items()):
+            return 'unavailable'
+        if not _native_owner_matches(data, owner):
             return 'unavailable'
         if data.get('status') == 'running':
             return 'running'

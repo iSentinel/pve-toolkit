@@ -57,7 +57,8 @@ class NativeObservation(unittest.TestCase):
         self.row = {'upid': self.upid}
         self.data = {'upid': self.upid, 'node': 'pve01', 'pid': 1, 'pstart': 2,
                      'starttime': 3, 'type': TASK.WORKER_TYPE, 'id': '101',
-                     'user': 'operator@pam', 'status': 'stopped', 'exitstatus': 'OK'}
+                     'user': 'operator@pam', 'tokenid': 'test',
+                     'status': 'stopped', 'exitstatus': 'OK'}
 
     def observe(self, data):
         with patch.object(TASK, 'capture_observation', return_value=json.dumps(data).encode()) as capture:
@@ -72,6 +73,24 @@ class NativeObservation(unittest.TestCase):
         self.assertEqual(self.observe({**self.data, 'status': 'running'}), 'running')
         self.assertEqual(self.observe({**self.data, 'exitstatus': 'WARNINGS: 1'}), 'stopped-other')
         self.assertEqual(self.observe({**self.data, 'exitstatus': None}), 'unavailable')
+
+    def test_native_owner_must_match_exact_token(self):
+        for change in ({'user': 'other@pam'}, {'tokenid': 'other'}, {'tokenid': None},
+                       {'tokenid': True}, {'user': 'operator@pam!test'}):
+            with self.subTest(change=change):
+                self.assertEqual(self.observe({**self.data, **change}), 'unavailable')
+        missing = {key: value for key, value in self.data.items() if key != 'tokenid'}
+        self.assertEqual(self.observe(missing), 'unavailable')
+        self.assertEqual(self.observe({**missing, 'user': 'operator@pam!test'}), 'stopped-ok')
+
+    def test_native_non_token_owner(self):
+        self.upid = fixture.native_upid('101', user='operator@pam')
+        self.row = {'upid': self.upid}
+        data = {key: value for key, value in self.data.items() if key != 'tokenid'}
+        data['upid'] = self.upid
+        self.assertEqual(self.observe(data), 'stopped-ok')
+        self.assertEqual(self.observe({**data, 'tokenid': 'test'}), 'unavailable')
+        self.assertEqual(self.observe({**data, 'user': 'other@pam'}), 'unavailable')
 
     def test_mismatch_or_invalid_shape(self):
         for field in ('upid', 'node', 'pid', 'pstart', 'starttime', 'type', 'id'):

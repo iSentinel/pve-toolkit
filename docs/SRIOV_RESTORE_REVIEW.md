@@ -129,3 +129,22 @@ These are required tests, not completed cases. No global systemd dependency,
 VM hook, or automatic start admission has been added. Capture the native
 resolver and hook ordering contracts first, then design a separately reviewed
 installation/removal plan and qualify it on disposable guests.
+
+## Stage 96B-D4C — partial native resolver observation
+
+Read-only source inspection on PVE 9.3.1 / qemu-server 9.2.24 /
+libpve-guest-common-perl 6.0.15 confirmed that `parse_hostpci` returns
+`ids` as alternative groups, validates mapping hardware and expands
+multifunction PCI selectors via sysfs. `choose_hostpci_devices` is a
+separate selection path that can reserve PCI devices or create NVIDIA
+mediated devices. Do not invoke it for observation. Native pending changes
+may be applied before the pre-start hook on a cold start; resumed/statefile
+starts differ. Raw QEMU arguments can also add unobserved device scope.
+
+A synthetic direct-BDF read-only probe on that host returned one matching
+alternative and rejected simultaneous host and mapping properties. No
+actual VM config, mapping, migration, HA action or reservation was tested.
+`tools/sriov_native_pci_scope.py` projects all normalized alternative groups;
+unknown slots, custom arguments, overrides and foreign-node claims cannot
+prove complete destination scope. It is not a native collector or startup
+gate. D4C live qualification remains open; no hook installation authorized.

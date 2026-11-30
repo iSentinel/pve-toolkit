@@ -1,0 +1,53 @@
+{
+  "stage": "96B-D4C/E1",
+  "base": "d54ee91",
+  "python_tests": 663,
+  "python_files": 90,
+  "python_subtests": 355,
+  "javascript_tests": 97,
+  "groups": {
+    "sriov": {
+      "tests": 150,
+      "subtests": 75
+    },
+    "vnvme_cgroup_timesync_performance_listener": {
+      "tests": 236,
+      "subtests": 206
+    },
+    "common_1": {
+      "tests": 107,
+      "subtests": 59
+    },
+    "common_2": {
+      "tests": 163,
+      "subtests": 10
+    },
+    "installer": {
+      "tests": 7,
+      "subtests": 5
+    }
+  },
+  "native_probe": {
+    "pve_manager": "9.3.1",
+    "qemu_server": "9.2.24",
+    "guest_common_perl": "6.0.15",
+    "synthetic_direct_bdf_match": true,
+    "host_mapping_conflict_rejected": true,
+    "alternative_count": 1,
+    "actual_mapping_tested": false,
+    "reservation_performed": false
+  },
+  "reproducible_debs": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "refusal_probes": 6,
+  "matching_package_hashes": true,
+  "changed_packages": [
+    "pve-toolkit-timesync"
+  ],
+  "source_audit": "structural only",
+  "hardware_qualified": false,
+  "start_enforcement_qualified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

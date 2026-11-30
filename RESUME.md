@@ -1,7 +1,18 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-D4B
+# PVE Toolkit 0.1.0 — private Stage 96B-D4C / E1
 
-Base `25e2563`; checkpoint SHA-256 and Git fsck PASS. Development-only current/effective pending PCI scope union and pinned hook identity review; reject contradictory PF/VF ownership. No native hook installed, no start authority, no runtime change. Two fresh Gateway source-inspection requests rejected by concurrent job limit.
+Base `d54ee91`; checkpoint SHA-256 and Git fsck PASS. Partial D4C native
+source observation on PVE 9.3.1, qemu-server 9.2.24; synthetic direct PCI
+parser and host/mapping conflict probe PASS, no reservations/VM actions.
+Development-only conservative native alternative projection. D4C actual
+startup enforcement and isolated lab matrix remain open. E1 Time Sync
+native status owner corroboration implemented; offline tests only.
 
-Grouped root regression: 654 Python tests across 89 files, 338 subtests; 97 JavaScript tests. Structural source audit PASS; runtime source/addons/installer trees unchanged. Prior D4A DEB reproducibility and refusal evidence retained, not rerun in this stage.
+Grouped root regression: 663 Python tests across 90 files, 355 subtests;
+97 JS. Six reproducible DEBs, 287 payload files, zero collisions, six
+dpkg refusal probes, all three package digest reports match. Only Time
+Sync package changed. Structural source audit only.
 
-Next D4C: native mapping/pending/override resolution and isolated-lab matrix for manual/startall/HA/migration, hook ownership and failure, reboot and retained recovery. Hardware, external writers, cgroup containment, rights, installation and publication HOLD. No production changes.
+Next E2: peer TLS transport deadline, strict JSON, membership and certificate
+rotation review; D4C live mapping/HA/migration/startall still pending. Hardware,
+external writers, cgroup containment, rights, installation and publication HOLD.
+No production changes.

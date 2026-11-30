@@ -28,8 +28,8 @@
       "package": "pve-toolkit-timesync",
       "files": 33,
       "conffiles": 1,
-      "sha256": "64e005b47d0d69ac8186c0a31e3c9d2e26b42a3ef1d1cec554fb8c4268946985",
-      "bytes": 73792
+      "sha256": "6b0ddb2c237a92ee423c7e16381d99457e127be937155c84be0c5a8e90041f6b",
+      "bytes": 73928
     },
     {
       "package": "pve-toolkit-vnvme",
