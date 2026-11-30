@@ -27,7 +27,7 @@ def _affected(pfs: list[dict], scope_complete: bool) -> tuple[set[str], bool]:
         raise ValueError('Invalid PF scope')
     if len(pfs) > 4096:
         raise ValueError('PF scope exceeds limit')
-    affected, seen = set(), set()
+    affected, seen, vf_owners = set(), set(), {}
     complete = scope_complete
     for row in pfs:
         if not isinstance(row, dict) or set(row) != {
@@ -42,9 +42,15 @@ def _affected(pfs: list[dict], scope_complete: bool) -> tuple[set[str], bool]:
         identities = _devices(row['current_vfs']) | _devices(row['retained_vfs'])
         if pf in identities:
             raise ValueError('PF listed as its own VF')
+        for vf in identities:
+            if vf in vf_owners and vf_owners[vf] != pf:
+                raise ValueError('Conflicting VF ownership')
+            vf_owners[vf] = pf
         complete = complete and row['identity_complete']
         if row['state'] != 'observed-match' or not row['identity_complete']:
             affected.update(identities | {pf})
+    if seen & vf_owners.keys():
+        raise ValueError('Conflicting PF/VF identities')
     return affected, complete
 
 

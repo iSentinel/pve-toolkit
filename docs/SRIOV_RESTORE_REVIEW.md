@@ -87,3 +87,45 @@ The SR-IOV oneshot is ordered before `pve-guests.service` and wanted by multi-us
 - Development-only `tools/sriov_boot_impact.py` compares normalized current and retained VF identities against externally resolved guest PCI scope. Incomplete affected PF scope or unresolved guest mapping remains unknown. The model grants neither start nor release authority, and does not establish freshness or native mapping resolution. No boot unit, guest config or hook changed.
 - Installed PVE 9.3.1 inspected read-only: pve-guests runs native startall, which invokes QEMU/LXC start and logs individual worker failures. QEMU vm_start_nolock calls configured pre-start hook with stop_on_error after some config updates and before QEMU launch. GuestHelpers resolves a snippets volid, activates its storage and executes the script; its legacy unknown-phase exception is a bypass to avoid. One configured hookscript field, so do not overwrite or adopt existing hooks.
 - D4B remains open: explicit hook ownership and installation admission, native resolution of actual/ pending/mapped PCI config, migration/HA/manual start and race coverage, per-PF boot recovery durability, no unrelated VM disruption. No claims of actual startup enforcement or hardware qualification.
+
+## Stage 96B-D4B — advisory current/pending scope and hook identity
+
+- Review externally resolved current and effective pending PCI claims as a
+  union. Pending removal cannot hide current exposure; pending additions are
+  included. Missing pending evidence is unknown rather than empty. Reject
+  contradictory VF ownership across PFs, including retained identities.
+- Review current and effective pending hook snippet identities separately,
+  against a pinned candidate volid and SHA-256. Distinguish absent, unknown,
+  foreign, unverified and candidate-match claims. None establishes ownership
+  or permits installation, replacement, removal or guest startup.
+- `tools/sriov_guest_start_review.py` is a development-only model, not a
+  native parser, hookscript, runtime gate or configuration writer. Native
+  mapping resolution, fresh config reads, pending application and migration
+  override semantics still require actual PVE qualification. Gateway rejected
+  two read-only source-inspection requests due to its concurrent job limit;
+  no fresh host observation was obtained during this stage.
+
+## Stage 96B-D4C — native qualification matrix (not executed)
+
+Use only an explicitly authorized isolated PVE 9.3 lab. Record candidate
+hash, exact native package versions, node, VMID, effective config and mapping
+identities, original hook identity/bytes, task UPID and exit status, PF/VF
+readback and retained recovery state. Do not install a hook on a guest with a
+foreign or unknown hook; review ownership separately before any changes.
+
+| Case | Required observation before any admission decision |
+| --- | --- |
+| Manual start | Native pre-start outcome and actual QEMU process state |
+| Node startall | Affected VM failure does not block unrelated VM startup |
+| HA recovery | Effective destination node config and native HA task result |
+| Offline/live migration | Destination mapping and migration-specific overrides; no unsupported bypass |
+| Pending PCI addition/removal | Actual effective config versus reviewed union and fresh identities |
+| Existing foreign hook | Exact config and snippet bytes unchanged; no automatic adoption |
+| Missing/failed hook storage | Explicit failure; no assumption that a script was run |
+| Restore failed/unknown | Retained intent and affected scope; no automatic release |
+| Reboot / power interruption | Fresh PF/VF and MAC identity, journal durability and task outcome |
+
+These are required tests, not completed cases. No global systemd dependency,
+VM hook, or automatic start admission has been added. Capture the native
+resolver and hook ordering contracts first, then design a separately reviewed
+installation/removal plan and qualify it on disposable guests.

@@ -1,7 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-D4A
+# PVE Toolkit 0.1.0 — private Stage 96B-D4B
 
-Base `8d83d6f`; both checkpoint SHA-256 verified, Git fsck PASS. Strict systemd boot restore observation and development-only per-guest PCI impact model (including disappeared retained VF). No native hook installed, no boot dependency change, no runtime start enforcement. Read-only PVE 9.3.1 source inspection confirms native startall and pre-start hook semantics.
+Base `25e2563`; checkpoint SHA-256 and Git fsck PASS. Development-only current/effective pending PCI scope union and pinned hook identity review; reject contradictory PF/VF ownership. No native hook installed, no start authority, no runtime change. Two fresh Gateway source-inspection requests rejected by concurrent job limit.
 
-Grouped root regression: 645 Python tests across 88 files, 324 subtests; 97 JavaScript tests. Six reproducible private DEBs; only SR-IOV changed; 287 payload files, zero collisions, six isolated dpkg refusal probes; three package report hashes match. Structural source audit only.
+Grouped root regression: 654 Python tests across 89 files, 338 subtests; 97 JavaScript tests. Structural source audit PASS; runtime source/addons/installer trees unchanged. Prior D4A DEB reproducibility and refusal evidence retained, not rerun in this stage.
 
-Next D4B: review explicit native hook ownership and actual/pending/mapped PCI resolution; preserve foreign hook, qualify manual/HA/migration/startall and per-PF durable recovery on isolated hardware. External writers, reboot, publication, rights and installation HOLD. Production read-only; no VM or service changes.
+Next D4C: native mapping/pending/override resolution and isolated-lab matrix for manual/startall/HA/migration, hook ownership and failure, reboot and retained recovery. Hardware, external writers, cgroup containment, rights, installation and publication HOLD. No production changes.

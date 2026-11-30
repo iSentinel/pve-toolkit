@@ -1,0 +1,44 @@
+{
+  "stage": "96B-D4B",
+  "base": "25e2563",
+  "python_tests": 654,
+  "python_files": 89,
+  "python_subtests": 338,
+  "javascript_tests": 97,
+  "groups": {
+    "sriov": {
+      "tests": 143,
+      "subtests": 63
+    },
+    "vnvme_cgroup": {
+      "tests": 109,
+      "subtests": 177
+    },
+    "timesync_performance_listener": {
+      "tests": 125,
+      "subtests": 24
+    },
+    "common_1": {
+      "tests": 124,
+      "subtests": 59
+    },
+    "common_2": {
+      "tests": 146,
+      "subtests": 10
+    },
+    "installer": {
+      "tests": 7,
+      "subtests": 5
+    }
+  },
+  "runtime_trees_unchanged": true,
+  "package_build_rerun": false,
+  "dpkg_refusal_rerun": false,
+  "previous_package_evidence_stage": "96B-D4A",
+  "source_audit": "structural only",
+  "gateway_native_observation": "blocked by concurrent job limit",
+  "hardware_qualified": false,
+  "start_enforcement_qualified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}
