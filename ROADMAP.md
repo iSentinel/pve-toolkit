@@ -31,6 +31,7 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-D1: offline SR-IOV indexed PF/VF identity, independent MAC readback, same-count drift refusal, reviewed no-op guard and retained receipt identity checks; see docs/SRIOV_RESTORE_REVIEW.md.
 - [x] Stage 96B-D2: fresh persisted scope and independent runtime MAC observation; report count drift, MAC drift, held or unknown evidence without advertising automatic repair. Validate MAC-only reviewed plans in UI; offline regression.
 - [x] Stage 96B-D3: enforce cooperating root-local intent admission for bulk restore, reject foreign-node receipts and implicit preflight restore; check marker identity before guarded writes/completion; stop on failed PF and retain uncertain outcome. Offline regression only.
+- [x] Stage 96B-D4A: strict boot oneshot observation, offline guest impact model including retained VF identity, no start authority; grouped regression and private DEB checks.
 - [ ] Stage 96B-D4: qualify systemd boot/guest startup ordering and failure policy, per-PF durable recovery, competing writers and real adapter/reboot behavior. `Before=pve-guests.service` alone is not a failure gate.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.

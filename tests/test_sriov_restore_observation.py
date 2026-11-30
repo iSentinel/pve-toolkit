@@ -74,3 +74,59 @@ class RestoreObservation(unittest.TestCase):
         self.assertEqual(status.runtime_drift([])[0]['observation'], 'unknown')
         status.list_configs.side_effect = ValueError('invalid')
         self.assertEqual(status.runtime_drift([])[0]['observation'], 'unknown')
+
+
+class RestoreServiceObservation(unittest.TestCase):
+    """Never present unexecuted or missing boot evidence as completed."""
+
+    def _observe(self, text, returncode=0):
+        from subprocess import CompletedProcess
+        result = CompletedProcess([], returncode, text, 'private detail')
+        with patch.object(status, 'run', return_value=result) as run:
+            row = status.restore_service_state()
+            run.assert_called_once_with(status._show_command(), check=False,
+                                        timeout=5)
+            return row
+
+    def test_completed(self):
+        row = self._observe('ActiveState=active\nSubState=exited\n'
+                            'Result=success\nExecMainStatus=0\n')
+        self.assertTrue(row['ok'])
+        self.assertEqual(row['observation'], 'completed')
+
+    def test_inactive_or_in_progress(self):
+        for active, sub in [('inactive', 'dead'), ('activating', 'start'),
+                            ('active', 'running')]:
+            with self.subTest(active=active, sub=sub):
+                row = self._observe(f'ActiveState={active}\nSubState={sub}\n'
+                                    'Result=success\nExecMainStatus=0\n')
+                self.assertFalse(row['ok'])
+                self.assertEqual(row['observation'], 'unconfirmed')
+
+    def test_failed_service(self):
+        for active, result, code in [('failed', 'success', 0),
+                                      ('inactive', 'exit-code', 1),
+                                      ('active', 'success', 1)]:
+            with self.subTest(active=active, result=result, code=code):
+                row = self._observe(f'ActiveState={active}\nSubState=dead\n'
+                                    f'Result={result}\nExecMainStatus={code}\n')
+                self.assertFalse(row['ok'])
+                self.assertEqual(row['observation'], 'failed')
+
+    def test_missing_invalid_or_duplicate_fields(self):
+        valid = ('ActiveState=active\nSubState=exited\n'
+                 'Result=success\nExecMainStatus=0\n')
+        for text in ('', valid.replace('ExecMainStatus=0\n', ''),
+                     valid + 'Result=success\n', valid.replace('Status=0', 'Status=x'),
+                     valid.replace('Result=success', 'Result='), 'x' * 16385):
+            with self.subTest(length=len(text)):
+                row = self._observe(text)
+                self.assertFalse(row['ok'])
+                self.assertEqual(row['observation'], 'unknown')
+
+    def test_command_failure(self):
+        self.assertNotIn('private detail', self._observe('', 1)['detail'])
+        with patch.object(status, 'run', side_effect=status.CommandError('secret')):
+            row = status.restore_service_state()
+        self.assertFalse(row['ok'])
+        self.assertNotIn('secret', row['detail'])

@@ -12,22 +12,31 @@ RESTORE_UNIT = "pve-toolkit-sriov-restore.service"
 
 
 def restore_service_state() -> dict:
-    """Return stable oneshot service state without treating inactive as failure."""
-    result = run(_show_command(), check=False)
-    if result.returncode != 0:
-        return _unavailable_state(result.stderr or result.stdout)
-    values = _parse_properties(result.stdout)
-    status = _integer(values.get("ExecMainStatus"))
-    result_name = str(values.get("Result") or "").strip()
-    failed = result_name not in {"", "success"} or status not in {None, 0}
+    """Distinguish completed, failed and unconfirmed oneshot observations."""
+    try:
+        result = run(_show_command(), check=False, timeout=5)
+        if result.returncode != 0:
+            return _unavailable_state("systemctl show failed")
+        values = _parse_properties(result.stdout)
+    except (CommandError, ValueError, TypeError, OSError):
+        return _unavailable_state("Boot restore service observation unavailable")
+    status = _integer(values["ExecMainStatus"])
+    if status is None or status < 0 or not all(values.values()):
+        return _unavailable_state("Boot restore service properties invalid")
+    active, sub, result_name = (values[key] for key in
+                                ("ActiveState", "SubState", "Result"))
+    failed = active == "failed" or result_name != "success" or status != 0
+    completed = not failed and active == "active" and sub == "exited"
+    observation = "failed" if failed else "completed" if completed else "unconfirmed"
     return {
         "available": True,
-        "ok": not failed,
-        "active_state": values.get("ActiveState", "unknown"),
-        "sub_state": values.get("SubState", "unknown"),
-        "result": result_name or "unknown",
+        "ok": completed,
+        "observation": observation,
+        "active_state": active,
+        "sub_state": sub,
+        "result": result_name,
         "exec_main_status": status,
-        "detail": _detail(values, failed),
+        "detail": _detail(values, observation),
     }
 
 
@@ -121,11 +130,17 @@ def _show_command() -> list[str]:
 
 def _parse_properties(text: str) -> dict[str, str]:
     """Parse KEY=VALUE output from systemctl show."""
+    required = {"ActiveState", "SubState", "Result", "ExecMainStatus"}
+    if not isinstance(text, str) or len(text) > 16384:
+        raise ValueError("Invalid systemd observation")
     values = {}
-    for line in (text or "").splitlines():
+    for line in text.splitlines():
         key, sep, value = line.partition("=")
-        if sep:
-            values[key] = value
+        if not sep or key not in required or key in values:
+            raise ValueError("Invalid or duplicate systemd property")
+        values[key] = value
+    if values.keys() != required:
+        raise ValueError("Missing systemd properties")
     return values
 
 
@@ -137,13 +152,13 @@ def _integer(value: str | None) -> int | None:
         return None
 
 
-def _detail(values: dict[str, str], failed: bool) -> str:
+def _detail(values: dict[str, str], observation: str) -> str:
     """Build a concise user-facing service result."""
     active = values.get("ActiveState", "unknown")
     sub = values.get("SubState", "unknown")
     result = values.get("Result", "unknown")
     status = values.get("ExecMainStatus", "unknown")
-    prefix = "failed" if failed else "OK"
+    prefix = observation
     return f"{prefix}: {active}/{sub}, Result={result}, ExecMainStatus={status}"
 
 
@@ -153,6 +168,7 @@ def _unavailable_state(message: str) -> dict:
     return {
         "available": False,
         "ok": False,
+        "observation": "unknown",
         "active_state": "unknown",
         "sub_state": "unknown",
         "result": "unavailable",

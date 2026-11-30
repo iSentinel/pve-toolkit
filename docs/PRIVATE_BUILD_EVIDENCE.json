@@ -8,8 +8,8 @@
     },
     {
       "package": "pve-toolkit-sriov",
-      "sha256": "0ac4db066e6739efe735fe9cfdd223b5ec740e4fa35b0978def05c7f9d4111e1",
-      "bytes": 143104,
+      "sha256": "5a20b9b42479efcc993f55195227ae1d331a2bc4fce75a2b46fd92b6831e9df1",
+      "bytes": 143284,
       "reproducible": true
     },
     {

@@ -1,0 +1,26 @@
+{
+  "stage": "96B-D4A",
+  "base": "8d83d6f",
+  "python_tests": 645,
+  "python_files": 88,
+  "python_subtests": 324,
+  "javascript_tests": 97,
+  "groups": {
+    "sriov": 134,
+    "vnvme_cgroup": 109,
+    "timesync_performance_listener": 125,
+    "common_1": 124,
+    "common_2": 146,
+    "installer": 7
+  },
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "package_hash_agreement": true,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "source_audit": "structural only",
+  "hardware_qualified": false,
+  "start_enforcement_qualified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

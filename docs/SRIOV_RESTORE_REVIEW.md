@@ -80,3 +80,10 @@ claim of external-writer exclusion, crash safety or live boot qualification.
 ## Stage 96B-D4 — initial boot review
 
 The SR-IOV oneshot is ordered before `pve-guests.service` and wanted by multi-user.target. Ordering alone does not require the guest service to fail if restore fails. Investigate a scoped policy for guests actually using affected PF/VFs, without introducing an unqualified global guest-start dependency. Verify native startup paths, manual starts, service restart, retained intent after reboot, and no unrelated guest disruption on an isolated lab. No live action or boot dependency change performed.
+
+## Stage 96B-D4A — boot failure observation and impact model
+
+- Require complete unique systemd properties and successful active/exited oneshot; inactive/activating are unconfirmed, failures and unavailable responses cannot show completion. Five-second command deadline; this is not a bound on captured bytes. Service completion is not hardware verification.
+- Development-only `tools/sriov_boot_impact.py` compares normalized current and retained VF identities against externally resolved guest PCI scope. Incomplete affected PF scope or unresolved guest mapping remains unknown. The model grants neither start nor release authority, and does not establish freshness or native mapping resolution. No boot unit, guest config or hook changed.
+- Installed PVE 9.3.1 inspected read-only: pve-guests runs native startall, which invokes QEMU/LXC start and logs individual worker failures. QEMU vm_start_nolock calls configured pre-start hook with stop_on_error after some config updates and before QEMU launch. GuestHelpers resolves a snippets volid, activates its storage and executes the script; its legacy unknown-phase exception is a bypass to avoid. One configured hookscript field, so do not overwrite or adopt existing hooks.
+- D4B remains open: explicit hook ownership and installation admission, native resolution of actual/ pending/mapped PCI config, migration/HA/manual start and race coverage, per-PF boot recovery durability, no unrelated VM disruption. No claims of actual startup enforcement or hardware qualification.
