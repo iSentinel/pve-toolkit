@@ -1,0 +1,5 @@
+#!/bin/bash
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+[ "${1:-}" = abort-install ] && exit 0
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2

@@ -1,0 +1,17 @@
+[Unit]
+Description=SR-IOV Proxmox integration daemon
+After=pve-cluster.service
+Wants=pve-cluster.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/pve-toolkit-sriov
+ExecStart=/usr/bin/pve-toolkit-sriovd --host 127.0.0.1 --port $PVETK_SRIOV_PORT
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=no
+PrivateTmp=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

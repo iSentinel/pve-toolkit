@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+PYTHONPATH=/usr/lib/pve-toolkit-vnvme/engine${PYTHONPATH:+:$PYTHONPATH} \
+    exec /usr/bin/python3 -m pve_toolkit_vnvme.qualification "$@"

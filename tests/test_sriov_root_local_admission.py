@@ -1,0 +1,193 @@
+"""Root-local admission tests using only disposable state and mocked hardware."""
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from test_sriov_retired_diagnostics import jobs
+from pve_toolkit_sriov import backups, cli, ctl, reboot_state, service, workflow
+from pve_toolkit_sriov import writer_lock
+
+
+class RootLocalAdmission(unittest.TestCase):
+    """Exercise CLI entry points without real host changes."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.directory = self.root / 'jobs'
+        self.directory.mkdir(mode=0o700)
+        self.manager = jobs.JobManager(self.directory)
+        self.addCleanup(self.manager.executor.shutdown)
+        self.stack = contextlib.ExitStack()
+        self.addCleanup(self.stack.close)
+        for module, name, value in (
+            (jobs, 'JOB_DIR', self.directory),
+            (writer_lock, 'LOCK_PATH', self.root / 'writer.lock'),
+            (writer_lock, 'PUBLICATION_MARKER', self.manager.marker),
+            (reboot_state, 'RECOVERY_MARKER', self.root / 'recovery.json'),
+            (backups, 'BACKUP_DIR', self.root / 'backups'),
+        ):
+            self.stack.enter_context(patch.object(module, name, value))
+        self.args = ctl.build_parser().parse_args(
+            ['apply', '0000:01:00.0', '--vfs', '4'])
+
+    def record(self, number, state='success'):
+        """Write one fixture record with an independent identifier."""
+        job = jobs.Job(f'{number:032x}', 'adapter-apply', 'root@pam',
+                       state, '2026-11-29', '2026-11-29')
+        self.manager._save(job)
+
+    def assert_held(self):
+        """Neither apply planning nor boot restore may run while held."""
+        with patch.object(ctl, 'build_plan') as plan, \
+             patch.object(ctl, 'restore_all') as restore:
+            with self.assertRaises(RuntimeError):
+                ctl._dispatch(self.args)
+            with self.assertRaises(RuntimeError):
+                ctl._restore_cli()
+            plan.assert_not_called()
+            restore.assert_not_called()
+
+    def test_old_unresolved_job_blocks_both_paths(self):
+        self.record(0, 'running')
+        for number in range(1, 52):
+            self.record(number)
+        self.assert_held()
+
+    def test_malformed_record_blocks_both_paths(self):
+        (self.directory / ('a' * 32 + '.json')).write_text('invalid')
+        self.assert_held()
+
+    def test_publication_and_recovery_markers_block(self):
+        for marker in (self.manager.marker, reboot_state.RECOVERY_MARKER,
+                       backups.BACKUP_DIR / 'restore-intent.json'):
+            marker.parent.mkdir(exist_ok=True)
+            marker.symlink_to('/nonexistent')
+            self.assert_held()
+            self.assertTrue(marker.is_symlink())
+            marker.unlink()
+
+    def test_apply_plans_and_executes_inside_lock(self):
+        self.record(1)
+        plan = Mock()
+        result = ctl.ApplyResult('0000:01:00.0', 'eth0', False, False, False,
+                                 'fixture result')
+        def check_lock(value):
+            self.assertTrue(getattr(writer_lock._LOCAL, 'held', {}))
+            return value
+        with patch.object(ctl, 'build_plan', side_effect=lambda _: check_lock(plan)), \
+             patch.object(ctl, 'apply_plan', side_effect=lambda _: check_lock(result)):
+            self.assertEqual(ctl._dispatch(self.args), {**result.to_dict(), 'ok': True})
+        self.assertFalse(getattr(writer_lock._LOCAL, 'held', {}))
+
+    def test_clean_boot_restore_keeps_existing_callback(self):
+        self.directory.rmdir()
+        with patch.object(ctl, 'restore_all', return_value={'ok': True}) as restore:
+            self.assertEqual(ctl._restore_cli(), {'ok': True})
+            restore.assert_called_once_with()
+        self.assertFalse(self.directory.exists())
+
+    def test_read_only_plan_not_held(self):
+        self.manager.marker.touch()
+        args = ctl.build_parser().parse_args(['plan', '0000:01:00.0', '--vfs', '4'])
+        with patch.object(ctl, 'build_plan') as plan:
+            plan.return_value.to_dict.return_value = {'plan': True}
+            self.assertEqual(ctl._dispatch(args), {'plan': True})
+
+    def test_retired_entrypoints_preserve_evidence(self):
+        marker = self.root / 'reboot.json'
+        marker.write_text('retained')
+        with patch.object(reboot_state, 'REBOOT_MARKER', marker):
+            for function, args in (
+                (cli._run_selected_mode, (Mock(),)),
+                (workflow.run_interactive, ()),
+                (workflow.run_noninteractive, ([],)),
+                (service.create_service, (Mock(),)),
+                (service.remove_service, ('eth0',)),
+                (reboot_state.clear_reboot_required, ()),
+            ):
+                with self.assertRaises(RuntimeError):
+                    function(*args)
+        self.assertEqual(marker.read_text(), 'retained')
+
+    def test_main_reports_hold_as_failure(self):
+        self.manager.marker.touch()
+        with patch.object(sys, 'argv', ['sriovctl', 'restore']), \
+             patch.object(ctl.os, 'geteuid', return_value=0), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(SystemExit) as exc:
+                ctl.main()
+        self.assertEqual(exc.exception.code, 1)
+        self.assertIn('"ok": false', output.getvalue())
+
+    def test_success_clears_only_own_intent(self):
+        def restore():
+            self.assertEqual(self.manager.marker.read_text(),
+                             'root-local:restore-all\n')
+            with writer_lock.mutation_lock():
+                pass
+            return {'ok': True}
+        with patch.object(ctl, 'restore_all', side_effect=restore):
+            self.assertEqual(ctl._restore_cli(), {'ok': True})
+        self.assertFalse(self.manager.marker.exists())
+
+    def test_partial_restore_retains_intent(self):
+        with patch.object(ctl, 'restore_all', return_value={'ok': False}):
+            self.assertEqual(ctl._restore_cli(), {'ok': False})
+        self.assertTrue(self.manager.marker.exists())
+        self.assert_held()
+
+    def test_exception_and_invalid_outcome_retain_intent(self):
+        with patch.object(ctl, 'restore_all', side_effect=OSError('fixture')):
+            with self.assertRaises(OSError):
+                ctl._restore_cli()
+        self.assertTrue(self.manager.marker.exists())
+        self.manager.marker.unlink()  # fixture reset, not application behavior
+        with patch.object(ctl, 'restore_all', return_value={'ok': 1}):
+            with self.assertRaises(jobs.JobPublicationError):
+                ctl._restore_cli()
+        self.assertTrue(self.manager.marker.exists())
+
+    def test_intent_fsync_failure_precedes_callback(self):
+        with patch.object(jobs.os, 'fsync', side_effect=OSError('fixture')), \
+             patch.object(ctl, 'restore_all') as restore:
+            with self.assertRaises(OSError):
+                ctl._restore_cli()
+        restore.assert_not_called()
+        self.assertTrue(self.manager.marker.exists())
+
+    def test_intent_requires_default_lock(self):
+        callback = Mock(return_value={'ok': True})
+        with self.assertRaises(RuntimeError):
+            jobs.execute_root_local_intent('restore-all', callback)
+        callback.assert_not_called()
+        self.assertFalse(self.manager.marker.exists())
+
+    def test_real_process_exit_retains_intent(self):
+        code = (
+            'import os, sys\nfrom pathlib import Path\n'
+            'from pve_toolkit_sriov import jobs, writer_lock\n'
+            'root=Path(sys.argv[1])\n'
+            'writer_lock.LOCK_PATH=root/"writer.lock"\n'
+            'writer_lock.PUBLICATION_MARKER=root/"job-publication.pending"\n'
+            'with writer_lock.mutation_lock():\n'
+            '    jobs.execute_root_local_intent("restore-all", lambda: os._exit(17))\n'
+        )
+        env = dict(os.environ, PYTHONPATH=str(Path(jobs.__file__).parents[1]),
+                   PYTHONDONTWRITEBYTECODE='1')
+        result = subprocess.run([sys.executable, '-c', code, str(self.root)],
+                                env=env, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 17, result.stderr.decode())
+        self.assertEqual(self.manager.marker.read_text(), 'root-local:restore-all\n')
+        other = jobs.JobManager(self.directory)
+        self.addCleanup(other.executor.shutdown)
+        other.reconcile()
+        self.assertTrue(other.publication_failed)
+        self.assert_held()

@@ -1,0 +1,10 @@
+{
+  "debian_major": 13,
+  "flavor": "pve9",
+  "pve_max_exclusive": "10.0",
+  "pve_min": "9.3",
+  "qemu_majors": [
+    10,
+    11
+  ]
+}

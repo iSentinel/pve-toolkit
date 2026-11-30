@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/python3 /usr/share/pve-toolkit-addon-qa/qualification/tools/pve_toolkit_qa_automation.py "$@"

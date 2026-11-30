@@ -1,0 +1,52 @@
+{
+  "payload_verified": true,
+  "file_collisions": 0,
+  "unique_files": 286,
+  "packages": [
+    {
+      "package": "pve-toolkit-core",
+      "files": 89,
+      "conffiles": 1,
+      "sha256": "e0191085beaca5522e76b1fa37cc5d7ea74a4fcfcfaffcd4f29ee78b991e94c7",
+      "bytes": 204576
+    },
+    {
+      "package": "pve-toolkit-sriov",
+      "files": 79,
+      "conffiles": 1,
+      "sha256": "b3bc1175fe8ab030d4ac1dc8212ee34eafecfefe79eade4ddeca8d83ebd40b22",
+      "bytes": 140568
+    },
+    {
+      "package": "pve-toolkit-storage",
+      "files": 9,
+      "conffiles": 0,
+      "sha256": "88f83236318eb8454c27f8eebfc7628c82ca6df492d9ebf298f7297f31d604ed",
+      "bytes": 9436
+    },
+    {
+      "package": "pve-toolkit-timesync",
+      "files": 33,
+      "conffiles": 1,
+      "sha256": "64e005b47d0d69ac8186c0a31e3c9d2e26b42a3ef1d1cec554fb8c4268946985",
+      "bytes": 73792
+    },
+    {
+      "package": "pve-toolkit-vnvme",
+      "files": 29,
+      "conffiles": 0,
+      "sha256": "38f7204ea121bb1323a86e303566c49ae9f5092b0da682195436dcf9d6440544",
+      "bytes": 82460
+    },
+    {
+      "package": "pve-toolkit-addon-qa",
+      "files": 47,
+      "conffiles": 0,
+      "sha256": "f6d966ecf6313fc49eb18a7f78b6ef1538cfca403c1922ab20035c0c08e61f3c",
+      "bytes": 87680
+    }
+  ],
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "archives_retained": false
+}

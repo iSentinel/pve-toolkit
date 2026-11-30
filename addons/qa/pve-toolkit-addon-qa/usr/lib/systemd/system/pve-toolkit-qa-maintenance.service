@@ -1,0 +1,6 @@
+[Unit]
+Description=Repair stale PVE Toolkit QA jobs
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/pve-toolkit-addon-qa maintenance
+TimeoutStartSec=45

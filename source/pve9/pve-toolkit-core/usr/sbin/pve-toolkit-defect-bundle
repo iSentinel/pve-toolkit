@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+PYTHONPATH=/usr/share/pve-toolkit${PYTHONPATH:+:$PYTHONPATH} \
+    exec /usr/bin/python3 -m defect_bundle "$@"

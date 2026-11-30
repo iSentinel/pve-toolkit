@@ -1,0 +1,118 @@
+/* PVE Virtual NVMe Manager - theme-safe semantic UI styles. */
+
+.vnvme-status-box {
+    padding: 8px 10px;
+    border: 1px solid #9aa0a6;
+    border-radius: 2px;
+    color: #202124;
+    background: #f5f5f5;
+    color: CanvasText;
+    background: Canvas;
+    border-color: color-mix(in srgb, CanvasText 28%, Canvas 72%);
+}
+
+.vnvme-status-info {
+    color: #183a5a;
+    background: #e8f1fb;
+    border-color: #7aa7d8;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.vnvme-status-warning {
+    color: #3f3200;
+    background: #fff3cd;
+    border-color: #d6b656;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 82%, #ffb300 18%);
+    border-color: color-mix(in srgb, CanvasText 30%, #ffb300 70%);
+}
+
+.vnvme-status-error {
+    color: #5f1119;
+    background: #f8d7da;
+    border-color: #c56d75;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 84%, #d32f2f 16%);
+    border-color: color-mix(in srgb, CanvasText 28%, #d32f2f 72%);
+}
+
+.vnvme-status-success {
+    color: #244b22;
+    background: #dff0d8;
+    border-color: #7ca66e;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #2e7d32 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #2e7d32 70%);
+}
+
+.vnvme-status-muted {
+    color: #5f6368;
+    color: color-mix(in srgb, CanvasText 62%, Canvas 38%);
+}
+
+.vnvme-status-loading {
+    color: #183a5a;
+    background: #e8f1fb;
+    border-color: #7aa7d8;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 88%, #1976d2 12%);
+    border-color: color-mix(in srgb, CanvasText 28%, #1976d2 72%);
+}
+
+.vnvme-status-box a,
+.vnvme-status-box a:visited,
+.vnvme-status-box a:focus,
+.vnvme-status-box a:hover {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.vnvme-status-inline {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid;
+    border-radius: 2px;
+    line-height: 1.4;
+}
+
+.vnvme-result-row {
+    margin: 4px 0;
+    padding: 5px 7px;
+    border: 1px solid;
+    border-radius: 2px;
+}
+
+.vnvme-pre {
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    padding: 8px;
+    border: 1px solid #9aa0a6;
+    border-radius: 2px;
+    color: #202124;
+    background: #f5f5f5;
+    color: CanvasText;
+    background: Canvas;
+    border-color: color-mix(in srgb, CanvasText 28%, Canvas 72%);
+}
+
+.vnvme-pre-scroll {
+    max-height: 420px;
+    overflow: auto;
+}
+
+.vnvme-dialog-lead {
+    margin-bottom: 12px;
+}
+
+.vnvme-log-text textarea {
+    font-family: monospace;
+}
+
+.x-grid-item-selected .vnvme-status-inline,
+.x-grid-item-over .vnvme-status-inline {
+    outline: 1px solid #7f878e;
+    outline: 1px solid color-mix(in srgb, CanvasText 35%, transparent 65%);
+    outline-offset: 1px;
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -eu
+case "${1:-}" in
+ remove|deconfigure|upgrade|failed-upgrade)
+  /usr/sbin/pve-toolkit-addon-qa removal-check
+  if [ -d /run/systemd/system ]; then
+   deb-systemd-invoke stop pve-toolkit-qa-maintenance.timer
+  fi ;;
+esac
+exit 0

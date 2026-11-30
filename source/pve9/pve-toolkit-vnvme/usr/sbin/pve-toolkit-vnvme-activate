@@ -1,0 +1,60 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Getopt::Long qw(GetOptions);
+use JSON::PP qw(encode_json);
+use PVE::VirtualNVMe::Activation;
+use PVE::VirtualNVMe::Log qw(log_event);
+
+my ($all, $vmid, $json, @slots) = (0, undef, 0);
+GetOptions('all' => \$all, 'vmid=i' => \$vmid, 'slot=s@' => \@slots, 'json' => \$json)
+    or die "usage: pve-toolkit-vnvme-activate --all | --vmid <id> [--slot unusedN ...] [--json]\n";
+die "usage: pve-toolkit-vnvme-activate --all | --vmid <id> [--slot unusedN ...] [--json]\n"
+    if (!$all && !defined($vmid)) || ($all && defined($vmid));
+
+my $result;
+my $mode = $all ? 'all' : 'vm';
+log_event(
+    'INFO', 'activation.start', component => 'activation', action => 'activate-backing',
+    mode => $mode, (defined($vmid) ? (vmid => 0 + $vmid) : ()),
+);
+my $ok = eval {
+    if ($all) {
+        die "--slot cannot be combined with --all\n" if @slots;
+        $result = PVE::VirtualNVMe::Activation::activate_all_local();
+    } else {
+        my $activation = @slots
+            ? PVE::VirtualNVMe::Activation::activate_slots($vmid, \@slots)
+            : PVE::VirtualNVMe::Activation::activate_vm($vmid);
+        $result = { status => 'ok', vmid => "$vmid", %{$activation} };
+    }
+    1;
+};
+if (!$ok) {
+    my $error = $@;
+    log_event(
+        'ERROR', 'activation.error', component => 'activation', action => 'activate-backing',
+        mode => $mode, (defined($vmid) ? (vmid => 0 + $vmid) : ()),
+        error => "$error",
+    );
+    die $error;
+}
+log_event(
+    (($result->{status} // 'ok') eq 'error' ? 'ERROR' : 'INFO'),
+    'activation.finish', component => 'activation', action => 'activate-backing', mode => $mode,
+    (defined($vmid) ? (vmid => 0 + $vmid) : ()),
+    status => ($result->{status} // 'ok'),
+);
+if ($json) {
+    print encode_json($result) . "\n";
+} else {
+    if ($all) {
+        for my $item (@{$result->{results}}) {
+            my $count = $item->{activated} // 0;
+            print "VM $item->{vmid}: $item->{status}, activated=$count\n";
+        }
+    } else {
+        print "VM $vmid: activated=$result->{activated}\n";
+    }
+}
+exit(($result->{status} // 'ok') eq 'error' ? 1 : 0);

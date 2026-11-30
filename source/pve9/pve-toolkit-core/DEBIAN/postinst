@@ -1,0 +1,53 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+case "${1:-configure}" in
+ configure|triggered) ;;
+ abort-remove|abort-deconfigure)
+  /usr/sbin/pve-toolkit-pve-refresh
+  exit 0 ;;
+ *) exit 0 ;;
+esac
+# Clear only bytecode owned by this DEB before any Suite module import.
+/usr/bin/py3clean -p pve-toolkit-core
+/usr/bin/python3 /usr/share/pve-toolkit/runtime_check.py --package pve-toolkit-core
+# shellcheck disable=SC2034  # consumed by sourced service_helpers.sh
+PVETK_UPGRADE=no
+if [ "${1:-configure}" = configure ] && [ -n "${2:-}" ]; then PVETK_UPGRADE=yes; fi
+# shellcheck source=service_helpers.sh
+. /usr/share/pve-toolkit/service_helpers.sh
+
+group=root; getent group adm >/dev/null 2>&1 && group=adm
+install -d -m 0750 -o root -g "$group" /var/log/pve-toolkit
+touch /var/log/pve-toolkit/manager.log
+chown root:"$group" /var/log/pve-toolkit/manager.log
+chmod 0640 /var/log/pve-toolkit/manager.log
+install -d -m 0700 -o root -g root /var/tmp/pve-toolkit-bundles
+install -d -m 0700 -o root -g root /var/tmp/pve-toolkit-bundles/.jobs
+install -d -m 0700 -o root -g root /var/tmp/pve-toolkit-performance
+install -d -m 0700 -o root -g root /var/lib/pve-toolkit
+logrotate -d /etc/logrotate.d/pve-toolkit >/dev/null 2>&1
+pvetk_daemon_reload
+if [ "$PVETK_UPGRADE" = yes ]; then
+    # Core Perl/runtime modules can change even when the marker blocks in PVE
+    # files are byte-identical. Refresh without a service action, then restart
+    # workers once so the new route table and runtime code are guaranteed live.
+    if ! /usr/sbin/pve-toolkit-pve-refresh --no-restart; then
+        if [ "${1:-}" = triggered ]; then
+            echo 'PVE Toolkit integration refresh failed; hooks may be absent after the PVE package update; runtime protection must be checked before using Virtual NVMe. Check pve-toolkit-pve-refresh --dry-run and reapply after resolving anchor drift.' >&2
+            exit 1
+        fi
+        exit 1
+    fi
+    pvetk_defer_pve_refresh pvedaemon.service pveproxy.service
+else
+    if ! pvetk_refresh; then
+        [ "${1:-}" = triggered ] || exit 1
+        echo 'PVE Toolkit triggered refresh failed; hooks may be absent after the PVE package update; check runtime protection before using Virtual NVMe. Run pve-toolkit-pve-refresh after resolving anchor drift.' >&2
+        exit 1
+    fi
+fi
+/usr/bin/python3 /usr/share/pve-toolkit/module_inventory.py --record >/dev/null
+exit 0

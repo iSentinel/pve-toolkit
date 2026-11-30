@@ -1,0 +1,21 @@
+{
+  "python": 0,
+  "python_count": 537,
+  "python_seconds": 55.344,
+  "js": 0,
+  "js_count": 93,
+  "python_ast": 217,
+  "js_syntax": 47,
+  "timesync_package_tests": 0,
+  "timesync_package_count": 12,
+  "build": 0,
+  "payload": 0,
+  "refusal": 0,
+  "upstream": 0,
+  "external_identity_policy_findings": 0,
+  "external_python_count": 64,
+  "external_js_count": 4,
+  "payload_identical_to_input": true,
+  "working_tree_regression": true,
+  "git_export_audit_required": true
+}

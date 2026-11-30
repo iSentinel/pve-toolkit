@@ -1,0 +1,750 @@
+/* PVE Toolkit shared semantic styling */
+.pvetk-suite-page{padding:4px;color:CanvasText}.pvetk-suite-cards{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}.pvetk-suite-module-card{box-sizing:border-box;min-width:260px;max-width:360px;flex:1;padding:14px;border:1px solid #9a9a9a;border-radius:3px;background:#f7f7f7;color:#222}.pvetk-suite-module-title{font-size:16px;font-weight:600;margin-bottom:8px}.pvetk-suite-module-state{font-weight:600;margin-bottom:6px}.pvetk-suite-module-desc{opacity:.82}.pvetk-suite-status{padding:9px 12px;border:1px solid;border-radius:3px;color:#222;background:#eef4fb;border-color:#6b8fb5}.pvetk-suite-status-warning{background:#fff3cd;border-color:#d6b656;color:#3f3200}.pvetk-suite-status-error{background:#fde7e9;border-color:#c62828;color:#6d1717}.pvetk-suite-status-info,.pvetk-suite-status-loading{background:#e8f1fb;border-color:#1976d2;color:#133e69}.pvetk-suite-status-success{background:#e8f5e9;border-color:#2e7d32;color:#1f5d24}.pvetk-suite-mono{font-family:monospace;white-space:pre-wrap;word-break:break-word}
+@supports (background:color-mix(in srgb,Canvas 90%,#fff 10%)){.pvetk-suite-module-card{background:Canvas;color:CanvasText;border-color:color-mix(in srgb,CanvasText 28%,Canvas 72%)}.pvetk-suite-status{color:CanvasText}.pvetk-suite-status-warning{background:color-mix(in srgb,Canvas 82%,#ffb300 18%);border-color:color-mix(in srgb,CanvasText 30%,#ffb300 70%)}.pvetk-suite-status-error{background:color-mix(in srgb,Canvas 84%,#d32f2f 16%);border-color:color-mix(in srgb,CanvasText 28%,#d32f2f 72%)}.pvetk-suite-status-info,.pvetk-suite-status-loading{background:color-mix(in srgb,Canvas 86%,#1976d2 14%);border-color:color-mix(in srgb,CanvasText 30%,#1976d2 70%)}.pvetk-suite-status-success{background:color-mix(in srgb,Canvas 86%,#2e7d32 14%);border-color:color-mix(in srgb,CanvasText 30%,#2e7d32 70%)}}
+
+/* PVE Toolkit Storage Initiator Manager semantic styles for PVE light/dark themes. */
+.pve-toolkit-status-box {
+    padding: 8px 12px;
+    border: 1px solid #8a8a8a;
+    border-radius: 2px;
+    color: #202020;
+    background: #f3f3f3;
+    color: CanvasText;
+    background: Canvas;
+}
+
+.pve-toolkit-status-info {
+    color: #163a5f;
+    background: #e8f3ff;
+    border-color: #7aa7d2;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.pve-toolkit-status-warning {
+    color: #3f3200;
+    background: #fff3cd;
+    border-color: #d6b656;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 82%, #ffb300 18%);
+    border-color: color-mix(in srgb, CanvasText 30%, #ffb300 70%);
+}
+
+.pve-toolkit-status-error {
+    color: #5f1515;
+    background: #fdeaea;
+    border-color: #c85a5a;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 84%, #d32f2f 16%);
+    border-color: color-mix(in srgb, CanvasText 28%, #d32f2f 72%);
+}
+
+.pve-toolkit-status-success {
+    color: #17451a;
+    background: #eaf6eb;
+    border-color: #6ca66f;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #2e7d32 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #2e7d32 70%);
+}
+
+.pve-toolkit-status-muted {
+    color: #666666;
+    color: color-mix(in srgb, CanvasText 62%, Canvas 38%);
+}
+
+.pve-toolkit-status-box a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+/* Theme-safe semantic styles for the Proxmox Time Sync plugin. */
+.pvetk-timesync-page {
+    box-sizing: border-box;
+    max-width: 980px;
+    padding: 16px;
+}
+
+.pvetk-timesync-page-compact {
+    padding: 12px;
+}
+
+.pvetk-timesync-section-gap {
+    margin-top: 18px;
+}
+
+.pvetk-timesync-note-gap {
+    margin-top: 16px;
+}
+
+.pvetk-timesync-scroll-detail {
+    max-height: 560px;
+    overflow: auto;
+}
+
+.pvetk-timesync-detail-table {
+    width: 100%;
+}
+
+.pvetk-timesync-status-box,
+.pvetk-timesync-status-badge {
+    border: 1px solid;
+    border-radius: 2px;
+    box-sizing: border-box;
+}
+
+.pvetk-timesync-status-box {
+    margin: 8px 0;
+    padding: 10px 12px;
+}
+
+.pvetk-timesync-status-badge {
+    display: inline-block;
+    max-width: 100%;
+    padding: 1px 6px;
+    white-space: normal;
+}
+
+/* Static fallbacks come first; modern browsers override them below. */
+.pvetk-timesync-status-warning {
+    color: #3f3200;
+    background: #fff3cd;
+    border-color: #d6b656;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 82%, #ffb300 18%);
+    border-color: color-mix(in srgb, CanvasText 30%, #ffb300 70%);
+}
+
+.pvetk-timesync-status-error {
+    color: #5f1616;
+    background: #f8d7da;
+    border-color: #c85a63;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 84%, #d32f2f 16%);
+    border-color: color-mix(in srgb, CanvasText 28%, #d32f2f 72%);
+}
+
+.pvetk-timesync-status-success {
+    color: #164b22;
+    background: #d4edda;
+    border-color: #5a9b68;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #2e7d32 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #2e7d32 70%);
+}
+
+.pvetk-timesync-status-info {
+    color: #0c4652;
+    background: #d1ecf1;
+    border-color: #5c99a5;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.pvetk-timesync-status-loading {
+    color: #0c4652;
+    background: #d1ecf1;
+    border-color: #5c99a5;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.pvetk-timesync-status-muted {
+    color: #5f6368;
+    color: GrayText;
+    color: color-mix(in srgb, CanvasText 62%, Canvas 38%);
+}
+
+.pvetk-timesync-status-box a,
+.pvetk-timesync-status-badge a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.x-grid-item-selected .pvetk-timesync-status-badge,
+.x-grid-item-focused .pvetk-timesync-status-badge {
+    outline: 1px solid currentColor;
+    outline-offset: 1px;
+}
+
+.pvetk-timesync-log-field textarea,
+.pvetk-timesync-log-field .x-form-text {
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.pvetk-timesync-help-block p:first-child {
+    margin-top: 0;
+}
+
+.pvetk-timesync-help-block p:last-child {
+    margin-bottom: 0;
+}
+
+.pvetk-timesync-download-frame {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* PVE Virtual NVMe Manager - theme-safe semantic UI styles. */
+
+.vnvme-status-box {
+    padding: 8px 10px;
+    border: 1px solid #9aa0a6;
+    border-radius: 2px;
+    color: #202124;
+    background: #f5f5f5;
+    color: CanvasText;
+    background: Canvas;
+    border-color: color-mix(in srgb, CanvasText 28%, Canvas 72%);
+}
+
+.vnvme-status-info {
+    color: #183a5a;
+    background: #e8f1fb;
+    border-color: #7aa7d8;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.vnvme-status-warning {
+    color: #3f3200;
+    background: #fff3cd;
+    border-color: #d6b656;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 82%, #ffb300 18%);
+    border-color: color-mix(in srgb, CanvasText 30%, #ffb300 70%);
+}
+
+.vnvme-status-error {
+    color: #5f1119;
+    background: #f8d7da;
+    border-color: #c56d75;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 84%, #d32f2f 16%);
+    border-color: color-mix(in srgb, CanvasText 28%, #d32f2f 72%);
+}
+
+.vnvme-status-success {
+    color: #244b22;
+    background: #dff0d8;
+    border-color: #7ca66e;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #2e7d32 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #2e7d32 70%);
+}
+
+.vnvme-status-muted {
+    color: #5f6368;
+    color: color-mix(in srgb, CanvasText 62%, Canvas 38%);
+}
+
+.vnvme-status-loading {
+    color: #183a5a;
+    background: #e8f1fb;
+    border-color: #7aa7d8;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 88%, #1976d2 12%);
+    border-color: color-mix(in srgb, CanvasText 28%, #1976d2 72%);
+}
+
+.vnvme-status-box a,
+.vnvme-status-box a:visited,
+.vnvme-status-box a:focus,
+.vnvme-status-box a:hover {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.vnvme-status-inline {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid;
+    border-radius: 2px;
+    line-height: 1.4;
+}
+
+.vnvme-result-row {
+    margin: 4px 0;
+    padding: 5px 7px;
+    border: 1px solid;
+    border-radius: 2px;
+}
+
+.vnvme-pre {
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    padding: 8px;
+    border: 1px solid #9aa0a6;
+    border-radius: 2px;
+    color: #202124;
+    background: #f5f5f5;
+    color: CanvasText;
+    background: Canvas;
+    border-color: color-mix(in srgb, CanvasText 28%, Canvas 72%);
+}
+
+.vnvme-pre-scroll {
+    max-height: 420px;
+    overflow: auto;
+}
+
+.vnvme-dialog-lead {
+    margin-bottom: 12px;
+}
+
+.vnvme-log-text textarea {
+    font-family: monospace;
+}
+
+.x-grid-item-selected .vnvme-status-inline,
+.x-grid-item-over .vnvme-status-inline {
+    outline: 1px solid #7f878e;
+    outline: 1px solid color-mix(in srgb, CanvasText 35%, transparent 65%);
+    outline-offset: 1px;
+}
+.pvetk-suite-table-wrap{overflow-x:auto;margin-top:8px}.pvetk-suite-table{width:100%;border-collapse:collapse;color:CanvasText}.pvetk-suite-table th,.pvetk-suite-table td{padding:8px 10px;border:1px solid #888;text-align:left;vertical-align:top}.pvetk-suite-table th{font-weight:600;background:rgba(127,127,127,.12)}.pvetk-suite-faded{opacity:.65}
+@supports (border-color:color-mix(in srgb,CanvasText 25%,Canvas 75%)){.pvetk-suite-table th,.pvetk-suite-table td{border-color:color-mix(in srgb,CanvasText 25%,Canvas 75%)}.pvetk-suite-table th{background:color-mix(in srgb,CanvasText 8%,Canvas 92%)}}
+
+/* Dashboard, resource and alert visualization. */
+.pvetk-suite-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}.pvetk-suite-head h2{margin:0 0 5px}.pvetk-suite-head p{margin:0;opacity:.72}.pvetk-suite-head-state{padding-top:3px}.pvetk-suite-dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0 18px}.pvetk-suite-card{box-sizing:border-box;border:1px solid #aaa;border-radius:5px;padding:14px;background:#fafafa;color:#222;min-width:0}.pvetk-suite-card h3{margin:0 0 12px;font-size:15px}.pvetk-suite-span-2{grid-column:span 2}.pvetk-suite-gauges{display:flex;align-items:flex-start;justify-content:space-around;gap:14px;flex-wrap:wrap}.pvetk-suite-gauges-large{margin:8px 0 18px;padding:14px;border:1px solid #aaa;border-radius:5px}.pvetk-suite-gauge-card{text-align:center;min-width:145px}.pvetk-suite-gauge-card small{display:block;margin-top:6px;opacity:.68}.pvetk-suite-gauge{--pvetk-value:0;width:118px;height:118px;margin:0 auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#1976d2 calc(var(--pvetk-value)*1%),#d8dde3 0);position:relative}.pvetk-suite-gauge:after{content:"";position:absolute;width:82px;height:82px;border-radius:50%;background:#fafafa}.pvetk-suite-gauge>div{position:relative;z-index:1;display:flex;flex-direction:column;line-height:1.15}.pvetk-suite-gauge b{font-size:23px}.pvetk-suite-gauge span{font-size:12px;margin-top:4px;opacity:.74}.pvetk-suite-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pvetk-suite-stat-grid>div{border:1px solid #bbb;border-radius:4px;padding:12px}.pvetk-suite-stat-grid b{display:block;font-size:22px}.pvetk-suite-stat-grid span{display:block;margin-top:3px;opacity:.7}.pvetk-suite-badge{display:inline-block;border:1px solid #999;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:600;white-space:nowrap}.pvetk-suite-badge-success{background:#e8f5e9;border-color:#4b8d51;color:#1f5d24}.pvetk-suite-badge-warning{background:#fff3cd;border-color:#c39a26;color:#4b3900}.pvetk-suite-badge-critical{background:#fde7e9;border-color:#bd4d4d;color:#701b1b}.pvetk-suite-badge-info{background:#edf1f5;border-color:#88939e;color:#313942}.pvetk-suite-table-wrap{overflow:auto;max-width:100%}.pvetk-suite-table{width:100%;border-collapse:collapse;font-size:12px}.pvetk-suite-table th,.pvetk-suite-table td{text-align:left;padding:7px 8px;border-bottom:1px solid #ccc;vertical-align:middle}.pvetk-suite-table th{font-weight:600;white-space:nowrap}.pvetk-suite-mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pvetk-suite-mini-card{display:flex;gap:9px;align-items:center;border:1px solid #bbb;border-radius:4px;padding:9px}.pvetk-suite-mini-card i{width:20px;text-align:center;font-size:17px}.pvetk-suite-mini-card b,.pvetk-suite-mini-card span{display:block}.pvetk-suite-mini-card span{font-size:11px;margin-top:2px;opacity:.68}.pvetk-suite-bar-row{display:grid;grid-template-columns:auto minmax(70px,1fr) 42px;align-items:center;gap:7px;min-width:130px}.pvetk-suite-bar{height:8px;border-radius:999px;background:#d8dde3;overflow:hidden}.pvetk-suite-bar i{display:block;height:100%;background:#1976d2;border-radius:999px}.pvetk-suite-alert-summary{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:10px}.pvetk-suite-alert-summary>div{border:1px solid #aeb4bb;border-radius:5px;padding:12px 14px;background:#fafafa}.pvetk-suite-alert-summary b{font-size:24px;display:block}.pvetk-suite-alert-summary span{font-size:12px;opacity:.7}.pvetk-suite-alert-summary .critical{border-color:#bd4d4d}.pvetk-suite-alert-summary .warning{border-color:#c39a26}.pvetk-suite-muted{opacity:.65}.pvetk-suite-progress{height:9px;background:#d8dde3;border-radius:999px;margin:7px 0;overflow:hidden}.pvetk-suite-progress i{display:block;height:100%;background:#1976d2;transition:width .25s ease}
+@media(max-width:1100px){.pvetk-suite-dashboard-grid{grid-template-columns:1fr}.pvetk-suite-span-2{grid-column:span 1}.pvetk-suite-alert-summary{grid-template-columns:repeat(2,minmax(100px,1fr))}}
+@supports (background:color-mix(in srgb,Canvas 90%,#fff 10%)){.pvetk-suite-card,.pvetk-suite-gauges-large,.pvetk-suite-alert-summary>div{background:Canvas;color:CanvasText;border-color:color-mix(in srgb,CanvasText 25%,Canvas 75%)}.pvetk-suite-gauge{background:conic-gradient(#1976d2 calc(var(--pvetk-value)*1%),color-mix(in srgb,CanvasText 14%,Canvas 86%) 0)}.pvetk-suite-gauge:after{background:Canvas}.pvetk-suite-stat-grid>div,.pvetk-suite-mini-card{border-color:color-mix(in srgb,CanvasText 23%,Canvas 77%)}.pvetk-suite-table th,.pvetk-suite-table td{border-color:color-mix(in srgb,CanvasText 18%,Canvas 82%)}.pvetk-suite-bar,.pvetk-suite-progress{background:color-mix(in srgb,CanvasText 15%,Canvas 85%)}.pvetk-suite-badge-info{background:color-mix(in srgb,CanvasText 8%,Canvas 92%);border-color:color-mix(in srgb,CanvasText 28%,Canvas 72%);color:CanvasText}}
+
+/* RRD history, alerts, performance and topology. */
+.pvetk-suite-alert-summary{grid-template-columns:repeat(5,minmax(105px,1fr))}.pvetk-suite-alert-note{margin:9px 0;padding:9px 11px;border:1px solid #aaa;border-radius:4px}.pvetk-suite-history-card{margin-top:12px}.pvetk-suite-history{width:100%;height:auto;min-height:210px;display:block}.pvetk-suite-chart-grid{stroke:#aaa;stroke-width:1;opacity:.28}.pvetk-suite-chart-line{fill:none;stroke-width:2.25;vector-effect:non-scaling-stroke}.pvetk-suite-history-cpu{stroke:#1976d2}.pvetk-suite-history-ram{stroke:#7b1fa2}.pvetk-suite-chart-legend{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:8px 0}.pvetk-suite-chart-legend i{display:inline-block;width:18px;height:3px;margin-right:5px;vertical-align:middle}.pvetk-suite-chart-legend .cpu{background:#1976d2}.pvetk-suite-chart-legend .ram{background:#7b1fa2}.pvetk-suite-perf-stats{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:10px;margin:12px 0}.pvetk-suite-perf-stats>div{border:1px solid #aaa;border-radius:4px;padding:10px}.pvetk-suite-perf-stats b{display:block;font-size:18px}.pvetk-suite-perf-stats span{display:block;font-size:11px;opacity:.68;margin-top:3px}.pvetk-suite-pre{box-sizing:border-box;white-space:pre-wrap;overflow:auto;max-height:430px;padding:10px;border:1px solid #aaa;border-radius:4px;background:#f7f7f7;color:#222}.pvetk-suite-mono{font-family:monospace}.pvetk-topology-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:12px}.pvetk-topology-target{border-top:1px solid #ccc;padding:10px 0}.pvetk-topology-target:first-of-type{border-top:0;padding-top:0}.pvetk-topology-title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:7px}.pvetk-topology-title b{word-break:break-all}.pvetk-topology-path{border-left:3px solid #aaa;padding:7px 9px;margin:6px 0;background:rgba(127,127,127,.06)}
+@media(max-width:1100px){.pvetk-suite-alert-summary{grid-template-columns:repeat(2,minmax(100px,1fr))}.pvetk-suite-perf-stats{grid-template-columns:1fr}.pvetk-topology-grid{grid-template-columns:1fr}}
+@supports (background:color-mix(in srgb,Canvas 90%,#fff 10%)){.pvetk-suite-alert-note,.pvetk-suite-perf-stats>div,.pvetk-suite-pre,.pvetk-topology-target{border-color:color-mix(in srgb,CanvasText 24%,Canvas 76%)}.pvetk-suite-pre{background:color-mix(in srgb,CanvasText 5%,Canvas 95%);color:CanvasText}.pvetk-topology-path{border-left-color:color-mix(in srgb,CanvasText 35%,Canvas 65%);background:color-mix(in srgb,CanvasText 5%,Canvas 95%)}.pvetk-suite-chart-grid{stroke:CanvasText}}
+
+/* ==========================================================================
+   PVE Toolkit 0.1.0 theme-following design tokens.
+   All colours below come from --pvetk-token-*
+   tokens. The light set follows PVE "crisp" and the dark set follows
+   "proxmox-dark". pve-toolkit.js puts pvetk-theme-light or pvetk-theme-dark
+   on <html> from the computed color-scheme, so the "auto" theme works too.
+   Every text/background pair is checked against WCAG 2.x AA (tokens.py).
+   ========================================================================== */
+/* Generated by tokens.py — PVE Toolkit design tokens (light = PVE crisp, dark = proxmox-dark). */
+:root, html.pvetk-theme-light {
+    --pvetk-token-page: #ffffff;
+    --pvetk-token-surface: #ffffff;
+    --pvetk-token-surface-alt: #f7f7f7;
+    --pvetk-token-surface-head: #f0f0f0;
+    --pvetk-token-border: #d0d0d0;
+    --pvetk-token-border-strong: #8a8a8a;
+    --pvetk-token-text: #1f1f1f;
+    --pvetk-token-text-muted: #5c5c5c;
+    --pvetk-token-accent: #3892d4;
+    --pvetk-token-accent-text: #1b65a3;
+    --pvetk-token-track: #e3e6ea;
+    --pvetk-token-hover: #eaf3fb;
+    --pvetk-token-selected: #cfe5f7;
+    --pvetk-token-success-fg: #1d7232;
+    --pvetk-token-success-bg: #e7f5ea;
+    --pvetk-token-success-border: #87c597;
+    --pvetk-token-success-icon: #1e9640;
+    --pvetk-token-warning-fg: #714a00;
+    --pvetk-token-warning-bg: #fff4d4;
+    --pvetk-token-warning-border: #e2b54a;
+    --pvetk-token-warning-icon: #b57600;
+    --pvetk-token-critical-fg: #a3211a;
+    --pvetk-token-critical-bg: #fdecea;
+    --pvetk-token-critical-border: #e39b95;
+    --pvetk-token-critical-icon: #d6342a;
+    --pvetk-token-info-fg: #175a91;
+    --pvetk-token-info-bg: #e8f2fb;
+    --pvetk-token-info-border: #94c1e6;
+    --pvetk-token-info-icon: #2f7fc2;
+    --pvetk-token-neutral-fg: #424242;
+    --pvetk-token-neutral-bg: #efefef;
+    --pvetk-token-neutral-border: #c4c4c4;
+    --pvetk-token-neutral-icon: #6b6b6b;
+    --pvetk-token-danger-bg: #c62f26;
+    --pvetk-token-danger-fg: #ffffff;
+}
+html.pvetk-theme-dark {
+    --pvetk-token-page: #333333;
+    --pvetk-token-surface: #2b2b2b;
+    --pvetk-token-surface-alt: #303030;
+    --pvetk-token-surface-head: #3a3a3a;
+    --pvetk-token-border: #4a4a4a;
+    --pvetk-token-border-strong: #7a7a7a;
+    --pvetk-token-text: #f2f2f2;
+    --pvetk-token-text-muted: #a8a8a8;
+    --pvetk-token-accent: #1a9bea;
+    --pvetk-token-accent-text: #66bfff;
+    --pvetk-token-track: #454545;
+    --pvetk-token-hover: #383f45;
+    --pvetk-token-selected: #2f4a5e;
+    --pvetk-token-success-fg: #86e09e;
+    --pvetk-token-success-bg: #1e3826;
+    --pvetk-token-success-border: #3a7a4b;
+    --pvetk-token-success-icon: #4cc96d;
+    --pvetk-token-warning-fg: #ffd47a;
+    --pvetk-token-warning-bg: #4d3700;
+    --pvetk-token-warning-border: #9a7314;
+    --pvetk-token-warning-icon: #f5b72e;
+    --pvetk-token-critical-fg: #ffa199;
+    --pvetk-token-critical-bg: #4d1a17;
+    --pvetk-token-critical-border: #9a3a33;
+    --pvetk-token-critical-icon: #ff6b5e;
+    --pvetk-token-info-fg: #93ccff;
+    --pvetk-token-info-bg: #163650;
+    --pvetk-token-info-border: #2e6c9c;
+    --pvetk-token-info-icon: #4fb0f5;
+    --pvetk-token-neutral-fg: #d6d6d6;
+    --pvetk-token-neutral-bg: #3d3d3d;
+    --pvetk-token-neutral-border: #5c5c5c;
+    --pvetk-token-neutral-icon: #b0b0b0;
+    --pvetk-token-danger-bg: #b3261e;
+    --pvetk-token-danger-fg: #ffffff;
+}
+html {
+    --pvetk-token-chart-cpu: var(--pvetk-token-accent);
+    --pvetk-token-chart-ram: #c46a00;
+    --pvetk-token-radius: 4px;
+    --pvetk-token-radius-pill: 999px;
+}
+html.pvetk-theme-dark {
+    --pvetk-token-chart-ram: #ffa64d;
+}
+
+/* Legacy variable names used by existing selectors now resolve to tokens. */
+html .pvetk-suite-diagnostics-panel,
+html .pvetk-suite-support-panel {
+    --pvetk-bg: var(--pvetk-token-page);
+    --pvetk-surface: var(--pvetk-token-surface);
+    --pvetk-surface-alt: var(--pvetk-token-surface-alt);
+    --pvetk-table-head: var(--pvetk-token-surface-head);
+    --pvetk-track: var(--pvetk-token-track);
+    --pvetk-primary: var(--pvetk-token-accent);
+    --pvetk-primary-light: var(--pvetk-token-accent-text);
+    --pvetk-info: var(--pvetk-token-info-icon);
+    --pvetk-success: var(--pvetk-token-success-icon);
+    --pvetk-warning: var(--pvetk-token-warning-icon);
+    --pvetk-error: var(--pvetk-token-critical-icon);
+    --pvetk-text: var(--pvetk-token-text);
+    --pvetk-text-muted: var(--pvetk-token-text-muted);
+    --pvetk-border: var(--pvetk-token-border);
+}
+
+/* Page and cards: follow the PVE panel instead of painting a separate dark canvas.
+   Toolbars, tabs and grids are left to the PVE theme on purpose. */
+.pvetk-suite-diagnostics-panel .pvetk-suite-page,
+.pvetk-suite-page {
+    box-sizing: border-box;
+    min-height: 100%;
+    color: var(--pvetk-token-text);
+}
+.pvetk-suite-head h2 { color: var(--pvetk-token-text); font-size: 18px; font-weight: 600; }
+.pvetk-suite-head p,
+.pvetk-suite-muted,
+.pvetk-suite-gauge-card small,
+.pvetk-suite-mini-card span,
+.pvetk-suite-stat-grid span {
+    color: var(--pvetk-token-text-muted);
+    opacity: 1;
+}
+.pvetk-suite-card,
+.pvetk-suite-gauges-large,
+.pvetk-suite-alert-summary > div,
+.pvetk-suite-module-card,
+.pvetk-suite-perf-stats > div,
+.pvetk-suite-pre,
+.pvetk-suite-bundle-card {
+    background: var(--pvetk-token-surface);
+    color: var(--pvetk-token-text);
+    border: 1px solid var(--pvetk-token-border);
+    border-radius: var(--pvetk-token-radius);
+    box-shadow: none;
+}
+.pvetk-suite-card h3 {
+    margin: -14px -14px 12px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pvetk-token-text);
+    background: var(--pvetk-token-surface-head);
+    border-bottom: 1px solid var(--pvetk-token-border);
+    border-radius: var(--pvetk-token-radius) var(--pvetk-token-radius) 0 0;
+}
+.pvetk-suite-stat-grid > div,
+.pvetk-suite-mini-card {
+    background: var(--pvetk-token-surface-alt);
+    border: 1px solid var(--pvetk-token-border);
+    border-radius: var(--pvetk-token-radius);
+}
+.pvetk-suite-stat-grid b { color: var(--pvetk-token-text); }
+.pvetk-suite-mini-card i { color: var(--pvetk-token-accent-text); }
+.pvetk-suite-alert-summary > div.critical { border-color: var(--pvetk-token-border); border-left: 4px solid var(--pvetk-token-critical-icon); }
+.pvetk-suite-alert-summary > div.warning { border-color: var(--pvetk-token-border); border-left: 4px solid var(--pvetk-token-warning-icon); }
+.pvetk-suite-alert-note {
+    border: 1px solid var(--pvetk-token-info-border);
+    background: var(--pvetk-token-info-bg);
+    color: var(--pvetk-token-info-fg);
+    border-radius: var(--pvetk-token-radius);
+}
+
+/* Tables rendered as HTML inside Suite pages. */
+.pvetk-suite-table { color: var(--pvetk-token-text); border-collapse: collapse; }
+.pvetk-suite-table th {
+    background: var(--pvetk-token-surface-head);
+    color: var(--pvetk-token-text);
+    border-color: var(--pvetk-token-border);
+}
+.pvetk-suite-table td {
+    background: var(--pvetk-token-surface);
+    color: var(--pvetk-token-text);
+    border-color: var(--pvetk-token-border);
+}
+.pvetk-suite-table tbody tr:nth-child(even) td { background: var(--pvetk-token-surface-alt); }
+.pvetk-suite-table tbody tr:hover td { background: var(--pvetk-token-hover); }
+
+/* Gauges, bars and charts use the PVE accent; the track is neutral. */
+.pvetk-suite-gauge {
+    background: conic-gradient(var(--pvetk-token-accent) calc(var(--pvetk-value)*1%), var(--pvetk-token-track) 0);
+}
+.pvetk-suite-gauge:after { background: var(--pvetk-token-surface); }
+.pvetk-suite-gauge b { color: var(--pvetk-token-text); }
+.pvetk-suite-gauge span { color: var(--pvetk-token-text-muted); opacity: 1; }
+.pvetk-suite-bar,
+.pvetk-suite-progress { background: var(--pvetk-token-track); }
+.pvetk-suite-bar i,
+.pvetk-suite-progress i { background: var(--pvetk-token-accent); }
+.pvetk-suite-bar.warning i, .pvetk-suite-progress.warning i { background: var(--pvetk-token-warning-icon); }
+.pvetk-suite-bar.critical i, .pvetk-suite-progress.critical i { background: var(--pvetk-token-critical-icon); }
+.pvetk-suite-chart-grid { stroke: var(--pvetk-token-border-strong); opacity: .45; }
+.pvetk-suite-history svg text { fill: var(--pvetk-token-text-muted); }
+.pvetk-suite-history-cpu,
+.pvetk-suite-history .pvetk-suite-chart-line.cpu { stroke: var(--pvetk-token-chart-cpu); }
+.pvetk-suite-history-ram,
+.pvetk-suite-history .pvetk-suite-chart-line.ram { stroke: var(--pvetk-token-chart-ram); stroke-dasharray: 6 3; }
+.pvetk-suite-chart-legend .cpu { background: var(--pvetk-token-chart-cpu); }
+.pvetk-suite-chart-legend .ram { background: var(--pvetk-token-chart-ram); }
+
+/* Severity badges: tinted chip + glyph, so severity never depends on colour alone. */
+.pvetk-suite-badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border: 1px solid var(--pvetk-token-neutral-border);
+    border-radius: var(--pvetk-token-radius-pill);
+    background: var(--pvetk-token-neutral-bg);
+    color: var(--pvetk-token-neutral-fg);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+}
+.pvetk-suite-badge:before {
+    font-family: FontAwesome;
+    font-weight: normal;
+    margin-right: 4px;
+}
+.pvetk-suite-badge-success { background: var(--pvetk-token-success-bg); border-color: var(--pvetk-token-success-border); color: var(--pvetk-token-success-fg); }
+.pvetk-suite-badge-success:before { content: "\f00c"; color: var(--pvetk-token-success-icon); }
+.pvetk-suite-badge-warning { background: var(--pvetk-token-warning-bg); border-color: var(--pvetk-token-warning-border); color: var(--pvetk-token-warning-fg); }
+.pvetk-suite-badge-warning:before { content: "\f071"; color: var(--pvetk-token-warning-icon); }
+.pvetk-suite-badge-critical,
+.pvetk-suite-badge-error { background: var(--pvetk-token-critical-bg); border-color: var(--pvetk-token-critical-border); color: var(--pvetk-token-critical-fg); }
+.pvetk-suite-badge-critical:before,
+.pvetk-suite-badge-error:before { content: "\f06a"; color: var(--pvetk-token-critical-icon); }
+.pvetk-suite-badge-info { background: var(--pvetk-token-info-bg); border-color: var(--pvetk-token-info-border); color: var(--pvetk-token-info-fg); }
+.pvetk-suite-badge-info:before { content: "\f05a"; color: var(--pvetk-token-info-icon); }
+
+/* Lifecycle chips (active / acknowledged / resolved) are deliberately neutral,
+   so they never compete with the severity colour in the same row. */
+.pvetk-suite-chip {
+    display: inline-block;
+    padding: 0 7px;
+    border: 1px solid var(--pvetk-token-neutral-border);
+    border-radius: var(--pvetk-token-radius);
+    color: var(--pvetk-token-neutral-fg);
+    font-size: 11px;
+    line-height: 16px;
+    white-space: nowrap;
+}
+.pvetk-suite-chip:before { font-family: FontAwesome; margin-right: 4px; color: var(--pvetk-token-neutral-icon); }
+.pvetk-suite-chip-active { border-color: var(--pvetk-token-border-strong); color: var(--pvetk-token-text); font-weight: 600; }
+.pvetk-suite-chip-active:before { content: "\f111"; font-size: 8px; vertical-align: 1px; color: var(--pvetk-token-accent); }
+.pvetk-suite-chip-acknowledged:before { content: "\f00c"; }
+.pvetk-suite-chip-resolved { color: var(--pvetk-token-text-muted); border-style: dashed; }
+.pvetk-suite-chip-resolved:before { content: "\f1da"; }
+
+/* Inline state indicator for grids: PVE-style icon + text, no filled pill. */
+.pvetk-state { white-space: nowrap; }
+.pvetk-state:before { font-family: FontAwesome; display: inline-block; width: 14px; margin-right: 4px; text-align: center; }
+.pvetk-state-success:before { content: "\f058"; color: var(--pvetk-token-success-icon); }
+.pvetk-state-warning:before { content: "\f071"; color: var(--pvetk-token-warning-icon); }
+.pvetk-state-critical:before,
+.pvetk-state-error:before { content: "\f057"; color: var(--pvetk-token-critical-icon); }
+.pvetk-state-info:before { content: "\f05a"; color: var(--pvetk-token-info-icon); }
+.pvetk-state-muted { color: var(--pvetk-token-text-muted); }
+.pvetk-state-muted:before { content: "\f10c"; color: var(--pvetk-token-neutral-icon); }
+.pvetk-state-running:before { content: "\f04b"; color: var(--pvetk-token-success-icon); font-size: 10px; }
+.pvetk-state-stopped { color: var(--pvetk-token-text-muted); }
+.pvetk-state-stopped:before { content: "\f04d"; color: var(--pvetk-token-neutral-icon); font-size: 10px; }
+
+/* Status boxes of all modules share one look: tinted background + 4px accent bar. */
+.pvetk-suite-status,
+.pve-toolkit-status-box,
+.pvetk-timesync-status-box,
+.vnvme-status-box,
+html .pvetk-status-box {
+    color: var(--pvetk-token-text);
+    background: var(--pvetk-token-surface-alt);
+    border: 1px solid var(--pvetk-token-border);
+    border-left-width: 4px;
+    border-radius: var(--pvetk-token-radius);
+}
+.pvetk-suite-status-success, .pve-toolkit-status-success, .pvetk-timesync-status-box.pvetk-timesync-status-success,
+.vnvme-status-success, html .pvetk-status-box.pvetk-status-success {
+    color: var(--pvetk-token-success-fg); background: var(--pvetk-token-success-bg);
+    border-color: var(--pvetk-token-success-border); border-left-color: var(--pvetk-token-success-icon);
+}
+.pvetk-suite-status-warning, .pve-toolkit-status-warning, .pvetk-timesync-status-box.pvetk-timesync-status-warning,
+.vnvme-status-warning, html .pvetk-status-box.pvetk-status-warning {
+    color: var(--pvetk-token-warning-fg); background: var(--pvetk-token-warning-bg);
+    border-color: var(--pvetk-token-warning-border); border-left-color: var(--pvetk-token-warning-icon);
+}
+.pvetk-suite-status-error, .pve-toolkit-status-error, .pvetk-timesync-status-box.pvetk-timesync-status-error,
+.vnvme-status-error, html .pvetk-status-box.pvetk-status-error {
+    color: var(--pvetk-token-critical-fg); background: var(--pvetk-token-critical-bg);
+    border-color: var(--pvetk-token-critical-border); border-left-color: var(--pvetk-token-critical-icon);
+}
+.pvetk-suite-status-info, .pvetk-suite-status-loading, .pve-toolkit-status-info,
+.pvetk-timesync-status-box.pvetk-timesync-status-info, .pvetk-timesync-status-box.pvetk-timesync-status-loading,
+.vnvme-status-info, .vnvme-status-loading, html .pvetk-status-box.pvetk-status-info {
+    color: var(--pvetk-token-info-fg); background: var(--pvetk-token-info-bg);
+    border-color: var(--pvetk-token-info-border); border-left-color: var(--pvetk-token-info-icon);
+}
+.pve-toolkit-status-muted, .pvetk-timesync-status-muted, .vnvme-status-muted, html .pvetk-text-muted { color: var(--pvetk-token-text-muted); }
+/* Keep theme tokens authoritative for shared surfaces. */
+html .pvetk-theme-surface { color: var(--pvetk-token-text); background: var(--pvetk-token-surface); border-color: var(--pvetk-token-border); }
+.pvetk-suite-status a, .pve-toolkit-status-box a, .pvetk-timesync-status-box a, .vnvme-status-box a, .pvetk-status-box a { color: inherit; }
+
+/* Compact badges of Time Sync / Virtual NVMe follow the severity chips. */
+.pvetk-timesync-status-badge, .vnvme-status-inline, html .pvetk-status-pill {
+    border: 1px solid var(--pvetk-token-neutral-border);
+    border-radius: var(--pvetk-token-radius-pill);
+    background: var(--pvetk-token-neutral-bg);
+    color: var(--pvetk-token-neutral-fg);
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 600;
+}
+.pvetk-timesync-status-badge.pvetk-timesync-status-success, .vnvme-status-inline.vnvme-status-success, html .pvetk-status-pill.pvetk-status-success {
+    background: var(--pvetk-token-success-bg); border-color: var(--pvetk-token-success-border); color: var(--pvetk-token-success-fg);
+}
+.pvetk-timesync-status-badge.pvetk-timesync-status-warning, .vnvme-status-inline.vnvme-status-warning, html .pvetk-status-pill.pvetk-status-warning {
+    background: var(--pvetk-token-warning-bg); border-color: var(--pvetk-token-warning-border); color: var(--pvetk-token-warning-fg);
+}
+.pvetk-timesync-status-badge.pvetk-timesync-status-error, .vnvme-status-inline.vnvme-status-error, html .pvetk-status-pill.pvetk-status-error {
+    background: var(--pvetk-token-critical-bg); border-color: var(--pvetk-token-critical-border); color: var(--pvetk-token-critical-fg);
+}
+.pvetk-timesync-status-badge.pvetk-timesync-status-info, .pvetk-timesync-status-badge.pvetk-timesync-status-loading,
+.vnvme-status-inline.vnvme-status-info, html .pvetk-status-pill.pvetk-status-info {
+    background: var(--pvetk-token-info-bg); border-color: var(--pvetk-token-info-border); color: var(--pvetk-token-info-fg);
+}
+.pvetk-timesync-status-badge.pvetk-timesync-status-muted { background: transparent; border-color: transparent; color: var(--pvetk-token-text-muted); font-weight: normal; }
+
+/* SR-IOV alerts and cell highlights (styles were previously injected with !important). */
+html .sriov-alert { color: var(--pvetk-token-text) !important; border-radius: var(--pvetk-token-radius); }
+html .sriov-alert-warning { background: var(--pvetk-token-warning-bg) !important; border-color: var(--pvetk-token-warning-icon) !important; color: var(--pvetk-token-warning-fg) !important; }
+html .sriov-alert-error { background: var(--pvetk-token-critical-bg) !important; border-color: var(--pvetk-token-critical-icon) !important; color: var(--pvetk-token-critical-fg) !important; }
+html .sriov-alert-info { background: var(--pvetk-token-info-bg) !important; border-color: var(--pvetk-token-info-icon) !important; color: var(--pvetk-token-info-fg) !important; }
+html .sriov-alert-success { background: var(--pvetk-token-success-bg) !important; border-color: var(--pvetk-token-success-icon) !important; color: var(--pvetk-token-success-fg) !important; }
+html .sriov-cell-warning { background: var(--pvetk-token-warning-bg) !important; color: var(--pvetk-token-warning-fg) !important; }
+html .sriov-cell-error { background: var(--pvetk-token-critical-bg) !important; color: var(--pvetk-token-critical-fg) !important; }
+html .sriov-text-success { color: var(--pvetk-token-success-fg) !important; }
+html .sriov-text-error { color: var(--pvetk-token-critical-fg) !important; }
+
+/* Topology, performance and pre blocks. */
+.pvetk-topology-target { border-color: var(--pvetk-token-border); }
+.pvetk-topology-path {
+    background: var(--pvetk-token-surface-alt);
+    border: 1px solid var(--pvetk-token-border);
+    border-left: 3px solid var(--pvetk-token-accent);
+    border-radius: var(--pvetk-token-radius);
+}
+.pvetk-suite-pre { background: var(--pvetk-token-surface-alt); }
+
+/* Logs & Support: keep the PVE grid look; mark severity with a left bar only. */
+.pvetk-suite-support-panel .pvetk-suite-log-row-critical .x-grid-cell:first-child { box-shadow: inset 3px 0 0 var(--pvetk-token-critical-icon); }
+.pvetk-suite-support-panel .pvetk-suite-log-row-warning .x-grid-cell:first-child { box-shadow: inset 3px 0 0 var(--pvetk-token-warning-icon); }
+.pvetk-suite-support-panel .pvetk-suite-log-row-success .x-grid-cell:first-child { box-shadow: inset 3px 0 0 var(--pvetk-token-success-icon); }
+.pvetk-suite-support-panel .pvetk-suite-log-row-info .x-grid-cell:first-child { box-shadow: inset 3px 0 0 var(--pvetk-token-info-icon); }
+.pvetk-suite-log-time { color: var(--pvetk-token-text-muted); font-size: 11px; }
+.pvetk-suite-log-action { color: var(--pvetk-token-accent-text); font-weight: 600; }
+.pvetk-suite-log-context { color: var(--pvetk-token-text-muted); font-size: 11px; }
+.pvetk-suite-log-grid .x-grid-cell-inner, .pvetk-suite-log-detail-grid .x-grid-cell-inner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pvetk-suite-log-grid .pvetk-suite-log-context { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvetk-suite-log-summary { background: var(--pvetk-token-surface-head); color: var(--pvetk-token-text); border-bottom: 1px solid var(--pvetk-token-border); }
+.pvetk-suite-log-summary-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pvetk-suite-log-summary-inner > div:first-child b { display: block; font-size: 14px; }
+.pvetk-suite-log-summary-inner > div:first-child span { display: block; color: var(--pvetk-token-text-muted); font-size: 11px; margin-top: 2px; }
+.pvetk-suite-log-summary-badges { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+.pvetk-suite-bundle-box { background: var(--pvetk-token-surface-head); color: var(--pvetk-token-text); border-top: 1px solid var(--pvetk-token-border); }
+.pvetk-suite-bundle-card { box-sizing: border-box; padding: 10px 12px; }
+.pvetk-suite-bundle-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.pvetk-suite-bundle-grid { display: grid; grid-template-columns: 75px minmax(0, 1fr); gap: 3px 10px; font-size: 11px; }
+.pvetk-suite-bundle-grid > span:nth-child(odd) { color: var(--pvetk-token-text-muted); }
+.pvetk-suite-bundle-grid > span:nth-child(even) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pvetk-suite-bundle-link { color: var(--pvetk-token-accent-text) !important; text-decoration: none; margin-top: 5px; display: inline-block; }
+.pvetk-suite-bundle-link:hover { text-decoration: underline; }
+.pvetk-suite-log-raw { max-height: 420px; min-width: 720px; }
+
+/* Keyboard focus must stay visible on custom HTML controls. */
+.pvetk-suite-page a:focus-visible,
+.pvetk-suite-page button:focus-visible { outline: 2px solid var(--pvetk-token-accent); outline-offset: 2px; }
+
+/* Stat tiles highlight only non-zero problem counts. */
+.pvetk-suite-stat-grid > div.pvetk-suite-stat-critical { border-left: 4px solid var(--pvetk-token-critical-icon); }
+.pvetk-suite-stat-grid > div.pvetk-suite-stat-critical b { color: var(--pvetk-token-critical-fg); }
+.pvetk-suite-stat-grid > div.pvetk-suite-stat-warning { border-left: 4px solid var(--pvetk-token-warning-icon); }
+.pvetk-suite-stat-grid > div.pvetk-suite-stat-warning b { color: var(--pvetk-token-warning-fg); }
+.pvetk-suite-badge-debug:before { content: "\f188"; color: var(--pvetk-token-neutral-icon); }
+/* PVE defines global .critical/.warning text colours; keep tile text neutral. */
+.pvetk-suite-alert-summary > div.critical,
+.pvetk-suite-alert-summary > div.warning { color: var(--pvetk-token-text); }
+
+/* Retained node archives stay compact; full values are selectable/in the tooltip. */
+.pvetk-suite-retained-file { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* 0.1.0-ui proposal: overview summary carries the snapshot severity. */
+.pvetk-overview-summary {
+    padding: 6px 10px; color: var(--pvetk-token-text); background: var(--pvetk-token-surface-alt);
+    border: 1px solid var(--pvetk-token-border); border-left-width: 4px; border-radius: var(--pvetk-token-radius);
+}
+.pvetk-overview-summary-success { border-left-color: var(--pvetk-token-success-icon); }
+.pvetk-overview-summary-info { border-left-color: var(--pvetk-token-info-icon); }
+.pvetk-overview-summary-muted { border-left-color: var(--pvetk-token-neutral-icon); color: var(--pvetk-token-text-muted); }
+.pvetk-overview-summary-warning { color: var(--pvetk-token-warning-fg); background: var(--pvetk-token-warning-bg); border-color: var(--pvetk-token-warning-border); border-left-color: var(--pvetk-token-warning-icon); }
+.pvetk-overview-summary-critical { color: var(--pvetk-token-critical-fg); background: var(--pvetk-token-critical-bg); border-color: var(--pvetk-token-critical-border); border-left-color: var(--pvetk-token-critical-icon); }
+
+/* Destructive confirmation buttons are red, never the blue primary. */
+html .x-btn.pvetk-btn-danger, html .x-btn.pvetk-btn-danger.x-btn-over, html .x-btn.pvetk-btn-danger.x-btn-focus {
+    background: var(--pvetk-token-danger-bg) !important; background-image: none !important; border-color: var(--pvetk-token-danger-bg) !important;
+}
+html .x-btn.pvetk-btn-danger .x-btn-inner, html .x-btn.pvetk-btn-danger .x-btn-icon-el { color: var(--pvetk-token-danger-fg) !important; }
+html .x-btn.pvetk-btn-danger.x-btn-disabled { background: var(--pvetk-token-surface-alt) !important; border-color: var(--pvetk-token-border) !important; opacity: 1; }
+html .x-btn.pvetk-btn-danger.x-btn-disabled .x-btn-inner, html .x-btn.pvetk-btn-danger.x-btn-disabled .x-btn-icon-el { color: var(--pvetk-token-text-muted) !important; }
+
+/* PVE Toolkit observation workspace: native theme tokens, fluid metric layout. */
+.pvt-workspace-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pvt-workspace-header strong { display: block; font-size: 20px; line-height: 1.35; font-weight: 600; }
+.pvt-workspace-header span, .pvt-workspace-freshness { color: var(--pvetk-token-text-muted); font-size: 12px; }
+.pvt-workspace-version { font-variant-numeric: tabular-nums; }
+.pvt-workspace-state { margin: 10px 0; font-weight: 600; }
+.pvt-workspace-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+.pvt-workspace-metric { padding: 10px 12px; background: var(--pvetk-token-surface); border: 1px solid var(--pvetk-token-border); border-radius: 4px; color: var(--pvetk-token-text); min-width: 0; overflow-wrap: anywhere; }
+.pvt-workspace-metric span { display: block; font-size: 12px; color: var(--pvetk-token-text-muted); }
+.pvt-workspace-metric strong { display: block; margin-top: 5px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pvt-workspace-freshness { margin-top: 8px; }

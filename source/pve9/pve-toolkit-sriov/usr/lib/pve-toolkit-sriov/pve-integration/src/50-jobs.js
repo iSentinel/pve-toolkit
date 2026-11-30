@@ -1,0 +1,51 @@
+/* Audit-friendly job status view. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function factory(node) {
+        var generation = 0;
+        function encode(value) { return Ext.String.htmlEncode(String(value === undefined || value === null || value === '' ? pvetkGettext('Unknown') : value)); }
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['id', 'kind', 'actor', 'state', 'created_at', 'updated_at']
+        });
+        var grid = Ext.create('Ext.grid.Panel', {
+            border: false,
+            title: pvetkGettext('My reported change jobs') + ' — ' + encode(node),
+            viewConfig: {emptyText: pvetkGettext('No jobs reported by this query'), deferEmptyText: false},
+            store: store,
+            columns: [
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 90, renderer: encode },
+                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 150, renderer: encode },
+                { text: pvetkGettext('User'), dataIndex: 'actor', width: 150, renderer: encode },
+                { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 210, renderer: encode },
+                { text: pvetkGettext('Updated'), dataIndex: 'updated_at', flex: 1, renderer: encode }
+            ],
+            tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
+        });
+        function reload() {
+            var request = ++generation;
+            store.removeAll(); grid.setLoading(true);
+            S.api.get(node, '/jobs').then(function (result) {
+                if (grid.destroyed || request !== generation) { return; }
+                if (!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(row => !row || typeof row !== 'object' || Array.isArray(row))) { throw Error(pvetkGettext('Invalid server response')); }
+                store.loadData(result.data);
+            }).catch(function (error) {
+                if (!grid.destroyed && request === generation) { S.msgAlert(pvetkGettext('Change jobs unavailable'), S.errorText(error)); }
+            }).finally(function () {
+                if (!grid.destroyed && request === generation) { grid.setLoading(false); }
+            });
+        }
+        grid.on('afterrender', reload);
+        return grid;
+    }
+
+    S.views.jobs = {
+        itemId: 'sriov-jobs',
+        text: pvetkGettext('Change jobs'),
+        iconCls: 'fa fa-tasks',
+        factory: factory
+    };
+})();

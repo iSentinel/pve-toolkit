@@ -1,0 +1,24 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -eu
+case "${1:-configure}" in configure|abort-remove|abort-deconfigure|abort-upgrade) ;; *) exit 0 ;; esac
+# Clear only bytecode owned by this DEB before any Suite module import.
+/usr/bin/py3clean -p pve-toolkit-addon-qa
+/usr/bin/python3 /usr/share/pve-toolkit/runtime_check.py --package pve-toolkit-addon-qa
+install -d -m 0700 /var/lib/pve-toolkit/optional-support/qa-support /var/tmp/pve-toolkit-addon-qa
+/usr/sbin/pve-toolkit-addon-qa status | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("installed") and (d.get("compatibility") or {}).get("ok") else 1)'
+pve-toolkit-pve-refresh
+# shellcheck source=service_helpers.sh
+. /usr/share/pve-toolkit/service_helpers.sh
+pvetk_daemon_reload
+deb-systemd-helper unmask pve-toolkit-qa-maintenance.timer
+if [ -d /run/systemd/system ]; then systemctl unmask pve-toolkit-qa-maintenance.timer; fi
+pvetk_enable pve-toolkit-qa-maintenance.timer
+pvetk_service start pve-toolkit-qa-maintenance.timer
+node=$(hostname -s)
+if ! timeout 25 pvesh get "/nodes/$node/scan/pve-toolkit-qa-status" --output-format json >/dev/null 2>&1; then
+ echo "QA controller validated; live PVE API check is pending. After package installation run: pvesh get /nodes/$node/scan/pve-toolkit-qa-status --output-format json" >&2
+fi
+exit 0

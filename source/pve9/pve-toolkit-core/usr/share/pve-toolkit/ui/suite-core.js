@@ -1,0 +1,893 @@
+/* PVE Toolkit common UI core. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit = window.PVEToolkit || {};
+    S.version = '0.1.0';
+    S.suiteVersion = '0.1.0';
+    S.ensureStyle = function (href) {
+        if (typeof document === 'undefined' || !document.head ||
+                typeof document.getElementsByTagName !== 'function' ||
+                typeof document.createElement !== 'function') { return; }
+        var links = document.getElementsByTagName('link'), i;
+        for (i = 0; i < links.length; i += 1) {
+            if (String(links[i].href || '').indexOf(href.split('?')[0]) >= 0) { return; }
+        }
+        var link = document.createElement('link');
+        link.rel = 'stylesheet'; link.type = 'text/css'; link.href = href;
+        document.head.appendChild(link);
+    };
+    S.ensureStyle('/pve2/css/pve-toolkit.css?ver=' + S.version);
+    // Mirror the active PVE theme (crisp, proxmox-dark or auto) as a class on <html>.
+    // proxmox-dark sets "color-scheme: dark" on :root, so the computed value is authoritative.
+    S.syncTheme = function () {
+        if (typeof document === 'undefined' || !document.documentElement || !window.getComputedStyle) { return; }
+        var root = document.documentElement, scheme = String(window.getComputedStyle(root).colorScheme || '');
+        var dark = /(^|\s)dark(\s|$)/.test(scheme) && !/light/.test(scheme);
+        root.classList.toggle('pvetk-theme-dark', dark);
+        root.classList.toggle('pvetk-theme-light', !dark);
+    };
+    S.syncTheme();
+    if (typeof window !== 'undefined' && window.matchMedia) {
+        (function () {
+            var mq = window.matchMedia('(prefers-color-scheme: dark)'), onChange = function () { window.setTimeout(S.syncTheme, 50); };
+            if (mq.addEventListener) { mq.addEventListener('change', onChange); } else if (mq.addListener) { mq.addListener(onChange); }
+        }());
+    }
+    if (window.Ext && Ext.onReady) { Ext.onReady(S.syncTheme); }
+    S.uiEnvironment = function () {
+        var v = window.Ext && Ext.getVersion && Ext.getVersion('ext');
+        var major = v && (v.getMajor ? v.getMajor() : v.major);
+        return {version:v ? String(v) : 'unknown', toolkit:window.Ext && Ext.toolkit || 'classic',
+            supported: Number(major) === 7 && (!Ext.toolkit || Ext.toolkit === 'classic')};
+    };
+    // Only an explicit PVE route-not-implemented response permits legacy replay.
+    // Network errors, ACL failures, validation failures and started tasks never do.
+    S.missingTaskRoute = function (response, endpoint) {
+        var nested = response && response.response, result = response && response.result;
+        var status = Number(response && (response.status || (nested && nested.status)) || 0);
+        // API2Request reports a failed HTTP 200 envelope through its failure callback.
+        if (response && (response.aborted || response.timedout) || nested && (nested.aborted || nested.timedout)) { return false; }
+        if (result && (result.success === true || result.success === 1 || result.data !== undefined && result.data !== null)) { return false; }
+        if (status === 200 && result && (result.success === false || result.success === 0)) { status = Number(result.status); }
+        if (status !== 404 && status !== 501) { return false; }
+        var message = result && typeof result.message === 'string' ? result.message :
+            [response && response.statusText, response && response.htmlStatus].join('\n');
+        message = message.replace(/&amp;(?=#39;|#x27;|quot;)/gi, '&').replace(/&#39;|&#x27;|&quot;/gi, '"');
+        var route = message.match(/Method ['"]POST (\/nodes\/[^/'"\s]+\/scan\/[^/'"\s]+)['"] not implemented/i);
+        return !!route && route[1].split('/').pop() === endpoint;
+    };
+    S.diagnostic = function (value) { return window.PVEToolkitI18n && PVEToolkitI18n.diagnostic ? PVEToolkitI18n.diagnostic(value) : String(value === null || value === undefined ? '' : value); };
+    S.apiErrorMessage = function (response, fallback) {
+        // Errors are plain text. Callers escape exactly once at the display boundary.
+        var result = response && response.result;
+        if (result && typeof result.message === 'string' && result.message) { return S.diagnostic(result.message); }
+        var message = response && (response.htmlStatus || response.statusText);
+        if (!message) { return S.diagnostic(fallback); }
+        return S.diagnostic(String(message).replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]*>/g, '')
+            .replace(/&amp;(?=#39;|#x27;|quot;|lt;|gt;|amp;)/gi, '&')
+            .replace(/&#39;|&#x27;/gi, "'").replace(/&quot;/gi, '"')
+            .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&'));
+    };
+    function nativeTaskIdentity(node, upid) {
+        if (typeof upid !== 'string' || upid.length > 512) { return null; }
+        var match = /^UPID:([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?):([0-9A-Fa-f]{8}):([0-9A-Fa-f]{8,9}):([0-9A-Fa-f]{8}):([^:\s/]+):([^:\s/]*):([^:\s/]+):$/.exec(upid);
+        if (!match || match[0] !== upid || match[1] !== node ||
+                ![2, 3, 4].every(function (i) { return parseInt(match[i], 16) > 0; })) { return null; }
+        return {upid:upid, node:node, pid:parseInt(match[2],16), pstart:parseInt(match[3],16),
+            starttime:parseInt(match[4],16), type:match[5], id:match[6]};
+    }
+    function matchingTaskStatus(identity, data) {
+        // PVE may normalize API-token user fields. Exact UPID retains the principal.
+        return data && typeof data === 'object' && !Array.isArray(data) &&
+            Object.keys(identity).every(function (key) { return data[key] === identity[key]; }) &&
+            (data.status === 'running' || (data.status === 'stopped' &&
+                typeof data.exitstatus === 'string' && data.exitstatus.length > 0));
+    }
+    S.watchTask = function (node, upid, options) {
+        return new Promise(function (resolve, reject) {
+            var identity = nativeTaskIdentity(node, upid);
+            if (!identity) { reject(new Error(pvetkGettext('Invalid PVE task identifier'))); return; }
+            if (!(options && options.quiet)) { Ext.create('Proxmox.window.TaskViewer', {upid:upid}).show(); }
+            var clock = window.performance && typeof window.performance.now === 'function' ? function () { return window.performance.now(); } : Date.now;
+            var started = clock(), retries = 0;
+            function expired() {
+                if (clock() - started <= 1800000) { return false; }
+                reject(new Error(pvetkGettext('Task monitoring timed out; inspect the retained PVE task')));
+                return true;
+            }
+            function poll() {
+                if (expired()) { return; }
+                var received = false;
+                Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(node)+'/tasks/'+encodeURIComponent(upid)+'/status', method:'GET', timeout:15000,
+                    success:function (r) {
+                        if (received) { return; } received = true;
+                        if (expired()) { return; }
+                        var data = r && r.result && r.result.data;
+                        if (!matchingTaskStatus(identity, data)) { reject(new Error(pvetkGettext('Task status identity or outcome unverified'))); return; }
+                        retries = 0;
+                        if (data.status === 'stopped') {
+                            if (data.exitstatus === 'OK') { resolve(data); }
+                            else { reject(new Error(data.exitstatus)); }
+                        } else { window.setTimeout(poll, 1500); }
+                    },
+                    failure:function (r) {
+                        if (received) { return; } received = true;
+                        if (expired()) { return; }
+                        retries += 1;
+                        if (retries < 4) { window.setTimeout(poll, 1500); }
+                        else { reject(new Error(S.apiErrorMessage(r, pvetkGettext('Task status unavailable; inspect the PVE task')))); }
+                    }
+                });
+            }
+            poll();
+        });
+    };
+    S.modules = S.modules || {};
+    S.order = S.order || [];
+    S.alive = function (c) { return c && !c.destroyed && !c.destroying && !c.isDestroyed; };
+    S.escape = function (v) { return Ext.String.htmlEncode(String(v === undefined || v === null ? '' : v)); };
+
+    S.showOperationalReport = function (config) {
+        var rows = config.rows || [], esc = S.escape;
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['node', 'object', 'status', 'message'], data: rows,
+            sorters: [{property: 'node', direction: 'ASC'}]
+        });
+        function cell(value, meta) {
+            var text = String(value === undefined || value === null ? '' : value);
+            meta.tdAttr = 'data-qtip="' + esc(text) + '"';
+            return esc(text);
+        }
+        return Ext.create('Ext.window.Window', {
+            title: config.title, modal: true, resizable: true, layout: 'anchor',
+            width: Math.min(900, window.innerWidth - 40), height: Math.min(620, window.innerHeight - 80),
+            scrollable: true, bodyPadding: 10,
+            items: [{xtype: 'component', itemId: 'operationSummary', margin: '0 0 10 0',
+                html: '<div role="status" aria-live="polite"><b>' + esc(config.scope || pvetkGettext('Unknown')) +
+                    '</b><br>' + esc(config.summary || '') + '</div>'},
+                {xtype: 'grid', itemId: 'operationResults', height: 280, anchor: '100%', store: store,
+                    selModel: {mode: 'SINGLE'}, scrollable: true,
+                    viewConfig: {deferEmptyText: false, emptyText: esc(pvetkGettext('No records available.'))},
+                    columns: [{text: pvetkGettext('Node'), dataIndex: 'node', width: 110, renderer: cell},
+                        {text: pvetkGettext('Object'), dataIndex: 'object', flex: 1, minWidth: 120, renderer: cell},
+                        {text: pvetkGettext('Status'), dataIndex: 'status', width: 120, renderer: cell},
+                        {text: pvetkGettext('Reason'), dataIndex: 'message', flex: 2, minWidth: 160, renderer: cell}]},
+                {xtype: 'fieldset', itemId: 'operationTechnicalDetails', title: pvetkGettext('Technical details'),
+                    collapsible: true, collapsed: true, anchor: '100%',
+                    items: [{xtype: 'textareafield', readOnly: true, anchor: '100%', height: 180,
+                        fieldLabel: pvetkGettext('Details'), labelAlign: 'top', value: JSON.stringify(config.details || {}, null, 2)}]}],
+            buttons: [{text: pvetkGettext('Close'), handler: function (button) { button.up('window').close(); }}]
+        }).show();
+    };
+    S.number = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
+    S.pct = function (used, total) { return total > 0 ? Math.max(0, Math.min(100, (used / total) * 100)) : 0; };
+    S.formatPct = function (v) { return Math.round(S.number(v)) + '%'; };
+    S.formatBytes = function (bytes) {
+        var value = S.number(bytes), units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'], i = 0;
+        while (value >= 1024 && i < units.length - 1) { value /= 1024; i += 1; }
+        return (value >= 100 || i === 0 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[i];
+    };
+    S.compact = function (params) {
+        var out = {};
+        Ext.Object.each(params || {}, function (k, v) {
+            if (v !== undefined && v !== null && v !== '') { out[k] = v; }
+        });
+        return out;
+    };
+    S.apiStatus = function (response) {
+        var value = response && (response.status || (response.response && response.response.status));
+        value = Number(value || 0);
+        return isFinite(value) ? value : 0;
+    };
+    S.nodeApiBackoff = {};
+    S.nodeApiBackoffBaseMs = 30000;
+    S.nodeApiBackoffMaxMs = 120000;
+    S.nodeApiAvailable = function (node) {
+        var row = S.nodeApiBackoff[node];
+        return !row || !row.until || Date.now() >= row.until;
+    };
+    S.noteNodeApiSuccess = function (node) { delete S.nodeApiBackoff[node]; };
+    S.noteNodeApiFailure = function (node, response) {
+        var status = S.apiStatus(response), row, failures, delay;
+        if ([595, 596, 599].indexOf(status) < 0) { return false; }
+        row = S.nodeApiBackoff[node] || {};
+        failures = Math.max(0, Number(row.failures || 0)) + 1;
+        delay = Math.min(S.nodeApiBackoffMaxMs,
+            S.nodeApiBackoffBaseMs * Math.pow(2, Math.min(failures - 1, 2)));
+        S.nodeApiBackoff[node] = {failures:failures, status:status, until:Date.now() + delay};
+        return true;
+    };
+    S.api = function (node, endpoint, method, params, ok, fail, timeout) {
+        Proxmox.Utils.API2Request({
+            url: '/nodes/' + encodeURIComponent(node) + '/scan/' + endpoint,
+            method: method || 'GET', params: S.compact(params), timeout: timeout || 30000,
+            success: function (r) {
+                S.noteNodeApiSuccess(node);
+                if (ok) { ok((r.result && r.result.data) || {}); }
+            },
+            failure: function (r) {
+                S.noteNodeApiFailure(node, r);
+                if (fail) { fail(r); } else { Ext.Msg.alert(pvetkGettext('Error'), r.htmlStatus || 'Request failed'); }
+            }
+        });
+    };
+    S.clusterApi = function (path, ok, fail) {
+        Proxmox.Utils.API2Request({
+            url: path, method: 'GET',
+            success: function (r) { if (ok) { ok((r.result && r.result.data) || []); } },
+            failure: function (r) { if (fail) { fail(r); } }
+        });
+    };
+    S.clusterNodeStates = {};
+    S.clusterNodeRows = [];
+    S.clusterNodeStatesAt = 0;
+    S.clusterNodeStatesTtl = 2000;
+    S.clusterNodeStateWaiters = [];
+    S.invalidateClusterNodeStates = function () {
+        S.clusterNodeStatesAt = 0;
+    };
+    S.setClusterNodeStates = function (rows) {
+        var states = {}, nodeRows = [];
+        Ext.Array.each(rows || [], function (row) {
+            if (!row || !row.node || (row.type && row.type !== 'node')) { return; }
+            nodeRows.push(row);
+            states[row.node] = {
+                node: row.node,
+                online: String(row.status || '').toLowerCase() === 'online',
+                status: String(row.status || 'unknown').toLowerCase(),
+                raw: row
+            };
+        });
+        S.clusterNodeStates = states;
+        S.clusterNodeRows = nodeRows;
+        S.clusterNodeStatesAt = Date.now();
+        return states;
+    };
+    S.loadClusterNodeStates = function (ok, fail, force) {
+        var now = Date.now(), fresh = !force && S.clusterNodeStatesAt > 0 &&
+            (now - S.clusterNodeStatesAt) < S.clusterNodeStatesTtl;
+        if (fresh) {
+            if (ok) { Ext.defer(function () { ok(S.clusterNodeStates, S.clusterNodeRows); }, 0); }
+            return;
+        }
+        if (S.clusterNodeStateWaiters.length) {
+            S.clusterNodeStateWaiters.push({ok:ok, fail:fail});
+            return;
+        }
+        S.clusterNodeStateWaiters.push({ok:ok, fail:fail});
+        S.clusterApi('/cluster/resources?type=node', function (rows) {
+            var waiters = S.clusterNodeStateWaiters.slice();
+            S.clusterNodeStateWaiters.length = 0;
+            S.setClusterNodeStates(rows);
+            Ext.Array.each(waiters, function (waiter) {
+                if (waiter.ok) { waiter.ok(S.clusterNodeStates, S.clusterNodeRows); }
+            });
+        }, function (response) {
+            var waiters = S.clusterNodeStateWaiters.slice();
+            S.clusterNodeStateWaiters.length = 0;
+            S.invalidateClusterNodeStates();
+            Ext.Array.each(waiters, function (waiter) {
+                if (waiter.fail) { waiter.fail(response); }
+            });
+        });
+    };
+    S.onlineClusterNodes = function (ok, fail) {
+        S.loadClusterNodeStates(function (states, rows) {
+            var online = Ext.Array.filter(rows || [], function (row) {
+                return row && row.node && states[row.node] && states[row.node].online && S.nodeApiAvailable(row.node);
+            });
+            if (ok) { ok(online, states); }
+        }, fail);
+    };
+    S.nodeOnline = function (node) {
+        var state = S.clusterNodeStates && S.clusterNodeStates[node];
+        return !state || state.online;
+    };
+    S.query = function (params) {
+        var parts = [];
+        Ext.Object.each(params || {}, function (k, v) {
+            if (v !== undefined && v !== null && v !== '') { parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); }
+        });
+        return parts.length ? '?' + parts.join('&') : '';
+    };
+    S.downloadUrl = function (node, endpoint, params) {
+        return '/api2/json/nodes/' + encodeURIComponent(node) + '/scan/' + endpoint + S.query(params);
+    };
+    S.safeFilename = function (value) { return String(value || 'pve-toolkit-support.tar.gz').replace(/[\\/:*?"<>|]+/g, '_'); };
+    S.saveBlob = function (blob, filename) {
+        var link = document.createElement('a'), url = URL.createObjectURL(blob);
+        link.href = url; link.download = S.safeFilename(filename); link.style.display = 'none';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    };
+    S.downloadText = function (filename, text) { S.saveBlob(new Blob([String(text || '')], {type:'text/plain;charset=utf-8'}), filename); };
+    S.navigateDownload = function (node, endpoint, params) {
+        window.location.assign(S.downloadUrl(node, endpoint, params));
+        return true;
+    };
+    S.saveDownload = function (node, endpoint, params, filename, prefetched, onError) {
+        try { return S.navigateDownload(node, endpoint, params); }
+        catch (error) { if (onError) { onError(error); } return false; }
+    };
+    S.statusHtml = function (kind, text) {
+        return '<div class="pvetk-suite-status pvetk-suite-status-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</div>';
+    };
+    // Grid-friendly state: PVE-style icon + text instead of a filled pill.
+    S.stateHtml = function (kind, text) {
+        return '<span class="pvetk-state pvetk-state-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</span>';
+    };
+    S.overviewKinds = {Healthy:'success', Available:'success', Partial:'warning', 'Action required':'warning', Degraded:'critical',
+        Unavailable:'critical', Failed:'critical', Unknown:'muted', Absent:'muted', critical:'critical', warning:'warning', info:'info'};
+    S.overviewKind = function (state) { return Object.prototype.hasOwnProperty.call(S.overviewKinds, state) ? S.overviewKinds[state] : 'info'; };
+    // Neutral lifecycle chip (active / acknowledged / resolved).
+    S.chip = function (state, text) {
+        return '<span class="pvetk-suite-chip pvetk-suite-chip-' + S.escape(state || 'active') + '">' + S.escape(pvetkGettext(text || state || '')) + '</span>';
+    };
+    S.badge = function (kind, text) {
+        return '<span class="pvetk-suite-badge pvetk-suite-badge-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</span>';
+    };
+    S.bar = function (value, label) {
+        if (S.rrdNumber(value) === null) { return S.statusHtml('warning', pvetkGettext('Unknown')); }
+        var pct = Math.max(0, Math.min(100, S.number(value)));
+        // Utilisation colouring: >=80% warning, >=90% critical (CPU alert thresholds; RAM/storage alerts use 85/95).
+        var level = pct >= 90 ? ' critical' : (pct >= 80 ? ' warning' : '');
+        return '<div class="pvetk-suite-bar-row"><span>' + S.escape(label || '') + '</span><div class="pvetk-suite-bar' + level + '"><i style="width:' + pct.toFixed(1) + '%"></i></div><b>' + S.formatPct(pct) + '</b></div>';
+    };
+    S.gauge = function (value, title, detail) {
+        if (S.rrdNumber(value) === null) { return S.statusHtml('warning', pvetkGettext('Unknown')); }
+        var pct = Math.max(0, Math.min(100, S.number(value)));
+        return '<div class="pvetk-suite-gauge-card"><div class="pvetk-suite-gauge" style="--pvetk-value:' + pct.toFixed(1) + '"><div><b>' + S.formatPct(pct) + '</b><span>' + S.escape(title) + '</span></div></div><small>' + S.escape(detail || '') + '</small></div>';
+    };
+    S.registerModule = function (meta) {
+        if (!meta || !meta.id || typeof meta.makeConfig !== 'function') { return; }
+        if (!S.modules[meta.id]) { S.order.push(meta.id); }
+        S.modules[meta.id] = meta;
+        S.order.sort(function (left, right) {
+            return S.number((S.modules[left] || {}).order) -
+                S.number((S.modules[right] || {}).order);
+        });
+    };
+    S.loadScriptOnce = function (id, url, ok, fail) {
+        var existing = document.getElementById(id), script = existing, timer;
+        if (existing && existing.getAttribute('data-loaded') === '1') { ok(); return; }
+        if (!script) {
+            script = document.createElement('script'); script.id = id; script.src = url; script.async = false;
+        }
+        function cleanup() {
+            window.clearTimeout(timer);
+            script.removeEventListener('load', loaded); script.removeEventListener('error', failed);
+        }
+        function loaded() { cleanup(); script.setAttribute('data-loaded', '1'); ok(); }
+        function failed() {
+            cleanup();
+            if (script.parentNode) { script.parentNode.removeChild(script); }
+            if (fail) { fail('Unable to load ' + url + '. Retry after checking node connectivity.'); }
+        }
+        script.addEventListener('load', loaded, {once:true});
+        script.addEventListener('error', failed, {once:true});
+        timer = window.setTimeout(failed, 30000);
+        if (!existing) { document.head.appendChild(script); }
+    };
+    // Per-operation queue. Completion order never changes the input/result mapping.
+    S.mapLimit = function (items, worker, finish, alive) {
+        var next = 0, active = 0, complete = 0, results = [], pumping = false;
+        function pump() {
+            if (pumping || (alive && !alive())) { return; }
+            pumping = true;
+            while (active < 4 && next < items.length && (!alive || alive())) {
+                (function (index) {
+                    var settled = false; active += 1;
+                    worker(items[index], function (result) {
+                        if (settled) { return; } settled = true;
+                        results[index] = result; active -= 1; complete += 1;
+                        if (complete === items.length) { if (!alive || alive()) { finish(results); } }
+                        else { pump(); }
+                    });
+                }(next++));
+            }
+            pumping = false;
+        }
+        if (!items.length) { finish([]); return; }
+        pump();
+    };
+    S.ensureModuleReady = function (meta, row, ok, fail) {
+        if (!meta.asset || !meta.ready || meta.ready()) { ok(S.modules[meta.id] || meta); return; }
+        S.loadScriptOnce('pve-toolkit-module-' + meta.id, meta.asset + '?ver=' + encodeURIComponent((row && row.version) || ''), function () {
+            var loaded = S.modules[meta.id] || meta;
+            if (loaded.ready && !loaded.ready()) { if (fail) { fail(meta.title + ' UI loaded but did not initialize.'); } return; }
+            ok(loaded);
+        }, fail);
+    };
+
+
+    S.registerModule({
+        id:'initiator', title: pvetkGettext('Storage inventory'), iconCls:'fa fa-exchange', order:10,
+        description:'Read-only native SAN observation. Use native PVE views for management.',
+        asset:'/pve2/js/pve-toolkit-storage.js',
+        ready:function(){ return !!Ext.ClassManager.get('PVE.PVEToolkitStorage.NativeSan'); },
+        makeConfig:function(node){
+            if(!this.ready()){ throw new Error('Storage inventory UI asset is not loaded.'); }
+            return {xtype:'pveToolkitNativeSan',nodename:node};
+        }
+    });
+
+    S.registerModule({
+        id:'timesync', title: pvetkGettext('Time Sync'), iconCls:'fa fa-clock-o', order:40,
+        description:'Host Chrony, VMClock, KVM PTP and hardware PHC management.',
+        asset:'/pve2/js/pve-toolkit-pve-timesync.js',
+        ready:function(){
+            return !!(window.PVEToolkitTimeSync && window.PVEToolkitTimeSync.views &&
+                window.PVEToolkitTimeSync.views.overview && window.PVEToolkitTimeSync.views.host &&
+                window.PVEToolkitTimeSync.views.vms);
+        },
+        makeConfig:function(node){
+            if(!this.ready()){throw new Error('Time Sync UI asset is not loaded.');}
+            function tab(key){
+                var view=window.PVEToolkitTimeSync.views[key],cfg=view.factory(node);
+                cfg.title=view.text;cfg.iconCls=view.iconCls;cfg.itemId='suite-'+view.itemId;return cfg;
+            }
+            return {xtype:'tabpanel',border:false,activeTab:0,items:[tab('overview'),tab('host'),tab('vms')]};
+        }
+    });
+
+    S.moduleInventory = {};
+    S.moduleInventoryData = {};
+    S.moduleInventoryAt = {};
+    S.moduleInventoryWaiters = {};
+    S.moduleInventoryTtl = 3000;
+    S.invalidateModuleInventory = function (node) {
+        if (node) {
+            delete S.moduleInventoryAt[node];
+            delete S.moduleInventoryData[node];
+            delete S.moduleInventory[node];
+            return;
+        }
+        S.moduleInventory = {};
+        S.moduleInventoryData = {};
+        S.moduleInventoryAt = {};
+    };
+    S.loadInventory = function (node, cb, fail, force) {
+        var now = Date.now(), at = S.moduleInventoryAt[node] || 0;
+        if (!force && at && (now - at) < S.moduleInventoryTtl && S.moduleInventoryData[node]) {
+            Ext.defer(function () { cb(S.moduleInventory[node] || {}, S.moduleInventoryData[node]); }, 0);
+            return;
+        }
+        if (S.moduleInventoryWaiters[node]) {
+            S.moduleInventoryWaiters[node].push({ok:cb, fail:fail});
+            return;
+        }
+        S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
+        S.api(node, 'pve-toolkit-modules', 'GET', {}, function (data) {
+            var valid = !!data && Ext.isArray(data.modules), ids = Object.create(null);
+            if (valid) { Ext.Array.each(data.modules, function (row) {
+                if (!row || typeof row.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(row.id) || ids[row.id]) { valid = false; return; }
+                ids[row.id] = true;
+            }); }
+            if (!valid) {
+                var invalidWaiters = S.moduleInventoryWaiters[node] || [];
+                delete S.moduleInventoryWaiters[node]; S.invalidateModuleInventory(node);
+                Ext.Array.each(invalidWaiters, function (waiter) { if (waiter.fail) { waiter.fail({result: {message: 'Invalid module inventory response'}}); } });
+                return;
+            }
+            var map = {}, waiters = S.moduleInventoryWaiters[node] || [];
+            Ext.Array.each(data.modules || [], function (m) { map[m.id] = m; });
+            S.moduleInventory[node] = map;
+            S.moduleInventoryData[node] = data;
+            S.moduleInventoryAt[node] = Date.now();
+            delete S.moduleInventoryWaiters[node];
+            Ext.Array.each(waiters, function (waiter) { if (waiter.ok) { waiter.ok(map, data); } });
+        }, function (response) {
+            var waiters = S.moduleInventoryWaiters[node] || [];
+            delete S.moduleInventoryWaiters[node];
+            S.invalidateModuleInventory(node);
+            Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail(response); } });
+        });
+    };
+    S.loadClusterInventories = function (nodes, cb) {
+        S.loadClusterNodeStates(function (states) {
+            S.mapLimit(nodes, function (node, done) {
+                if ((states[node] && !states[node].online) || !S.nodeApiAvailable(node)) {
+                    done({node:node, api:false, offline:!!(states[node] && states[node].status === 'offline'), core:'', modules:{},
+                        error:states[node] && states[node].status === 'offline' ? 'Node is offline' : 'Node API is temporarily unavailable'});
+                    return;
+                }
+                S.loadInventory(node, function (map, data) {
+                    done({node:node, api:true, core:data.core_version || '', core_status:data.core_package_status, core_observed:data.core_observed_version, modules:map});
+                }, function (error) {
+                    done({node:node, api:false, core:'', modules:{},
+                        error:S.apiErrorMessage(error, 'Suite API unavailable')});
+                });
+            }, cb);
+        }, function () {
+            S.mapLimit(nodes, function (node, done) {
+                S.loadInventory(node, function (map, data) {
+                    done({node:node, api:true, core:data.core_version || '', core_status:data.core_package_status, core_observed:data.core_observed_version, modules:map});
+                }, function (error) {
+                    done({node:node, api:false, core:'', modules:{},
+                        error:S.apiErrorMessage(error, 'Suite API unavailable')});
+                });
+            }, cb);
+        });
+    };
+    S.alert = function (severity, source, resource, message, value) {
+        return {severity:severity, status:'active', source:source, resource:resource, message:message, value:value || ''};
+    };
+    // Readiness is positive evidence; installation alone is not sufficient.
+    S.moduleObservation = function (inventory, id) {
+        var mod = inventory && inventory.modules && inventory.modules[id];
+        if (!inventory || !inventory.api) { return {state: 'Unavailable', reason: inventory && inventory.error || pvetkGettext('Suite API unavailable')}; }
+        if (!mod) { return {state: 'Unknown', reason: pvetkGettext('Module observation is missing')}; }
+        if (mod.ready === true && mod.installed === true) {
+            return {state: 'Healthy', reason: pvetkGettext('Configured package and runtime are ready')};
+        }
+        var state = mod.state === 'absent' ? 'Absent' : mod.state === 'unconfigured' ? 'Action required' :
+            mod.state === 'unknown' || mod.ready === undefined ? 'Unknown' : 'Degraded';
+        return {state: state, reason: mod.readiness_reason || pvetkGettext('Readiness has not been verified')};
+    };
+    S.buildSnapshot = function (resources, inventories) {
+        var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
+            maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
+            cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
+        Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
+        Ext.Array.each(resources || [], function (row) {
+            if (!row) { return; }
+            if (row.type === 'node') { nodes.push(row); }
+            else if (row.type === 'qemu' || row.type === 'lxc') { vms.push(row); }
+            else if (row.type === 'storage') { observations.push(row); }
+        });
+        Ext.Array.each(nodes, function (node) {
+            var online = node.status === 'online', rawCpu = S.rrdNumber(node.cpu), rawMem = S.rrdNumber(node.mem),
+                cores = S.rrdNumber(node.maxcpu), total = S.rrdNumber(node.maxmem), inv = inventory[node.node],
+                cpu = online && rawCpu !== null && cores > 0 ? rawCpu * 100 : null,
+                mem = online && rawMem !== null && total > 0 ? S.pct(rawMem, total) : null;
+            if (cpu === null) { cpuComplete = false; } else { maxCpu += cores; usedCpu += rawCpu * cores; }
+            if (mem === null) { memComplete = false; } else { maxMem += total; usedMem += rawMem; }
+            if (node.status === 'offline') { alerts.push(S.alert('critical', 'Proxmox', node.node, 'Node is offline', 'offline')); }
+            else if (!online) { alerts.push(S.alert('warning', 'Proxmox', node.node, 'Node status is unknown', 'Unknown')); }
+            if (cpu !== null && cpu >= 80) { alerts.push(S.alert(cpu >= 90 ? 'critical' : 'warning', 'Resources', node.node, 'Node CPU utilization is high', S.formatPct(cpu))); }
+            if (mem !== null && mem >= 85) { alerts.push(S.alert(mem >= 95 ? 'critical' : 'warning', 'Resources', node.node, 'Node memory utilization is high', S.formatPct(mem))); }
+            if (!online || !inv || !inv.api) { alerts.push(S.alert('warning', 'PVE Toolkit', node.node, inv && inv.error || 'Suite API is unavailable', 'Unavailable')); return; }
+            observedNodes += 1;
+            if (inv.core && inv.core !== S.version) { alerts.push(S.alert('warning', 'PVE Toolkit', node.node, 'Core version differs from this UI', inv.core + ' / ' + S.version)); }
+            var nodeReady = !!inv.core;
+            if (!inv.core) { unknownModules += 1; alerts.push(S.alert('warning', 'PVE Toolkit', node.node, 'Core package configuration has not been verified', 'Unknown')); }
+            Ext.Array.each(S.order, function (id) {
+                var mod = inv.modules[id], status = S.moduleObservation(inv, id);
+                if (status.state === 'Unknown') { unknownModules += 1; }
+                if (status.state !== 'Healthy' && status.state !== 'Absent') { nodeReady = false; alerts.push(S.alert(status.state === 'Degraded' ? 'critical' : 'warning', S.modules[id].title, node.node, status.reason, status.state)); }
+                if (!mod) { return; }
+                if (mod.version) { moduleVersions[id] = moduleVersions[id] || {}; moduleVersions[id][mod.version] = true; }
+            });
+            if (nodeReady) { readyNodes += 1; }
+        });
+        // Keep all per-node observations. Deduplicate only the capacity total.
+        var storages = [], shared = {};
+        Ext.Array.each(observations, function (storage) {
+            if (!storage.shared) { storages.push(storage); return; }
+            var key = storage.storage || storage.id;
+            (shared[key] = shared[key] || []).push(storage);
+        });
+        Ext.Object.each(shared, function (key, rows) {
+            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, complete = rows.length > 0;
+            Ext.Array.each(rows, function (row) {
+                var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
+                if (!row.node || seen[row.node] || row.status !== 'available' || u===null || !(n>0)) { complete=false; }
+                else { used.push(u); sizes.push(n); }
+                seen[row.node]=true;
+            });
+            if(sizes.length){
+                var size=Math.max.apply(null,sizes), tolerance=Math.max(1073741824,size*0.01);
+                if(Math.max.apply(null,sizes)-Math.min.apply(null,sizes)>size*0.01 || Math.max.apply(null,used)-Math.min.apply(null,used)>tolerance){complete=false;}
+                if(complete){first.maxdisk=size;first.disk=Math.max.apply(null,used);}
+            }
+            storages.push(first);
+            if (!complete) { diskComplete = false; alerts.push(S.alert('warning', 'Storage', key, 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'Inconsistent')); }
+        });
+        Ext.Array.each(storages, function (storage) {
+            var used = S.rrdNumber(storage.disk), size = S.rrdNumber(storage.maxdisk);
+            if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
+            maxDisk += size; usedDisk += used;
+            var pct = S.pct(used, size);
+            if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct))); }
+        });
+        Ext.Object.each(moduleVersions, function (id, versions) {
+            if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '))); }
+        });
+        alerts.sort(function (a, b) { var rank = {critical: 0, warning: 1, info: 2}; return rank[a.severity] - rank[b.severity]; });
+        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
+            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : 'Healthy';
+        return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
+            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && observedNodes === nodes.length && unknownModules === 0 && cpuComplete && memComplete && diskComplete,
+            cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
+            ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
+            storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
+            usedMem: usedMem, maxMem: maxMem, usedDisk: usedDisk, maxDisk: maxDisk,
+            runningVms: Ext.Array.filter(vms, function (v) { return v.status === 'running'; }).length};
+    };
+    S.scopeSnapshot = function (snapshot, node) {
+        return S.buildSnapshot(Ext.Array.filter(snapshot.resources || [], function (row) { return row.node === node; }),
+            Ext.Array.filter(snapshot.inventories || [], function (row) { return row.node === node; }));
+    };
+    S.loadSnapshot = function (cb, fail) {
+        S.clusterApi('/cluster/resources', function (resources) {
+            if (!Ext.isArray(resources)) { if (fail) { fail({result: {message: 'Invalid cluster resource response'}}); } return; }
+            var nodeNames = [];
+            S.setClusterNodeStates(resources);
+            Ext.Array.each(S.clusterNodeRows, function (row) { nodeNames.push(row.node); });
+            S.loadClusterInventories(nodeNames, function (inventories) { cb(S.buildSnapshot(resources, inventories)); });
+        }, fail);
+    };
+    S.base64Json = function (value) {
+        return window.btoa(unescape(encodeURIComponent(JSON.stringify(value || []))));
+    };
+    S.formatBits = function (bps) {
+        var value=S.number(bps),units=['bit/s','Kbit/s','Mbit/s','Gbit/s','Tbit/s'],i=0;
+        while(value>=1000&&i<units.length-1){value/=1000;i+=1;}
+        return (value>=100||i===0?value.toFixed(0):value.toFixed(2))+' '+units[i];
+    };
+    S.loadNodeRrd = function (node, timeframe, cb, fail) {
+        S.clusterApi('/nodes/'+encodeURIComponent(node)+'/rrddata'+S.query({timeframe:timeframe,cf:'AVERAGE'}), cb, fail);
+    };
+    // Unknown RRD samples are gaps, never measurements of zero utilization.
+    S.rrdNumber = function (value) {
+        if (value === null || value === undefined || typeof value === 'boolean' || String(value).trim() === '') { return null; }
+        var n = Number(value); return isFinite(n) && n >= 0 ? n : null;
+    };
+    S.rrdPoints = function (rows) {
+        var points=[];
+        Ext.Array.each(rows||[],function(row){
+            if(!row||!S.rrdNumber(row.time)){return;}
+            var cpu=S.rrdNumber(row.cpu),used=S.rrdNumber(row.memused === undefined ? row.mem : row.memused),total=S.rrdNumber(row.memtotal === undefined ? row.maxmem : row.memtotal);
+            points.push({time:Number(row.time),cpu:cpu===null?null:cpu*100,mem:used!==null&&total>0?S.pct(used,total):null,
+                usedMem:used,maxmem:total,maxcpu:S.rrdNumber(row.maxcpu),netin:S.rrdNumber(row.netin),netout:S.rrdNumber(row.netout)});
+        });
+        return points.sort(function(a,b){return a.time-b.time;});
+    };
+    S.aggregateRrd = function (nodes, timeframe, cb) {
+        var pending=nodes.length,buckets={},errors=[];
+        if(!pending){cb([],errors);return;}
+        Ext.Array.each(nodes,function(node){
+            S.loadNodeRrd(node,timeframe,function(rows){
+                Ext.Array.each(S.rrdPoints(rows),function(row){
+                    var b=buckets[row.time]=buckets[row.time]||{time:row.time,cpuUsed:0,maxcpu:0,mem:0,maxmem:0,cpuNodes:0,memNodes:0};
+                    if(row.cpu!==null&&row.maxcpu>0){b.cpuUsed+=row.cpu*row.maxcpu;b.maxcpu+=row.maxcpu;b.cpuNodes+=1;}
+                    if(row.mem!==null){b.mem+=row.usedMem;b.maxmem+=row.maxmem;b.memNodes+=1;}
+                });
+                pending-=1;if(!pending){finish();}
+            },function(r){errors.push(node+': '+((r&&r.htmlStatus)||'RRD unavailable'));pending-=1;if(!pending){finish();}});
+        });
+        function finish(){
+            var points=[];
+            Ext.Object.each(buckets,function(key,b){points.push({time:b.time,
+                cpu:b.cpuNodes===nodes.length?b.cpuUsed/b.maxcpu:null,
+                mem:b.memNodes===nodes.length?S.pct(b.mem,b.maxmem):null});});
+            points.sort(function(a,b){return a.time-b.time;});cb(points,errors);
+        }
+    };
+    S.historyChart = function (points, note) {
+        points=(points||[]).slice().sort(function(a,b){return a.time-b.time;});
+        var available=Ext.Array.filter(points,function(p){return S.rrdNumber(p.cpu)!==null||S.rrdNumber(p.mem)!==null;});
+        if(!available.length){return S.statusHtml('warning',(note?note+' · ':'')+'No complete RRD measurements are available for the selected scope/time range.');}
+        var w=920,h=236,padL=44,padR=14,padT=14,padB=30,innerW=w-padL-padR,innerH=h-padT-padB;
+        var first=points[0].time,last=points[points.length-1].time,step=Infinity;
+        Ext.Array.each(points,function(p,i){if(i&&p.time>points[i-1].time){step=Math.min(step,p.time-points[i-1].time);}});
+        function path(field){
+            var out=[],connected=false,previous=null;
+            Ext.Array.each(points,function(row){
+                var value=S.rrdNumber(row[field]);
+                if(value===null){connected=false;return;}
+                if(previous!==null&&row.time-previous>step*1.5){connected=false;}
+                var v=Math.min(100,value),x=padL+(last===first?innerW/2:(row.time-first)/(last-first)*innerW),y=padT+(1-v/100)*innerH;
+                out.push((connected?'L':'M')+x.toFixed(1)+' '+y.toFixed(1));connected=true;previous=row.time;
+                // A zero-length line with round caps keeps isolated samples visible.
+                out.push('L'+x.toFixed(1)+' '+y.toFixed(1));
+            });return out.join(' ');
+        }
+        function label(ts){return Ext.Date.format(new Date(ts*1000),'m-d H:i');}
+        var grid=[],i;for(i=0;i<=4;i+=1){var y=padT+(i/4)*innerH,val=100-i*25;grid.push('<line x1="'+padL+'" y1="'+y+'" x2="'+(w-padR)+'" y2="'+y+'" class="pvetk-suite-chart-grid"/><text x="4" y="'+(y+4)+'">'+val+'%</text>');}
+        return '<div class="pvetk-suite-history"><div class="pvetk-suite-chart-legend"><span><i class="cpu"></i>CPU</span><span><i class="ram"></i>Memory</span><span class="pvetk-suite-muted">'+S.escape(note||'RRD AVERAGE')+' · Gaps mean unavailable samples</span></div><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="RRD CPU and memory history">'+grid.join('')+'<path d="'+path('cpu')+'" class="pvetk-suite-chart-line cpu" stroke-linecap="round"/><path d="'+path('mem')+'" class="pvetk-suite-chart-line ram" stroke-linecap="round"/><text x="'+padL+'" y="'+(h-6)+'">'+S.escape(label(first))+'</text><text text-anchor="end" x="'+(w-padR)+'" y="'+(h-6)+'">'+S.escape(label(last))+'</text></svg></div>';
+    };
+    S.severityCounts = function (alerts) {
+        var counts={critical:0,warning:0,info:0,total:0};
+        Ext.Array.each(alerts || [], function(a){counts.total+=1;if(counts[a.severity]!==undefined){counts[a.severity]+=1;}});
+        return counts;
+    };
+    S.alertRowsHtml = function (alerts, limit) {
+        var rows=[];
+        Ext.Array.each((alerts || []).slice(0, limit || 8), function(a){
+            rows.push('<tr><td>'+S.badge(a.severity,a.severity)+'</td><td>'+S.escape(a.message)+'</td><td>'+S.escape(a.resource)+'</td><td>'+S.escape(a.value)+'</td></tr>');
+        });
+        if(!rows.length){rows.push('<tr><td colspan="4"><span class="pvetk-suite-muted">No active suite/resource alerts.</span></td></tr>');}
+        return rows.join('');
+    };
+    S.moduleCell = function (row, id) {
+        var mod = (row.modules || {})[id], observation = S.moduleObservation(row, id);
+        if (observation.state !== 'Healthy') { return S.stateHtml(observation.state === 'Absent' ? 'muted' : 'warning', pvetkGettext(observation.state) + ': ' + observation.reason); }
+        return S.stateHtml('success', mod.version || pvetkGettext('Healthy'));
+    };
+
+    Ext.define('PVEToolkit.ModuleCard', {
+        extend:'Ext.panel.Panel', alias:'widget.pveToolkitModuleCard', border:false, layout:'fit',
+        initComponent:function(){
+            var me=this; me.items=[{xtype:'component',padding:20,html:S.statusHtml('loading','Checking module availability...')}];
+            me.listeners={afterrender:function(){me.loadModule();}}; Ext.panel.Panel.prototype.initComponent.call(me);
+        },
+        loadModule:function(){
+            var me=this, meta=S.modules[me.moduleId]; if(!meta){return;} me.setLoading('Checking PVE Toolkit module...');
+            S.loadInventory(me.nodename,function(map){
+                if(!S.alive(me)){return;} me.setLoading(false); var row=map[me.moduleId]; me.removeAll(true);
+                if(!row || !row.installed || row.ready === false){me.add({xtype:'component',padding:20,html:S.statusHtml('warning',((row && row.readiness_reason) || (meta.title+' is not installed'))+' on node '+me.nodename+'.')});return;}
+                S.ensureModuleReady(meta,row,function(loaded){if(!S.alive(me)){return;}try{me.add(loaded.makeConfig(me.nodename));}catch(e){me.add({xtype:'component',padding:20,html:S.statusHtml('error','Unable to open '+meta.title+': '+e.message)});}},function(message){if(S.alive(me)){me.add({xtype:'component',padding:20,html:S.statusHtml('error',message||('Unable to load '+meta.title+' UI.'))});}});
+            },function(resp){if(S.alive(me)){me.setLoading(false);me.removeAll(true);me.add({xtype:'component',padding:20,html:S.statusHtml('error',(resp&&resp.htmlStatus)||'Suite API unavailable on this node.')});}});
+        }
+    });
+
+    Ext.define('PVEToolkit.LazyAssetCard', {
+        extend:'Ext.panel.Panel', alias:'widget.pveToolkitLazyAssetCard', border:false, layout:'fit',
+        initComponent:function(){
+            var me=this;
+            me.items=[{xtype:'component',padding:20,html:S.statusHtml('loading','Loading '+(me.assetTitle||'PVE Toolkit page')+'...')}];
+            me.listeners={afterrender:function(){me.loadAsset();}};
+            Ext.panel.Panel.prototype.initComponent.call(me);
+        },
+        assetReady:function(){var me=this;return !!(me.targetClass && Ext.ClassManager.get(me.targetClass));},
+        loadAsset:function(){
+            var me=this;
+            if(me.assetReady()){me.mountAsset();return;}
+            me.setLoading('Loading '+(me.assetTitle||'PVE Toolkit page')+'...');
+            S.loadScriptOnce(me.scriptId,me.asset+'?ver='+encodeURIComponent(S.version),function(){
+                if(!S.alive(me)){return;}
+                if(!me.assetReady()){me.showAssetError((me.assetTitle||'UI')+' loaded but did not initialize.');return;}
+                me.mountAsset();
+            },function(message){if(S.alive(me)){me.showAssetError(message||('Unable to load '+(me.assetTitle||'PVE Toolkit UI')+'.'));}});
+        },
+        showAssetError:function(message){
+            var me=this;me.setLoading(false);me.removeAll(true);
+            me.add({xtype:'component',padding:20,html:S.statusHtml('error',message)});
+        },
+        mountAsset:function(){
+            var me=this;me.setLoading(false);me.removeAll(true);
+            try{me.add({xtype:me.targetXtype,nodename:me.nodename});}
+            catch(error){me.showAssetError('Unable to open '+(me.assetTitle||'PVE Toolkit page')+': '+error.message);}
+        }
+    });
+
+    // Observation-first workspace: values are not readiness or write admission.
+    S.workspaceSummary = function (scope, snapshot, count, origin) {
+        function metric(value) {
+            return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+                ? S.formatPct(value) : pvetkGettext('Unknown');
+        }
+        function card(label, value) {
+            return '<div class="pvt-workspace-metric"><span>' + S.escape(pvetkGettext(label)) +
+                '</span><strong>' + S.escape(value) + '</strong></div>';
+        }
+        var coverage = Number.isSafeInteger(snapshot.observedNodes) && snapshot.observedNodes >= 0 &&
+            Array.isArray(snapshot.nodes) && snapshot.observedNodes <= snapshot.nodes.length
+            ? snapshot.observedNodes + ' / ' + snapshot.nodes.length : pvetkGettext('Unknown');
+        var observations = Number.isSafeInteger(count) && count >= 0 ? count : pvetkGettext('Unknown');
+        return '<div class="pvt-workspace-header"><div><strong>PVE Toolkit</strong>' +
+            '<span>' + S.escape(scope) + (origin ? ' · ' + S.escape(pvetkGettext('Opened from node')) + ': ' + S.escape(origin) : '') +
+            '</span></div><span class="pvt-workspace-version">' + S.escape(S.version) + '</span></div>' +
+            '<div class="pvt-workspace-state">' + S.escape(pvetkGettext('Observation status')) + ': ' +
+            S.escape(pvetkGettext(snapshot.state || 'Unknown')) + '</div><div class="pvt-workspace-metrics">' +
+            card('Nodes observed', coverage) + card('Observations', observations) + card('CPU', metric(snapshot.cpu)) +
+            card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
+    };
+
+    Ext.define('PVEToolkit.Overview', {
+        extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitOverview', border: false, layout: 'border',
+        initComponent: function () {
+            var me = this;
+            me.generation = 0; me.pending = false; me.sampleAt = null;
+            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; return escaped; }
+            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, sortable: true, renderer: text}; }
+            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, sortable: true, renderer: function (value, meta, record) {
+                text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
+            function grid(id, title, fields, columns) {
+                return {xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
+                    store: Ext.create('Ext.data.Store', {fields: fields, sorters: [{property: 'node', direction: 'ASC'}]}),
+                    columns: columns, viewConfig: {emptyText: pvetkGettext('No observations available'), deferEmptyText: false},
+                    listeners: {itemdblclick: function (view, record) { me.showDetails(record); }, selectionchange: function () { me.updateDetails(); },
+                        itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
+            }
+            me.summary = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status', html: '<div role="status" aria-live="polite">' + S.escape(pvetkGettext('Loading')) + '</div>'});
+            me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, listeners: {tabchange: function () { me.updateDetails(); }}, items: [
+                grid('overviewNodes', 'Nodes', ['node', 'kind', 'state', 'reason', 'core', 'cpu', 'ram', 'raw'], [column('Node', 'node'), stateColumn('Status', 'state'), column('Core', 'core'), column('CPU', 'cpu'), column('Memory', 'ram'), column('Reason', 'reason', 2)]),
+                grid('overviewModules', 'Capabilities', ['node', 'kind', 'module', 'state', 'version', 'reason', 'raw'], [column('Node', 'node'), column('Module', 'module'), stateColumn('Status', 'state'), column('Version', 'version'), column('Reason', 'reason', 2)]),
+                grid('overviewAlerts', 'Observations', ['node', 'kind', 'severity', 'source', 'resource', 'message', 'value', 'raw'], [stateColumn('Severity', 'severity'), column('Source', 'source'), column('Resource', 'resource'), column('Message', 'message', 3), column('Value', 'value')]),
+                grid('overviewStorage', 'Storage visibility', ['node', 'kind', 'storage', 'state', 'size', 'reason', 'raw'], [column('Node', 'node'), column('Storage', 'storage'), stateColumn('Status', 'state'), column('Size', 'size'), column('Reason', 'reason', 2)])
+            ]});
+            me.refreshButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
+            me.detailsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('View details'), iconCls: 'fa fa-info-circle', disabled: true,
+                handler: function () { var selection = me.tabs.getActiveTab().getSelectionModel().getSelection(); if (selection.length) { me.showDetails(selection[0]); } }});
+            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton]};
+            me.items = [me.summary, me.tabs];
+            me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.updateFreshness(); }, interval: 1000}); },
+                beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
+            Ext.panel.Panel.prototype.initComponent.call(me);
+        },
+        scopeText: function () { return !this.clusterScope && this.nodename ? pvetkGettext('Node') + ': ' + this.nodename : pvetkGettext('Datacenter'); },
+        updateDetails: function () { var me = this; if (me.detailsButton && me.tabs.getActiveTab()) { me.detailsButton.setDisabled(me.pending || !me.tabs.getActiveTab().getSelectionModel().getSelection().length); } },
+        showDetails: function (record) {
+            var me = this; if (me.pending || !record) { return; }
+            var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
+            S.showOperationalReport({title: pvetkGettext('View details'), scope: me.scopeText() + ' / ' + (record.get('node') || record.get('resource') || pvetkGettext('Unknown')),
+                summary: me.sampleAt !== null && performance.now() - me.sampleAt < 15000 ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
+                rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('resource') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
+        },
+        updateFreshness: function () {
+            var me = this; if (!S.alive(me) || me.pending || me.sampleAt === null) { return; }
+            var stale = performance.now() - me.sampleAt >= 15000;
+            if (stale === me.stale) { return; } me.stale = stale;
+            me.summary.update('<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot; readiness and resource observations only.')) + '</div></div>');
+        },
+        renderPage: function (snapshot) {
+            var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
+            var rows = [], modules = [], visibility = [], counts = S.severityCounts(snapshot.alerts);
+            function metric(value) { return value === null ? pvetkGettext('Unknown') : S.formatPct(value); }
+            Ext.Array.each(snapshot.nodes, function (node) {
+                var inv = snapshot.inventory[node.node], online = node.status === 'online', cpu = S.rrdNumber(node.cpu), used = S.rrdNumber(node.mem), size = S.rrdNumber(node.maxmem), state = !online ? node.status === 'offline' ? 'Unavailable' : 'Unknown' : !inv || !inv.api ? 'Unavailable' : !inv.core ? 'Unknown' : 'Healthy';
+                Ext.Array.each(S.order, function (id) {
+                    var obs = online ? S.moduleObservation(inv, id) : {state: 'Unavailable', reason: pvetkGettext(node.status === 'offline' ? 'Node is offline' : 'Node status is unknown')}, mod = inv && inv.modules[id];
+                    if (state === 'Healthy' && obs.state !== 'Healthy' && obs.state !== 'Absent') { state = obs.state; }
+                    modules.push({node: node.node, kind: S.overviewKind(obs.state), module: S.modules[id].title, state: pvetkGettext(obs.state), version: mod && (mod.version || mod.observed_version) || pvetkGettext('Unknown'), reason: obs.reason, raw: mod || inv || node});
+                });
+                rows.push({node: node.node, kind: S.overviewKind(state), state: pvetkGettext(state), reason: node.status === 'offline' ? pvetkGettext('Node is offline') : inv && inv.error || (inv && inv.api && !inv.core ? pvetkGettext('Core package configuration has not been verified') : state === 'Healthy' ? pvetkGettext('Configured package and runtime are ready') : pvetkGettext('Inspect module and node observations')),
+                    core: inv && inv.core || pvetkGettext('Unknown'), cpu: metric(online && cpu !== null && S.rrdNumber(node.maxcpu) > 0 ? cpu * 100 : null),
+                    ram: metric(online && used !== null && size > 0 ? S.pct(used, size) : null), raw: {resource: node, inventory: inv}});
+            });
+            Ext.Array.each(snapshot.storageObservations, function (row) {
+                var inv = snapshot.inventory[row.node], available = row.status === 'available' && inv && inv.api;
+                visibility.push({node: row.node, kind: available ? 'success' : row.status === 'unavailable' ? 'critical' : 'muted', storage: row.storage || row.id, state: pvetkGettext(available ? 'Available' : row.status === 'unavailable' ? 'Unavailable' : 'Unknown'),
+                    size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
+            });
+            me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
+            me.down('#overviewStorage').store.loadData(visibility);
+            me.down('#overviewAlerts').store.loadData(Ext.Array.map(snapshot.alerts, function (row) { return Ext.apply(Ext.apply({raw: row}, row), {kind: S.overviewKind(row.severity), severity: pvetkGettext(row.severity), message: pvetkGettext(row.message)}); }));
+            me.summaryKind = S.overviewKind(snapshot.state);
+            me.summaryHtml = S.workspaceSummary(me.scopeText(), snapshot, counts.total,
+                me.clusterScope ? me.nodename : null);
+            me.sampleAt = performance.now(); me.stale = null; me.updateFreshness(); me.updateDetails();
+        },
+        reload: function () {
+            var me = this; if (me.pending) { return; }
+            var generation = ++me.generation; me.pending = true; me.sampleAt = null; me.refreshButton.setDisabled(true); me.detailsButton.setDisabled(true);
+            Ext.Array.each(me.tabs.items.items, function (grid) { grid.store.removeAll(); });
+            me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Loading'))); me.tabs.setLoading(true);
+            S.invalidateModuleInventory();
+            function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
+            S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
+                if (finish()) { me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Unavailable')) + ': ' + S.escape(S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable')))); me.updateDetails(); }
+            });
+        }
+    });
+
+    S.installMenu = function () {
+        if(!window.PVE || !PVE.panel || !PVE.panel.Config){return;}
+        var proto=PVE.panel.Config.prototype;if(proto.pveToolkitMenuPatched){return;}var original=proto.initComponent;
+        proto.initComponent=function(){
+            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{};
+            if (caps.dc && caps.dc['Sys.Audit'] && me.hstateid === 'dctab' && Ext.isArray(me.items)) {
+                var hasDcSuite = Ext.Array.some(me.items, function (item) { return item.itemId === 'pve-toolkit-root'; });
+                if (!hasDcSuite) {
+                    me.items.push({xtype: 'pveToolkitOverview', title: pvetkGettext('PVE Toolkit'), iconCls: 'fa fa-wrench', itemId: 'pve-toolkit-root', expandedOnInit: true, clusterScope: true});
+                    me.items.push({xtype: 'pveToolkitLazyAssetCard', title: pvetkGettext('Performance'), iconCls: 'fa fa-line-chart', itemId: 'pve-toolkit-performance', groups: ['pve-toolkit-root'], assetTitle: 'Performance', asset: '/pve2/js/pve-toolkit-pve-performance.js', scriptId: 'pve-toolkit-performance-ui', targetClass: 'PVEToolkit.Performance', targetXtype: 'pveToolkitPerformance'});
+                }
+            }
+            if(nodeCaps['Sys.Audit']&&me.hstateid==='nodetab'&&me.pveSelNode&&me.pveSelNode.data&&me.pveSelNode.data.node&&Ext.isArray(me.items)){
+                var node=me.pveSelNode.data.node,exists=false;Ext.Array.each(me.items,function(i){if(i.itemId==='pve-toolkit-root'){exists=true;}});
+                if(!exists){
+                    me.items.push({xtype:'pveToolkitOverview',title: pvetkGettext('PVE Toolkit'),iconCls:'fa fa-wrench',itemId:'pve-toolkit-root',expandedOnInit:true,nodename:node});
+                    me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Performance'),iconCls:'fa fa-line-chart',itemId:'pve-toolkit-performance',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Performance',asset:'/pve2/js/pve-toolkit-pve-performance.js',scriptId:'pve-toolkit-performance-ui',targetClass:'PVEToolkit.Performance',targetXtype:'pveToolkitPerformance'});
+                    Ext.Array.each(S.order,function(id){var meta=S.modules[id];me.items.push({xtype:'pveToolkitModuleCard',title:meta.title,iconCls:meta.iconCls||'fa fa-puzzle-piece',itemId:'pve-toolkit-'+id,groups:['pve-toolkit-root'],nodename:node,moduleId:id});});
+                    me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Diagnostics'),iconCls:'fa fa-life-ring',itemId:'pve-toolkit-support',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Diagnostics',asset:'/pve2/js/pve-toolkit-pve-diagnostics.js',scriptId:'pve-toolkit-diagnostics-ui',targetClass:'PVEToolkit.Support',targetXtype:'pveToolkitSupport'});
+                }
+            }
+            return original.apply(me,arguments);
+        };
+        proto.pveToolkitMenuPatched=true;
+    };
+}());
+

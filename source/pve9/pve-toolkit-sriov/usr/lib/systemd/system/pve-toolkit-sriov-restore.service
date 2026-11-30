@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore persisted SR-IOV Virtual Functions
+After=systemd-modules-load.service systemd-udev-settle.service pve-cluster.service
+Wants=systemd-udev-settle.service pve-cluster.service
+Before=pve-guests.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/pve-toolkit-sriov
+ExecStart=/usr/bin/pve-toolkit-sriovctl restore
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

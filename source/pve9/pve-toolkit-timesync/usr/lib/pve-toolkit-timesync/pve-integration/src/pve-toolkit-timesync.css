@@ -1,0 +1,133 @@
+/* Theme-safe semantic styles for the Proxmox Time Sync plugin. */
+.pvetk-timesync-page {
+    box-sizing: border-box;
+    max-width: 980px;
+    padding: 16px;
+}
+
+.pvetk-timesync-page-compact {
+    padding: 12px;
+}
+
+.pvetk-timesync-section-gap {
+    margin-top: 18px;
+}
+
+.pvetk-timesync-note-gap {
+    margin-top: 16px;
+}
+
+.pvetk-timesync-scroll-detail {
+    max-height: 560px;
+    overflow: auto;
+}
+
+.pvetk-timesync-detail-table {
+    width: 100%;
+}
+
+.pvetk-timesync-status-box,
+.pvetk-timesync-status-badge {
+    border: 1px solid;
+    border-radius: 2px;
+    box-sizing: border-box;
+}
+
+.pvetk-timesync-status-box {
+    margin: 8px 0;
+    padding: 10px 12px;
+}
+
+.pvetk-timesync-status-badge {
+    display: inline-block;
+    max-width: 100%;
+    padding: 1px 6px;
+    white-space: normal;
+}
+
+/* Static fallbacks come first; modern browsers override them below. */
+.pvetk-timesync-status-warning {
+    color: #3f3200;
+    background: #fff3cd;
+    border-color: #d6b656;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 82%, #ffb300 18%);
+    border-color: color-mix(in srgb, CanvasText 30%, #ffb300 70%);
+}
+
+.pvetk-timesync-status-error {
+    color: #5f1616;
+    background: #f8d7da;
+    border-color: #c85a63;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 84%, #d32f2f 16%);
+    border-color: color-mix(in srgb, CanvasText 28%, #d32f2f 72%);
+}
+
+.pvetk-timesync-status-success {
+    color: #164b22;
+    background: #d4edda;
+    border-color: #5a9b68;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #2e7d32 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #2e7d32 70%);
+}
+
+.pvetk-timesync-status-info {
+    color: #0c4652;
+    background: #d1ecf1;
+    border-color: #5c99a5;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.pvetk-timesync-status-loading {
+    color: #0c4652;
+    background: #d1ecf1;
+    border-color: #5c99a5;
+    color: CanvasText;
+    background: color-mix(in srgb, Canvas 86%, #1976d2 14%);
+    border-color: color-mix(in srgb, CanvasText 30%, #1976d2 70%);
+}
+
+.pvetk-timesync-status-muted {
+    color: #5f6368;
+    color: GrayText;
+    color: color-mix(in srgb, CanvasText 62%, Canvas 38%);
+}
+
+.pvetk-timesync-status-box a,
+.pvetk-timesync-status-badge a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.x-grid-item-selected .pvetk-timesync-status-badge,
+.x-grid-item-focused .pvetk-timesync-status-badge {
+    outline: 1px solid currentColor;
+    outline-offset: 1px;
+}
+
+.pvetk-timesync-log-field textarea,
+.pvetk-timesync-log-field .x-form-text {
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.pvetk-timesync-help-block p:first-child {
+    margin-top: 0;
+}
+
+.pvetk-timesync-help-block p:last-child {
+    margin-bottom: 0;
+}
+
+.pvetk-timesync-download-frame {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}

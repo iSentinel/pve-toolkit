@@ -1,0 +1,9 @@
+/* Suite-owned semantic styles; use the shared light/dark design tokens. */
+.pve-toolkit-status-box{padding:8px 12px;border:1px solid var(--pvetk-token-border-strong);border-radius:2px;color:var(--pvetk-token-text);background:var(--pvetk-token-surface)}
+.pve-toolkit-status-info{color:var(--pvetk-token-info-fg);background:var(--pvetk-token-info-bg);border-color:var(--pvetk-token-info-border)}
+.pve-toolkit-status-warning{color:var(--pvetk-token-warning-fg);background:var(--pvetk-token-warning-bg);border-color:var(--pvetk-token-warning-border)}
+.pve-toolkit-status-error{color:var(--pvetk-token-critical-fg);background:var(--pvetk-token-critical-bg);border-color:var(--pvetk-token-critical-border)}
+.pve-toolkit-status-success{color:var(--pvetk-token-success-fg);background:var(--pvetk-token-success-bg);border-color:var(--pvetk-token-success-border)}
+.pve-toolkit-status-muted{color:var(--pvetk-token-text-muted)}.pve-toolkit-status-box a{color:inherit;text-decoration:underline}
+.pvetk-topology-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pvetk-topology-target{border:1px solid var(--pvetk-token-border);padding:10px;margin-bottom:10px}.pvetk-topology-path{border-left:3px solid var(--pvetk-token-border-strong);padding:8px;background:var(--pvetk-token-surface-alt)}
+.pvetk-topology-native{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;line-height:1.4;min-height:180px}@media(max-width:1000px){.pvetk-topology-grid{grid-template-columns:1fr}}

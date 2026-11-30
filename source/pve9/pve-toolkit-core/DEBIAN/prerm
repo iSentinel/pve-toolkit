@@ -1,0 +1,12 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+if [ "${1:-}" = remove ] || [ "${1:-}" = deconfigure ]; then
+    /usr/bin/python3 /usr/share/pve-toolkit/integration.py remove
+    # shellcheck source=service_helpers.sh
+. /usr/share/pve-toolkit/service_helpers.sh
+    pvetk_defer_pve_refresh pvedaemon.service pveproxy.service
+fi
+exit 0

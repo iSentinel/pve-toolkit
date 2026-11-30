@@ -1,0 +1,14 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+# Platform compatibility is enforced by flavor-specific Debian dependencies
+# and the shared runtime_check.py after unpacking.
+case "${1:-install}" in install|upgrade) ;; *) exit 0 ;; esac
+MODULE_DIR=/usr/lib/python3/dist-packages/pve_toolkit_timesync
+if [ -d "$MODULE_DIR" ]; then
+    find "$MODULE_DIR" -type d -name __pycache__ -prune -exec rm -rf -- {} +
+    find "$MODULE_DIR" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
+fi
+exit 0

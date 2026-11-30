@@ -1,0 +1,76 @@
+/* PVE_TOOLKIT I18N GENERATED BEGIN */
+(function () {
+    'use strict';
+    var revision = __REVISION__;
+    if (window.PVEToolkitI18n && window.PVEToolkitI18n.apiVersion === 2 && window.PVEToolkitI18n.revision >= revision) { return; }
+    var nativeGettext = typeof gettext === 'function' ? gettext : function (message) { return message; };
+    var russian = __CATALOG__;
+    var diagnostics = __DIAGNOSTIC_MESSAGES__;
+    function sourceMessage(entry, args) {
+        if (!entry || !Array.isArray(args)) { return null; }
+        if (Object.prototype.hasOwnProperty.call(entry, 'prefix')) {
+            if (args.length !== 1 || typeof args[0] !== 'string' || !args[0] || args[0].length > 1024 || /[\r\n\x00]/.test(args[0])) { return null; }
+            return entry.prefix + args[0] + entry.suffix;
+        }
+        return args.length === 0 ? entry.source : null;
+    }
+    function diagnosticDetail(message) {
+        if (message.length > 4096) { return null; }
+        for (var i = 0; i < diagnostics.length; i++) {
+            var entry = diagnostics[i], args = [];
+            if (Object.prototype.hasOwnProperty.call(entry, 'prefix')) {
+                if (message.indexOf(entry.prefix) !== 0 || (entry.suffix && message.slice(-entry.suffix.length) !== entry.suffix)) { continue; }
+                args = [message.slice(entry.prefix.length, entry.suffix ? -entry.suffix.length : message.length)];
+            }
+            if (sourceMessage(entry, args) === message) { return {message:message, message_code:entry.code, message_args:args}; }
+        }
+        return null;
+    }
+    var labels = {archived:'Archived', pass:'Passed', done:'Completed', offline:'Unavailable', unknown:'Unknown', partial:'Partial', cancelled:'Cancelled', cancelling:'Cancelling', starting:'Starting', absent:'Not installed', unconfigured:'Not configured', live:'Live', connecting:'Connecting', resetting:'Resetting', new:'New', deleting:'Deleting', dead:'Dead', optimized:'Optimized', 'non-optimized':'Non-optimized', change:'Changing', inaccessible:'Inaccessible', 'persistent-loss':'Persistent loss', ok:'Healthy', healthy:'Healthy', degraded:'Degraded', warning:'Warning', failed:'Failed', critical:'Critical', error:'Error', info:'Info', queued:'Queued', pending:'Pending', running:'Running', paused:'Paused', stopped:'Stopped', succeeded:'Succeeded', completed:'Completed', blocked:'Blocked', ready:'Ready', missing:'Missing', unsupported:'Unsupported', unavailable:'Unavailable', available:'Available', connected:'Connected', disconnected:'Disconnected', configured:'Configured', 'not configured':'Not configured', disabled:'Disabled', enabled:'Enabled', synchronizing:'Synchronizing', yes:'Yes', no:'No'};
+    var api = {
+        apiVersion: 2, revision: revision,
+        translate: function (message) {
+            var language = typeof Proxmox !== 'undefined' ? String(Proxmox.defaultLang || '') : '';
+            if (/^ru(?:[-_]|$)/i.test(language) && Object.prototype.hasOwnProperty.call(russian,message)) { return russian[message]; }
+            return nativeGettext(message);
+        },
+        format: function (message, values) {
+            values = Array.isArray(values) ? values : [];
+            return String(api.translate(message)).replace(/\{(\d+)\}/g, function (token, index) {
+                index = Number(index);
+                if (!Object.prototype.hasOwnProperty.call(values,index)) { return token; }
+                return values[index] === null || values[index] === undefined ? '' : String(values[index]);
+            });
+        },
+        html: function (message, values) {
+            return api.format(message,values).replace(/[&<>"']/g, function (character) {
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character];
+            });
+        },
+        diagnostic: function (value) {
+            // Exact public display metadata only. Never infer success/eligibility or translate an ID/log.
+            var object = value && typeof value === 'object' && !Array.isArray(value);
+            var raw = object ? value.message : value;
+            if (typeof raw !== 'string') { return raw === null || raw === undefined ? '' : String(raw); }
+            var detail = object ? value : diagnosticDetail(raw);
+            if (!detail || typeof detail.message_code !== 'string') { return raw; }
+            var entry = diagnostics.find(function (row) { return row.code === detail.message_code; });
+            if (sourceMessage(entry, detail.message_args) !== raw) { return raw; }
+            return api.format(entry.source, detail.message_args);
+        },
+        diagnosticList: function (messages, details) {
+            if (!Array.isArray(messages)) { return ''; }
+            return messages.map(function (message, index) {
+                var detail = Array.isArray(details) && details.length === messages.length ? details[index] : null;
+                return api.diagnostic(detail && detail.message === message ? detail : message);
+            }).join('; ');
+        },
+        state: function (value) {
+            var raw = String(value === null || value === undefined ? '' : value);
+            var key = raw.toLowerCase();
+            return Object.prototype.hasOwnProperty.call(labels,key) ? api.translate(labels[key]) : raw;
+        }
+    };
+    window.PVEToolkitI18n = api;
+})();
+/* PVE_TOOLKIT I18N GENERATED END */

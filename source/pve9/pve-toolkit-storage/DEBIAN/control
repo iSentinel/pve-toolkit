@@ -1,0 +1,10 @@
+Package: pve-toolkit-storage
+Version: 0.1.0-1+pve9
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: PVE Toolkit Maintainer <noreply@localhost>
+Depends: python3 (>= 3.11), pve-manager (>= 9.3), pve-manager (<< 10.0), pve-toolkit-core (>= 0.1.0-1+pve9)
+Description: PVE Toolkit native storage observation for Proxmox VE
+ Provides a compact native SAN and storage plugin inventory, links to native
+ storage management, and read-only RDMA and cross-node storage diagnostics.

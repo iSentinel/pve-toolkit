@@ -1,0 +1,16 @@
+#!/bin/sh
+# Prefer Debian package modules over stale /usr/local or user-site copies.
+export PYTHONPATH=/usr/lib/python3/dist-packages
+export PYTHONNOUSERSITE=1
+export PYTHONSAFEPATH=1
+export PYTHONDONTWRITEBYTECODE=1
+if [ "${1:-}" = "--version" ]; then
+    exec /usr/bin/python3 - <<'PYINFO'
+import pathlib
+import pve_toolkit_timesync
+path = pathlib.Path(pve_toolkit_timesync.__file__).resolve()
+print(f"version={pve_toolkit_timesync.__version__}")
+print(f"module={path}")
+PYINFO
+fi
+exec /usr/bin/python3 -m pve_toolkit_timesync.api.server "$@"

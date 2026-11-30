@@ -1,0 +1,12 @@
+#!/bin/bash
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+UNINSTALL=/usr/lib/pve-toolkit-vnvme/pve-integration/uninstall.sh
+case "${1:-}" in
+    remove|deconfigure|upgrade)
+        [ ! -x "$UNINSTALL" ] || "$UNINSTALL"
+        ;;
+esac
+exit 0

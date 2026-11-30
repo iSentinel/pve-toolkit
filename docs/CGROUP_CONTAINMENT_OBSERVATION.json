@@ -1,0 +1,1 @@
+{"containment_verified": false, "controls": {"cgroup.events": true, "cgroup.kill": true, "cgroup.procs": true}, "delegation_verified": false, "measurement_allowed": false, "membership": "visible-root", "mount": "read-only", "release_allowed": false, "schema": "pve-toolkit/cgroup-containment-observation/1"}

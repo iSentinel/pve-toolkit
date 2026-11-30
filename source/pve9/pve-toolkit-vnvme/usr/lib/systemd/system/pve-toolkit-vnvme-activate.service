@@ -1,0 +1,11 @@
+[Unit]
+Description=Activate backing volumes for PVE Virtual NVMe devices
+After=pve-cluster.service network-online.target
+Before=pve-guests.service
+Wants=pve-cluster.service network-online.target
+ConditionPathExists=/etc/pve/qemu-server
+
+[Service]
+Type=oneshot
+TimeoutStartSec=120
+ExecStart=/usr/sbin/pve-toolkit-vnvme-activate --all

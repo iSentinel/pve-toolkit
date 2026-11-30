@@ -1,0 +1,254 @@
+/* Offline behavioral tests with an isolated ExtJS/API2Request stub. */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const asset = path.join(__dirname, '../source/pve9/pve-toolkit-storage/usr/share/pve-manager/js/pve-toolkit-storage.js');
+const source = fs.readFileSync(asset, 'utf8');
+const fragment = source.slice(source.indexOf('    // Native SAN observation:'), source.lastIndexOf('}());'));
+
+function fixture(node = 'pve-01', caps = {}) {
+    let panelClass;
+    const requests = [];
+    const rows = new Map();
+    const registered = [];
+    const navigation = [];
+    const provider = {set: (...args) => navigation.push(['state', ...args])};
+    vm.runInNewContext(fragment, {
+        Ext: {define: (name, definition) => { panelClass = definition; },
+            state: {Manager: {get: () => caps, getProvider: () => provider}}},
+        Proxmox: {Utils: {API2Request: options => requests.push(options)}},
+        window: {PVEToolkit: {registerModule: module => registered.push(module)}},
+        gettext: text => text,
+        pvetkGettext: text => text,
+    });
+    const store = {
+        removeAll: () => rows.clear(),
+        loadData: data => {
+            rows.clear();
+            data.forEach(row => rows.set(row.id, Object.assign(row, {set: patch => Object.assign(row, patch)})));
+        },
+        getById: id => rows.get(id),
+        add: data => data.forEach(row => rows.set(row.id, row)),
+    };
+    const panel = Object.assign({}, panelClass, {nodename: node, getStore: () => store,
+        up: xtype => xtype === 'pveStdWorkspace' ? {selectById: id => navigation.push(['select', id])} : null});
+    return {panel, requests, rows, registered, navigation};
+}
+function respond(request, data) { request.success({result: {data}}); }
+
+test('only verified GET routes, no mutation, and native panel registration', () => {
+    const {panel, requests, registered} = fixture();
+    panel.refreshSan();
+    assert.deepEqual(requests.map(r => r.url), [
+        '/nodes/pve-01/san/luns', '/nodes/pve-01/san/nvmeof/controller',
+        '/nodes/pve-01/san/nvmeof/status', '/nodes/pve-01/san/iscsi/target',
+        '/nodes/pve-01/san/iscsi/status', '/cluster/multipath/wwid',
+        '/plugins/storage/plugin', '/storage', '/nodes/pve-01/storage',
+    ]);
+    assert.ok(requests.every(r => r.method === 'GET' && r.timeout === 15000));
+    assert.equal(registered[0].makeConfig('pve').xtype, 'pveToolkitNativeSan');
+});
+
+test('empty, unavailable, malformed and available remain distinct', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], []);
+    requests[1].failure({message: 'private'});
+    respond(requests[2], {supported: 1, 'host-id': 'private', 'host-nqn': 'private'});
+    respond(requests[3], [null]);
+    respond(requests[4], {supported: 0, 'initiator-name': 'private'});
+    respond(requests[5], [{wwid: 'private'}]);
+    assert.equal(rows.get('luns').value, '0');
+    assert.equal(rows.get('nvmeof').state, 'Unavailable');
+    assert.equal(rows.get('nvmeof').value, '—');
+    assert.equal(rows.get('nvme_status').value, 'Available');
+    assert.equal(rows.get('iscsi').state, 'Unavailable');
+    assert.equal(rows.get('iscsi_status').value, 'Not available');
+    assert.equal(rows.get('multipath').value, '1');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('late response cannot overwrite newer refresh', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    panel.refreshSan();
+    respond(requests[9], [{}, {}]);
+    respond(requests[0], []);
+    assert.equal(rows.get('luns').value, '2');
+});
+
+test('invalid node cannot dispatch API request', () => {
+    const {panel, requests} = fixture('../bad');
+    panel.refreshSan();
+    assert.equal(requests.length, 0);
+});
+
+test('destroyed panel ignores pending callbacks', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    panel.destroyed = true;
+    respond(requests[0], []);
+    panel.refreshSan();
+    assert.equal(rows.get('luns').value, '—');
+    assert.equal(requests.length, 9);
+});
+
+
+test('unknown custom plugin is discovered without a vendor mapping', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [{type: 'lvm', origin: 'builtin'},
+        {type: 'example-custom', origin: 'custom', schema: {secret: 'never-copy'}}]);
+    assert.equal(rows.get('plugins').value, '2');
+    assert.equal(rows.get('plugins:1').section, 'Plugin: example-custom');
+    assert.equal(rows.get('plugins:1').value, 'Custom');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('never-copy'));
+});
+
+test('configuration and node status are separate observations', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[7], [{storage: 'remote', type: 'example-custom', password: 'never-copy'}]);
+    respond(requests[8], [{storage: 'remote', type: 'example-custom', enabled: 1, active: 0}]);
+    assert.equal(rows.get('storage_config:0').value, 'example-custom');
+    assert.equal(rows.get('storage_status:0').value, 'example-custom · Inactive');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('never-copy'));
+});
+
+test('malformed and duplicate plugin metadata fail closed', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [{type: 'example', origin: 'custom'}, {type: 'example', origin: 'builtin'}]);
+    assert.equal(rows.get('plugins').state, 'Unavailable');
+    assert.equal(rows.has('plugins:0'), false);
+    respond(requests[8], [{storage: 'remote', type: 'example', enabled: 1}]);
+    assert.equal(rows.get('storage_status').state, 'Unavailable');
+});
+
+test('registry failure cannot erase independent configured storage observation', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    requests[6].failure({message: 'private'});
+    respond(requests[7], [{storage: 'remote', type: 'example-custom'}]);
+    assert.equal(rows.get('plugins').state, 'Unavailable');
+    assert.equal(rows.get('storage_config:0').value, 'example-custom');
+});
+
+test('refresh removes old inventory and ignores late plugin responses', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [{type: 'example', origin: 'custom'}]);
+    panel.refreshSan();
+    respond(requests[15], []);
+    respond(requests[6], [{type: 'late', origin: 'custom'}]);
+    assert.equal(rows.get('plugins').value, '0');
+    assert.equal(rows.has('plugins:0'), false);
+});
+
+
+test('native Storage navigation uses existing workspace, never custom writes', () => {
+    const {panel, requests, navigation} = fixture('pve-01', {storage: {'Datastore.Allocate': 1}});
+    assert.equal(panel.openNativeStorage(), true);
+    assert.equal(JSON.stringify(navigation), JSON.stringify([['state', 'dctab', {value: 'storage'}, true], ['select', 'root']]));
+    assert.equal(requests.length, 0);
+});
+
+test('audit capability allows native read-only navigation, native ACL owns editing', () => {
+    const {panel, navigation} = fixture('pve-01', {dc: {'Sys.Audit': 1}});
+    assert.equal(panel.openNativeStorage(), true);
+    assert.equal(navigation.length, 2);
+});
+
+test('missing capability, workspace or destroyed panel cannot navigate', () => {
+    const denied = fixture();
+    assert.equal(denied.panel.openNativeStorage(), false);
+    assert.equal(denied.navigation.length, 0);
+    const allowed = fixture('pve-01', {dc: {'Sys.Audit': 1}});
+    allowed.panel.up = () => null;
+    assert.equal(allowed.panel.openNativeStorage(), false);
+    allowed.panel.destroyed = true;
+    assert.equal(allowed.panel.openNativeStorage(), false);
+    assert.equal(allowed.navigation.length, 0);
+});
+
+test('complete storage asset registers only native panel and is safe to load twice', () => {
+    const definitions = new Map();
+    const registrations = [];
+    const requests = [];
+    const context = vm.createContext({
+        Ext: {
+            ClassManager: {get: name => definitions.get(name)},
+            define: (name, definition) => definitions.set(name, definition),
+        },
+        Proxmox: {Utils: {API2Request: options => requests.push(options)}},
+        window: {PVEToolkit: {registerModule: module => registrations.push(module)}},
+        gettext: text => text,
+    });
+    vm.runInContext(source, context);
+    vm.runInContext(source, context);
+    assert.deepEqual([...definitions.keys()], ['PVE.PVEToolkitStorage.NativeSan']);
+    assert.equal(registrations.length, 1);
+    assert.equal(requests.length, 0);
+});
+
+test('ACL-filtered empty storage response is an observation, not absence', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[7], []);
+    requests[8].failure({status: 403, message: 'sensitive failure'});
+    assert.equal(rows.get('storage_config').section, 'Visible storage configurations');
+    assert.equal(rows.get('storage_config').state, 'Observed');
+    assert.equal(rows.get('storage_config').value, '0');
+    assert.equal(rows.get('storage_status').section, 'Visible node storage status');
+    assert.equal(rows.get('storage_status').state, 'Unavailable');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('sensitive failure'));
+    assert.match(source, /Missing entries do not prove absence/);
+    assert.match(source, /Plugins reported by API node/);
+});
+
+test('registry, configuration, node status and SAN are distinct groups', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [{type: 'custom-test', origin: 'custom', content: {supported: ['images', 'rootdir']}}]);
+    respond(requests[7], [{storage: 'store1', type: 'custom-test', content: 'images,rootdir'}]);
+    respond(requests[8], [{storage: 'store1', type: 'custom-test', enabled: 1, active: 1, content: 'images'}]);
+    assert.equal(rows.get('plugins').group, 'Plugin registry');
+    assert.equal(rows.get('plugins:0').group, 'Plugin registry');
+    assert.equal(rows.get('storage_config:0').group, 'Storage configuration');
+    assert.equal(rows.get('storage_status:0').group, 'Node storage status');
+    assert.equal(rows.get('luns').group, 'SAN connectivity');
+    assert.equal(rows.get('plugins:0').content, 'images, rootdir');
+    assert.equal(rows.get('storage_config:0').content, 'images, rootdir');
+    assert.ok(rows.get('plugins:0').order > rows.get('plugins').order);
+});
+
+test('optional content metadata is bounded, deduplicated and never raw schema', () => {
+    const {panel} = fixture();
+    assert.equal(panel.contentLabel('plugins', {content: {supported: ['iso', 'images', 'iso']}}), 'images, iso');
+    assert.equal(panel.contentLabel('plugins', {content: {supported: ['<img>']}}), '—');
+    assert.equal(panel.contentLabel('plugins', {content: {supported: Array(65).fill('images')}}), '—');
+    assert.equal(panel.contentLabel('storage_config', {}), '—');
+});
+
+test('oversized inventory and repeated callbacks cannot pollute observations', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], Array(4097).fill({}));
+    assert.equal(rows.get('luns').state, 'Unavailable');
+    respond(requests[6], [{type: 'custom-test', origin: 'custom'}]);
+    respond(requests[6], [{type: 'duplicate', origin: 'custom'}, {type: 'late', origin: 'custom'}]);
+    assert.equal(rows.get('plugins').value, '1');
+    assert.equal(rows.has('plugins:1'), false);
+});
+
+test('grouped UI encodes every data column and disables grouping menu', () => {
+    const {panel} = fixture();
+    const code = panel.initComponent.toString();
+    assert.match(code, /groupField: 'group'/);
+    assert.match(code, /enableGroupingMenu: false/);
+    assert.match(code, /groupHeaderTpl: '\{name:htmlEncode\}'/);
+    assert.equal((code.match(/renderer: Ext.String.htmlEncode/g) || []).length, 4);
+});

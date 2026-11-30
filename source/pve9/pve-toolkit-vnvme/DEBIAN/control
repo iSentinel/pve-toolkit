@@ -1,0 +1,15 @@
+Package: pve-toolkit-vnvme
+Version: 0.1.0-1+pve9
+Section: admin
+Priority: optional
+Architecture: all
+Depends: pve-manager (>= 9.3), pve-manager (<< 10.0), qemu-server, libpve-storage-perl, libpve-common-perl, libpve-access-control, libpve-cluster-perl, libpve-http-server-perl, python3 (>= 3.11), python3-minimal (>= 3.11), perl, systemd, openssh-client, init-system-helpers (>= 1.51), pve-toolkit-core (>= 0.1.0-1+pve9), util-linux
+Maintainer: PVE Toolkit Maintainer <noreply@localhost>
+Description: Native Proxmox VE manager for QEMU virtual NVMe devices
+ Adds a VM-level Virtual NVMe panel and restricted API for creating ordinary PVE
+ VM image volumes as unusedN entries, attaching unusedN volumes as QEMU NVMe,
+ safe detach with optional explicit backing-volume deletion, parameter editing,
+ verification, preflight, args repair, and automatic pre-start backing
+ activation. Transfer and historical diagnostic export remain held pending
+ qualification. It never
+ registers or manages a Proxmox storage backend.

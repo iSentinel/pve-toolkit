@@ -1,0 +1,65 @@
+{
+  "artifact_label": "pve9",
+  "build_kind": "Private development checkpoint; installation and publication disabled",
+  "core_package": "pve-toolkit-core_0.1.0-1+pve9_all.deb",
+  "core_version": "0.1.0",
+  "modules": {
+    "initiator": {
+      "file": "pve-toolkit-storage_0.1.0-1+pve9_all.deb",
+      "package": "pve-toolkit-storage",
+      "title": "Storage Connectivity"
+    },
+    "sriov": {
+      "file": "pve-toolkit-sriov_0.1.0-1+pve9_all.deb",
+      "package": "pve-toolkit-sriov",
+      "title": "SR-IOV"
+    },
+    "timesync": {
+      "file": "pve-toolkit-timesync_0.1.0-1+pve9_all.deb",
+      "package": "pve-toolkit-timesync",
+      "title": "Time Sync"
+    },
+    "virtual-nvme": {
+      "file": "pve-toolkit-vnvme_0.1.0-1+pve9_all.deb",
+      "package": "pve-toolkit-vnvme",
+      "title": "Virtual NVMe"
+    }
+  },
+  "platform": {
+    "debian_major": 13,
+    "flavor": "pve9",
+    "pve_max_exclusive": "10.0",
+    "pve_min": "9.3",
+    "qemu_majors": [
+      10,
+      11
+    ]
+  },
+  "profiles": {
+    "full": [
+      "initiator",
+      "sriov",
+      "timesync",
+      "virtual-nvme"
+    ],
+    "initiator": [
+      "initiator"
+    ],
+    "network": [
+      "sriov"
+    ],
+    "storage": [
+      "initiator"
+    ],
+    "timesync": [
+      "timesync"
+    ],
+    "virtualization": [
+      "virtual-nvme",
+      "sriov",
+      "timesync"
+    ]
+  },
+  "qa_support_version": "0.1.0",
+  "suite_version": "0.1.0"
+}

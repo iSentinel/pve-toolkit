@@ -1,0 +1,8 @@
+[Unit]
+Description=Check PVE Toolkit QA worker lifecycle
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=300
+Unit=pve-toolkit-qa-maintenance.service
+[Install]
+WantedBy=timers.target

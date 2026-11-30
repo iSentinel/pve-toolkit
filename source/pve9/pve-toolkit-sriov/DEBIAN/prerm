@@ -1,0 +1,23 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+invoke_systemd() {
+    [ -d /run/systemd/system ] || return 0
+    if command -v deb-systemd-invoke >/dev/null 2>&1; then
+        deb-systemd-invoke "$@" >/dev/null 2>&1 || true
+    else
+        systemctl "$@" >/dev/null 2>&1 || true
+    fi
+}
+if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
+    /usr/lib/pve-toolkit-sriov/pve-integration/uninstall.sh || true
+    invoke_systemd stop pve-toolkit-sriovd.service pve-toolkit-sriov-restore.service
+    if [ -d /run/systemd/system ]; then
+        systemctl disable pve-toolkit-sriovd.service pve-toolkit-sriov-restore.service >/dev/null 2>&1 || true
+    fi
+    invoke_systemd try-reload-or-restart pvedaemon.service
+    invoke_systemd try-reload-or-restart pveproxy.service
+fi
+exit 0

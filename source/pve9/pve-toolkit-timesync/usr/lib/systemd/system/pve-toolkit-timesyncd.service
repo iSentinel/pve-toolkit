@@ -1,0 +1,21 @@
+[Unit]
+Description=Proxmox KVM PTP management API
+After=network.target pve-cluster.service
+Wants=pve-cluster.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/pve-toolkit-timesync
+ExecStart=/usr/bin/pve-toolkit-timesyncd --host 127.0.0.1 --port ${PVETK_TIMESYNC_PORT}
+Restart=on-failure
+RestartSec=2
+SyslogIdentifier=pve-toolkit-timesyncd
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=false
+
+[Install]
+WantedBy=multi-user.target

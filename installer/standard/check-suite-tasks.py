@@ -1,0 +1,251 @@
+#!/usr/bin/python3
+"""Restart Proxmox services from an independent unit after APT/dpkg finishes."""
+import argparse
+import errno
+import sys
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import time
+import uuid
+from contextlib import contextmanager
+
+QUEUE = Path('/run/pve-toolkit-deferred-refresh')
+LOCKS = tuple(Path(path) for path in ('/var/lib/dpkg/lock-frontend', '/var/lib/dpkg/lock',
+                                      '/var/cache/apt/archives/lock', '/var/lib/apt/lists/lock'))
+ALLOWED = {'pvedaemon.service', 'pveproxy.service', 'pvestatd.service', 'pvescheduler.service',
+           'pve-ha-lrm.service', 'pve-ha-crm.service', 'lvm2-monitor.service', 'pve-toolkit-sriovd.service'}
+
+@contextmanager
+def transaction_locks(paths=None):
+    """Hold the POSIX locks used by APT/dpkg, closing the check/restart race."""
+    handles = []
+    ready = True
+    try:
+        for path in LOCKS if paths is None else paths:
+            try:
+                handle = path.open('r+')
+            except FileNotFoundError:
+                continue
+            handles.append(handle)
+            try:
+                fcntl.lockf(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                ready = False
+                break
+        yield ready
+    finally:
+        for handle in reversed(handles):
+            handle.close()
+
+def pending(quarantine=True):
+    """One corrupt queue record must not block valid service requests."""
+    rows = []
+    for path in sorted(QUEUE.glob('request-*.json')):
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_uid != os.geteuid():
+                raise ValueError('unsafe queue file')
+            if path.stat().st_size > 8192:
+                raise ValueError('oversized queue file')
+            record = json.loads(path.read_text())
+            units = record.get('units')
+            if not isinstance(units, list) or not units or any(not isinstance(unit, str) or unit not in ALLOWED for unit in units):
+                raise ValueError('invalid queued service request')
+            rows.append((path, units))
+        except (OSError, ValueError, AttributeError) as exc:
+            if quarantine:
+                rejected = QUEUE / 'rejected'
+                rejected.mkdir(mode=0o700, exist_ok=True)
+                path.replace(rejected / path.name)
+                print(f'Rejected deferred refresh request {path.name}: {exc}', file=sys.stderr, flush=True)
+    return rows
+
+
+def record_status(state, **fields):
+    path = QUEUE / 'status.json'
+    tmp = QUEUE / ('status-' + uuid.uuid4().hex + '.tmp')
+    tmp.write_text(json.dumps(dict(state=state, updated_at=time.time(), **fields)) + '\n')
+    tmp.chmod(0o600)
+    tmp.replace(path)
+
+
+def status():
+    rows = pending(quarantine=False)
+    try:
+        result = json.loads((QUEUE / 'status.json').read_text())
+    except (OSError, ValueError):
+        result = {'state': 'idle' if not rows else 'pending'}
+    result.update(pending=len(rows), oldest_age_seconds=max((time.time()-path.stat().st_mtime for path,_ in rows), default=0),
+                  units=sorted({unit for _, units in rows for unit in units}),
+                  rejected=len(list((QUEUE/'rejected').glob('request-*.json'))))
+    try:
+        result['integration'] = json.loads(Path('/var/lib/pve-toolkit/integration-status.json').read_text())
+    except (OSError, ValueError):
+        result['integration'] = {'ok': None, 'reason': 'No integration transaction recorded'}
+    if rows and result.get('state') == 'complete':
+        result['state'] = 'pending'
+    return result
+
+def sriov_jobs_busy():
+    for path in Path('/var/lib/pve-toolkit-sriov/jobs').glob('*.json'):
+        try:
+            if json.loads(path.read_text()).get('state') in {'queued', 'running'}:
+                return True
+        except (OSError, ValueError, AttributeError):
+            return True
+    return False
+
+
+def suite_tasks_busy():
+    """Use native PVE status/PID checks; never infer completion from age or list status alone."""
+    deadline = time.monotonic() + 20
+    command = ['pvesh', 'get', '/nodes/localhost/tasks', '--source', 'active',
+               '--limit', '2048', '--output-format', 'json']
+    result = subprocess.run(command, capture_output=True, text=True, timeout=15, check=False)
+    if result.returncode or len(result.stdout) > 8 * 1024 * 1024:
+        raise RuntimeError('Cannot verify native Suite tasks; refresh/removal deferred')
+    rows = json.loads(result.stdout)
+    if not isinstance(rows, list) or len(rows) >= 2048:
+        raise RuntimeError('Incomplete or invalid native task list; refresh/removal deferred')
+    busy = []
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get('type'), str):
+            raise RuntimeError('Malformed native task entry; refresh/removal deferred')
+        if not row['type'].startswith(('vnvme', 'vnvm', 'swinitiator', 'swsshcheck', 'swsshrepair', 'swtimesync', 'pvetoolkittimesync')):
+            continue
+        if row.get('endtime'):
+            continue
+        upid = row.get('upid')
+        if not isinstance(upid, str) or not upid.startswith('UPID:') or len(upid) > 1024:
+            raise RuntimeError('Malformed Suite task identifier; refresh/removal deferred')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError('Suite task verification deadline exceeded; refresh/removal deferred')
+        state = subprocess.run(['pvesh', 'get', '/nodes/localhost/tasks/' + upid + '/status',
+                                '--output-format', 'json'], capture_output=True, text=True, timeout=min(15, remaining), check=False)
+        if state.returncode or len(state.stdout) > 8192:
+            raise RuntimeError('Cannot verify Suite task status; refresh/removal deferred')
+        info = json.loads(state.stdout)
+        if not isinstance(info, dict) or info.get('status') not in {'running', 'stopped'}:
+            raise RuntimeError('Invalid Suite task status; refresh/removal deferred')
+        if info['status'] == 'running':
+            busy.append(upid)
+    return busy
+
+
+def apply_requests(rows):
+    audit = subprocess.run(['dpkg', '--audit'], capture_output=True, text=True, timeout=60)
+    if audit.returncode or audit.stdout.strip() or audit.stderr.strip():
+        print('Deferred refresh blocked: dpkg requires recovery. Run dpkg --configure -a, then request the refresh again.', flush=True)
+        record_status('blocked-dpkg', recovery='dpkg --configure -a; pve-toolkit-pve-refresh')
+        return 1
+    units = sorted({unit for _, services in rows for unit in services})
+    if 'pve-toolkit-sriovd.service' in units and sriov_jobs_busy():
+        record_status('blocked-sriov-job', recovery='Wait for the active SR-IOV job to finish')
+        return 1
+    if {'pvedaemon.service', 'pveproxy.service', 'pvestatd.service'} & set(units):
+        try:
+            busy = suite_tasks_busy()
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            record_status('blocked-task-check', recovery=str(exc))
+            return 1
+        if busy:
+            record_status('blocked-suite-task', upids=busy, recovery='Wait for native Suite tasks to finish; do not delete operation markers')
+            return 1
+    print('APT/dpkg locks acquired; refreshing: ' + ', '.join(units), flush=True)
+    completed = set()
+    failed = []
+    for unit in units:
+        try:
+            result = subprocess.run(['deb-systemd-invoke', 'restart', unit], timeout=300, check=False)
+            if result.returncode:
+                failed.append(unit)
+            else:
+                completed.add(unit)
+        except subprocess.TimeoutExpired:
+            failed.append(unit)
+        # Persist progress after every unit; a later failure must not restart successful units.
+        for path, services in rows:
+            remaining = [item for item in services if item not in completed]
+            if remaining:
+                temporary = path.with_suffix('.progress.tmp')
+                temporary.write_text(json.dumps({'units': remaining})+'\n')
+                temporary.chmod(0o600)
+                temporary.replace(path)
+            else:
+                path.unlink(missing_ok=True)
+    if failed:
+        record_status('failed-services', units=failed, recovery='Repair failed service units; successful units will not be restarted again')
+        return 1
+    for path, _ in rows:
+        path.unlink(missing_ok=True)
+    record_status('complete', last_success=time.time(), units=units)
+    print('Deferred refresh complete.', flush=True)
+    return 0
+
+def worker():
+    # Each independently started worker waits here. Concurrent requests coalesce;
+    # a late request cannot be lost while a previous worker is exiting.
+    with (QUEUE / 'worker.lock').open('a+') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        deadline = time.monotonic() + 7200
+        while time.monotonic() < deadline:
+            rows = pending()
+            if not rows:
+                return 0
+            with transaction_locks() as ready:
+                if ready:
+                    rc = apply_requests(rows)
+                    if not rc:
+                        continue
+                    if status().get('state') == 'failed-services':
+                        print('Automatic restart retries stopped; repair the failed unit and request refresh again.', flush=True)
+                        return rc
+            time.sleep(30)
+    record_status('timeout', recovery='dpkg --configure -a; pve-toolkit-pve-refresh')
+    print('Deferred refresh timed out waiting for package-manager locks; requests retained.', flush=True)
+    return 1
+
+def request(units):
+    if not Path('/run/systemd/system').is_dir():
+        print('PVE Toolkit: service refresh deferred until boot (systemd is not running).')
+        return 0
+    token = uuid.uuid4().hex
+    path = QUEUE / ('request-' + token + '.json')
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'units': sorted(set(units)), 'created_at': time.time()}) + '\n')
+    temporary.replace(path)
+    # Keep the worker usable even when the requesting package is removed.
+    script = QUEUE / ('worker-' + token + '.py')
+    shutil.copyfile(Path(__file__), script)
+    unit = 'pve-toolkit-deferred-refresh-' + token
+    result = subprocess.run(['systemd-run', '--quiet', '--collect', '--no-block',
+                             '--unit=' + unit, '--property=Type=exec',
+                             '/usr/bin/python3', str(script), '--worker'], check=False)
+    if result.returncode:
+        print('PVE Toolkit: could not schedule deferred refresh; request retained: ' + str(path), flush=True)
+    else:
+        print('PVE Toolkit: service refresh queued after APT/dpkg; journalctl -u ' + unit, flush=True)
+    return result.returncode
+
+def main() -> int:
+    """Refuse direct queue access and service actions pending qualification."""
+    parser = argparse.ArgumentParser(prog="pve-toolkit-pve-refresh", description=__doc__)
+    parser.add_argument('--worker', action='store_true')
+    parser.add_argument('--status', action='store_true')
+    parser.add_argument('--check-jobs', action='store_true')
+    parser.add_argument('units', nargs='*')
+    parser.parse_args()
+    parser.error("Private development checkpoint: deferred refresh is not qualified")
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

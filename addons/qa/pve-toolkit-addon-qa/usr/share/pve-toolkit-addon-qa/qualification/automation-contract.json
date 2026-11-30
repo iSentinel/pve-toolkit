@@ -1,0 +1,109 @@
+{
+  "schema": "pve-toolkit/qa-automation/2",
+  "policy_schema": "pve-toolkit/qa-lab-policy/2",
+  "provenance_fields": [
+    "suite_version",
+    "flavor",
+    "package_version",
+    "core_version",
+    "manifest_sha256",
+    "runner_sha256",
+    "qualification_payload_sha256"
+  ],
+  "policy_fields": [
+    "schema",
+    "policy_id",
+    "platform",
+    "qualification_mode",
+    "nodes",
+    "actors",
+    "issued_at",
+    "expires_at",
+    "allowed_operations",
+    "resources",
+    "limits",
+    "provenance",
+    "trust",
+    "faults",
+    "lifecycle",
+    "publish",
+    "external_interlock_required"
+  ],
+  "resource_fields": [
+    "vmids",
+    "vm_uuids",
+    "max_total_gib",
+    "timesync_vmids",
+    "timesync_modes",
+    "virtual_nvme_vmid",
+    "storages",
+    "lab_tag",
+    "pf_pcis",
+    "nics",
+    "wwids"
+  ],
+  "operations": [
+    "capture-evidence",
+    "capture-prepared",
+    "observe"
+  ],
+  "phases": [
+    "discover",
+    "prerequisites",
+    "admit",
+    "launch",
+    "reconcile",
+    "observe",
+    "prepare-action",
+    "execute-action",
+    "verify",
+    "capture",
+    "advance",
+    "finalize",
+    "cancel",
+    "blocked",
+    "complete"
+  ],
+  "unsupported_providers": [
+    "clone",
+    "lifecycle",
+    "network-fault",
+    "offline-migrate",
+    "path-fault",
+    "power",
+    "reboot",
+    "restore-vm",
+    "storage-move"
+  ],
+  "browser_assertions": [
+    "installation",
+    "node_proxy_qa",
+    "native_storage_add",
+    "native_storage_edit",
+    "native_storage_error",
+    "native_san_inventory",
+    "sriov_selection",
+    "timesync",
+    "virtual_nvme",
+    "progress",
+    "cancel",
+    "partial_launch"
+  ],
+  "prepared_assertions": [
+    "exact_resource_identity",
+    "prepared_preconditions",
+    "independent_recovery",
+    "actual_state_verified"
+  ],
+  "cli_operations": [
+    "plan",
+    "run",
+    "status",
+    "resume",
+    "cancel"
+  ],
+  "suite": "0.1.0",
+  "core": "0.1.0",
+  "qa": "0.1.0",
+  "service_tokens_pve9": true
+}

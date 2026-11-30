@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Observe a configured storage on selected nodes through native PVE GET APIs."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import re
+import subprocess
+
+if __package__:
+    from .pve_toolkit_native_capture import capture_json, MAX_ROWS
+else:
+    from pve_toolkit_native_capture import capture_json, MAX_ROWS
+from typing import Any
+
+IDENTITY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z')
+NODE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z')
+MAX_NODES = 32
+
+
+def read_list(route: str) -> list[dict] | None:
+    """Read a fixed caller-generated GET route; suppress raw response errors."""
+    if route not in ('/storage', '/nodes') and not re.fullmatch(
+            r'/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage', route):
+        raise ValueError('invalid observation route')
+    try:
+        data = capture_json(['/usr/bin/pvesh', 'get', route,
+                             '--output-format', 'json'], timeout=15)
+    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
+        return None
+    if (not isinstance(data, list) or len(data) > MAX_ROWS
+            or not all(isinstance(x, dict) for x in data)):
+        return None
+    return data
+
+
+def select_unique(rows: list[dict] | None, key: str, value: str) -> tuple[str, dict]:
+    """Distinguish missing, duplicate and unavailable observations."""
+    if rows is None:
+        return 'unavailable', {}
+    if any(not isinstance(row.get(key), str) or not row[key] for row in rows):
+        return 'invalid_response', {}
+    matches = [row for row in rows if row[key] == value]
+    if not matches:
+        return 'not_observed', {}
+    if len(matches) != 1:
+        return 'invalid_response', {}
+    return 'observed', matches[0]
+
+
+def node_status(node: str, storage: str, expected_type: str) -> dict[str, Any]:
+    """Project node status only; do not infer backend registration or safety."""
+    state, row = select_unique(read_list(f'/nodes/{node}/storage'), 'storage', storage)
+    output = {'node': node, 'state': state}
+    if state != 'observed':
+        return output
+    if row.get('type') != expected_type:
+        output['state'] = 'type_mismatch'
+    elif any(type(row.get(key)) not in (bool, int) or row[key] not in (0, 1)
+             for key in ('active', 'enabled')):
+        output['state'] = 'invalid_response'
+    else:
+        output['state'] = ('disabled' if not row['enabled'] else
+                           'active' if row['active'] else 'inactive')
+    return output
+
+
+def validate_nodes(nodes: list[dict] | None) -> dict[str, str] | None:
+    """Validate an explicit node census; reject duplicates and unknown status."""
+    if not nodes or len(nodes) > MAX_NODES:
+        return None
+    mapping = {}
+    for row in nodes:
+        name, status = row.get('node'), row.get('status')
+        if (not isinstance(name, str) or not NODE.fullmatch(name)
+                or name in mapping or status not in ('online', 'offline', 'unknown')):
+            return None
+        mapping[name] = status
+    return mapping
+
+
+def collect_node(node: str, status: str, storage: str, expected_type: str) -> dict:
+    """Avoid contacting an offline or unknown node."""
+    if status != 'online':
+        return {'node': node, 'state': f'node_{status}'}
+    return node_status(node, storage, expected_type)
+
+
+def observe(storage: str) -> dict[str, Any]:
+    """Collect bounded cluster observations without authorizing any action."""
+    if not isinstance(storage, str) or not IDENTITY.fullmatch(storage):
+        raise ValueError('invalid storage ID')
+    report = {'storage': storage, 'state': 'unavailable', 'nodes': [],
+              'complete': False, 'compatibility_verified': False,
+              'apply_allowed': False}
+    state, config = select_unique(read_list('/storage'), 'storage', storage)
+    report['state'] = state
+    if state != 'observed':
+        return report
+    kind = config.get('type')
+    if not isinstance(kind, str) or not IDENTITY.fullmatch(kind):
+        report['state'] = 'invalid_response'
+        return report
+    report['type'] = kind
+    nodes = validate_nodes(read_list('/nodes'))
+    if nodes is None:
+        report['state'] = 'node_inventory_unavailable'
+        return report
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(collect_node, name, nodes[name], storage, kind)
+                   for name in sorted(nodes)]
+        report['nodes'] = [future.result() for future in futures]
+    report['complete'] = all(row['state'] in ('active', 'inactive', 'disabled')
+                             for row in report['nodes'])
+    report['state'] = 'observed' if report['complete'] else 'partial'
+    return report
+
+
+def main() -> int:
+    """Print read-only JSON; incomplete observation exits 2."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--storage', required=True)
+    args = parser.parse_args()
+    if not IDENTITY.fullmatch(args.storage):
+        parser.error('invalid storage ID')
+    report = observe(args.storage)
+    print(json.dumps(report, indent=2))
+    return 0 if report['complete'] else 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

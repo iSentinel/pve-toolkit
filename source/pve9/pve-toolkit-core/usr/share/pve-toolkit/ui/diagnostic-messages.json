@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "messages": [
+    {
+      "code": "vg.identity",
+      "source": "VG name/UUID is absent, changed or ambiguous"
+    },
+    {
+      "code": "vg.sequence",
+      "source": "VG sequence is unavailable"
+    },
+    {
+      "code": "vg.logical-volumes",
+      "source": "VG contains logical volumes, including hidden volumes"
+    },
+    {
+      "code": "vg.attributes",
+      "source": "VG is read-only, partial, exported, clustered or shared-LVM managed"
+    },
+    {
+      "code": "vg.pv-set",
+      "source": "Complete PV set (1 to 64 remote PVs) is required"
+    },
+    {
+      "code": "vg.pv-identity",
+      "source": "PV UUID inventory is incomplete, duplicated or changed"
+    },
+    {
+      "code": "vg.lun-set",
+      "source": "Remote LUN set is incomplete or duplicated"
+    },
+    {
+      "code": "lun.identity",
+      "source": "Remote candidate identity/fingerprint is incomplete"
+    },
+    {
+      "code": "pv.storage",
+      "source": "PV is registered as PVE storage"
+    },
+    {
+      "code": "lun.path",
+      "source": "No verified usable remote path"
+    },
+    {
+      "code": "vg.cluster",
+      "source": "Every node must agree on VG/PV/LUN identity and sequence, with no usage"
+    },
+    {
+      "code": "vg.pending",
+      "source": "Retained operation requires verification; removal will not be replayed"
+    },
+    {
+      "code": "lun.absent",
+      "source": "Remote LUN is absent or ambiguous"
+    },
+    {
+      "code": "pv.orphan-identity",
+      "source": "Exactly one verified orphan PV UUID is required"
+    },
+    {
+      "code": "pv.duplicate",
+      "source": "PV UUID is absent or duplicated in LVM inventory"
+    },
+    {
+      "code": "pv.vg-owner",
+      "source": "PV still belongs to a VG; remove an unused VG separately"
+    },
+    {
+      "code": "pv.allocation",
+      "source": "PV is allocated, missing, exported or its allocation/format state is unknown"
+    },
+    {
+      "code": "lun.local-path",
+      "source": "Invalid local device path"
+    },
+    {
+      "code": "pv.cluster",
+      "source": "Every current node must agree on the same unused orphan PV/LUN"
+    },
+    {
+      "code": "pv.vg-pending",
+      "source": "Verify the retained VG retirement before removing its PV labels"
+    },
+    {
+      "code": "pv.pending",
+      "source": "Retained label cleanup needs verification; removal will not be replayed"
+    },
+    {
+      "code": "iscsi.session",
+      "source": "iSCSI session is not active"
+    },
+    {
+      "code": "iscsi.raw-paths",
+      "source": "Multiple raw paths require dm-multipath"
+    },
+    {
+      "code": "lun.stable-path",
+      "source": "Stable device path is unavailable or changed"
+    },
+    {
+      "code": "lun.size",
+      "source": "Unknown device size"
+    },
+    {
+      "code": "lun.geometry",
+      "source": "Block geometry is unavailable"
+    },
+    {
+      "code": "lun.lvm-owner",
+      "source": "Existing LVM PV/VG"
+    },
+    {
+      "code": "lun.references",
+      "source": "Referenced by PVE VM/storage or an active ZFS pool"
+    },
+    {
+      "code": "lun.swap",
+      "source": "Active swap"
+    },
+    {
+      "code": "lun.partitions",
+      "source": "Partitions present"
+    },
+    {
+      "code": "lun.mount",
+      "source": "Mounted filesystem"
+    },
+    {
+      "code": "lun.holders",
+      "source": "Used by another block stack"
+    },
+    {
+      "code": "lun.disappeared",
+      "source": "Block device disappeared during inventory"
+    },
+    {
+      "code": "lun.readonly",
+      "source": "Read-only device"
+    },
+    {
+      "code": "cluster.quorum",
+      "source": "PVE cluster has no quorum"
+    },
+    {
+      "code": "lun.owner",
+      "source": "LUN belongs to an existing PV/VG or registered storage"
+    },
+    {
+      "code": "cluster.online",
+      "source": "All cluster nodes must be online to verify that the LUN is unused"
+    },
+    {
+      "code": "nvme.identity",
+      "source": "NVMe-oF namespace identity is unavailable"
+    },
+    {
+      "code": "ssh.untested",
+      "source": "Not tested. Native pin presence does not prove authentication."
+    },
+    {
+      "code": "ssh.offline",
+      "source": "Peer is offline; no SSH probe permitted."
+    },
+    {
+      "code": "ssh.identity",
+      "source": "Peer identity/state changed; refresh SSH inventory before a new check"
+    },
+    {
+      "code": "cluster.identity",
+      "source": "Local identity or cluster membership is inconsistent"
+    },
+    {
+      "code": "vg.changed",
+      "source": "VG/cluster state changed under lock; refresh preview"
+    },
+    {
+      "code": "vg.unverified",
+      "source": "VG is still present or its name was reused; removal is not verified"
+    },
+    {
+      "code": "lun.changed",
+      "source": "Remote LUN/PV is missing, changed, in use or still belongs to a VG"
+    },
+    {
+      "code": "pv.cleanup-receipt",
+      "source": "Original PV label changed without an exact verified cleanup receipt"
+    },
+    {
+      "code": "pv.lun-changed",
+      "source": "Original remote LUN is missing or changed"
+    },
+    {
+      "code": "pv.unverified",
+      "source": "PV label remains, ownership changed or original LUN is not verified unused"
+    },
+    {
+      "code": "cluster.verification",
+      "source": "Cluster scope changed during result verification"
+    },
+    {
+      "code": "pv.removed",
+      "source": "Original LUN verified; orphan PV label removed"
+    },
+    {
+      "code": "vg.removed",
+      "source": "VG removed; unused PV labels retained"
+    },
+    {
+      "code": "vg.labels-cleaned",
+      "source": "VG removed; separately verified PV cleanup"
+    },
+    {
+      "code": "inventory.offline",
+      "source": "Offline / temporarily unavailable"
+    },
+    {
+      "code": "inventory.doctor",
+      "source": "Doctor API unavailable"
+    },
+    {
+      "code": "inventory.vg",
+      "source": "VG inventory unavailable"
+    },
+    {
+      "code": "inventory.pv",
+      "source": "PV inventory unavailable"
+    },
+    {
+      "code": "inventory.preflight",
+      "source": "Preflight failed"
+    },
+    {
+      "code": "vg.config-reference",
+      "source": "Cluster configuration references this VG: {0}",
+      "prefix": "Cluster configuration references this VG: ",
+      "suffix": ""
+    },
+    {
+      "code": "lun.config-reference",
+      "source": "Cluster configuration references this LUN: {0}",
+      "prefix": "Cluster configuration references this LUN: ",
+      "suffix": ""
+    },
+    {
+      "code": "lun.incomplete",
+      "source": "Incomplete block inventory: {0}",
+      "prefix": "Incomplete block inventory: ",
+      "suffix": ""
+    },
+    {
+      "code": "lun.signature",
+      "source": "Existing signature: {0}",
+      "prefix": "Existing signature: ",
+      "suffix": ""
+    },
+    {
+      "code": "pv.remote-identity",
+      "source": "PV {0} is not one uniquely identified remote multipath/NVMe-oF device",
+      "prefix": "PV ",
+      "suffix": " is not one uniquely identified remote multipath/NVMe-oF device"
+    }
+  ]
+}

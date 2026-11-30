@@ -1,0 +1,4628 @@
+/* PVE_TOOLKIT I18N GENERATED BEGIN */
+(function () {
+    'use strict';
+    var revision = 1000137;
+    if (window.PVEToolkitI18n && window.PVEToolkitI18n.apiVersion === 2 && window.PVEToolkitI18n.revision >= revision) { return; }
+    var nativeGettext = typeof gettext === 'function' ? gettext : function (message) { return message; };
+    var russian = {"1 day": "1 день", "1 hour": "1 час", "1 month": "1 месяц", "1 week": "1 неделя", "1 year": "1 год", "A node must use either one default binding or explicit paths.": "Для узла используйте одну привязку по умолчанию либо явные пути.", "A unique usable route was not found": "Однозначный доступный маршрут не найден", "ANA / path": "ANA / путь", "Absent": "Отсутствует", "Acknowledge": "Подтвердить уведомление", "Acknowledge verified recovery": "Подтвердить проверенное восстановление", "Acknowledged": "Подтверждено", "Action": "Действие", "Action / unit": "Действие / служба", "Action required": "Требуется действие", "Activate backing": "Активировать базовый том", "Active": "Активно", "Active VFs": "Активные VF", "Active storage I/O can be interrupted. Autoconnect paths may reconnect. No stored data is erased.": "Ввод-вывод хранилища может прерваться. Пути с автоподключением могут подключиться снова. Сохранённые данные не стираются.", "Active swap": "Активный swap", "Active/runtime VFs": "Активные VF во время работы", "Active/runtime VFs require enabled firmware and sufficient firmware VF capacity.": "Для активных VF включите SR-IOV в прошивке и задайте достаточное число VF.", "Actor": "Пользователь", "Adapter observation is stale. Reload before changing configuration.": "Данные адаптера устарели. Обновите перед изменением настройки.", "Adapter state changed. Reload and review a new plan.": "Состояние адаптера изменилось. Обновите данные и проверьте новый план.", "Adapter state checked. Execution rechecks node privileges.": "Состояние адаптера проверено. При выполнении права на узел проверяются повторно.", "Adapters": "Адаптеры", "Adapters & VFs": "Адаптеры и VF", "Adaptive coverage: N/A cases are not PASS and do not satisfy strict release acceptance.": "Адаптивное покрытие: неприменимые сценарии не считаются пройденными и не подтверждают строгую приёмку выпуска.", "Add": "Добавить", "Add NVMe-oF autoconnect path": "Добавить путь автоподключения NVMe-oF", "Address": "Адрес", "Adopt a working connection to save cluster-wide defaults for future targets.": "Примите рабочее подключение для сохранения общих настроек будущих таргетов кластера.", "Adopt existing connection": "Принять существующее подключение", "Adopt local NVMe-oF": "Принять локальное подключение NVMe-oF", "Adopt local iSCSI": "Принять локальное подключение iSCSI", "Advanced controller options": "Дополнительные параметры контроллера", "Advanced options": "Дополнительные параметры", "After preparing the requested cluster state:": "После подготовки требуемого состояния кластера:", "Alert lifecycle status": "Состояние уведомлений", "Alert severity": "Важность уведомлений", "Alerts": "Предупреждения", "All cluster nodes must be online to verify that the LUN is unused": "Все ноды кластера должны быть доступны для проверки, что LUN не используется", "All configured cluster nodes must be online before QA admission.": "Для допуска QA все узлы кластера должны быть доступны.", "All current/future nodes": "Все текущие и будущие узлы", "All levels": "Все уровни", "All online nodes": "Все доступные узлы", "All severity": "Все уровни важности", "All status": "Все состояния", "Allowed": "Разрешено", "Allowed after confirmation": "Доступна после подтверждения", "Allowed operations": "Разрешённые операции", "Also move all standard VM disks (SCSI/VirtIO/SATA/IDE/EFI/TPM)": "Также перенести все стандартные диски ВМ (SCSI/VirtIO/SATA/IDE/EFI/TPM)", "Analyze disk": "Анализировать диск", "Applicable steps:": "Применимые шаги:", "Applied": "Применено", "Apply": "Применить", "Apply SR-IOV changes?": "Применить изменения SR-IOV?", "Apply VF selection": "Применить выбор VF", "Apply VM SR-IOV assignment?": "Применить назначения SR-IOV для ВМ?", "Apply and restart chrony": "Применить и перезапустить chrony", "Apply cleanup": "Выполнить очистку", "Apply desired connections to these nodes? This may reconnect storage paths.": "Применить подключения на этих узлах? Пути хранилища могут переподключиться.", "Apply host time sources": "Применить источники времени хоста", "Apply is unavailable because the VM must be powered off before VMClock is attached.": "Выключите ВМ перед подключением VMClock.", "Apply is unavailable because the VM must be running for this guest time source.": "Для этого источника времени гостевой системы ВМ должна быть запущена.", "Apply outcome is unknown. Use Refresh to review the profile and every node before another write.": "Результат применения неизвестен. Нажмите «Обновить», чтобы проверить профиль и каждый узел перед новой записью.", "Apply result is unverified. Refresh and review the host before applying again.": "Результат применения не подтверждён. Обновите и проверьте хост перед повторным применением.", "Apply safe fixes": "Применить безопасные исправления", "Applying VM time source...": "Применение источника времени VM...", "Applying cluster desired-state...": "Применение конфигурации кластера…", "Applying host time sources...": "Применение источников времени хоста…", "Applying sources requires Sys.Modify on this node.": "Для применения источников требуется Sys.Modify на этой ноде.", "Archive": "Архив", "Archive contents are not verified. No files are changed.": "Содержимое архивов не проверялось. Файлы не изменяются.", "Archive inactive campaign {0} on nodes {1}? Job evidence is retained.": "Архивировать неактивную кампанию {0} на узлах {1}? Свидетельства заданий сохраняются.", "Archive limit reached": "Лимит архива достигнут", "Archive usage": "Размер архивов", "Archived": "Архивировано", "Archives": "Архивы", "Assigned to this VM ({0})": "Назначена этой ВМ ({0})", "Assignment": "Назначение", "Assignment(s)": "Назначения", "Attach": "Подключить", "Attach existing": "Подключить существующий", "Attach existing volume as NVMe": "Подключить существующий том как NVMe", "Attach immediately": "Подключить сразу", "Authenticate using native PVE peer identity and run /bin/true. No configuration is changed.": "Проверить вход по штатному SSH-доверию PVE и выполнить /bin/true. Настройки не изменяются.", "Authentication key": "Ключ аутентификации", "Authentication secrets are never inferred from active sessions. For CHAP, edit the draft and enter the secret before Apply.": "Секреты аутентификации не извлекаются из активных сессий. Для CHAP отредактируйте черновик и введите секрет перед применением.", "Authority": "Полномочия", "Auto": "Автоматически", "Auto discovery: loading portals...": "Автообнаружение: загрузка порталов…", "Auto reconnect": "Автоматическое переподключение", "Auto reconnect changes are saved immediately.": "Изменения автопереподключения сохраняются сразу.", "Auto uses attached VMClock, otherwise KVM PTP, otherwise NTP.": "Auto использует подключённый VMClock, затем KVM PTP, затем NTP.", "Autoconnect": "Автоподключение", "Automatic source selection": "Автоматический выбор исходного пути", "Automation campaign does not match retained evidence.": "ID кампании автоматизации не совпадает с сохранённым evidence.", "Available": "Доступно", "Backing path": "Путь базового тома", "Backup ID": "Идентификатор резервной копии", "Backups / Rollback": "Резервные копии / откат", "Baseline LUNs incompatible with case:": "Базовые LUN, несовместимые со сценарием:", "Benchmark failed or timed out": "Тест завершился ошибкой или превысил время ожидания", "Bidirectional": "В обоих направлениях", "Block / Format": "Блок / формат", "Block device disappeared during inventory": "Блочное устройство исчезло во время опроса", "Block geometry is unavailable": "Геометрия блочного устройства недоступна", "Blocked": "Заблокировано", "Blocker": "Причина блокировки", "Boot / IOMMU": "Загрузка / IOMMU", "Boot / IOMMU parameters": "Параметры загрузки / IOMMU", "Boot configuration will be backed up and changed. Reboot required.": "Будет создана резервная копия и изменена загрузочная конфигурация. Нужна перезагрузка.", "Boot parameters": "Параметры загрузки", "Boot restore": "Восстановление при загрузке", "Bootloader": "Загрузчик", "Building consolidated cluster support archive: {0}% ({1})": "Создание общего архива поддержки кластера: {0}% ({1})", "Bytes": "Байты", "CHAP secret": "Секрет CHAP", "CHAP username": "Имя пользователя CHAP", "CPU": "CPU", "CPU vendor": "Производитель CPU", "Campaign ID": "ID кампании", "Campaign cleanup partially completed. Evidence is retained. Retry failed nodes after resolving their errors.": "Очистка кампании выполнена частично. Свидетельства сохранены. После устранения ошибок повторите запрос для проблемных узлов.", "Campaign workspace archived. Job evidence is retained.": "Рабочая область кампании архивирована. Свидетельства заданий сохранены.", "Cancel": "Отмена", "Cancel qualification": "Отменить проверку", "Cancel test": "Отменить тест", "Cancellation request failed": "Не удалось запросить отмену", "Cancellation requires Sys.Modify on the selected node": "Для отмены требуется Sys.Modify на выбранной ноде", "Cancelled": "Отменено", "Cancelling": "Отмена", "Cancelling benchmark...": "Отмена теста…", "Cannot read adoption candidates. Reload to try again.": "Не удалось прочитать соединения. Обновите список для повторной проверки.", "Cannot start task": "Не удалось запустить задачу", "Capacity": "Ёмкость", "Capture evidence": "Собрать свидетельства", "Capture prepared state": "Зафиксировать подготовленное состояние", "Capture the next evidence step after preparing the requested lab state?": "Собрать следующий этап свидетельств после подготовки требуемого состояния стенда?", "Card": "Карта", "Cases covered:": "Покрытые сценарии:", "Category": "Категория", "Changing": "Изменение", "Changing VMClock attachment requires node Sys.Modify. Auto preserves the current attachment.": "Изменение подключения VMClock требует Sys.Modify на узле. Auto сохраняет текущее подключение.", "Check": "Проверить", "Check Jobs and reload before another action": "Проверьте задания и обновите проверки перед следующим действием", "Check SSH trust": "Проверить SSH-доверие", "Check permissions": "Проверить права", "Check plugin update": "Проверить обновление плагина", "Check prerequisites": "Проверить требования", "Checked at": "Проверено", "Checking VM state and permissions...": "Проверка состояния VM и прав...", "Checking host clock and permissions...": "Проверка часов хоста и прав…", "Checking permissions on selected nodes...": "Проверка прав на выбранных нодах…", "Checking source interfaces and routes...": "Проверка исходных интерфейсов и маршрутов…", "Checking state and permissions...": "Проверка состояния и прав...", "Choose an explicit node and reload devices.": "Выберите узел и обновите список устройств.", "Choose an explicit node.": "Выберите конкретную ноду.", "Chrony active": "Chrony работает", "Chrony confdir is unavailable. Enable it before applying managed sources.": "chrony confdir недоступен. Включите его перед применением источников.", "Chrony selected source": "Выбранный источник Chrony", "Chrony service": "Служба Chrony", "Cleanup requires Sys.Modify on the selected node": "Для очистки требуется Sys.Modify на выбранной ноде", "Cleanup result is unknown. Analyze the disk before another cleanup preview.": "Результат очистки неизвестен. Перед новым просмотром очистки выполните анализ диска.", "Clear filter": "Сбросить фильтр", "Clear filters": "Сбросить фильтры", "Clear verified recovery barrier": "Снять проверенный барьер восстановления", "Client did not return a job identifier": "Клиент не вернул идентификатор задания", "Client interface": "Интерфейс клиента", "Close": "Закрыть", "Cluster": "Кластер", "Cluster API inventory unavailable": "Данные узлов из API кластера недоступны", "Cluster Connections": "Подключения кластера", "Cluster Health / Version Skew": "Состояние кластера / различие версий", "Cluster archive deferred until all cluster nodes are online.": "Создание архива отложено до доступности всех узлов кластера.", "Cluster archive job failed.": "Ошибка задания создания архива кластера.", "Cluster archive job was not queued.": "Задание создания архива кластера не поставлено в очередь.", "Cluster archive:": "Архив кластера:", "Cluster campaign {0}; coordinator {1}; node {2}": "Кампания кластера {0}; координатор {1}; узел {2}", "Cluster configuration": "Конфигурация кластера", "Cluster configuration references this LUN: {0}": "Конфигурация кластера ссылается на этот LUN: {0}", "Cluster configuration references this VG: {0}": "Конфигурация кластера ссылается на эту VG: {0}", "Cluster connection preview": "Предпросмотр подключения кластера", "Cluster connection profile": "Профиль подключения кластера", "Cluster connection profiles": "Профили подключения кластера", "Cluster node inventory is unavailable. Refresh before selecting storage scope.": "Список узлов кластера недоступен. Обновите его перед выбором области хранилища.", "Cluster node inventory is unavailable. Reload nodes before saving.": "Список узлов кластера недоступен. Обновите узлы перед сохранением.", "Cluster profile name": "Имя профиля кластера", "Cluster resources unavailable": "Ресурсы кластера недоступны", "Cluster scope changed during result verification": "Состав кластера изменился во время проверки результата", "Cluster snapshot is unavailable or refreshing.": "Состояние кластера недоступно или обновляется.", "Cluster status unavailable.": "Состояние кластера недоступно.", "Cluster via node {0}: checking current node results. Previous results were cleared.": "Кластер через ноду {0}: проверяются текущие результаты нод. Предыдущие результаты очищены.", "Cluster via node {0}: no nodes returned; state is unknown.": "Кластер через ноду {0}: список нод пуст; состояние неизвестно.", "Cluster via node {0}: package configuration, services and API availability are checked separately.": "Кластер через ноду {0}: настройка пакетов, службы и доступность API проверяются отдельно.", "Cluster via node {0}: {1} node(s), {2} healthy, {3} require attention.": "Кластер через ноду {0}: нод — {1}, исправны — {2}, требуют внимания — {3}.", "Cluster-wide template created for {0} current node(s); future nodes are included automatically. Review Preview, then Apply.": "Общий шаблон создан для текущих узлов: {0}; будущие узлы добавляются автоматически. Сначала проверьте Preview, затем примените настройки.", "Collect bundle": "Собрать диагностический архив", "Collect cluster bundles": "Собрать архивы кластера", "Collect support bundle": "Собрать архив для поддержки", "Complete PV set (1 to 64 remote PVs) is required": "Требуется полный набор из 1–64 удалённых PV", "Completed": "Завершено", "Completed. Review reboot requirements in readiness.": "Выполнено. Проверьте необходимость перезагрузки в разделе готовности.", "Component": "Компонент", "Configuration": "Конфигурация", "Configuration applied.": "Настройка применена.", "Configuration file": "Файл конфигурации", "Configure": "Настроить", "Configure VM Time Sync": "Настроить синхронизацию времени VM", "Configure firmware / VFs": "Настроить прошивку / VF", "Configured": "Настроено", "Configured / PHC false ticker": "Настроено / PHC выдаёт неверное время", "Configured / PHC not usable yet": "Настроено / PHC ещё недоступен", "Configured / PHC too variable": "Настроено / PHC нестабилен", "Configured / not synchronized": "Настроено / не синхронизировано", "Configured / synchronized": "Настроено / синхронизировано", "Configured / usable": "Настроено / источник доступен", "Configured / valid, not selected": "Настроено / допустим, не выбран", "Configured / verify source": "Настроено / требуется проверка источника", "Configured baseline": "Проверенная конфигурация", "Configured node inventory unavailable": "Список настроенных узлов недоступен", "Configured package and runtime are ready": "Пакет настроен, компоненты готовы к работе", "Configured packages": "Настроенные пакеты", "Configured paths": "Настроенные пути", "Confirm": "Подтвердить", "Confirm recovery": "Подтвердить восстановление", "Confirmation": "Подтверждение", "Conflict": "Конфликт", "Conflicting retained campaign IDs. Resolve each node campaign before starting new qualification.": "ID сохранённых кампаний различаются. Проверьте кампанию каждого узла перед новой проверкой.", "Connect": "Подключить", "Connect NVMe-oF paths": "Подключить пути NVMe-oF", "Connect selected": "Подключить выбранные", "Connect uses the target I/O port. TCP 8009 is a legacy Suite default; enter the actual target port. Discovery port is configured separately.": "Для подключения используется порт ввода-вывода таргета. TCP 8009 — прежнее значение Suite по умолчанию; укажите фактический порт таргета. Порт обнаружения настраивается отдельно.", "Connected": "Подключено", "Connected Paths": "Подключённые пути", "Connected iSCSI sessions and dm-multipath devices.": "Подключённые сессии iSCSI и устройства dm-multipath.", "Connecting": "Подключение", "Connection health": "Состояние подключения", "Connection nodes: ": "Узлы подключения: ", "Connection snapshot is invalid. Reload before creating a draft.": "Ответ о соединениях некорректен. Обновите список перед созданием черновика.", "Connection warning": "Предупреждение о подключении", "Content": "Содержимое", "Context": "Контекст", "Context changed. Previous results cleared.": "Контекст изменён. Предыдущие результаты очищены.", "Context changed. Reload the read-only preview.": "Контекст изменён. Обновите предварительный просмотр.", "Context preview unavailable. No authority or evidence was accepted.": "Просмотр контекста недоступен. Полномочия и свидетельства не подтверждены.", "Continue qualification": "Продолжить проверку", "Controller": "Контроллер", "Controller / Session": "Контроллер / сессия", "Controller loss timeout": "Тайм-аут потери контроллера", "Coordinator": "Координатор", "Coordinator node": "Узел координатора", "Coordinator workspace is already archived; finish cleanup on remaining nodes.": "Область координатора уже архивирована; завершите очистку остальных узлов.", "Core": "Core", "Core package configuration has not been verified": "Конфигурация пакета Core не подтверждена", "Create": "Создать", "Create VG": "Создать VG", "Create Virtual NVMe disk": "Создать диск Virtual NVMe", "Create disk": "Создать диск", "Create draft": "Создать черновик", "Create support bundle": "Создать архив для поддержки", "Create unusedN and attach it as Virtual NVMe": "Создать unusedN и подключить его как Virtual NVMe", "Create volume group": "Создать группу томов", "Created": "Создано", "Creating cluster draft...": "Создание черновика кластера…", "Critical": "Критические ошибки", "Critical / Error": "Критические / ошибки", "Ctrl ID": "ID контроллера", "Current": "Текущее", "Current FW NUM_OF_VFS": "Текущее NUM_OF_VFS в прошивке", "Current VFs": "Текущие VF", "Current connection": "Текущее подключение", "Current critical": "Текущие критические", "Current firmware SR-IOV": "Текущая настройка SR-IOV в прошивке", "Current node": "Текущий узел", "Current runtime capacity": "Текущая доступная ёмкость", "Current warning": "Текущие предупреждения", "Data Digest": "Контрольная сумма данных", "Datacenter": "Датацентр", "Datacenter draft only. Removing a source binding restores the profile source policy for that node. Explicit paths must cover every target portal. Save does not connect or disconnect paths; preview and apply separately.": "Только черновик Datacenter. Удаление привязки возвращает политику профиля для узла. Явные пути должны охватывать все порталы. Сохранение не подключает и не отключает пути; используйте отдельные предпросмотр и применение.", "Datacenter draft only. Review selected nodes, then save. Preview and Apply are separate actions.": "Это только черновик Datacenter. Проверьте выбранные узлы и сохраните. Проверка и применение выполняются отдельно.", "Datacenter profile; source bindings apply only to the named node. Blank target uses the profile source policy for all portals.": "Профиль Datacenter: привязки действуют только на указанном узле. Пустой адрес использует политику профиля для всех порталов.", "Dead": "Недоступен", "Debug": "Отладка", "Default route": "Маршрут по умолчанию", "Default rr_min_io": "rr_min_io по умолчанию", "Defaults loaded from the last adopted {0} connection. Enter the new NQN/IQN; portals, transport, recovery and source-network policy are reused on all current/future nodes.": "Загружены настройки последнего принятого подключения {0}. Введите новый NQN/IQN; порталы, транспорт, восстановление и политика сети источника будут использованы для всех текущих и будущих узлов.", "Degraded": "Нарушена готовность", "Deleting": "Удаление", "Deletion is irreversible; only previewed package-owned data is eligible": "Удаление необратимо; доступны только показанные данные, принадлежащие пакету", "Deployment / recovery status": "Состояние установки / восстановления", "Depth": "Глубина", "Derived from the selected storage nodes": "Определяется выбранными узлами хранилища", "Description": "Описание", "Desired VFs": "Сохранённые VF", "Desired configuration synchronized; live connectivity is not verified by this operation. Refresh path health.": "Настройки синхронизированы; эта операция не проверяет доступность подключения. Обновите состояние путей.", "Desired state": "Желаемое состояние", "Detach": "Отсоединить", "Detach Virtual NVMe": "Отсоединить Virtual NVMe", "Details": "Подробности", "Details available": "Доступны подробности", "Device": "Устройство", "Device / LUN": "Устройство / LUN", "Device belongs to a PV/VG or registered storage. Wipe cannot remove an existing VG.": "Устройство принадлежит PV/VG или зарегистрированному хранилищу. Очистка не удаляет существующую VG.", "Device dependent": "Зависит от устройства", "Device identity is incomplete. Reload devices.": "Идентификатор устройства неполный. Обновите устройства.", "Device info": "Информация об устройстве", "Device information": "Информация об устройстве", "Device information — {0}": "Информация об устройстве — {0}", "Device inventory changed during refresh. Reload devices.": "Список устройств изменился во время обновления. Обновите устройства.", "Device rr_min_io": "rr_min_io устройства", "Device selection or identity changed. Reload devices and confirm the current target.": "Выбор или идентификатор устройства изменился. Обновите список и подтвердите текущее устройство.", "Diagnose path": "Диагностика пути", "Diagnostics": "Диагностика", "Diagnostics / Self-Test": "Диагностика / самопроверка", "Directed check passed; reverse direction is not verified.": "Проверка направления пройдена; обратное направление не проверено.", "Directed check; reverse trust requires a separate check. No keys are edited.": "Проверка одного направления. Обратное доверие проверяется отдельно. Ключи не изменяются.", "Disable": "Отключить", "Disable + Stop": "Отключить и остановить", "Disable managed source": "Отключить управляемый источник", "Disable managed time source": "Отключить управляемый источник времени", "Disable reconnect + logout": "Отключить переподключение и завершить сессию", "Disabled": "Отключено", "Disconnect": "Отключение", "Disconnect & remove": "Отключить и удалить", "Disconnect request completed; verify current sessions before retrying.": "Запрос отключения выполнен; проверьте текущее состояние сессий перед повтором.", "Disconnect selected paths": "Отключить выбранные пути", "Disconnect storage paths and remove this profile? Active I/O can be interrupted.": "Отключить пути хранилища и удалить профиль? Ввод-вывод может прерваться.", "Disconnected": "Отключено", "Discover": "Обнаружить", "Discover saved portals": "Обнаружить сохранённые порталы", "Discovery": "Обнаружение", "Discovery CHAP password": "Пароль CHAP для обнаружения", "Discovery CHAP user": "Пользователь CHAP для обнаружения", "Discovery Portals": "Порталы обнаружения", "Discovery auth": "Аутентификация обнаружения", "Discovery host": "Хост обнаружения", "Discovery port": "Порт обнаружения", "Discovery portal": "Портал обнаружения", "Discovery portals": "Порталы обнаружения", "Discovery secret": "Секрет обнаружения", "Discovery username": "Имя пользователя обнаружения", "Disk usage": "Использование диска", "Do not reboot before verifying boot files, bootloader and initramfs.": "Не перезагружайте хост до проверки файлов загрузки, загрузчика и initramfs.", "Doctor": "Doctor", "Doctor API unavailable": "API Doctor недоступен", "Doctor failure": "Ошибка Doctor", "Download JSON": "Скачать JSON", "Download JSON preserves original diagnostic evidence.": "В скачиваемом JSON сохраняются исходные диагностические данные.", "Download and install the NVIDIA mlxup utility on this node.": "Загрузить и установить утилиту NVIDIA mlxup на этом узле.", "Download bundle": "Скачать диагностический архив", "Download last bundle": "Скачать последний архив", "Download last cluster archive": "Скачать последний архив кластера", "Download log": "Скачать журнал", "Download node bundle": "Скачать архив узла", "Download record": "Скачать запись", "Download selected": "Скачать выбранное", "Download visible log": "Скачать видимый журнал", "Downloads and flashes NVIDIA firmware. Reboot or power cycle may be required. Firmware rollback is manual.": "Загружает и записывает прошивку NVIDIA. Может потребоваться перезагрузка или выключение питания. Откат прошивки выполняется вручную.", "Draft creation outcome is unknown. Close this window and refresh cluster profiles before retrying.": "Результат создания черновика неизвестен. Закройте окно и обновите профили кластера перед повторной попыткой.", "Draft only: paths will not be connected. Review Preview and Apply separately.": "Создаётся только черновик без подключения путей. Проверку и применение выполните отдельно.", "Draft save outcome is unknown. Close and refresh profiles and authentication before retrying.": "Результат сохранения черновика неизвестен. Закройте окно и обновите профили и настройки аутентификации перед повторной попыткой.", "Driver": "Драйвер", "Duration ms": "Длительность, мс", "Each node has its own check timestamp. Unknown checks require further verification; this is not qualification PASS.": "Время проверки указано отдельно для каждого узла. Неизвестные состояния требуют проверки; это не результат PASS.", "Edit": "Изменить", "Edit boot / IOMMU": "Изменить загрузку / IOMMU", "Edit draft": "Изменить черновик", "Effective configured": "Итоговая конфигурация", "Enable": "Включить", "Enable + Start": "Включить и запустить", "Enabled": "Включено", "Enabled at boot": "Включено при загрузке", "Enabled controls Proxmox availability. Disabling does not stop VMs or delete volumes. Shared changes Proxmox migration and HA semantics; it does not make a local VG physically shared.": "Enabled управляет доступностью storage в Proxmox. Отключение не останавливает ВМ и не удаляет тома. Shared меняет правила миграции и HA; локальная VG от этого не становится физически общей.", "Enter a valid node name for every source path.": "Укажите корректное имя узла для каждого исходного пути.", "Error": "Ошибка", "Error / drift": "Ошибка / отклонение", "Errors": "Ошибки", "Evaluating cluster health...": "Проверка состояния кластера...", "Every current node must agree on the same unused orphan PV/LUN": "Все текущие ноды должны видеть один и тот же неиспользуемый PV/LUN без VG", "Every node must agree on VG/PV/LUN identity and sequence, with no usage": "Все ноды должны видеть одинаковые VG/PV/LUN и номер изменения без признаков использования", "Evidence required": "Ожидает свидетельств", "Exactly one verified orphan PV UUID is required": "Требуется ровно один проверенный UUID PV без VG", "Existing LVM PV/VG": "Существующий LVM PV/VG", "Existing iSCSI iface (advanced)": "Существующий iface iSCSI (дополнительно)", "Existing signature: {0}": "Существующая сигнатура: {0}", "Existing unused volume": "Существующий неиспользуемый том", "Expires": "Срок действия", "Explicit node override": "Явная привязка узла", "Explicitly refresh local block/LVM caches for pending wipes; does not delete a PV or VG.": "Явно обновить локальный кэш устройств/LVM для ожидающих очисток; PV и VG не удаляются.", "FW NUM_OF_VFS": "NUM_OF_VFS в прошивке", "FW PCI": "PCI прошивки", "FW SR-IOV": "SR-IOV в прошивке", "FW version": "Версия прошивки", "Failed": "Ошибка", "Failures": "Сбои", "Fast I/O fail timeout": "Тайм-аут быстрого отказа ввода-вывода", "Fast fail": "Быстрый отказ", "Field": "Поле", "Filter": "Фильтр", "Filter text": "Текст фильтра", "Find multipaths": "Обнаружение multipath", "Firmware": "Прошивка", "Firmware / Rev": "Прошивка / ревизия", "Firmware NUM_OF_VFS (next boot)": "NUM_OF_VFS в прошивке (следующая загрузка)", "Firmware PCI": "PCI прошивки", "Firmware SR-IOV (next boot)": "SR-IOV в прошивке (следующая загрузка)", "Firmware command": "Команда управления прошивкой", "Firmware device": "Устройство прошивки", "Firmware management PCI": "PCI управления прошивкой", "Firmware query": "Проверка прошивки", "Fix selected": "Исправить выбранное", "Format": "Формат", "Free": "Свободно", "Fresh readiness": "Проверки актуальны", "Fresh snapshot; readiness and resource observations only.": "Снимок актуален: только готовность компонентов и сведения о ресурсах.", "Full Qualification": "Полная проверка", "GID": "GID", "Generic": "Общий", "Guest Hardware PHC": "Аппаратные часы PHC гостя", "Guest PHCs": "PHC гостевой системы", "Guest access denied": "Доступ к гостю запрещён", "Guest-only changes use VM permissions. Changing VMClock attachment also requires node Sys.Modify.": "Изменения внутри гостя требуют прав на ВМ. Изменение подключения VMClock дополнительно требует Sys.Modify на узле.", "Guest-owned": "Принадлежит гостю", "HW timestamping": "Аппаратные метки времени", "Hardware PHC": "Аппаратные часы PHC", "Hardware PHC in a VM is detected through QGA; no Time Sync plugin dependency.": "Аппаратные часы PHC в ВМ определяются через QGA; плагин Time Sync не требуется.", "Hardware PHC is unavailable because no hardware PHC is visible in the guest.": "Аппаратный PHC недоступен: гостевая система не видит аппаратных PHC.", "Hardware PHC must already be exposed to the guest through PCI or SR-IOV passthrough.": "Аппаратный PHC должен уже быть доступен гостю через PCI или SR-IOV passthrough.", "Header Digest": "Контрольная сумма заголовка", "Health": "Состояние", "Health & Firmware": "Состояние и прошивка", "Health Check": "Проверка состояния", "Health sample is stale.": "Диагностические данные устарели.", "Health task failed": "Ошибка задачи диагностики", "Healthy": "Готово", "Healthy baseline unavailable": "Нет подтверждённого исправного базового состояния", "Healthy paths": "Исправные пути", "History": "История", "Host": "Хост", "Host Clock": "Часы хоста", "Host clock and node permissions checked.": "Часы хоста и права на ноду проверены.", "Host clock observation is stale. Refresh before applying changes.": "Данные часов устарели. Обновите перед применением изменений.", "Host clock or node permissions unavailable. Refresh to retry.": "Часы хоста или права недоступны. Обновите для повторной проверки.", "Host key": "Ключ хоста", "Host operation": "Операция на узле", "Host operation failed": "Ошибка операции на узле", "Host readiness": "Готовность узла", "Host reboot required": "Требуется перезагрузка хоста", "I authorize this node-local CPU and storage benchmark": "Разрешаю нагрузочный тест процессора и хранилища этого узла", "I authorize writing LVM metadata to this unused device.": "Я разрешаю запись метаданных LVM на это неиспользуемое устройство.", "I checked the retained boot files, bootloader and initramfs.": "Я проверил сохранённые файлы загрузки, загрузчик и initramfs.", "I confirm changing this storage configuration for its entire node scope.": "Подтверждаю изменение конфигурации storage для всех узлов его scope.", "I confirm irreversible removal of signatures from the device shown above.": "Подтверждаю необратимое удаление сигнатур с указанного выше устройства.", "I confirm publishing the verified local keys for this node.": "Подтверждаю публикацию проверенных локальных ключей этого узла.", "I confirm removing this empty VG. PV labels and LUN data remain.": "Подтверждаю удаление пустой VG. Метки PV и данные LUN сохраняются.", "I confirm removing this unused LVM PV label. This metadata change is irreversible.": "Подтверждаю удаление метки неиспользуемого LVM PV. Изменение метаданных необратимо.", "I confirm the exact stopped task and verified backing configuration.": "Я подтверждаю указанную завершённую задачу и проверенную конфигурацию базовых томов.", "I verified boot files and regenerated the bootloader and initramfs": "Я проверил файлы загрузки и пересоздал конфигурацию загрузчика и initramfs", "I/O port": "Порт ввода-вывода", "I/O queues": "Очереди ввода-вывода", "Identity": "Идентификация", "Iface": "Интерфейс", "In use": "Используется", "Inaccessible": "Недоступен", "Include VM timing configuration": "Включить настройки времени ВМ", "Include default-route or unknown-route interfaces": "Включить интерфейсы с маршрутом по умолчанию или непроверенным маршрутом", "Include default-route, unknown-route or possible management interfaces": "Включить интерфейсы с default/неизвестным маршрутом или признаками управляющей сети", "Incomplete": "Неполные данные", "Incomplete block inventory: {0}": "Неполные сведения о блочном устройстве: {0}", "Incomplete scan: counts are lower bounds. Unknown records are preserved.": "Проверка неполная: показаны минимальные количества. Неизвестные записи сохраняются.", "Index": "Индекс", "Info": "Информация", "Initial login retry max": "Максимум первоначальных попыток входа", "Inspect": "Проверить", "Inspect all / Refresh": "Проверить все / обновить", "Inspect module and node observations": "Проверьте сведения о модулях и узле", "Inspect the task log before retrying.": "Перед повтором проверьте журнал задачи.", "Inspected": "Проверено", "Inspecting VM...": "Проверка VM...", "Inspecting devices on selected nodes...": "Проверка устройств на выбранных узлах…", "Install chrony": "Установить chrony", "Install mlxup": "Установить mlxup", "Install the same compatible pve-toolkit-addon-qa payload on every online cluster node first.<br><br>": "Сначала установите одинаковую совместимую сборку pve-toolkit-addon-qa на каждом доступном узле кластера.<br><br>", "Insufficient topology": "Недостаточная топология", "Interface": "Интерфейс", "Interface inventory loaded. Routes are checked separately before Apply.": "Список интерфейсов загружен. Маршруты проверяются отдельно перед применением.", "Interface inventory unavailable. Reload before saving.": "Список интерфейсов недоступен. Повторите загрузку перед сохранением.", "Interfaces": "Интерфейсы", "Interrupted restore: original VF ownership remains protected. Review restores the desired count and reapplies MACs; no automatic rollback.": "Восстановление прервано: исходные назначения VF остаются защищены. После проверки восстанавливаются заданное число VF и MAC; автоматического отката нет.", "Invalid PVE task identifier": "Неверный идентификатор задачи PVE", "Invalid SR-IOV settings": "Недопустимая настройка SR-IOV", "Invalid cluster resource response": "Некорректный ответ ресурсов кластера", "Invalid host clock response.": "Некорректный ответ о часах хоста.", "Invalid job identifier": "Некорректный идентификатор задания", "Invalid job status for this node or campaign. Retained evidence was kept; refresh campaign status.": "Некорректный статус задания для этого узла или кампании. Сохранённые свидетельства не изменены; обновите статус кампании.", "Invalid local device path": "Недопустимый локальный путь устройства", "Invalid network inventory": "Некорректный сетевой инвентарь", "Invalid node permission observation.": "Некорректные данные проверки прав на ноду.", "Invalid permission observation": "Некорректный ответ проверки прав", "Invalid readiness response": "Некорректный ответ проверки готовности", "Invalid server response": "Некорректный ответ сервера", "Invalid storage configuration response": "Некорректный ответ конфигурации storage", "Invalid task response": "Некорректный ответ задания", "Inventory age: {0} s": "Возраст списка узлов: {0} с", "Inventory does not execute guest commands. Inspect guests separately in VM Time Sync.": "Инвентаризация не выполняет команды в гостях. Проверяйте гостей отдельно в Time Sync для ВМ.", "Inventory is loading, stale or unavailable. Reload devices before changing metadata.": "Список устройств загружается, устарел или недоступен. Обновите его перед изменением метаданных.", "Issues": "Проблемы", "Job": "Задание", "Jobs / Audit": "Задачи / аудит", "Keep alive": "Поддержание соединения", "Keep alive timeout": "Тайм-аут поддержания соединения", "Keep native PVE storage mapping": "Сохранить штатную привязку хранилища PVE", "Kernel": "Ядро", "LUN belongs to an existing PV/VG or registered storage": "LUN принадлежит существующему PV/VG или зарегистрированному хранилищу", "LUN →": "LUN →", "LVM PV in {0}": "LVM PV в {0}", "Lab": "Стенд", "Lab policy ID": "ID политики тестового стенда", "Last attempt": "Последняя попытка", "Last collected:": "Последний сбор:", "Last directed check is older than 60 s; run a new check. Reverse direction is not verified.": "Последняя направленная проверка старше 60 с; выполните новую. Обратное направление не проверено.", "Last directed check: {0} → {1}, {2}": "Последняя направленная проверка: {0} → {1}, {2}", "Last error": "Последняя ошибка", "Last offset": "Последнее смещение", "Last seen": "Последнее наблюдение", "Last success": "Последний успех", "Last sync": "Последняя синхронизация", "Leap status": "Состояние коррекции секунд", "Legacy or unavailable": "Устаревший формат или недоступно", "Level": "Уровень", "Lifecycle": "Жизненный цикл", "Limited": "Ограничено", "Lines": "Строки", "Link": "Линк", "Listener cleanup failed": "Не удалось остановить слушатель", "Listener did not return a job identifier": "Слушатель не вернул идентификатор задания", "Live": "Активен", "Live alerts shown; persistent sync requires Sys.Modify.": "Показаны текущие уведомления; для сохранения требуется Sys.Modify.", "Loading": "Загрузка", "Loading SR-IOV status...": "Загрузка состояния SR-IOV…", "Loading alerts...": "Загрузка уведомлений...", "Loading authority and evidence preview...": "Загрузка полномочий и свидетельств…", "Loading cluster status...": "Загрузка состояния кластера…", "Loading interfaces for the selected node...": "Загрузка интерфейсов выбранного узла…", "Loading logs...": "Загрузка журнала...", "Loading read-only prerequisites for configured cluster nodes...": "Проверка требований на настроенных узлах кластера…", "Loading...": "Загрузка…", "Local NVMe": "Локальный NVMe", "Local VG": "Локальная VG", "Local device": "Локальное устройство", "Local health": "Локальное состояние", "Local identity or cluster membership is inconsistent": "Локальная идентичность или состав кластера несогласованы", "Local source IP": "Локальный IP источника", "Locks": "Блокировки", "Log level": "Уровень логов", "Log record": "Запись журнала", "Log source": "Источник логов", "Logical block size": "Размер логического блока", "Login + Auto reconnect": "Вход и автопереподключение", "Login once": "Однократный вход", "Login retries": "Повторные попытки входа", "Logout temporarily": "Временно завершить сессию", "Logs": "Журналы", "Logs & Bundles": "Логи и архивы", "Logs & Support": "Журналы и поддержка", "Logs unavailable": "Журнал недоступен", "Loss timeout": "Тайм-аут потери соединения", "MAC prefix": "Префикс MAC", "MTU": "MTU", "Maintenance UI is unavailable. No changes were made.": "Интерфейс обслуживания недоступен. Изменения не внесены.", "Managed NTP sources": "Управляемые источники NTP", "Managed PHC details": "Подробности управляемого PHC", "Managed PHC device": "Устройство управляемого PHC", "Managed PHC state": "Состояние управляемого PHC", "Managed sources are written to the Suite chrony configuration. Existing Proxmox sources are retained.": "Управляемые источники сохраняются в конфигурации chrony Suite. Источники Proxmox сохраняются.", "Manual recovery is required. Review retained original files and recovery status before restoring. Restoration does not reboot the node.": "Требуется ручное восстановление. Проверьте сохранённые исходные файлы и состояние восстановления. Эта операция не перезагружает узел.", "Manual recovery required — do not reboot": "Требуется ручное восстановление — не перезагружайте хост", "Manual recovery required; mutations blocked. Do not reboot.": "Требуется ручное восстановление; изменения заблокированы. Не перезагружайте узел.", "Mapped": "Сопоставлено", "Match target subnet automatically": "Автоматически по подсети таргета", "Matching QA prerequisite API is unavailable": "API требований соответствующей версии QA недоступен", "Measurements": "Измерения", "Mellanox cards": "Карты Mellanox", "Memory": "Память", "Message": "Сообщение", "Message / failed checks": "Сообщение / неуспешные проверки", "Message / journal line": "Сообщение / строка журнала", "Metric": "Показатель", "Migrate": "Мигрировать", "Migrate VM": "Мигрировать ВМ", "Migrate VM with Virtual NVMe": "Мигрировать ВМ с Virtual NVMe", "Migration": "Миграция", "Migration mode": "Режим миграции", "Missing": "Отсутствует", "Missing IOMMU parameters": "Отсутствующие параметры IOMMU", "Missing compatibility field: {0}": "Отсутствует поле совместимости: {0}", "Missing from configuration": "Отсутствует в конфигурации", "Missing from running kernel": "Отсутствует в работающем ядре", "Missing packages": "Отсутствующие пакеты", "Missing persistent modules": "Модули без автозагрузки", "Model": "Модель", "Module observation is missing": "Нет сведений о модуле", "Modules": "Модули", "Mounted filesystem": "Файловая система смонтирована", "Move": "Перенести", "Move VM Storage": "Перенести хранилище ВМ", "Move VM storage": "Перенести хранилище ВМ", "Move all Virtual NVMe backing volumes": "Перенести все базовые тома Virtual NVMe", "Multipath →": "Multipath →", "Multiple raw paths require dm-multipath": "Для нескольких физических путей требуется dm-multipath", "Must start with a letter, for example: pve-toolkit-data": "Должно начинаться с буквы, например: pve-toolkit-data", "Mutual CHAP password": "Пароль взаимной аутентификации CHAP", "Mutual CHAP secret": "Секрет взаимной аутентификации CHAP", "Mutual CHAP user": "Пользователь взаимной аутентификации CHAP", "Mutual CHAP username": "Имя пользователя взаимной аутентификации CHAP", "Mutual session CHAP password": "Пароль взаимной аутентификации CHAP сессии", "Mutual session CHAP user": "Пользователь взаимной аутентификации CHAP сессии", "N/A:": "Неприменимо:", "NTP only": "Только NTP", "NVMe index": "Индекс NVMe", "NVMe portals use the target I/O port. Enter transport,address,port explicitly. TCP 8009 is a legacy Suite fallback; verify the actual target port. Discovery ports are configured separately.": "Порталы NVMe используют порт ввода-вывода таргета. Укажите транспорт, адрес и порт явно. TCP 8009 — прежнее резервное значение Suite; проверьте фактический порт таргета. Порты обнаружения настраиваются отдельно.", "NVMe ver": "Версия NVMe", "NVMe-oF namespace identity is unavailable": "Идентичность пространства имён NVMe-oF недоступна", "NVMe-oF recovery": "Восстановление NVMe-oF", "Name": "Имя", "Namespace / LUN": "Пространство имён / LUN", "Namespace ID": "Идентификатор пространства имён", "Namespace UUID": "UUID пространства имён", "Namespace metadata / protection": "Метаданные / защита пространства имён", "Native PVE identity and matching local private/public keys": "Штатная идентичность PVE и соответствие локальных закрытых и открытых ключей", "Native configuration locks cover PF/VF owner VMs only; new assignments, VM arrival, migration and direct root changes require separate coordination.": "Блокировки конфигурации охватывают только ВМ, использующие PF/VF; новые назначения, появление ВМ, миграция и прямые изменения root требуют отдельной координации.", "Native configuration locks cover registered local VMs only; new VM arrival, migration and direct root changes require separate coordination.": "Блокируются настройки зарегистрированных локальных ВМ. Появление новых ВМ, миграция и прямые изменения root требуют отдельного согласования.", "Native host-key pin": "Ключ хоста Proxmox", "Native start and config updates for these local VMs may wait or time out during restore:": "Во время восстановления запуск и изменение настройки этих локальных ВМ могут ожидать блокировку или завершиться по тайм-ауту:", "Needs attention": "Требует внимания", "Network": "Сеть", "Network adapter": "Сетевой адаптер", "Network inventory or route query failed": "Не удалось прочитать интерфейсы или маршрут", "Network query returned an invalid list": "Сетевая проверка вернула некорректный список", "Network query returned invalid JSON": "Сетевая проверка вернула некорректный JSON", "New": "Новый", "New campaign": "Новая кампания", "Next qualification action": "Следующее действие проверки", "Next retry": "Следующая попытка", "Next step": "Следующий шаг", "No": "Нет", "No VF assignments observed": "Назначения VF не обнаружены", "No VM assignments": "Нет назначений ВМ", "No active VFs are available on the selected adapter.": "На выбранном адаптере нет доступных активных VF.", "No adapters available. Reload inventory.": "Адаптеры недоступны. Обновите список.", "No additional context.": "Дополнительный контекст отсутствует.", "No alerts match the current filters.": "Нет уведомлений, соответствующих фильтрам.", "No automatic reboot or rollback. A partial failure requires reviewing Jobs and current adapter state.": "Автоматической перезагрузки и отката нет. При частичной ошибке проверьте задачи и текущее состояние адаптеров.", "No changes": "Без изменений", "No changes required.": "Изменения не требуются.", "No checks returned.": "Результаты проверок отсутствуют.", "No cleanup candidates": "Нет объектов для очистки", "No configuration changes are required.": "Изменения конфигурации не требуются.", "No connected iSCSI or NVMe-oF block devices were discovered": "Подключённые блочные устройства iSCSI или NVMe-oF не обнаружены", "No context preview available.": "Предварительный просмотр контекста отсутствует.", "No current node results. Refresh the cluster observation.": "Нет актуальных результатов по нодам. Обновите наблюдение кластера.", "No eligible current connections were found on this node.": "На этом узле нет подходящих соединений для импорта.", "No guest hardware PHC detected": "Аппаратный PHC гостевой системы не обнаружен", "No guest hardware PHC reported": "Аппаратные PHC гостя не обнаружены при проверке", "No local remote-device path is available for this row.": "Для этой записи нет локального пути к удалённому устройству.", "No log records match the current filters.": "Нет записей журнала для выбранных фильтров.", "No node overrides; profile source policy applies.": "Привязок узлов нет; используется политика профиля.", "No node results available.": "Результаты узлов отсутствуют.", "No observations available": "Нет доступных наблюдений", "No online cluster nodes are available.": "Нет доступных узлов кластера.", "No parsed measurements; inspect Technical details": "Измерения не распознаны; откройте технические подробности", "No peer nodes available.": "Нет соседних узлов.", "No persisted adapters. Configure an adapter first.": "Нет сохранённых адаптеров. Сначала настройте адаптер.", "No persistent operation marker.": "Постоянный маркер операции отсутствует.", "No preparation results. Recheck configured nodes.": "Нет результатов подготовки. Повторите проверку узлов.", "No qualification jobs available. Refresh campaign status before running checks.": "Нет заданий проверки. Обновите состояние кампании перед запуском.", "No records available.": "Нет записей.", "No retained backups": "Нет сохранённых резервных копий", "No retained campaign selected.": "Сохранённая кампания не выбрана.", "No retained cluster archive": "Нет сохранённого архива кластера", "No retained coordinator campaign is available. Use Run full qualification only for a new campaign.": "Нет сохранённой кампании координатора. Используйте «Запустить полную проверку» только для новой кампании.", "No shared device is available on every selected node. Select a single node explicitly for local-only storage.": "Нет общего устройства, доступного на всех выбранных узлах. Для локального хранилища явно выберите один узел.", "No status returned; refresh node status.": "Статус не получен; обновите состояние узла.", "No successful sample yet.": "Успешных диагностических снимков ещё нет.", "No verified usable remote path": "Нет проверенного рабочего удалённого пути", "Node": "Узел", "Node API is temporarily unavailable": "API узла временно недоступен", "Node API unavailable. Refresh node connection before retrying.": "API узла недоступен. Обновите подключение к узлу перед повтором.", "Node CPU utilization is high": "Высокая загрузка CPU узла", "Node is not online": "Узел недоступен", "Node is offline": "Узел отключён", "Node list unavailable": "Список узлов недоступен", "Node memory utilization is high": "Высокое использование памяти узла", "Node scope": "Область узлов", "Node source overrides": "Параметры источника для узлов", "Node source paths": "Исходные пути узлов", "Node startup": "Запуск на узле", "Node status is unknown": "Состояние узла неизвестно", "Node-local CPU, storage and DNS benchmark; run during a maintenance window": "Тест процессора, хранилища и DNS выбранного узла; запускайте в окно обслуживания", "Nodes": "Узлы", "Non-optimized": "Неоптимальный путь", "None": "Нет", "Not attempted": "Не запускалось", "Not available": "Нет данных", "Not checked": "Не проверено", "Not configured": "Не настроено", "Not inspected: use VM Time Sync": "Не проверено: используйте Time Sync для ВМ", "Not installed": "Не установлено", "Not mapped": "Не сопоставлено", "Not measured by this run": "Не измерялось в этом тесте", "Not tested. Native pin presence does not prove authentication.": "Не проверено. Наличие сохранённого ключа хоста не доказывает возможность входа.", "Not verified": "Не проверено", "Not yet created": "Ещё не создана", "Notes": "Примечания", "OCP mode": "Режим OCP", "OK": "ОК", "OS": "ОС", "Object": "Объект", "Observe only": "Только наблюдение", "Observed": "Наблюдение", "Observed on node": "Узел наблюдения", "Observer evidence": "Свидетельства наблюдателя", "Observer evidence only; follows coordinator {0}": "Только свидетельства наблюдателя; следует за координатором {0}", "Observer node: ": "Узел наблюдения: ", "Offline / temporarily unavailable": "Нода недоступна или временно не отвечает", "Offset": "Смещение", "Online update": "Обновление онлайн", "Only an empty VG with a complete remote PV set can be removed. PV labels remain; no storage or connection is deleted.": "Можно удалить только пустую VG с полным набором удалённых PV. Метки PV сохраняются; хранилища и подключения не удаляются.", "Only an empty single-PV remote VG can be removed. No PV label, storage or connection is deleted.": "Удаляется только пустая удалённая VG с одним PV. Метка PV, хранилище и подключения сохраняются.", "Only existing local keys are published. Both SSH directions must pass; certificates and login policy are unchanged.": "Публикуются только существующие локальные ключи. SSH проверяется в обе стороны; сертификаты и правила входа сохраняются.", "Only the unused orphan PV label is removed. This is not secure data erasure. No VG, storage or connection is deleted.": "Удаляется только метка свободного PV. Это не безопасное стирание данных. VG, хранилища и подключения не удаляются.", "Opened from node": "Открыто с узла", "Operation": "Операция", "Operation in progress": "Операция выполняется", "Operation in progress.": "Операция выполняется.", "Operations": "Операции", "Operator fault required": "Требуется управляемый сбой от оператора", "Optimized": "Оптимальный путь", "Optional": "Необязательно", "Original LUN verified; orphan PV label removed": "Исходный LUN проверен; метка PV без VG удалена", "Original PV label changed without an exact verified cleanup receipt": "Исходная метка PV изменилась без точной проверенной записи об очистке", "Original remote LUN is missing or changed": "Исходный удалённый LUN отсутствует или изменился", "Outcome unknown. Check Tasks and reload; the change is not repeated automatically.": "Исход неизвестен. Проверьте Tasks и перечитайте данные; изменение автоматически не повторяется.", "Overview": "Обзор", "Ownership": "Принадлежность", "PF PHC": "PHC физической функции", "PFs / interfaces": "PF / интерфейсы", "PHC name": "Имя PHC", "PTP Hardware Clock": "Аппаратные часы PTP", "PTP clock": "Часы PTP", "PTP-capable PFs": "PF с поддержкой PTP", "PV Free": "Свободно на PV", "PV UUID inventory is incomplete, duplicated or changed": "Список UUID PV неполон, содержит дубликаты или изменился", "PV UUID is absent or duplicated in LVM inventory": "UUID PV отсутствует или повторяется в списке LVM", "PV Used": "Использовано на PV", "PV inventory unavailable": "Список PV недоступен", "PV is allocated, missing, exported or its allocation/format state is unknown": "PV используется, отсутствует, экспортирован либо его состояние выделения или формат неизвестны", "PV is registered as PVE storage": "PV зарегистрирован как хранилище PVE", "PV label remains, ownership changed or original LUN is not verified unused": "Метка PV остаётся, принадлежность изменилась либо не подтверждено, что исходный LUN не используется", "PV still belongs to a VG; remove an unused VG separately": "PV ещё принадлежит VG; удалите неиспользуемую VG отдельным действием", "PV {0} is not one uniquely identified remote multipath/NVMe-oF device": "PV {0} не соответствует единственному однозначно определённому удалённому multipath/NVMe-oF устройству", "PVE cluster has no quorum": "В кластере PVE нет кворума", "PVE task failed": "Ошибка задачи PVE", "PVE volume": "Том PVE", "Packages": "Пакеты", "Parameters": "Параметры", "Part number": "Номер модели", "Partial": "Частично", "Partial / unknown: {0} node(s) have unavailable status or incomplete evidence.": "Частично / неизвестно: состояние недоступно или свидетельства неполны на {0} узлах.", "Partial failure: check each adapter and reload before retrying.": "Частичная ошибка: проверьте каждый адаптер и обновите данные перед повтором.", "Partitions present": "Есть разделы", "Passed": "Пройдено", "Passed:": "Пройдено:", "Path": "Путь", "Path / Multipath Health": "Состояние путей / multipath", "Path check expired. Close and run a fresh check.": "Результат проверки устарел. Закройте окно и выполните проверку снова.", "Path diagnostics": "Диагностика пути", "Paths": "Пути", "Paused": "Приостановлена", "Peak bandwidth is not measured in this timed run. BW average is the measured throughput; this is not a test failure.": "В этом тесте по времени пиковая скорость не измеряется. BW average — измеренная средняя скорость; это не ошибка теста.", "Peer": "Соседний узел", "Peer identity/state changed; refresh SSH inventory before a new check": "Идентичность или состояние ноды изменились; обновите список SSH перед новой проверкой", "Peer is offline; no SSH probe permitted.": "Нода недоступна; проверка SSH не разрешена.", "Pending": "Ожидает применения", "Pending start": "Ожидается запуск", "Performance": "Производительность", "Period": "Период", "Permission check failed": "Не удалось проверить права", "Permission denied": "Недостаточно прав", "Permission observation is stale. Recheck permissions.": "Данные о правах устарели. Проверьте права заново.", "Persist this path and reconnect it after path loss or reboot": "Сохранить этот путь и переподключать его при потере связи или перезагрузке", "Persistent lifecycle state is stored on this Suite node.": "История состояний сохраняется на этой ноде Suite.", "Persistent loss": "Постоянная потеря пути", "Phase": "Этап", "Physical adapter": "Физический адаптер", "Physical card": "Физическая карта", "Physical volume": "Физический том", "Plan & Apply": "Проверить план и применить", "Plugin": "Плагин", "Plugin version": "Версия плагина", "Plugin version:": "Версия плагина:", "Polling interval": "Интервал опроса", "Port": "Порт", "Portal": "Портал", "Portal host": "Хост портала", "Portal name": "Имя портала", "Portals": "Порталы", "Portals / CHAP / Digest": "Порталы / CHAP / контрольная сумма", "Prefer first source": "Предпочитать первый источник", "Preflight": "Предварительная проверка", "Preflight / Firmware": "Предварительная проверка / прошивка", "Preflight failed": "Предварительная проверка не выполнена", "Preflight is unavailable. No changes were made.": "Предварительная проверка недоступна. Изменения не внесены.", "Preflight ready": "Предварительная проверка пройдена", "Preparing cluster qualification...": "Подготовка проверки кластера…", "Present": "Есть", "Preserved": "Сохранённые", "Preview": "Предпросмотр", "Preview is incomplete, stale or incompatible. Refresh and run a new check before Apply.": "Просмотр неполный, устаревший или несовместимый. Обновите данные и выполните новую проверку перед применением.", "Preview is stale. Check and confirm again.": "Результат проверки устарел. Проверьте и подтвердите заново.", "Preview safe cleanup": "Предпросмотр очистки", "Priority": "Приоритет", "Profile name": "Имя профиля", "Profile removed. Review synchronization on every node; live connectivity is not verified.": "Профиль удалён. Проверьте согласование на каждом узле; доступность хранилища не подтверждена.", "Profile retained. Some paths may already be disconnected. Review every node before retrying.": "Профиль сохранён. Часть путей уже может быть отключена. Проверьте каждый узел перед повтором.", "Profile saved. Retry synchronization after the current operation finishes on: ": "Профиль сохранён. Повторите синхронизацию после завершения текущей операции на узлах: ", "Profile state is stale. Close and refresh before editing.": "Данные профиля устарели. Закройте редактор и обновите список.", "Profiles": "Профили", "Profiles: {0}; target paths: {1}; nodes ready: {2}/{3}; pending drafts: {4}": "Профили: {0}; пути к таргетам: {1}; готовы узлы: {2}/{3}; неприменённые черновики: {4}", "Progress": "Прогресс", "Protocol": "Протокол", "Provision PVE Toolkit Block Storage": "Подготовить блочное хранилище PVE Toolkit", "QA": "QA", "QA automation context": "Контекст автоматизации QA", "QA prerequisite probe failed": "Проверка требований QA не выполнена", "QA prerequisites": "Требования QA", "QA update required: {0}": "Требуется обновление QA: {0}", "QA/support module unavailable": "Модуль QA/поддержки недоступен", "QEMU Guest Agent is unavailable. Check VM Options and the guest agent service.": "QEMU Guest Agent недоступен. Проверьте параметры VM и службу агента в гостевой системе.", "QGA not configured": "QGA не настроен", "QPs": "Пары очередей (QP)", "Qualification": "Проверка", "Qualification coordinator is offline.": "Координатор проверки недоступен.", "Qualification coordinator is offline; restore {0} before continuing.": "Координатор проверки недоступен; восстановите узел {0} перед продолжением.", "Qualification failed; support evidence is still being collected.": "Проверка завершилась ошибкой; сбор свидетельств поддержки продолжается.", "Qualification finished, but a consolidated archive could not be created because one or more node support bundles are missing.": "Проверка завершена, но общий архив не создан: отсутствуют архивы поддержки одного или нескольких узлов.", "Qualification is running on {0} node(s).": "Проверка выполняется на {0} узлах.", "Qualification runtime:": "Среда проверки:", "Queued": "В очереди", "Queueing consolidated cluster support archive...": "Постановка общего архива поддержки кластера в очередь…", "Queues": "Очереди", "RDMA": "RDMA", "RDMA (perftest)": "RDMA (perftest)", "RDMA CM (-R)": "RDMA CM (-R)", "RDMA capability is not verified on this interface": "Возможность RDMA не подтверждена на этом интерфейсе", "RDMA device": "Устройство RDMA", "RRD history": "История RRD", "RRD measurements; missing samples remain gaps": "Измерения RRD; отсутствующие значения показаны пропусками", "Read only or blocked: inspect adapter reasons and recovery status.": "Только чтение или блокировка: проверьте причины у адаптеров и состояние восстановления.", "Read only: mutation prerequisites or node privileges are unavailable.": "Только чтение: недоступны условия изменения или права на узел.", "Read-only access; cleanup and cancellation require Sys.Modify.": "Доступ только для чтения; для очистки и отмены требуется Sys.Modify.", "Read-only checks. No LVM or storage configuration is changed.": "Проверки только для чтения. Настройки LVM и хранилищ не изменяются.", "Read-only cluster preparation snapshot. No tests or configuration changes.": "Снимок подготовки кластера: только чтение, без тестов и изменений.", "Read-only device": "Устройство доступно только для чтения", "Read-only disk scan; cleanup requires a separate preview": "Анализ диска без изменений; очистка требует отдельного предпросмотра", "Read-only interface and route check. CHAP, sessions and LUN connectivity are not verified.": "Проверка интерфейсов и маршрутов без изменений. CHAP, сессии и доступность LUN не проверяются.", "Read-only local topology": "Локальная топология (только чтение)", "Read-only network inventory; default route does not prove management role": "Сетевой инвентарь без изменений; маршрут по умолчанию не подтверждает роль сети управления", "Read-only preview; up to 64 catalog entries. Launch rechecks authority, resources and evidence.": "Просмотр без изменений, до 64 записей каталога. Перед запуском права, ресурсы и свидетельства проверяются заново.", "Read-only snapshot. Current operations and recovery records are outside this view.": "Просмотр без изменений. Текущие операции и записи восстановления не входят в этот список.", "Read-only verification task started. Check its result before registering storage. No VG create was repeated.": "Запущена задача проверки без записи. Проверьте её результат перед регистрацией хранилища. Повторное создание VG не запускалось.", "Readiness and resources": "Готовность и ресурсы", "Readiness has not been verified": "Готовность не подтверждена", "Reading current cluster nodes...": "Чтение текущего списка узлов кластера…", "Reading local connections and current cluster scope...": "Чтение соединений узла и текущего состава кластера…", "Ready": "Готово", "Ready to run the complete Suite qualification on every online cluster node.": "Полная проверка Suite на всех доступных узлах кластера. Запуск выполняется явно.", "Reason": "Причина", "Reboot": "Перезагрузить", "Reboot or power cycle required.": "Требуется перезагрузка или отключение и включение питания.", "Reboot required": "Нужна перезагрузка", "Recheck prerequisites": "Повторить проверку", "Recommended": "Рекомендуется", "Recommended IOMMU": "Рекомендуемый IOMMU", "Reconcile LVM cache": "Согласовать кэш LVM", "Reconciliation nodes: ": "Узлы согласования: ", "Reconnect": "Переподключить", "Reconnect delay": "Задержка переподключения", "Reconnect now": "Переподключить сейчас", "Records": "Записи", "Recovery barrier cannot be cleared in the current scope.": "Барьер восстановления нельзя снять в текущем состоянии или с текущими правами.", "Recovery guide": "Руководство по восстановлению", "Recovery status": "Состояние восстановления", "Recovery verification required": "Требуется проверка восстановления", "Referenced by PVE VM/storage or an active ZFS pool": "Используется конфигурацией ВМ/хранилища PVE или активным пулом ZFS", "Refresh": "Обновить", "Refresh VM inventory before the next action.": "Обновите список VM перед следующим действием.", "Refresh campaign": "Обновить кампанию", "Refresh failed:": "Ошибка обновления:", "Refresh logs": "Обновить журналы", "Refresh operation status before changing disks.": "Обновите состояние операции перед изменением дисков.", "Refresh portals": "Обновить порталы", "Refreshing health checks…": "Обновление диагностики…", "Reload": "Перезагрузить данные", "Reload and review Jobs before retrying.": "Обновите данные и проверьте задания перед повторной попыткой.", "Reload connections": "Обновить соединения", "Reload dashboard": "Обновить панель", "Reload devices": "Обновить устройства", "Reload interfaces": "Обновить интерфейсы", "Reload nodes": "Обновить узлы", "Reload policy and evidence preview": "Обновить политики и свидетельства", "Reload required": "Обновите проверки", "Remote LUN is absent or ambiguous": "Удалённый LUN отсутствует или неоднозначен", "Remote LUN set is incomplete or duplicated": "Набор удалённых LUN неполон или содержит дубликаты", "Remote LUN/PV is missing, changed, in use or still belongs to a VG": "Удалённый LUN/PV отсутствует, изменился, используется или ещё принадлежит VG", "Remote TCP/RDMA NVMe-oF only; local and Virtual NVMe PCIe devices are excluded.": "Только удалённые устройства TCP/RDMA NVMe-oF; локальные и Virtual NVMe PCIe исключены.", "Remote block": "Удалённые устройства", "Remote candidate identity/fingerprint is incomplete": "Идентичность или отпечаток удалённого устройства неполны", "Remote device information": "Информация об удалённом устройстве", "Remote device query failed": "Не удалось получить удалённые устройства", "Remote device query returned an invalid inventory. Reload devices.": "Запрос вернул некорректный список устройств. Обновите устройства.", "Remote iSCSI / NVMe-oF only": "Только удалённые iSCSI / NVMe-oF", "Removal outcome is unknown. Refresh the profile and every node before retrying.": "Результат удаления неизвестен. Обновите профиль и состояние каждого узла перед повтором.", "Remove": "Удалить", "Remove PV label": "Удалить метку PV", "Remove Storage": "Удалить хранилище", "Remove VG": "Удалить VG", "Remove config": "Удалить конфигурацию", "Remove desired configuration only? Existing sessions are not disconnected.": "Удалить только конфигурацию? Существующие сеансы не отключаются.", "Remove only configuration managed by this plugin?": "Удалить только конфигурацию, управляемую этим плагином?", "Remove orphan PV label": "Удалить метку свободного PV", "Remove unused VG": "Удалить неиспользуемую VG", "Removing cluster profile...": "Удаление кластерного профиля...", "Removing managed VM time source...": "Удаление управляемого источника времени VM...", "Reopen": "Открыть повторно", "Reopen max": "Максимум повторных открытий", "Repair": "Исправить", "Repair SSH": "Восстановить SSH", "Repair SSH trust guide": "Восстановление SSH-доверия", "Repair node": "Узел восстановления", "Repair packages, boot parameters and modules, then restore persisted VF state with running VM protection. A reboot may be required.": "Исправить пакеты, загрузочные параметры и модули, затем восстановить сохранённые VF с защитой работающих ВМ. Может потребоваться перезагрузка.", "Repair packages, boot parameters and modules. Restore persisted VFs separately from Adapters. A reboot may be required.": "Исправить пакеты, параметры загрузки и модули. Сохранённые VF восстанавливаются отдельно в разделе адаптеров. Может потребоваться перезагрузка.", "Replacement timeout": "Тайм-аут замены", "Replaces saved SR-IOV and boot configuration. Bootloader and initramfs may be rebuilt. Review the result before rebooting. Original files are retained for rollback on failure.": "Заменяет сохранённую конфигурацию SR-IOV и загрузки. Возможна пересборка загрузчика и initramfs. Проверьте результат перед перезагрузкой. Исходные файлы сохраняются для отката при ошибке.", "Reported availability; not an I/O test": "Доступность по отчёту; ввод-вывод не проверялся", "Requested firmware": "Требуемая прошивка", "Required topology": "Требуемая топология", "Required topology is not available; see Required topology, Observed, and Blocker below.": "Требуемая топология недоступна; выберите узел и изучите топологию, наблюдаемое состояние и причину блокировки.", "Requirement": "Требование", "Rescan nodes": "Повторно сканировать узлы", "Reserved QA launch outcome is unknown; refresh evidence without replaying.": "Результат зарезервированного запуска QA неизвестен. Обновите данные без повторного запуска.", "Reset VFs first": "Сначала сбросить VF", "Reset levels": "Сбросить уровни", "Reset refused; finish active jobs. Completed resets retain evidence.": "Очистка отклонена; завершите активные задания. Уже выполненная очистка сохраняет свидетельства.", "Resetting": "Переподключение", "Resolve": "Закрыть уведомление", "Resolved": "Закрыто", "Resolved history": "История закрытых уведомлений", "Resource": "Ресурс", "Resources": "Ресурсы", "Restart": "Перезапустить", "Restart chrony on node {0} and apply sources: {1}?": "Перезапустить chrony на ноде {0} и применить источники: {1}?", "Restart multipathd": "Перезапустить multipathd", "Restore SR-IOV configuration": "Восстановить конфигурацию SR-IOV", "Restore node/API access and install matching Suite and QA, then recheck": "Восстановите доступ к узлу/API и установите совместимые Suite и QA, затем повторите проверку", "Restore persisted VFs": "Восстановить сохранённые VF", "Restore scope changed. Reload and review again.": "Область восстановления изменилась. Обновите данные и проверьте план заново.", "Restore selected": "Восстановить выбранное", "Result": "Результат", "Result is unverified. Reload VM state and review Jobs before retrying.": "Результат не подтверждён. Обновите состояние ВМ и проверьте задания перед повторной попыткой.", "Results": "Результаты", "Resume unavailable": "Продолжение проверки недоступно", "Resume verification": "Продолжить проверку", "Resuming identity verification...": "Продолжение проверки идентичности…", "Retained archive": "Сохранённый архив", "Retained campaign belongs to another payload. Use New campaign to archive it explicitly; evidence is retained.": "Сохранённая кампания относится к другой сборке. Архивируйте её явно через «Новая кампания»; свидетельства сохранятся.", "Retained campaign evidence unavailable on {0}": "Свидетельства сохранённой кампании недоступны на узле {0}", "Retained label cleanup needs verification; removal will not be replayed": "Сохранённая очистка метки требует проверки; удаление не будет повторено", "Retained operation requires verification; removal will not be replayed": "Сохранённая операция требует проверки; удаление не будет повторено", "Retained originals are not deleted by acknowledgement.": "Подтверждение не удаляет сохранённые оригиналы.", "Retry interval": "Интервал повторных попыток", "Reverse direction": "Обратное направление", "Review & restore": "Проверить и восстановить", "Review and apply": "Проверить и применить", "Review draft fields before saving.": "Проверьте поля черновика перед сохранением.", "Review failed objects and task logs; refresh before retrying.": "Проверьте объекты с ошибками и журналы задач; перед повтором обновите состояние.", "Review host operation": "Проверить операцию на узле", "Reviewed SR-IOV plan is stale or does not match the selection.": "Проверенный план SR-IOV устарел или не соответствует выбору.", "Round ID": "ID этапа", "Run RDMA test": "Запустить тест RDMA", "Run Self-Test": "Запустить самопроверку", "Run checks for this campaign?": "Запустить проверки этой кампании?", "Run doctor": "Запустить Doctor", "Run full qualification": "Запустить полную проверку", "Run iperf3 test": "Запустить тест iperf3", "Run test": "Запустить тест", "Run test generates high-rate traffic between the selected endpoints; use a maintenance window. Unknown or down links are excluded.": "Запуск теста создаёт интенсивный трафик между выбранными интерфейсами; используйте окно обслуживания. Неизвестные и неработающие каналы исключены.", "Running": "Выполняется", "Running kernel": "Работающее ядро", "Running or locked VM uses this PF/VF": "Этот PF/VF используется работающей или заблокированной ВМ", "Running suite doctor...": "Выполняется Doctor Suite...", "Runtime": "Среда QA", "Runtime cap.": "Доступная ёмкость", "Runtime drift": "Отклонения во время работы", "Runtime state": "Текущее состояние", "SR-IOV adapters": "Адаптеры SR-IOV", "SR-IOV assignment permission is unavailable.": "Право изменения назначений SR-IOV недоступно.", "SR-IOV inventory does not match the selected VM and node.": "Список SR-IOV не соответствует выбранной ВМ и узлу.", "SR-IOV job result is unverified. Refresh node state and review Jobs before retrying.": "Результат задачи SR-IOV не подтверждён. Обновите состояние узла и проверьте задачи перед повтором.", "SR-IOV recovery": "Восстановление SR-IOV", "SSH": "SSH", "SSH check passed; reverse direction is not verified.": "SSH-проверка пройдена; обратное направление не проверено.", "SSH inventory identity is invalid; refresh before checking.": "Идентификатор узла не подтверждён. Обновите данные перед проверкой.", "SSH inventory is stale. Refresh before checking.": "Список узлов для SSH устарел. Обновите его перед проверкой.", "SSH trust": "SSH-доверие", "SSH trust between PVE nodes": "SSH-доверие между узлами PVE", "Safe cleanup preview": "Предпросмотр безопасной очистки", "Safe fix": "Безопасное исправление", "Safety": "Безопасность", "Satisfied paths": "Пути, отвечающие требованиям", "Save": "Сохранить", "Save draft": "Сохранить черновик", "Save multipath config": "Сохранить конфигурацию multipath", "Saved campaign matrix differs. Use New campaign to archive it explicitly; evidence is retained.": "Матрица сохранённой кампании отличается. Создайте новую кампанию, явно архивировав прежнюю; свидетельства сохраняются.", "Saved discovery portals are scanned automatically.": "Сохранённые порталы обнаружения сканируются автоматически.", "Saved portal": "Сохранённый портал", "Saving draft. Closing this window does not cancel the request.": "Сохранение черновика. Закрытие окна не отменяет запрос.", "Saving draft...": "Сохранение черновика…", "Scope": "Область", "Scope: VM {0}; node {1}; state {2}.": "Область: ВМ {0}; узел {1}; состояние {2}.", "Scope: cluster; coordinator {0}; campaign {1}": "Область: кластер; координатор {0}; кампания {1}", "Search alerts": "Поиск уведомлений", "Search alerts...": "Поиск уведомлений...", "Search logs": "Поиск в логах", "Search logs...": "Поиск в логах...", "Seconds": "Секунды", "See technical details": "См. технические подробности", "Select a VF to inspect host metadata.": "Выберите VF для просмотра сведений хоста.", "Select a device to see its wipe eligibility.": "Выберите устройство, чтобы проверить возможность очистки.", "Select a hardware PHC before applying this mode.": "Выберите аппаратный PHC перед применением этого режима.", "Select a node and reload its interfaces.": "Выберите узел и загрузите список его интерфейсов.", "Select a node to inspect topology, blockers and support evidence.": "Выберите узел для просмотра топологии, причин блокировки и свидетельств поддержки.", "Select a physical SR-IOV adapter": "Выберите физический адаптер SR-IOV", "Select a prerequisite for its observed state and next step.": "Выберите требование для просмотра состояния и следующего шага.", "Select a record and press Enter or View details.": "Выберите запись и нажмите Enter или «Открыть подробности».", "Select an exact target and check before applying.": "Выберите точный объект и выполните проверку перед изменениями.", "Select at least one node or enable All current and future nodes.": "Выберите хотя бы один узел или включите все текущие и будущие узлы.", "Select endpoints and check their node permissions.": "Выберите конечные точки и проверьте права на их нодах.", "Select guest hardware PHC": "Выберите аппаратный PHC гостевой системы", "Select the coordinator and valid context references first.": "Сначала выберите координатор и укажите корректные ссылки контекста.", "Selected": "Выбрано", "Selected cluster nodes": "Выбранные узлы кластера", "Selected evidence is invalid, stale or belongs to another context": "Выбранное свидетельство недействительно, устарело или относится к другому контексту", "Selected node details": "Подробности выбранного узла", "Selected nodes": "Выбранные узлы", "Selected prerequisite details": "Подробности выбранного требования", "Selected source": "Выбранный источник", "Selection changed. Check and confirm the current target.": "Выбор изменился. Проверьте и подтвердите текущий объект.", "Serial": "Серийный номер", "Server interface": "Интерфейс сервера", "Service": "Служба", "Service state": "Состояние службы", "Session CHAP password": "Пароль CHAP сессии", "Session CHAP user": "Пользователь CHAP сессии", "Session auth": "Аутентификация сессии", "Session reopen max": "Максимум повторных открытий сессии", "Sessions": "Сессии", "Settings": "Настройки", "Severity": "Важность", "Shared": "Общее", "Shared storage observations are unavailable or inconsistent; inspect per-node visibility": "Наблюдения общего хранилища недоступны или расходятся; проверьте доступность на каждом узле", "Signatures / reasons": "Сигнатуры / причины", "Signed browser evidence SHA256": "SHA256 подписанного UI evidence", "Signed browser evidence requires a lab policy and exact campaign/round IDs.": "Для подписанного UI evidence нужны политика стенда и точные ID кампании/этапа.", "Signed evidence must match the approved policy, build, campaign and round. Schema presence is not browser test evidence.": "Подписанное evidence должно соответствовать политике, сборке, кампании и этапу. Наличие schema не доказывает прохождение UI-тестов.", "Size": "Размер", "Some selected nodes are absent from the current inventory. Reload or change the selection.": "Некоторых выбранных узлов нет в текущем списке. Обновите список или измените выбор.", "Source": "Источник", "Source IP": "Исходный IP", "Source IP (NVMe)": "Исходный IP (NVMe)", "Source interface": "Исходный интерфейс", "Source network policy": "Политика сети источника", "Source path": "Исходный путь", "Stable device path is unavailable or changed": "Постоянный путь устройства недоступен или изменился", "Stale": "Устарело", "Stale preparation snapshot. Recheck prerequisites before preparing or running tests.": "Снимок подготовки устарел. Повторите проверку перед подготовкой или запуском тестов.", "Stale snapshot. Refresh to verify current state.": "Снимок устарел. Обновите для проверки текущего состояния.", "Standalone controller": "Отдельный контроллер", "Standalone lifecycle:": "Жизненный цикл отдельного контроллера:", "Standard disks": "Стандартные диски", "PVE Toolkit Storage Initiator Manager API is not available on node {0}. Install or upgrade the package on this node to use PVE Toolkit NVMe-oF/iSCSI management.": "API управления подключениями PVE Toolkit недоступен на узле {0}. Установите или обновите пакет на этом узле для управления NVMe-oF/iSCSI.", "Start": "Запустить", "Starting": "Запуск", "Starting VG task...": "Запуск задачи создания VG…", "Starting listener": "Запуск слушателя", "Startup": "Запуск", "State": "Состояние", "State changed. Reload and review a new plan.": "Состояние изменилось. Обновите проверки и рассмотрите новый план.", "State will be refreshed after the operation.": "Состояние обновится после операции.", "Status": "Статус", "Status is unavailable on {0} node(s); {1} job(s) were last reported active. Retry status before starting or archiving a campaign.": "Статус недоступен на {0} узлах; по последним данным активны заданий: {1}. Повторите проверку статуса перед запуском или архивированием кампании.", "Status retry {0}: {1}": "Повтор получения состояния {0}: {1}", "Stop": "Остановить", "Stop active checks for this campaign?": "Остановить активные проверки этой кампании?", "Stop the VM before changing SR-IOV VFs.": "Остановите ВМ перед изменением назначений VF SR-IOV.", "Stopped": "Остановлено", "Stopped (host only)": "Остановлена (только хост)", "Storage": "Хранилище", "Storage Connectivity": "Подключения хранилища", "Storage ID": "Идентификатор хранилища", "Storage backend": "Модуль хранилища", "Storage behavior": "Поведение хранилища", "Storage configuration changed during refresh. Reload devices.": "Конфигурация хранилищ изменилась во время обновления. Обновите устройства.", "Storage configuration is unavailable. Reload devices.": "Конфигурация хранилищ недоступна. Обновите устройства.", "Storage nodes": "Узлы хранилища", "Storage or node observation is unavailable": "Сведения о хранилище или узле недоступны", "Storage plugin update: checking…": "Обновление плагина хранилища: проверка…", "Storage utilization is high": "Хранилище почти заполнено", "Storage visibility": "Доступность хранилищ", "Storage →": "Хранилище →", "Streams": "Потоки", "Subsystem NQN": "NQN подсистемы", "Subtype": "Подтип", "Succeeded": "Выполнено", "Suite API unavailable": "API Suite недоступен", "Suite core": "Core Suite", "Suite doctor": "Doctor Suite", "Support Bundle": "Архив для поддержки", "Support Bundles": "Архивы для поддержки", "Support bundle": "Архив поддержки", "Support bundles": "Архивы поддержки", "Synchronization": "Согласование", "Synchronization busy": "Синхронизация занята", "Synchronizing": "Синхронизация", "System routing / default": "Системная маршрутизация", "Take ownership of matching local desired connections": "Принять управление соответствующими локальными подключениями", "Target": "Цель", "Target I/O portals": "Целевые порталы ввода-вывода", "Target address": "Адрес цели", "Target node": "Целевой узел", "Target storage": "Целевое хранилище", "Target storage (all local disks)": "Целевое хранилище (все локальные диски)", "Task": "Задача", "Task acceptance is unverified. Check node Tasks before retrying.": "Запуск задачи не подтверждён. Проверьте задачи узла перед повторной попыткой.", "Task completed. Reload and check the resulting state.": "Задача завершена. Обновите данные и проверьте результат.", "Task failed or peer verification is pending. Check its log, then use Resume verification. Do not recreate an already created VG.": "Задача завершилась с ошибкой или ожидает проверки на других узлах. Проверьте её журнал и выберите продолжение проверки. Не создавайте повторно уже созданную VG.", "Task failed or verification is incomplete. Inspect the task and retained operation.": "Задача не выполнена или проверка неполная. Изучите задачу и сохранённую операцию.", "Task monitoring timed out; inspect the retained PVE task": "Истекло время наблюдения; проверьте сохранённую задачу PVE", "Task status unavailable. Check the PVE task log before retrying.": "Статус задачи недоступен. Перед повтором проверьте журнал задачи PVE.", "Task status unavailable; inspect the PVE task": "Статус задачи недоступен; проверьте задачу PVE", "Technical details": "Технические подробности", "Temp": "Температура", "Terminal": "Завершённые", "Terminal / keep": "Завершено / оставить", "Test": "Тест", "The adopted connection becomes a cluster-wide template for all current and future nodes. Target portals, transport, recovery settings and source-network policy are copied from the working connection; each node resolves its matching source interface/IP before Apply.": "Принятое подключение становится шаблоном для всех текущих и будущих узлов. Порталы таргета, транспорт, настройки восстановления и политика исходной сети копируются из рабочего подключения; перед применением каждый узел выбирает подходящие интерфейс и IP.", "The iSCSI iface has no verifiable network binding": "Не удалось подтвердить сетевую привязку iface iSCSI", "The required node or VM privileges are unavailable.": "Необходимые права узла или VM недоступны.", "The route uses a different source interface": "Маршрут использует другой исходный интерфейс", "The selected iSCSI iface is unavailable": "Выбранный iface iSCSI недоступен", "The selected route interface is absent or down": "Интерфейс выбранного маршрута отсутствует или выключен", "The source address is not assigned to this interface": "Исходный адрес не назначен этому интерфейсу", "These values apply to the next run. No job is started in this window.": "Значения применяются к следующему запуску. Это окно не запускает задания.", "This action irreversibly removes filesystem, partition-table and LVM signatures from this remote LUN. All cluster nodes must be online; mounted, referenced, degraded or PV/VG-owned devices are refused.": "Действие необратимо удаляет сигнатуры файловой системы, таблицы разделов и LVM с этого удалённого LUN. Все узлы кластера должны быть доступны. Смонтированные, используемые, деградировавшие устройства и устройства в PV/VG блокируются.", "This node was not started in the admitted round. Continue resumes only unstarted nodes.": "Этот узел ещё не запущен в согласованной попытке. Продолжение запускает только не начатые узлы.", "Time": "Время", "Time Sync": "Синхронизация времени", "Time Sync integration error:": "Ошибка интеграции синхронизации времени:", "Time Sync is not installed or not available on node {0}.": "Синхронизация времени не установлена или недоступна на узле {0}.", "Time Sync task could not start": "Не удалось запустить задачу синхронизации времени", "Time Sync view is unavailable.": "Раздел синхронизации времени недоступен.", "Time range": "Период", "Time source": "Источник времени", "Timestamp": "Метка времени", "To attach VMClock, power off the VM first. Start the VM and apply again for guest setup.": "Перед подключением VMClock выключите ВМ. Затем запустите ВМ и примените настройку гостевой системы.", "Tool": "Утилита", "Tools": "Инструменты", "Top": "Первые", "Topology": "Топология", "Total": "Всего", "Transient status request failed": "Временная ошибка получения состояния", "Transport": "Транспорт", "Troubleshooting": "Устранение неполадок", "Type": "Тип", "Unable to evaluate cluster alerts": "Не удалось проверить уведомления кластера", "Unable to list cluster nodes": "Не удалось получить список узлов кластера", "Unable to list nodes": "Не удалось получить список нод", "Unable to queue cluster archive": "Не удалось поставить архив кластера в очередь", "Unable to read cluster archive status": "Не удалось получить состояние архива кластера", "Unable to start": "Не удалось запустить", "Unavailable": "Недоступно", "Uncheck conflicting VFs before applying this selection.": "Снимите выбор конфликтующих VF перед применением.", "Unknown": "Неизвестно", "Unknown device size": "Размер устройства неизвестен", "Unknown error": "Неизвестная ошибка", "Unsupported": "Не поддерживается", "Unsupported OS": "Неподдерживаемая ОС", "Unusable sources": "Недоступные источники", "Unused signatures can be wiped after explicit confirmation. Backend checks all cluster nodes again.": "Неиспользуемые сигнатуры можно очистить после явного подтверждения. Сервер повторно проверит все ноды кластера.", "Unverified node response": "Неподтверждённый ответ узла", "Unverified or stale network response": "Ответ сетевой проверки не подтверждён или устарел", "Update available": "Доступно обновление", "Update firmware online": "Обновить прошивку онлайн", "Update storage plugin": "Обновить плагин хранилища", "Updated": "Обновлено", "Usable sources": "Доступные источники", "Usage": "Использование", "Use": "Использовать", "Use a fresh round ID for new evidence.": "Используйте новый ID этапа для нового evidence.", "Use recommended IOMMU": "Использовать рекомендуемый IOMMU", "Use the exact lowercase hexadecimal reference.": "Введите точный идентификатор в шестнадцатеричном формате, строчные буквы.", "Used": "Использовано", "Used by another block stack": "Используется другим блочным устройством", "User": "Пользователь", "User friendly names": "Понятные имена устройств", "VF MAC": "MAC виртуальной функции", "VF PCI": "PCI виртуальной функции", "VF PHC": "PHC виртуальной функции", "VF assignment conflict": "Конфликт назначения VF", "VF count changes reset networking; MAC addresses are reapplied. Matching VF counts are verified without rewriting MACs.": "Изменение числа VF сбрасывает сетевые функции и заново задаёт MAC. При совпадении числа VF выполняется проверка без изменения MAC.", "VF inventory is stale or unverified. Reload before changing assignments.": "Список VF устарел или не проверен. Обновите его перед изменением назначений.", "VF reset or firmware changes can interrupt networking. Firmware rollback may require manual recovery.": "Сброс VF или изменение прошивки может прервать сеть. Откат прошивки может потребовать ручного восстановления.", "VFs assigned to other VMs are locked.": "VF, назначенные другим ВМ, заблокированы.", "VG contains logical volumes, including hidden volumes": "VG содержит логические тома, включая скрытые", "VG inventory unavailable": "Список VG недоступен", "VG is read-only, partial, exported, clustered or shared-LVM managed": "VG доступна только для чтения, неполна, экспортирована либо управляется clustered/shared LVM", "VG is still present or its name was reused; removal is not verified": "VG ещё существует или её имя использовано повторно; удаление не подтверждено", "VG name": "Имя VG", "VG name/UUID is absent, changed or ambiguous": "Имя или UUID VG отсутствует, изменилось или неоднозначно", "VG removed; separately verified PV cleanup": "VG удалена; отдельная очистка PV подтверждена", "VG removed; unused PV labels retained": "VG удалена; неиспользуемые метки PV сохранены", "VG sequence is unavailable": "Номер изменения VG недоступен", "VG/cluster state changed under lock; refresh preview": "VG или состояние кластера изменились под блокировкой; обновите предварительную проверку", "VM": "ВМ", "VM / VF assignments": "Назначения ВМ / VF", "VM IDs": "Идентификаторы ВМ", "VM SR-IOV": "SR-IOV ВМ", "VM Time Sync": "Синхронизация времени ВМ", "VM Time Sync status": "Состояние синхронизации ВМ", "VM action result is unverified. Refresh and review Tasks before retrying.": "Результат действия VM не подтверждён. Обновите данные и проверьте задачи перед повтором.", "VM impact": "Влияние на ВМ", "VM inspection has not run yet.": "Проверка ВМ ещё не запускалась.", "VM inventory checked. Action permissions are checked before execution.": "Список VM проверен. Права на действие проверяются перед выполнением.", "VM inventory unavailable. Refresh to retry.": "Список VM недоступен. Обновите для повторной проверки.", "VM observation is stale. Refresh before changing configuration.": "Данные VM устарели. Обновите их перед изменением конфигурации.", "VM state": "Состояние ВМ", "VM state changed. Refresh and reopen the action.": "Состояние VM изменилось. Обновите данные и откройте действие снова.", "VM state or permissions changed. Refresh before retrying.": "Состояние VM или права изменились. Обновите данные перед повтором.", "VMClock attached": "VMClock подключён", "VMClock host support": "Поддержка VMClock хостом", "VMs": "ВМ", "Value": "Значение", "Vendor": "Производитель", "Verification required": "Требуется проверка", "Verified": "Проверено", "Verified SSH repair": "Проверяемое восстановление SSH", "Verified route": "Маршрут проверен", "Verify": "Проверить", "Verify peer identity first. For authentication rejection inspect authorized_keys, the selected key and effective root login policy. For a host-key mismatch verify the peer fingerprint out of band and follow native Proxmox cluster recovery. Do not blindly delete known_hosts or accept a new key. Run this check again in both directions after repair.": "Сначала подтвердите идентификатор узла. При отказе входа проверьте authorized_keys, выбранный ключ и действующие правила входа root. При конфликте ключа хоста подтвердите его отпечаток по независимому каналу и следуйте штатному восстановлению кластера Proxmox. Не удаляйте known_hosts и не принимайте новый ключ без проверки. После восстановления повторите проверку в обоих направлениях.", "Verify result": "Проверить результат", "Verify the retained VG retirement before removing its PV labels": "Проверьте сохранённый результат удаления VG перед очисткой её меток PV", "Verify the stopped operation and backing volumes before allowing VM start.": "Проверьте завершение операции и базовые тома перед разрешением запуска ВМ.", "Verify the task log, VM configuration and backing volumes before manual recovery.": "Перед ручным восстановлением проверьте журнал задачи, конфигурацию ВМ и базовые тома.", "Version": "Версия", "View changed; request was not sent.": "Представление изменилось; запрос не отправлен.", "View details": "Открыть подробности", "Virtual Function assignment updated.": "Назначение виртуальных функций обновлено.", "Virtual NVMe diagnostics": "Диагностика Virtual NVMe", "Virtual NVMe parameters": "Параметры Virtual NVMe", "Volume group": "Группа томов", "WWID / stable ID": "WWID / стабильный ID", "Warning": "Предупреждение", "Warnings": "Предупреждения", "Wipe eligibility": "Возможность очистки", "Wipe eligibility is unknown or refused. Reload devices.": "Возможность очистки неизвестна или очистка запрещена. Обновите устройства.", "Wipe metadata": "Стереть метаданные", "Wipe remote LUN metadata": "Очистить метаданные удалённого LUN", "Wipe unavailable": "Очистка недоступна", "Write LVM metadata to {0}, {1} bytes, on writer {2}? Existing data must not be present.": "Записать метаданные LVM на {0}, {1} байт, на узле {2}? На устройстве не должно быть существующих данных.", "Writer node": "Узел записи", "Yes": "Да", "acknowledged": "Подтверждено", "active": "Активно", "alerts": "предупреждений", "archived": "Архивировано", "auto / keep existing": "автоматически / сохранить текущее", "bytes": "байт", "cluster resources unavailable": "Ресурсы кластера недоступны", "context fields": "полей контекста", "critical": "Критическая ошибка", "discoveryDB: auto-import": "discoveryDB: автоматический импорт", "hardware": "аппаратные", "health endpoint unavailable": "API диагностики недоступен", "historical events; not current health": "событий в истории; это не текущее состояние", "iSCSI Settings": "Настройки iSCSI", "iSCSI iface and source interface disagree": "Сетевой интерфейс не совпадает с привязкой iface iSCSI", "iSCSI interface": "Интерфейс iSCSI", "iSCSI recovery / authentication": "Восстановление / аутентификация iSCSI", "iSCSI session is not active": "Сессия iSCSI не активна", "info": "Сведения", "iperf3 below 3.16 has limited multithread support": "iperf3 ниже 3.16 имеет ограниченную поддержку многопоточности", "leave blank to keep current": "Оставьте пустым для сохранения текущего значения", "nodes observed": "узлов опрошено", "not installed": "не установлено", "optional": "необязательно", "optional friendly name": "необязательное понятное имя", "optional host interface": "необязательный интерфейс хоста", "optional open-iscsi iface": "необязательный iface open-iscsi", "ptp_kvm module": "Модуль ptp_kvm", "ptp_vmclock module": "Модуль ptp_vmclock", "qualification runtime is incompatible": "Среда проверки несовместима", "resolved": "Закрыто", "select configured host": "выберите настроенный хост", "text contains...": "текст содержит…", "unavailable": "недоступно", "version skew": "различие версий", "virtual": "виртуальные", "warning": "Предупреждение", "{0} devices": "Устройств: {0}", "{0} differs across cluster nodes": "Поле {0} различается между узлами кластера", "{0} node(s) have verified topology and are ready to capture; click Continue qualification.": "Топология подтверждена на {0} узлах; для сбора свидетельств нажмите «Продолжить проверку».", "{0} node(s) passed this qualification step.": "Этот шаг проверки пройден на {0} узлах.", "{0} node(s) reported an error.": "Узлов с ошибкой: {0}.", "{0} node(s) require an operator action before qualification can continue.": "Перед продолжением проверки требуется действие оператора на {0} узлах.", "{0} nodes / {1} LUNs / exactly {2} paths": "{0} узлов / {1} LUN / ровно {2} путей", "{0} nodes / {1} LUNs / paths {2}": "{0} узлов / {1} LUN / пути {2}", "{0} prerequisites observed": "Проверено требований: {0}", "{0} unhealthy": "С проблемами: {0}", "Capabilities": "Возможности", "Observations": "Наблюдения", "Observation status": "Статус наблюдения", "Nodes observed": "Опрошено узлов", "Storage inventory": "Инвентаризация хранилищ"};
+    var diagnostics = [{"code": "vg.identity", "source": "VG name/UUID is absent, changed or ambiguous"}, {"code": "vg.sequence", "source": "VG sequence is unavailable"}, {"code": "vg.logical-volumes", "source": "VG contains logical volumes, including hidden volumes"}, {"code": "vg.attributes", "source": "VG is read-only, partial, exported, clustered or shared-LVM managed"}, {"code": "vg.pv-set", "source": "Complete PV set (1 to 64 remote PVs) is required"}, {"code": "vg.pv-identity", "source": "PV UUID inventory is incomplete, duplicated or changed"}, {"code": "vg.lun-set", "source": "Remote LUN set is incomplete or duplicated"}, {"code": "lun.identity", "source": "Remote candidate identity/fingerprint is incomplete"}, {"code": "pv.storage", "source": "PV is registered as PVE storage"}, {"code": "lun.path", "source": "No verified usable remote path"}, {"code": "vg.cluster", "source": "Every node must agree on VG/PV/LUN identity and sequence, with no usage"}, {"code": "vg.pending", "source": "Retained operation requires verification; removal will not be replayed"}, {"code": "lun.absent", "source": "Remote LUN is absent or ambiguous"}, {"code": "pv.orphan-identity", "source": "Exactly one verified orphan PV UUID is required"}, {"code": "pv.duplicate", "source": "PV UUID is absent or duplicated in LVM inventory"}, {"code": "pv.vg-owner", "source": "PV still belongs to a VG; remove an unused VG separately"}, {"code": "pv.allocation", "source": "PV is allocated, missing, exported or its allocation/format state is unknown"}, {"code": "lun.local-path", "source": "Invalid local device path"}, {"code": "pv.cluster", "source": "Every current node must agree on the same unused orphan PV/LUN"}, {"code": "pv.vg-pending", "source": "Verify the retained VG retirement before removing its PV labels"}, {"code": "pv.pending", "source": "Retained label cleanup needs verification; removal will not be replayed"}, {"code": "iscsi.session", "source": "iSCSI session is not active"}, {"code": "iscsi.raw-paths", "source": "Multiple raw paths require dm-multipath"}, {"code": "lun.stable-path", "source": "Stable device path is unavailable or changed"}, {"code": "lun.size", "source": "Unknown device size"}, {"code": "lun.geometry", "source": "Block geometry is unavailable"}, {"code": "lun.lvm-owner", "source": "Existing LVM PV/VG"}, {"code": "lun.references", "source": "Referenced by PVE VM/storage or an active ZFS pool"}, {"code": "lun.swap", "source": "Active swap"}, {"code": "lun.partitions", "source": "Partitions present"}, {"code": "lun.mount", "source": "Mounted filesystem"}, {"code": "lun.holders", "source": "Used by another block stack"}, {"code": "lun.disappeared", "source": "Block device disappeared during inventory"}, {"code": "lun.readonly", "source": "Read-only device"}, {"code": "cluster.quorum", "source": "PVE cluster has no quorum"}, {"code": "lun.owner", "source": "LUN belongs to an existing PV/VG or registered storage"}, {"code": "cluster.online", "source": "All cluster nodes must be online to verify that the LUN is unused"}, {"code": "nvme.identity", "source": "NVMe-oF namespace identity is unavailable"}, {"code": "ssh.untested", "source": "Not tested. Native pin presence does not prove authentication."}, {"code": "ssh.offline", "source": "Peer is offline; no SSH probe permitted."}, {"code": "ssh.identity", "source": "Peer identity/state changed; refresh SSH inventory before a new check"}, {"code": "cluster.identity", "source": "Local identity or cluster membership is inconsistent"}, {"code": "vg.changed", "source": "VG/cluster state changed under lock; refresh preview"}, {"code": "vg.unverified", "source": "VG is still present or its name was reused; removal is not verified"}, {"code": "lun.changed", "source": "Remote LUN/PV is missing, changed, in use or still belongs to a VG"}, {"code": "pv.cleanup-receipt", "source": "Original PV label changed without an exact verified cleanup receipt"}, {"code": "pv.lun-changed", "source": "Original remote LUN is missing or changed"}, {"code": "pv.unverified", "source": "PV label remains, ownership changed or original LUN is not verified unused"}, {"code": "cluster.verification", "source": "Cluster scope changed during result verification"}, {"code": "pv.removed", "source": "Original LUN verified; orphan PV label removed"}, {"code": "vg.removed", "source": "VG removed; unused PV labels retained"}, {"code": "vg.labels-cleaned", "source": "VG removed; separately verified PV cleanup"}, {"code": "inventory.offline", "source": "Offline / temporarily unavailable"}, {"code": "inventory.doctor", "source": "Doctor API unavailable"}, {"code": "inventory.vg", "source": "VG inventory unavailable"}, {"code": "inventory.pv", "source": "PV inventory unavailable"}, {"code": "inventory.preflight", "source": "Preflight failed"}, {"code": "vg.config-reference", "prefix": "Cluster configuration references this VG: ", "source": "Cluster configuration references this VG: {0}", "suffix": ""}, {"code": "lun.config-reference", "prefix": "Cluster configuration references this LUN: ", "source": "Cluster configuration references this LUN: {0}", "suffix": ""}, {"code": "lun.incomplete", "prefix": "Incomplete block inventory: ", "source": "Incomplete block inventory: {0}", "suffix": ""}, {"code": "lun.signature", "prefix": "Existing signature: ", "source": "Existing signature: {0}", "suffix": ""}, {"code": "pv.remote-identity", "prefix": "PV ", "source": "PV {0} is not one uniquely identified remote multipath/NVMe-oF device", "suffix": " is not one uniquely identified remote multipath/NVMe-oF device"}];
+    function sourceMessage(entry, args) {
+        if (!entry || !Array.isArray(args)) { return null; }
+        if (Object.prototype.hasOwnProperty.call(entry, 'prefix')) {
+            if (args.length !== 1 || typeof args[0] !== 'string' || !args[0] || args[0].length > 1024 || /[\r\n\x00]/.test(args[0])) { return null; }
+            return entry.prefix + args[0] + entry.suffix;
+        }
+        return args.length === 0 ? entry.source : null;
+    }
+    function diagnosticDetail(message) {
+        if (message.length > 4096) { return null; }
+        for (var i = 0; i < diagnostics.length; i++) {
+            var entry = diagnostics[i], args = [];
+            if (Object.prototype.hasOwnProperty.call(entry, 'prefix')) {
+                if (message.indexOf(entry.prefix) !== 0 || (entry.suffix && message.slice(-entry.suffix.length) !== entry.suffix)) { continue; }
+                args = [message.slice(entry.prefix.length, entry.suffix ? -entry.suffix.length : message.length)];
+            }
+            if (sourceMessage(entry, args) === message) { return {message:message, message_code:entry.code, message_args:args}; }
+        }
+        return null;
+    }
+    var labels = {archived:'Archived', pass:'Passed', done:'Completed', offline:'Unavailable', unknown:'Unknown', partial:'Partial', cancelled:'Cancelled', cancelling:'Cancelling', starting:'Starting', absent:'Not installed', unconfigured:'Not configured', live:'Live', connecting:'Connecting', resetting:'Resetting', new:'New', deleting:'Deleting', dead:'Dead', optimized:'Optimized', 'non-optimized':'Non-optimized', change:'Changing', inaccessible:'Inaccessible', 'persistent-loss':'Persistent loss', ok:'Healthy', healthy:'Healthy', degraded:'Degraded', warning:'Warning', failed:'Failed', critical:'Critical', error:'Error', info:'Info', queued:'Queued', pending:'Pending', running:'Running', paused:'Paused', stopped:'Stopped', succeeded:'Succeeded', completed:'Completed', blocked:'Blocked', ready:'Ready', missing:'Missing', unsupported:'Unsupported', unavailable:'Unavailable', available:'Available', connected:'Connected', disconnected:'Disconnected', configured:'Configured', 'not configured':'Not configured', disabled:'Disabled', enabled:'Enabled', synchronizing:'Synchronizing', yes:'Yes', no:'No'};
+    var api = {
+        apiVersion: 2, revision: revision,
+        translate: function (message) {
+            var language = typeof Proxmox !== 'undefined' ? String(Proxmox.defaultLang || '') : '';
+            if (/^ru(?:[-_]|$)/i.test(language) && Object.prototype.hasOwnProperty.call(russian,message)) { return russian[message]; }
+            return nativeGettext(message);
+        },
+        format: function (message, values) {
+            values = Array.isArray(values) ? values : [];
+            return String(api.translate(message)).replace(/\{(\d+)\}/g, function (token, index) {
+                index = Number(index);
+                if (!Object.prototype.hasOwnProperty.call(values,index)) { return token; }
+                return values[index] === null || values[index] === undefined ? '' : String(values[index]);
+            });
+        },
+        html: function (message, values) {
+            return api.format(message,values).replace(/[&<>"']/g, function (character) {
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character];
+            });
+        },
+        diagnostic: function (value) {
+            // Exact public display metadata only. Never infer success/eligibility or translate an ID/log.
+            var object = value && typeof value === 'object' && !Array.isArray(value);
+            var raw = object ? value.message : value;
+            if (typeof raw !== 'string') { return raw === null || raw === undefined ? '' : String(raw); }
+            var detail = object ? value : diagnosticDetail(raw);
+            if (!detail || typeof detail.message_code !== 'string') { return raw; }
+            var entry = diagnostics.find(function (row) { return row.code === detail.message_code; });
+            if (sourceMessage(entry, detail.message_args) !== raw) { return raw; }
+            return api.format(entry.source, detail.message_args);
+        },
+        diagnosticList: function (messages, details) {
+            if (!Array.isArray(messages)) { return ''; }
+            return messages.map(function (message, index) {
+                var detail = Array.isArray(details) && details.length === messages.length ? details[index] : null;
+                return api.diagnostic(detail && detail.message === message ? detail : message);
+            }).join('; ');
+        },
+        state: function (value) {
+            var raw = String(value === null || value === undefined ? '' : value);
+            var key = raw.toLowerCase();
+            return Object.prototype.hasOwnProperty.call(labels,key) ? api.translate(labels[key]) : raw;
+        }
+    };
+    window.PVEToolkitI18n = api;
+})();
+/* PVE_TOOLKIT I18N GENERATED END */
+/* PVE Toolkit common UI core. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit = window.PVEToolkit || {};
+    S.version = '0.1.0';
+    S.suiteVersion = '0.1.0';
+    S.ensureStyle = function (href) {
+        if (typeof document === 'undefined' || !document.head ||
+                typeof document.getElementsByTagName !== 'function' ||
+                typeof document.createElement !== 'function') { return; }
+        var links = document.getElementsByTagName('link'), i;
+        for (i = 0; i < links.length; i += 1) {
+            if (String(links[i].href || '').indexOf(href.split('?')[0]) >= 0) { return; }
+        }
+        var link = document.createElement('link');
+        link.rel = 'stylesheet'; link.type = 'text/css'; link.href = href;
+        document.head.appendChild(link);
+    };
+    S.ensureStyle('/pve2/css/pve-toolkit.css?ver=' + S.version);
+    // Mirror the active PVE theme (crisp, proxmox-dark or auto) as a class on <html>.
+    // proxmox-dark sets "color-scheme: dark" on :root, so the computed value is authoritative.
+    S.syncTheme = function () {
+        if (typeof document === 'undefined' || !document.documentElement || !window.getComputedStyle) { return; }
+        var root = document.documentElement, scheme = String(window.getComputedStyle(root).colorScheme || '');
+        var dark = /(^|\s)dark(\s|$)/.test(scheme) && !/light/.test(scheme);
+        root.classList.toggle('pvetk-theme-dark', dark);
+        root.classList.toggle('pvetk-theme-light', !dark);
+    };
+    S.syncTheme();
+    if (typeof window !== 'undefined' && window.matchMedia) {
+        (function () {
+            var mq = window.matchMedia('(prefers-color-scheme: dark)'), onChange = function () { window.setTimeout(S.syncTheme, 50); };
+            if (mq.addEventListener) { mq.addEventListener('change', onChange); } else if (mq.addListener) { mq.addListener(onChange); }
+        }());
+    }
+    if (window.Ext && Ext.onReady) { Ext.onReady(S.syncTheme); }
+    S.uiEnvironment = function () {
+        var v = window.Ext && Ext.getVersion && Ext.getVersion('ext');
+        var major = v && (v.getMajor ? v.getMajor() : v.major);
+        return {version:v ? String(v) : 'unknown', toolkit:window.Ext && Ext.toolkit || 'classic',
+            supported: Number(major) === 7 && (!Ext.toolkit || Ext.toolkit === 'classic')};
+    };
+    // Only an explicit PVE route-not-implemented response permits legacy replay.
+    // Network errors, ACL failures, validation failures and started tasks never do.
+    S.missingTaskRoute = function (response, endpoint) {
+        var nested = response && response.response, result = response && response.result;
+        var status = Number(response && (response.status || (nested && nested.status)) || 0);
+        // API2Request reports a failed HTTP 200 envelope through its failure callback.
+        if (response && (response.aborted || response.timedout) || nested && (nested.aborted || nested.timedout)) { return false; }
+        if (result && (result.success === true || result.success === 1 || result.data !== undefined && result.data !== null)) { return false; }
+        if (status === 200 && result && (result.success === false || result.success === 0)) { status = Number(result.status); }
+        if (status !== 404 && status !== 501) { return false; }
+        var message = result && typeof result.message === 'string' ? result.message :
+            [response && response.statusText, response && response.htmlStatus].join('\n');
+        message = message.replace(/&amp;(?=#39;|#x27;|quot;)/gi, '&').replace(/&#39;|&#x27;|&quot;/gi, '"');
+        var route = message.match(/Method ['"]POST (\/nodes\/[^/'"\s]+\/scan\/[^/'"\s]+)['"] not implemented/i);
+        return !!route && route[1].split('/').pop() === endpoint;
+    };
+    S.diagnostic = function (value) { return window.PVEToolkitI18n && PVEToolkitI18n.diagnostic ? PVEToolkitI18n.diagnostic(value) : String(value === null || value === undefined ? '' : value); };
+    S.apiErrorMessage = function (response, fallback) {
+        // Errors are plain text. Callers escape exactly once at the display boundary.
+        var result = response && response.result;
+        if (result && typeof result.message === 'string' && result.message) { return S.diagnostic(result.message); }
+        var message = response && (response.htmlStatus || response.statusText);
+        if (!message) { return S.diagnostic(fallback); }
+        return S.diagnostic(String(message).replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]*>/g, '')
+            .replace(/&amp;(?=#39;|#x27;|quot;|lt;|gt;|amp;)/gi, '&')
+            .replace(/&#39;|&#x27;/gi, "'").replace(/&quot;/gi, '"')
+            .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&'));
+    };
+    function nativeTaskIdentity(node, upid) {
+        if (typeof upid !== 'string' || upid.length > 512) { return null; }
+        var match = /^UPID:([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?):([0-9A-Fa-f]{8}):([0-9A-Fa-f]{8,9}):([0-9A-Fa-f]{8}):([^:\s/]+):([^:\s/]*):([^:\s/]+):$/.exec(upid);
+        if (!match || match[0] !== upid || match[1] !== node ||
+                ![2, 3, 4].every(function (i) { return parseInt(match[i], 16) > 0; })) { return null; }
+        return {upid:upid, node:node, pid:parseInt(match[2],16), pstart:parseInt(match[3],16),
+            starttime:parseInt(match[4],16), type:match[5], id:match[6]};
+    }
+    function matchingTaskStatus(identity, data) {
+        // PVE may normalize API-token user fields. Exact UPID retains the principal.
+        return data && typeof data === 'object' && !Array.isArray(data) &&
+            Object.keys(identity).every(function (key) { return data[key] === identity[key]; }) &&
+            (data.status === 'running' || (data.status === 'stopped' &&
+                typeof data.exitstatus === 'string' && data.exitstatus.length > 0));
+    }
+    S.watchTask = function (node, upid, options) {
+        return new Promise(function (resolve, reject) {
+            var identity = nativeTaskIdentity(node, upid);
+            if (!identity) { reject(new Error(pvetkGettext('Invalid PVE task identifier'))); return; }
+            if (!(options && options.quiet)) { Ext.create('Proxmox.window.TaskViewer', {upid:upid}).show(); }
+            var clock = window.performance && typeof window.performance.now === 'function' ? function () { return window.performance.now(); } : Date.now;
+            var started = clock(), retries = 0;
+            function expired() {
+                if (clock() - started <= 1800000) { return false; }
+                reject(new Error(pvetkGettext('Task monitoring timed out; inspect the retained PVE task')));
+                return true;
+            }
+            function poll() {
+                if (expired()) { return; }
+                var received = false;
+                Proxmox.Utils.API2Request({url:'/nodes/'+encodeURIComponent(node)+'/tasks/'+encodeURIComponent(upid)+'/status', method:'GET', timeout:15000,
+                    success:function (r) {
+                        if (received) { return; } received = true;
+                        if (expired()) { return; }
+                        var data = r && r.result && r.result.data;
+                        if (!matchingTaskStatus(identity, data)) { reject(new Error(pvetkGettext('Task status identity or outcome unverified'))); return; }
+                        retries = 0;
+                        if (data.status === 'stopped') {
+                            if (data.exitstatus === 'OK') { resolve(data); }
+                            else { reject(new Error(data.exitstatus)); }
+                        } else { window.setTimeout(poll, 1500); }
+                    },
+                    failure:function (r) {
+                        if (received) { return; } received = true;
+                        if (expired()) { return; }
+                        retries += 1;
+                        if (retries < 4) { window.setTimeout(poll, 1500); }
+                        else { reject(new Error(S.apiErrorMessage(r, pvetkGettext('Task status unavailable; inspect the PVE task')))); }
+                    }
+                });
+            }
+            poll();
+        });
+    };
+    S.modules = S.modules || {};
+    S.order = S.order || [];
+    S.alive = function (c) { return c && !c.destroyed && !c.destroying && !c.isDestroyed; };
+    S.escape = function (v) { return Ext.String.htmlEncode(String(v === undefined || v === null ? '' : v)); };
+
+    S.showOperationalReport = function (config) {
+        var rows = config.rows || [], esc = S.escape;
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['node', 'object', 'status', 'message'], data: rows,
+            sorters: [{property: 'node', direction: 'ASC'}]
+        });
+        function cell(value, meta) {
+            var text = String(value === undefined || value === null ? '' : value);
+            meta.tdAttr = 'data-qtip="' + esc(text) + '"';
+            return esc(text);
+        }
+        return Ext.create('Ext.window.Window', {
+            title: config.title, modal: true, resizable: true, layout: 'anchor',
+            width: Math.min(900, window.innerWidth - 40), height: Math.min(620, window.innerHeight - 80),
+            scrollable: true, bodyPadding: 10,
+            items: [{xtype: 'component', itemId: 'operationSummary', margin: '0 0 10 0',
+                html: '<div role="status" aria-live="polite"><b>' + esc(config.scope || pvetkGettext('Unknown')) +
+                    '</b><br>' + esc(config.summary || '') + '</div>'},
+                {xtype: 'grid', itemId: 'operationResults', height: 280, anchor: '100%', store: store,
+                    selModel: {mode: 'SINGLE'}, scrollable: true,
+                    viewConfig: {deferEmptyText: false, emptyText: esc(pvetkGettext('No records available.'))},
+                    columns: [{text: pvetkGettext('Node'), dataIndex: 'node', width: 110, renderer: cell},
+                        {text: pvetkGettext('Object'), dataIndex: 'object', flex: 1, minWidth: 120, renderer: cell},
+                        {text: pvetkGettext('Status'), dataIndex: 'status', width: 120, renderer: cell},
+                        {text: pvetkGettext('Reason'), dataIndex: 'message', flex: 2, minWidth: 160, renderer: cell}]},
+                {xtype: 'fieldset', itemId: 'operationTechnicalDetails', title: pvetkGettext('Technical details'),
+                    collapsible: true, collapsed: true, anchor: '100%',
+                    items: [{xtype: 'textareafield', readOnly: true, anchor: '100%', height: 180,
+                        fieldLabel: pvetkGettext('Details'), labelAlign: 'top', value: JSON.stringify(config.details || {}, null, 2)}]}],
+            buttons: [{text: pvetkGettext('Close'), handler: function (button) { button.up('window').close(); }}]
+        }).show();
+    };
+    S.number = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
+    S.pct = function (used, total) { return total > 0 ? Math.max(0, Math.min(100, (used / total) * 100)) : 0; };
+    S.formatPct = function (v) { return Math.round(S.number(v)) + '%'; };
+    S.formatBytes = function (bytes) {
+        var value = S.number(bytes), units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'], i = 0;
+        while (value >= 1024 && i < units.length - 1) { value /= 1024; i += 1; }
+        return (value >= 100 || i === 0 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[i];
+    };
+    S.compact = function (params) {
+        var out = {};
+        Ext.Object.each(params || {}, function (k, v) {
+            if (v !== undefined && v !== null && v !== '') { out[k] = v; }
+        });
+        return out;
+    };
+    S.apiStatus = function (response) {
+        var value = response && (response.status || (response.response && response.response.status));
+        value = Number(value || 0);
+        return isFinite(value) ? value : 0;
+    };
+    S.nodeApiBackoff = {};
+    S.nodeApiBackoffBaseMs = 30000;
+    S.nodeApiBackoffMaxMs = 120000;
+    S.nodeApiAvailable = function (node) {
+        var row = S.nodeApiBackoff[node];
+        return !row || !row.until || Date.now() >= row.until;
+    };
+    S.noteNodeApiSuccess = function (node) { delete S.nodeApiBackoff[node]; };
+    S.noteNodeApiFailure = function (node, response) {
+        var status = S.apiStatus(response), row, failures, delay;
+        if ([595, 596, 599].indexOf(status) < 0) { return false; }
+        row = S.nodeApiBackoff[node] || {};
+        failures = Math.max(0, Number(row.failures || 0)) + 1;
+        delay = Math.min(S.nodeApiBackoffMaxMs,
+            S.nodeApiBackoffBaseMs * Math.pow(2, Math.min(failures - 1, 2)));
+        S.nodeApiBackoff[node] = {failures:failures, status:status, until:Date.now() + delay};
+        return true;
+    };
+    S.api = function (node, endpoint, method, params, ok, fail, timeout) {
+        Proxmox.Utils.API2Request({
+            url: '/nodes/' + encodeURIComponent(node) + '/scan/' + endpoint,
+            method: method || 'GET', params: S.compact(params), timeout: timeout || 30000,
+            success: function (r) {
+                S.noteNodeApiSuccess(node);
+                if (ok) { ok((r.result && r.result.data) || {}); }
+            },
+            failure: function (r) {
+                S.noteNodeApiFailure(node, r);
+                if (fail) { fail(r); } else { Ext.Msg.alert(pvetkGettext('Error'), r.htmlStatus || 'Request failed'); }
+            }
+        });
+    };
+    S.clusterApi = function (path, ok, fail) {
+        Proxmox.Utils.API2Request({
+            url: path, method: 'GET',
+            success: function (r) { if (ok) { ok((r.result && r.result.data) || []); } },
+            failure: function (r) { if (fail) { fail(r); } }
+        });
+    };
+    S.clusterNodeStates = {};
+    S.clusterNodeRows = [];
+    S.clusterNodeStatesAt = 0;
+    S.clusterNodeStatesTtl = 2000;
+    S.clusterNodeStateWaiters = [];
+    S.invalidateClusterNodeStates = function () {
+        S.clusterNodeStatesAt = 0;
+    };
+    S.setClusterNodeStates = function (rows) {
+        var states = {}, nodeRows = [];
+        Ext.Array.each(rows || [], function (row) {
+            if (!row || !row.node || (row.type && row.type !== 'node')) { return; }
+            nodeRows.push(row);
+            states[row.node] = {
+                node: row.node,
+                online: String(row.status || '').toLowerCase() === 'online',
+                status: String(row.status || 'unknown').toLowerCase(),
+                raw: row
+            };
+        });
+        S.clusterNodeStates = states;
+        S.clusterNodeRows = nodeRows;
+        S.clusterNodeStatesAt = Date.now();
+        return states;
+    };
+    S.loadClusterNodeStates = function (ok, fail, force) {
+        var now = Date.now(), fresh = !force && S.clusterNodeStatesAt > 0 &&
+            (now - S.clusterNodeStatesAt) < S.clusterNodeStatesTtl;
+        if (fresh) {
+            if (ok) { Ext.defer(function () { ok(S.clusterNodeStates, S.clusterNodeRows); }, 0); }
+            return;
+        }
+        if (S.clusterNodeStateWaiters.length) {
+            S.clusterNodeStateWaiters.push({ok:ok, fail:fail});
+            return;
+        }
+        S.clusterNodeStateWaiters.push({ok:ok, fail:fail});
+        S.clusterApi('/cluster/resources?type=node', function (rows) {
+            var waiters = S.clusterNodeStateWaiters.slice();
+            S.clusterNodeStateWaiters.length = 0;
+            S.setClusterNodeStates(rows);
+            Ext.Array.each(waiters, function (waiter) {
+                if (waiter.ok) { waiter.ok(S.clusterNodeStates, S.clusterNodeRows); }
+            });
+        }, function (response) {
+            var waiters = S.clusterNodeStateWaiters.slice();
+            S.clusterNodeStateWaiters.length = 0;
+            S.invalidateClusterNodeStates();
+            Ext.Array.each(waiters, function (waiter) {
+                if (waiter.fail) { waiter.fail(response); }
+            });
+        });
+    };
+    S.onlineClusterNodes = function (ok, fail) {
+        S.loadClusterNodeStates(function (states, rows) {
+            var online = Ext.Array.filter(rows || [], function (row) {
+                return row && row.node && states[row.node] && states[row.node].online && S.nodeApiAvailable(row.node);
+            });
+            if (ok) { ok(online, states); }
+        }, fail);
+    };
+    S.nodeOnline = function (node) {
+        var state = S.clusterNodeStates && S.clusterNodeStates[node];
+        return !state || state.online;
+    };
+    S.query = function (params) {
+        var parts = [];
+        Ext.Object.each(params || {}, function (k, v) {
+            if (v !== undefined && v !== null && v !== '') { parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); }
+        });
+        return parts.length ? '?' + parts.join('&') : '';
+    };
+    S.downloadUrl = function (node, endpoint, params) {
+        return '/api2/json/nodes/' + encodeURIComponent(node) + '/scan/' + endpoint + S.query(params);
+    };
+    S.safeFilename = function (value) { return String(value || 'pve-toolkit-support.tar.gz').replace(/[\\/:*?"<>|]+/g, '_'); };
+    S.saveBlob = function (blob, filename) {
+        var link = document.createElement('a'), url = URL.createObjectURL(blob);
+        link.href = url; link.download = S.safeFilename(filename); link.style.display = 'none';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    };
+    S.downloadText = function (filename, text) { S.saveBlob(new Blob([String(text || '')], {type:'text/plain;charset=utf-8'}), filename); };
+    S.navigateDownload = function (node, endpoint, params) {
+        window.location.assign(S.downloadUrl(node, endpoint, params));
+        return true;
+    };
+    S.saveDownload = function (node, endpoint, params, filename, prefetched, onError) {
+        try { return S.navigateDownload(node, endpoint, params); }
+        catch (error) { if (onError) { onError(error); } return false; }
+    };
+    S.statusHtml = function (kind, text) {
+        return '<div class="pvetk-suite-status pvetk-suite-status-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</div>';
+    };
+    // Grid-friendly state: PVE-style icon + text instead of a filled pill.
+    S.stateHtml = function (kind, text) {
+        return '<span class="pvetk-state pvetk-state-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</span>';
+    };
+    S.overviewKinds = {Healthy:'success', Available:'success', Partial:'warning', 'Action required':'warning', Degraded:'critical',
+        Unavailable:'critical', Failed:'critical', Unknown:'muted', Absent:'muted', critical:'critical', warning:'warning', info:'info'};
+    S.overviewKind = function (state) { return Object.prototype.hasOwnProperty.call(S.overviewKinds, state) ? S.overviewKinds[state] : 'info'; };
+    // Neutral lifecycle chip (active / acknowledged / resolved).
+    S.chip = function (state, text) {
+        return '<span class="pvetk-suite-chip pvetk-suite-chip-' + S.escape(state || 'active') + '">' + S.escape(pvetkGettext(text || state || '')) + '</span>';
+    };
+    S.badge = function (kind, text) {
+        return '<span class="pvetk-suite-badge pvetk-suite-badge-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</span>';
+    };
+    S.bar = function (value, label) {
+        if (S.rrdNumber(value) === null) { return S.statusHtml('warning', pvetkGettext('Unknown')); }
+        var pct = Math.max(0, Math.min(100, S.number(value)));
+        // Utilisation colouring: >=80% warning, >=90% critical (CPU alert thresholds; RAM/storage alerts use 85/95).
+        var level = pct >= 90 ? ' critical' : (pct >= 80 ? ' warning' : '');
+        return '<div class="pvetk-suite-bar-row"><span>' + S.escape(label || '') + '</span><div class="pvetk-suite-bar' + level + '"><i style="width:' + pct.toFixed(1) + '%"></i></div><b>' + S.formatPct(pct) + '</b></div>';
+    };
+    S.gauge = function (value, title, detail) {
+        if (S.rrdNumber(value) === null) { return S.statusHtml('warning', pvetkGettext('Unknown')); }
+        var pct = Math.max(0, Math.min(100, S.number(value)));
+        return '<div class="pvetk-suite-gauge-card"><div class="pvetk-suite-gauge" style="--pvetk-value:' + pct.toFixed(1) + '"><div><b>' + S.formatPct(pct) + '</b><span>' + S.escape(title) + '</span></div></div><small>' + S.escape(detail || '') + '</small></div>';
+    };
+    S.registerModule = function (meta) {
+        if (!meta || !meta.id || typeof meta.makeConfig !== 'function') { return; }
+        if (!S.modules[meta.id]) { S.order.push(meta.id); }
+        S.modules[meta.id] = meta;
+        S.order.sort(function (left, right) {
+            return S.number((S.modules[left] || {}).order) -
+                S.number((S.modules[right] || {}).order);
+        });
+    };
+    S.loadScriptOnce = function (id, url, ok, fail) {
+        var existing = document.getElementById(id), script = existing, timer;
+        if (existing && existing.getAttribute('data-loaded') === '1') { ok(); return; }
+        if (!script) {
+            script = document.createElement('script'); script.id = id; script.src = url; script.async = false;
+        }
+        function cleanup() {
+            window.clearTimeout(timer);
+            script.removeEventListener('load', loaded); script.removeEventListener('error', failed);
+        }
+        function loaded() { cleanup(); script.setAttribute('data-loaded', '1'); ok(); }
+        function failed() {
+            cleanup();
+            if (script.parentNode) { script.parentNode.removeChild(script); }
+            if (fail) { fail('Unable to load ' + url + '. Retry after checking node connectivity.'); }
+        }
+        script.addEventListener('load', loaded, {once:true});
+        script.addEventListener('error', failed, {once:true});
+        timer = window.setTimeout(failed, 30000);
+        if (!existing) { document.head.appendChild(script); }
+    };
+    // Per-operation queue. Completion order never changes the input/result mapping.
+    S.mapLimit = function (items, worker, finish, alive) {
+        var next = 0, active = 0, complete = 0, results = [], pumping = false;
+        function pump() {
+            if (pumping || (alive && !alive())) { return; }
+            pumping = true;
+            while (active < 4 && next < items.length && (!alive || alive())) {
+                (function (index) {
+                    var settled = false; active += 1;
+                    worker(items[index], function (result) {
+                        if (settled) { return; } settled = true;
+                        results[index] = result; active -= 1; complete += 1;
+                        if (complete === items.length) { if (!alive || alive()) { finish(results); } }
+                        else { pump(); }
+                    });
+                }(next++));
+            }
+            pumping = false;
+        }
+        if (!items.length) { finish([]); return; }
+        pump();
+    };
+    S.ensureModuleReady = function (meta, row, ok, fail) {
+        if (!meta.asset || !meta.ready || meta.ready()) { ok(S.modules[meta.id] || meta); return; }
+        S.loadScriptOnce('pve-toolkit-module-' + meta.id, meta.asset + '?ver=' + encodeURIComponent((row && row.version) || ''), function () {
+            var loaded = S.modules[meta.id] || meta;
+            if (loaded.ready && !loaded.ready()) { if (fail) { fail(meta.title + ' UI loaded but did not initialize.'); } return; }
+            ok(loaded);
+        }, fail);
+    };
+
+
+    S.registerModule({
+        id:'initiator', title: pvetkGettext('Storage inventory'), iconCls:'fa fa-exchange', order:10,
+        description:'Read-only native SAN observation. Use native PVE views for management.',
+        asset:'/pve2/js/pve-toolkit-storage.js',
+        ready:function(){ return !!Ext.ClassManager.get('PVE.PVEToolkitStorage.NativeSan'); },
+        makeConfig:function(node){
+            if(!this.ready()){ throw new Error('Storage inventory UI asset is not loaded.'); }
+            return {xtype:'pveToolkitNativeSan',nodename:node};
+        }
+    });
+
+    S.registerModule({
+        id:'timesync', title: pvetkGettext('Time Sync'), iconCls:'fa fa-clock-o', order:40,
+        description:'Host Chrony, VMClock, KVM PTP and hardware PHC management.',
+        asset:'/pve2/js/pve-toolkit-pve-timesync.js',
+        ready:function(){
+            return !!(window.PVEToolkitTimeSync && window.PVEToolkitTimeSync.views &&
+                window.PVEToolkitTimeSync.views.overview && window.PVEToolkitTimeSync.views.host &&
+                window.PVEToolkitTimeSync.views.vms);
+        },
+        makeConfig:function(node){
+            if(!this.ready()){throw new Error('Time Sync UI asset is not loaded.');}
+            function tab(key){
+                var view=window.PVEToolkitTimeSync.views[key],cfg=view.factory(node);
+                cfg.title=view.text;cfg.iconCls=view.iconCls;cfg.itemId='suite-'+view.itemId;return cfg;
+            }
+            return {xtype:'tabpanel',border:false,activeTab:0,items:[tab('overview'),tab('host'),tab('vms')]};
+        }
+    });
+
+    S.moduleInventory = {};
+    S.moduleInventoryData = {};
+    S.moduleInventoryAt = {};
+    S.moduleInventoryWaiters = {};
+    S.moduleInventoryTtl = 3000;
+    S.invalidateModuleInventory = function (node) {
+        if (node) {
+            delete S.moduleInventoryAt[node];
+            delete S.moduleInventoryData[node];
+            delete S.moduleInventory[node];
+            return;
+        }
+        S.moduleInventory = {};
+        S.moduleInventoryData = {};
+        S.moduleInventoryAt = {};
+    };
+    S.loadInventory = function (node, cb, fail, force) {
+        var now = Date.now(), at = S.moduleInventoryAt[node] || 0;
+        if (!force && at && (now - at) < S.moduleInventoryTtl && S.moduleInventoryData[node]) {
+            Ext.defer(function () { cb(S.moduleInventory[node] || {}, S.moduleInventoryData[node]); }, 0);
+            return;
+        }
+        if (S.moduleInventoryWaiters[node]) {
+            S.moduleInventoryWaiters[node].push({ok:cb, fail:fail});
+            return;
+        }
+        S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
+        S.api(node, 'pve-toolkit-modules', 'GET', {}, function (data) {
+            var valid = !!data && Ext.isArray(data.modules), ids = Object.create(null);
+            if (valid) { Ext.Array.each(data.modules, function (row) {
+                if (!row || typeof row.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(row.id) || ids[row.id]) { valid = false; return; }
+                ids[row.id] = true;
+            }); }
+            if (!valid) {
+                var invalidWaiters = S.moduleInventoryWaiters[node] || [];
+                delete S.moduleInventoryWaiters[node]; S.invalidateModuleInventory(node);
+                Ext.Array.each(invalidWaiters, function (waiter) { if (waiter.fail) { waiter.fail({result: {message: 'Invalid module inventory response'}}); } });
+                return;
+            }
+            var map = {}, waiters = S.moduleInventoryWaiters[node] || [];
+            Ext.Array.each(data.modules || [], function (m) { map[m.id] = m; });
+            S.moduleInventory[node] = map;
+            S.moduleInventoryData[node] = data;
+            S.moduleInventoryAt[node] = Date.now();
+            delete S.moduleInventoryWaiters[node];
+            Ext.Array.each(waiters, function (waiter) { if (waiter.ok) { waiter.ok(map, data); } });
+        }, function (response) {
+            var waiters = S.moduleInventoryWaiters[node] || [];
+            delete S.moduleInventoryWaiters[node];
+            S.invalidateModuleInventory(node);
+            Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail(response); } });
+        });
+    };
+    S.loadClusterInventories = function (nodes, cb) {
+        S.loadClusterNodeStates(function (states) {
+            S.mapLimit(nodes, function (node, done) {
+                if ((states[node] && !states[node].online) || !S.nodeApiAvailable(node)) {
+                    done({node:node, api:false, offline:!!(states[node] && states[node].status === 'offline'), core:'', modules:{},
+                        error:states[node] && states[node].status === 'offline' ? 'Node is offline' : 'Node API is temporarily unavailable'});
+                    return;
+                }
+                S.loadInventory(node, function (map, data) {
+                    done({node:node, api:true, core:data.core_version || '', core_status:data.core_package_status, core_observed:data.core_observed_version, modules:map});
+                }, function (error) {
+                    done({node:node, api:false, core:'', modules:{},
+                        error:S.apiErrorMessage(error, 'Suite API unavailable')});
+                });
+            }, cb);
+        }, function () {
+            S.mapLimit(nodes, function (node, done) {
+                S.loadInventory(node, function (map, data) {
+                    done({node:node, api:true, core:data.core_version || '', core_status:data.core_package_status, core_observed:data.core_observed_version, modules:map});
+                }, function (error) {
+                    done({node:node, api:false, core:'', modules:{},
+                        error:S.apiErrorMessage(error, 'Suite API unavailable')});
+                });
+            }, cb);
+        });
+    };
+    S.alert = function (severity, source, resource, message, value) {
+        return {severity:severity, status:'active', source:source, resource:resource, message:message, value:value || ''};
+    };
+    // Readiness is positive evidence; installation alone is not sufficient.
+    S.moduleObservation = function (inventory, id) {
+        var mod = inventory && inventory.modules && inventory.modules[id];
+        if (!inventory || !inventory.api) { return {state: 'Unavailable', reason: inventory && inventory.error || pvetkGettext('Suite API unavailable')}; }
+        if (!mod) { return {state: 'Unknown', reason: pvetkGettext('Module observation is missing')}; }
+        if (mod.ready === true && mod.installed === true) {
+            return {state: 'Healthy', reason: pvetkGettext('Configured package and runtime are ready')};
+        }
+        var state = mod.state === 'absent' ? 'Absent' : mod.state === 'unconfigured' ? 'Action required' :
+            mod.state === 'unknown' || mod.ready === undefined ? 'Unknown' : 'Degraded';
+        return {state: state, reason: mod.readiness_reason || pvetkGettext('Readiness has not been verified')};
+    };
+    S.buildSnapshot = function (resources, inventories) {
+        var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
+            maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
+            cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
+        Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
+        Ext.Array.each(resources || [], function (row) {
+            if (!row) { return; }
+            if (row.type === 'node') { nodes.push(row); }
+            else if (row.type === 'qemu' || row.type === 'lxc') { vms.push(row); }
+            else if (row.type === 'storage') { observations.push(row); }
+        });
+        Ext.Array.each(nodes, function (node) {
+            var online = node.status === 'online', rawCpu = S.rrdNumber(node.cpu), rawMem = S.rrdNumber(node.mem),
+                cores = S.rrdNumber(node.maxcpu), total = S.rrdNumber(node.maxmem), inv = inventory[node.node],
+                cpu = online && rawCpu !== null && cores > 0 ? rawCpu * 100 : null,
+                mem = online && rawMem !== null && total > 0 ? S.pct(rawMem, total) : null;
+            if (cpu === null) { cpuComplete = false; } else { maxCpu += cores; usedCpu += rawCpu * cores; }
+            if (mem === null) { memComplete = false; } else { maxMem += total; usedMem += rawMem; }
+            if (node.status === 'offline') { alerts.push(S.alert('critical', 'Proxmox', node.node, 'Node is offline', 'offline')); }
+            else if (!online) { alerts.push(S.alert('warning', 'Proxmox', node.node, 'Node status is unknown', 'Unknown')); }
+            if (cpu !== null && cpu >= 80) { alerts.push(S.alert(cpu >= 90 ? 'critical' : 'warning', 'Resources', node.node, 'Node CPU utilization is high', S.formatPct(cpu))); }
+            if (mem !== null && mem >= 85) { alerts.push(S.alert(mem >= 95 ? 'critical' : 'warning', 'Resources', node.node, 'Node memory utilization is high', S.formatPct(mem))); }
+            if (!online || !inv || !inv.api) { alerts.push(S.alert('warning', 'PVE Toolkit', node.node, inv && inv.error || 'Suite API is unavailable', 'Unavailable')); return; }
+            observedNodes += 1;
+            if (inv.core && inv.core !== S.version) { alerts.push(S.alert('warning', 'PVE Toolkit', node.node, 'Core version differs from this UI', inv.core + ' / ' + S.version)); }
+            var nodeReady = !!inv.core;
+            if (!inv.core) { unknownModules += 1; alerts.push(S.alert('warning', 'PVE Toolkit', node.node, 'Core package configuration has not been verified', 'Unknown')); }
+            Ext.Array.each(S.order, function (id) {
+                var mod = inv.modules[id], status = S.moduleObservation(inv, id);
+                if (status.state === 'Unknown') { unknownModules += 1; }
+                if (status.state !== 'Healthy' && status.state !== 'Absent') { nodeReady = false; alerts.push(S.alert(status.state === 'Degraded' ? 'critical' : 'warning', S.modules[id].title, node.node, status.reason, status.state)); }
+                if (!mod) { return; }
+                if (mod.version) { moduleVersions[id] = moduleVersions[id] || {}; moduleVersions[id][mod.version] = true; }
+            });
+            if (nodeReady) { readyNodes += 1; }
+        });
+        // Keep all per-node observations. Deduplicate only the capacity total.
+        var storages = [], shared = {};
+        Ext.Array.each(observations, function (storage) {
+            if (!storage.shared) { storages.push(storage); return; }
+            var key = storage.storage || storage.id;
+            (shared[key] = shared[key] || []).push(storage);
+        });
+        Ext.Object.each(shared, function (key, rows) {
+            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, complete = rows.length > 0;
+            Ext.Array.each(rows, function (row) {
+                var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
+                if (!row.node || seen[row.node] || row.status !== 'available' || u===null || !(n>0)) { complete=false; }
+                else { used.push(u); sizes.push(n); }
+                seen[row.node]=true;
+            });
+            if(sizes.length){
+                var size=Math.max.apply(null,sizes), tolerance=Math.max(1073741824,size*0.01);
+                if(Math.max.apply(null,sizes)-Math.min.apply(null,sizes)>size*0.01 || Math.max.apply(null,used)-Math.min.apply(null,used)>tolerance){complete=false;}
+                if(complete){first.maxdisk=size;first.disk=Math.max.apply(null,used);}
+            }
+            storages.push(first);
+            if (!complete) { diskComplete = false; alerts.push(S.alert('warning', 'Storage', key, 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'Inconsistent')); }
+        });
+        Ext.Array.each(storages, function (storage) {
+            var used = S.rrdNumber(storage.disk), size = S.rrdNumber(storage.maxdisk);
+            if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
+            maxDisk += size; usedDisk += used;
+            var pct = S.pct(used, size);
+            if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct))); }
+        });
+        Ext.Object.each(moduleVersions, function (id, versions) {
+            if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '))); }
+        });
+        alerts.sort(function (a, b) { var rank = {critical: 0, warning: 1, info: 2}; return rank[a.severity] - rank[b.severity]; });
+        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
+            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : 'Healthy';
+        return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
+            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && observedNodes === nodes.length && unknownModules === 0 && cpuComplete && memComplete && diskComplete,
+            cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
+            ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
+            storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
+            usedMem: usedMem, maxMem: maxMem, usedDisk: usedDisk, maxDisk: maxDisk,
+            runningVms: Ext.Array.filter(vms, function (v) { return v.status === 'running'; }).length};
+    };
+    S.scopeSnapshot = function (snapshot, node) {
+        return S.buildSnapshot(Ext.Array.filter(snapshot.resources || [], function (row) { return row.node === node; }),
+            Ext.Array.filter(snapshot.inventories || [], function (row) { return row.node === node; }));
+    };
+    S.loadSnapshot = function (cb, fail) {
+        S.clusterApi('/cluster/resources', function (resources) {
+            if (!Ext.isArray(resources)) { if (fail) { fail({result: {message: 'Invalid cluster resource response'}}); } return; }
+            var nodeNames = [];
+            S.setClusterNodeStates(resources);
+            Ext.Array.each(S.clusterNodeRows, function (row) { nodeNames.push(row.node); });
+            S.loadClusterInventories(nodeNames, function (inventories) { cb(S.buildSnapshot(resources, inventories)); });
+        }, fail);
+    };
+    S.base64Json = function (value) {
+        return window.btoa(unescape(encodeURIComponent(JSON.stringify(value || []))));
+    };
+    S.formatBits = function (bps) {
+        var value=S.number(bps),units=['bit/s','Kbit/s','Mbit/s','Gbit/s','Tbit/s'],i=0;
+        while(value>=1000&&i<units.length-1){value/=1000;i+=1;}
+        return (value>=100||i===0?value.toFixed(0):value.toFixed(2))+' '+units[i];
+    };
+    S.loadNodeRrd = function (node, timeframe, cb, fail) {
+        S.clusterApi('/nodes/'+encodeURIComponent(node)+'/rrddata'+S.query({timeframe:timeframe,cf:'AVERAGE'}), cb, fail);
+    };
+    // Unknown RRD samples are gaps, never measurements of zero utilization.
+    S.rrdNumber = function (value) {
+        if (value === null || value === undefined || typeof value === 'boolean' || String(value).trim() === '') { return null; }
+        var n = Number(value); return isFinite(n) && n >= 0 ? n : null;
+    };
+    S.rrdPoints = function (rows) {
+        var points=[];
+        Ext.Array.each(rows||[],function(row){
+            if(!row||!S.rrdNumber(row.time)){return;}
+            var cpu=S.rrdNumber(row.cpu),used=S.rrdNumber(row.memused === undefined ? row.mem : row.memused),total=S.rrdNumber(row.memtotal === undefined ? row.maxmem : row.memtotal);
+            points.push({time:Number(row.time),cpu:cpu===null?null:cpu*100,mem:used!==null&&total>0?S.pct(used,total):null,
+                usedMem:used,maxmem:total,maxcpu:S.rrdNumber(row.maxcpu),netin:S.rrdNumber(row.netin),netout:S.rrdNumber(row.netout)});
+        });
+        return points.sort(function(a,b){return a.time-b.time;});
+    };
+    S.aggregateRrd = function (nodes, timeframe, cb) {
+        var pending=nodes.length,buckets={},errors=[];
+        if(!pending){cb([],errors);return;}
+        Ext.Array.each(nodes,function(node){
+            S.loadNodeRrd(node,timeframe,function(rows){
+                Ext.Array.each(S.rrdPoints(rows),function(row){
+                    var b=buckets[row.time]=buckets[row.time]||{time:row.time,cpuUsed:0,maxcpu:0,mem:0,maxmem:0,cpuNodes:0,memNodes:0};
+                    if(row.cpu!==null&&row.maxcpu>0){b.cpuUsed+=row.cpu*row.maxcpu;b.maxcpu+=row.maxcpu;b.cpuNodes+=1;}
+                    if(row.mem!==null){b.mem+=row.usedMem;b.maxmem+=row.maxmem;b.memNodes+=1;}
+                });
+                pending-=1;if(!pending){finish();}
+            },function(r){errors.push(node+': '+((r&&r.htmlStatus)||'RRD unavailable'));pending-=1;if(!pending){finish();}});
+        });
+        function finish(){
+            var points=[];
+            Ext.Object.each(buckets,function(key,b){points.push({time:b.time,
+                cpu:b.cpuNodes===nodes.length?b.cpuUsed/b.maxcpu:null,
+                mem:b.memNodes===nodes.length?S.pct(b.mem,b.maxmem):null});});
+            points.sort(function(a,b){return a.time-b.time;});cb(points,errors);
+        }
+    };
+    S.historyChart = function (points, note) {
+        points=(points||[]).slice().sort(function(a,b){return a.time-b.time;});
+        var available=Ext.Array.filter(points,function(p){return S.rrdNumber(p.cpu)!==null||S.rrdNumber(p.mem)!==null;});
+        if(!available.length){return S.statusHtml('warning',(note?note+' · ':'')+'No complete RRD measurements are available for the selected scope/time range.');}
+        var w=920,h=236,padL=44,padR=14,padT=14,padB=30,innerW=w-padL-padR,innerH=h-padT-padB;
+        var first=points[0].time,last=points[points.length-1].time,step=Infinity;
+        Ext.Array.each(points,function(p,i){if(i&&p.time>points[i-1].time){step=Math.min(step,p.time-points[i-1].time);}});
+        function path(field){
+            var out=[],connected=false,previous=null;
+            Ext.Array.each(points,function(row){
+                var value=S.rrdNumber(row[field]);
+                if(value===null){connected=false;return;}
+                if(previous!==null&&row.time-previous>step*1.5){connected=false;}
+                var v=Math.min(100,value),x=padL+(last===first?innerW/2:(row.time-first)/(last-first)*innerW),y=padT+(1-v/100)*innerH;
+                out.push((connected?'L':'M')+x.toFixed(1)+' '+y.toFixed(1));connected=true;previous=row.time;
+                // A zero-length line with round caps keeps isolated samples visible.
+                out.push('L'+x.toFixed(1)+' '+y.toFixed(1));
+            });return out.join(' ');
+        }
+        function label(ts){return Ext.Date.format(new Date(ts*1000),'m-d H:i');}
+        var grid=[],i;for(i=0;i<=4;i+=1){var y=padT+(i/4)*innerH,val=100-i*25;grid.push('<line x1="'+padL+'" y1="'+y+'" x2="'+(w-padR)+'" y2="'+y+'" class="pvetk-suite-chart-grid"/><text x="4" y="'+(y+4)+'">'+val+'%</text>');}
+        return '<div class="pvetk-suite-history"><div class="pvetk-suite-chart-legend"><span><i class="cpu"></i>CPU</span><span><i class="ram"></i>Memory</span><span class="pvetk-suite-muted">'+S.escape(note||'RRD AVERAGE')+' · Gaps mean unavailable samples</span></div><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="RRD CPU and memory history">'+grid.join('')+'<path d="'+path('cpu')+'" class="pvetk-suite-chart-line cpu" stroke-linecap="round"/><path d="'+path('mem')+'" class="pvetk-suite-chart-line ram" stroke-linecap="round"/><text x="'+padL+'" y="'+(h-6)+'">'+S.escape(label(first))+'</text><text text-anchor="end" x="'+(w-padR)+'" y="'+(h-6)+'">'+S.escape(label(last))+'</text></svg></div>';
+    };
+    S.severityCounts = function (alerts) {
+        var counts={critical:0,warning:0,info:0,total:0};
+        Ext.Array.each(alerts || [], function(a){counts.total+=1;if(counts[a.severity]!==undefined){counts[a.severity]+=1;}});
+        return counts;
+    };
+    S.alertRowsHtml = function (alerts, limit) {
+        var rows=[];
+        Ext.Array.each((alerts || []).slice(0, limit || 8), function(a){
+            rows.push('<tr><td>'+S.badge(a.severity,a.severity)+'</td><td>'+S.escape(a.message)+'</td><td>'+S.escape(a.resource)+'</td><td>'+S.escape(a.value)+'</td></tr>');
+        });
+        if(!rows.length){rows.push('<tr><td colspan="4"><span class="pvetk-suite-muted">No active suite/resource alerts.</span></td></tr>');}
+        return rows.join('');
+    };
+    S.moduleCell = function (row, id) {
+        var mod = (row.modules || {})[id], observation = S.moduleObservation(row, id);
+        if (observation.state !== 'Healthy') { return S.stateHtml(observation.state === 'Absent' ? 'muted' : 'warning', pvetkGettext(observation.state) + ': ' + observation.reason); }
+        return S.stateHtml('success', mod.version || pvetkGettext('Healthy'));
+    };
+
+    Ext.define('PVEToolkit.ModuleCard', {
+        extend:'Ext.panel.Panel', alias:'widget.pveToolkitModuleCard', border:false, layout:'fit',
+        initComponent:function(){
+            var me=this; me.items=[{xtype:'component',padding:20,html:S.statusHtml('loading','Checking module availability...')}];
+            me.listeners={afterrender:function(){me.loadModule();}}; Ext.panel.Panel.prototype.initComponent.call(me);
+        },
+        loadModule:function(){
+            var me=this, meta=S.modules[me.moduleId]; if(!meta){return;} me.setLoading('Checking PVE Toolkit module...');
+            S.loadInventory(me.nodename,function(map){
+                if(!S.alive(me)){return;} me.setLoading(false); var row=map[me.moduleId]; me.removeAll(true);
+                if(!row || !row.installed || row.ready === false){me.add({xtype:'component',padding:20,html:S.statusHtml('warning',((row && row.readiness_reason) || (meta.title+' is not installed'))+' on node '+me.nodename+'.')});return;}
+                S.ensureModuleReady(meta,row,function(loaded){if(!S.alive(me)){return;}try{me.add(loaded.makeConfig(me.nodename));}catch(e){me.add({xtype:'component',padding:20,html:S.statusHtml('error','Unable to open '+meta.title+': '+e.message)});}},function(message){if(S.alive(me)){me.add({xtype:'component',padding:20,html:S.statusHtml('error',message||('Unable to load '+meta.title+' UI.'))});}});
+            },function(resp){if(S.alive(me)){me.setLoading(false);me.removeAll(true);me.add({xtype:'component',padding:20,html:S.statusHtml('error',(resp&&resp.htmlStatus)||'Suite API unavailable on this node.')});}});
+        }
+    });
+
+    Ext.define('PVEToolkit.LazyAssetCard', {
+        extend:'Ext.panel.Panel', alias:'widget.pveToolkitLazyAssetCard', border:false, layout:'fit',
+        initComponent:function(){
+            var me=this;
+            me.items=[{xtype:'component',padding:20,html:S.statusHtml('loading','Loading '+(me.assetTitle||'PVE Toolkit page')+'...')}];
+            me.listeners={afterrender:function(){me.loadAsset();}};
+            Ext.panel.Panel.prototype.initComponent.call(me);
+        },
+        assetReady:function(){var me=this;return !!(me.targetClass && Ext.ClassManager.get(me.targetClass));},
+        loadAsset:function(){
+            var me=this;
+            if(me.assetReady()){me.mountAsset();return;}
+            me.setLoading('Loading '+(me.assetTitle||'PVE Toolkit page')+'...');
+            S.loadScriptOnce(me.scriptId,me.asset+'?ver='+encodeURIComponent(S.version),function(){
+                if(!S.alive(me)){return;}
+                if(!me.assetReady()){me.showAssetError((me.assetTitle||'UI')+' loaded but did not initialize.');return;}
+                me.mountAsset();
+            },function(message){if(S.alive(me)){me.showAssetError(message||('Unable to load '+(me.assetTitle||'PVE Toolkit UI')+'.'));}});
+        },
+        showAssetError:function(message){
+            var me=this;me.setLoading(false);me.removeAll(true);
+            me.add({xtype:'component',padding:20,html:S.statusHtml('error',message)});
+        },
+        mountAsset:function(){
+            var me=this;me.setLoading(false);me.removeAll(true);
+            try{me.add({xtype:me.targetXtype,nodename:me.nodename});}
+            catch(error){me.showAssetError('Unable to open '+(me.assetTitle||'PVE Toolkit page')+': '+error.message);}
+        }
+    });
+
+    // Observation-first workspace: values are not readiness or write admission.
+    S.workspaceSummary = function (scope, snapshot, count, origin) {
+        function metric(value) {
+            return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+                ? S.formatPct(value) : pvetkGettext('Unknown');
+        }
+        function card(label, value) {
+            return '<div class="pvt-workspace-metric"><span>' + S.escape(pvetkGettext(label)) +
+                '</span><strong>' + S.escape(value) + '</strong></div>';
+        }
+        var coverage = Number.isSafeInteger(snapshot.observedNodes) && snapshot.observedNodes >= 0 &&
+            Array.isArray(snapshot.nodes) && snapshot.observedNodes <= snapshot.nodes.length
+            ? snapshot.observedNodes + ' / ' + snapshot.nodes.length : pvetkGettext('Unknown');
+        var observations = Number.isSafeInteger(count) && count >= 0 ? count : pvetkGettext('Unknown');
+        return '<div class="pvt-workspace-header"><div><strong>PVE Toolkit</strong>' +
+            '<span>' + S.escape(scope) + (origin ? ' · ' + S.escape(pvetkGettext('Opened from node')) + ': ' + S.escape(origin) : '') +
+            '</span></div><span class="pvt-workspace-version">' + S.escape(S.version) + '</span></div>' +
+            '<div class="pvt-workspace-state">' + S.escape(pvetkGettext('Observation status')) + ': ' +
+            S.escape(pvetkGettext(snapshot.state || 'Unknown')) + '</div><div class="pvt-workspace-metrics">' +
+            card('Nodes observed', coverage) + card('Observations', observations) + card('CPU', metric(snapshot.cpu)) +
+            card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
+    };
+
+    Ext.define('PVEToolkit.Overview', {
+        extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitOverview', border: false, layout: 'border',
+        initComponent: function () {
+            var me = this;
+            me.generation = 0; me.pending = false; me.sampleAt = null;
+            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; return escaped; }
+            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, sortable: true, renderer: text}; }
+            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, sortable: true, renderer: function (value, meta, record) {
+                text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
+            function grid(id, title, fields, columns) {
+                return {xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
+                    store: Ext.create('Ext.data.Store', {fields: fields, sorters: [{property: 'node', direction: 'ASC'}]}),
+                    columns: columns, viewConfig: {emptyText: pvetkGettext('No observations available'), deferEmptyText: false},
+                    listeners: {itemdblclick: function (view, record) { me.showDetails(record); }, selectionchange: function () { me.updateDetails(); },
+                        itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
+            }
+            me.summary = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status', html: '<div role="status" aria-live="polite">' + S.escape(pvetkGettext('Loading')) + '</div>'});
+            me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, listeners: {tabchange: function () { me.updateDetails(); }}, items: [
+                grid('overviewNodes', 'Nodes', ['node', 'kind', 'state', 'reason', 'core', 'cpu', 'ram', 'raw'], [column('Node', 'node'), stateColumn('Status', 'state'), column('Core', 'core'), column('CPU', 'cpu'), column('Memory', 'ram'), column('Reason', 'reason', 2)]),
+                grid('overviewModules', 'Capabilities', ['node', 'kind', 'module', 'state', 'version', 'reason', 'raw'], [column('Node', 'node'), column('Module', 'module'), stateColumn('Status', 'state'), column('Version', 'version'), column('Reason', 'reason', 2)]),
+                grid('overviewAlerts', 'Observations', ['node', 'kind', 'severity', 'source', 'resource', 'message', 'value', 'raw'], [stateColumn('Severity', 'severity'), column('Source', 'source'), column('Resource', 'resource'), column('Message', 'message', 3), column('Value', 'value')]),
+                grid('overviewStorage', 'Storage visibility', ['node', 'kind', 'storage', 'state', 'size', 'reason', 'raw'], [column('Node', 'node'), column('Storage', 'storage'), stateColumn('Status', 'state'), column('Size', 'size'), column('Reason', 'reason', 2)])
+            ]});
+            me.refreshButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
+            me.detailsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('View details'), iconCls: 'fa fa-info-circle', disabled: true,
+                handler: function () { var selection = me.tabs.getActiveTab().getSelectionModel().getSelection(); if (selection.length) { me.showDetails(selection[0]); } }});
+            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton]};
+            me.items = [me.summary, me.tabs];
+            me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.updateFreshness(); }, interval: 1000}); },
+                beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
+            Ext.panel.Panel.prototype.initComponent.call(me);
+        },
+        scopeText: function () { return !this.clusterScope && this.nodename ? pvetkGettext('Node') + ': ' + this.nodename : pvetkGettext('Datacenter'); },
+        updateDetails: function () { var me = this; if (me.detailsButton && me.tabs.getActiveTab()) { me.detailsButton.setDisabled(me.pending || !me.tabs.getActiveTab().getSelectionModel().getSelection().length); } },
+        showDetails: function (record) {
+            var me = this; if (me.pending || !record) { return; }
+            var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
+            S.showOperationalReport({title: pvetkGettext('View details'), scope: me.scopeText() + ' / ' + (record.get('node') || record.get('resource') || pvetkGettext('Unknown')),
+                summary: me.sampleAt !== null && performance.now() - me.sampleAt < 15000 ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
+                rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('resource') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
+        },
+        updateFreshness: function () {
+            var me = this; if (!S.alive(me) || me.pending || me.sampleAt === null) { return; }
+            var stale = performance.now() - me.sampleAt >= 15000;
+            if (stale === me.stale) { return; } me.stale = stale;
+            me.summary.update('<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot; readiness and resource observations only.')) + '</div></div>');
+        },
+        renderPage: function (snapshot) {
+            var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
+            var rows = [], modules = [], visibility = [], counts = S.severityCounts(snapshot.alerts);
+            function metric(value) { return value === null ? pvetkGettext('Unknown') : S.formatPct(value); }
+            Ext.Array.each(snapshot.nodes, function (node) {
+                var inv = snapshot.inventory[node.node], online = node.status === 'online', cpu = S.rrdNumber(node.cpu), used = S.rrdNumber(node.mem), size = S.rrdNumber(node.maxmem), state = !online ? node.status === 'offline' ? 'Unavailable' : 'Unknown' : !inv || !inv.api ? 'Unavailable' : !inv.core ? 'Unknown' : 'Healthy';
+                Ext.Array.each(S.order, function (id) {
+                    var obs = online ? S.moduleObservation(inv, id) : {state: 'Unavailable', reason: pvetkGettext(node.status === 'offline' ? 'Node is offline' : 'Node status is unknown')}, mod = inv && inv.modules[id];
+                    if (state === 'Healthy' && obs.state !== 'Healthy' && obs.state !== 'Absent') { state = obs.state; }
+                    modules.push({node: node.node, kind: S.overviewKind(obs.state), module: S.modules[id].title, state: pvetkGettext(obs.state), version: mod && (mod.version || mod.observed_version) || pvetkGettext('Unknown'), reason: obs.reason, raw: mod || inv || node});
+                });
+                rows.push({node: node.node, kind: S.overviewKind(state), state: pvetkGettext(state), reason: node.status === 'offline' ? pvetkGettext('Node is offline') : inv && inv.error || (inv && inv.api && !inv.core ? pvetkGettext('Core package configuration has not been verified') : state === 'Healthy' ? pvetkGettext('Configured package and runtime are ready') : pvetkGettext('Inspect module and node observations')),
+                    core: inv && inv.core || pvetkGettext('Unknown'), cpu: metric(online && cpu !== null && S.rrdNumber(node.maxcpu) > 0 ? cpu * 100 : null),
+                    ram: metric(online && used !== null && size > 0 ? S.pct(used, size) : null), raw: {resource: node, inventory: inv}});
+            });
+            Ext.Array.each(snapshot.storageObservations, function (row) {
+                var inv = snapshot.inventory[row.node], available = row.status === 'available' && inv && inv.api;
+                visibility.push({node: row.node, kind: available ? 'success' : row.status === 'unavailable' ? 'critical' : 'muted', storage: row.storage || row.id, state: pvetkGettext(available ? 'Available' : row.status === 'unavailable' ? 'Unavailable' : 'Unknown'),
+                    size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
+            });
+            me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
+            me.down('#overviewStorage').store.loadData(visibility);
+            me.down('#overviewAlerts').store.loadData(Ext.Array.map(snapshot.alerts, function (row) { return Ext.apply(Ext.apply({raw: row}, row), {kind: S.overviewKind(row.severity), severity: pvetkGettext(row.severity), message: pvetkGettext(row.message)}); }));
+            me.summaryKind = S.overviewKind(snapshot.state);
+            me.summaryHtml = S.workspaceSummary(me.scopeText(), snapshot, counts.total,
+                me.clusterScope ? me.nodename : null);
+            me.sampleAt = performance.now(); me.stale = null; me.updateFreshness(); me.updateDetails();
+        },
+        reload: function () {
+            var me = this; if (me.pending) { return; }
+            var generation = ++me.generation; me.pending = true; me.sampleAt = null; me.refreshButton.setDisabled(true); me.detailsButton.setDisabled(true);
+            Ext.Array.each(me.tabs.items.items, function (grid) { grid.store.removeAll(); });
+            me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Loading'))); me.tabs.setLoading(true);
+            S.invalidateModuleInventory();
+            function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
+            S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
+                if (finish()) { me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Unavailable')) + ': ' + S.escape(S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable')))); me.updateDetails(); }
+            });
+        }
+    });
+
+    S.installMenu = function () {
+        if(!window.PVE || !PVE.panel || !PVE.panel.Config){return;}
+        var proto=PVE.panel.Config.prototype;if(proto.pveToolkitMenuPatched){return;}var original=proto.initComponent;
+        proto.initComponent=function(){
+            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{};
+            if (caps.dc && caps.dc['Sys.Audit'] && me.hstateid === 'dctab' && Ext.isArray(me.items)) {
+                var hasDcSuite = Ext.Array.some(me.items, function (item) { return item.itemId === 'pve-toolkit-root'; });
+                if (!hasDcSuite) {
+                    me.items.push({xtype: 'pveToolkitOverview', title: pvetkGettext('PVE Toolkit'), iconCls: 'fa fa-wrench', itemId: 'pve-toolkit-root', expandedOnInit: true, clusterScope: true});
+                    me.items.push({xtype: 'pveToolkitLazyAssetCard', title: pvetkGettext('Performance'), iconCls: 'fa fa-line-chart', itemId: 'pve-toolkit-performance', groups: ['pve-toolkit-root'], assetTitle: 'Performance', asset: '/pve2/js/pve-toolkit-pve-performance.js', scriptId: 'pve-toolkit-performance-ui', targetClass: 'PVEToolkit.Performance', targetXtype: 'pveToolkitPerformance'});
+                }
+            }
+            if(nodeCaps['Sys.Audit']&&me.hstateid==='nodetab'&&me.pveSelNode&&me.pveSelNode.data&&me.pveSelNode.data.node&&Ext.isArray(me.items)){
+                var node=me.pveSelNode.data.node,exists=false;Ext.Array.each(me.items,function(i){if(i.itemId==='pve-toolkit-root'){exists=true;}});
+                if(!exists){
+                    me.items.push({xtype:'pveToolkitOverview',title: pvetkGettext('PVE Toolkit'),iconCls:'fa fa-wrench',itemId:'pve-toolkit-root',expandedOnInit:true,nodename:node});
+                    me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Performance'),iconCls:'fa fa-line-chart',itemId:'pve-toolkit-performance',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Performance',asset:'/pve2/js/pve-toolkit-pve-performance.js',scriptId:'pve-toolkit-performance-ui',targetClass:'PVEToolkit.Performance',targetXtype:'pveToolkitPerformance'});
+                    Ext.Array.each(S.order,function(id){var meta=S.modules[id];me.items.push({xtype:'pveToolkitModuleCard',title:meta.title,iconCls:meta.iconCls||'fa fa-puzzle-piece',itemId:'pve-toolkit-'+id,groups:['pve-toolkit-root'],nodename:node,moduleId:id});});
+                    me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Diagnostics'),iconCls:'fa fa-life-ring',itemId:'pve-toolkit-support',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Diagnostics',asset:'/pve2/js/pve-toolkit-pve-diagnostics.js',scriptId:'pve-toolkit-diagnostics-ui',targetClass:'PVEToolkit.Support',targetXtype:'pveToolkitSupport'});
+                }
+            }
+            return original.apply(me,arguments);
+        };
+        proto.pveToolkitMenuPatched=true;
+    };
+}());
+
+/* SR-IOV Setup — native Proxmox VE UI integration core. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV = window.SRIOV || {};
+    S.views = S.views || {};
+
+    S.installThemeStyles = function () {
+        if (document.getElementById('sriov-theme-styles')) {
+            return;
+        }
+        var style = document.createElement('style');
+        style.id = 'sriov-theme-styles';
+        style.textContent = [
+            '.sriov-alert{margin:12px 16px;padding:12px;',
+            'border:1px solid;border-left-width:4px;border-radius:2px;',
+            'color:#202124!important;}',
+            '.sriov-alert *{color:inherit!important;}',
+            '.sriov-alert-warning{background:#fff4ce!important;',
+            'border-color:#d39e00!important;}',
+            '.sriov-alert-error{background:#fde7e9!important;',
+            'border-color:#c62828!important;}',
+            '.sriov-alert-info{background:#e8f1fb!important;',
+            'border-color:#1976d2!important;}',
+            '.sriov-alert-success{background:#e8f5e9!important;',
+            'border-color:#2e7d32!important;}',
+            '.sriov-cell-warning{background:#fff4ce!important;',
+            'color:#4a3600!important;font-weight:600;}',
+            '.sriov-cell-error{background:#fde7e9!important;',
+            'color:#7a1a1a!important;font-weight:600;}',
+            '.sriov-muted{color:inherit!important;opacity:.72;}',
+            '.sriov-text-success{color:#217a2b!important;font-weight:600;}',
+            '.sriov-text-error{color:#b3261e!important;font-weight:600;}',
+            '@supports (background:color-mix(in srgb,Canvas 90%,#fff 10%)){',
+            '.sriov-alert{color:CanvasText!important;}',
+            '.sriov-alert-warning{background:color-mix(in srgb,Canvas 84%,',
+            '#f0ad4e 16%)!important;}',
+            '.sriov-alert-error{background:color-mix(in srgb,Canvas 84%,',
+            '#d32f2f 16%)!important;}',
+            '.sriov-alert-info{background:color-mix(in srgb,Canvas 86%,',
+            '#1976d2 14%)!important;}',
+            '.sriov-alert-success{background:color-mix(in srgb,Canvas 86%,',
+            '#2e7d32 14%)!important;}',
+            '.sriov-cell-warning{background:color-mix(in srgb,Canvas 84%,',
+            '#f0ad4e 16%)!important;color:CanvasText!important;}',
+            '.sriov-cell-error{background:color-mix(in srgb,Canvas 84%,',
+            '#d32f2f 16%)!important;color:CanvasText!important;}',
+            '.sriov-text-success{color:color-mix(in srgb,CanvasText 35%,',
+            '#43a047 65%)!important;}',
+            '.sriov-text-error{color:color-mix(in srgb,CanvasText 25%,',
+            '#ef5350 75%)!important;}',
+            '}'
+        ].join('');
+        document.head.appendChild(style);
+    };
+
+    S.installThemeStyles();
+
+    S.warn = function (message) {
+        try {
+            if (window.console && console.warn) {
+                console.warn('[SRIOV] ' + message);
+            }
+        } catch (e) {}
+    };
+
+    S.errorText = function (error) {
+        return error && error.message ? error.message : String(error || 'Unknown error');
+    };
+
+    S.errorPanel = function (message) {
+        return {
+            xtype: 'panel',
+            border: false,
+            bodyPadding: 20,
+            html: '<h2>SR-IOV integration error</h2><p>'
+                + Ext.String.htmlEncode(message || '') + '</p>'
+        };
+    };
+
+    S.blurActiveElement = function () {
+        var active = document.activeElement;
+        if (active && typeof active.blur === 'function') {
+            active.blur();
+        }
+    };
+
+    S.setLoadingSafe = function (component, loading) {
+        if (!component || component.destroyed) {
+            return;
+        }
+        S.blurActiveElement();
+        component.setLoading(loading);
+    };
+
+    S.installMessageFocusGuard = function () {
+        if (!window.Ext || !Ext.Msg || Ext.Msg.sriovFocusGuardInstalled) {
+            return;
+        }
+        var originalHide = Ext.Msg.hide;
+        Ext.Msg.hide = function () {
+            S.blurActiveElement();
+            return originalHide.apply(this, arguments);
+        };
+        Ext.Msg.sriovFocusGuardInstalled = true;
+    };
+
+    // All msgAlert callers pass plain operational/server text, not trusted HTML.
+    S.msgAlert = function () {
+        S.installMessageFocusGuard();
+        var args = Array.prototype.slice.call(arguments);
+        args[0] = Ext.String.htmlEncode(String(args[0] || ''));
+        args[1] = Ext.String.htmlEncode(String(args[1] === undefined || args[1] === null ? '' : args[1]));
+        return Ext.Msg.alert.apply(Ext.Msg, args);
+    };
+
+    S.msgConfirm = function () {
+        S.installMessageFocusGuard();
+        return Ext.Msg.confirm.apply(Ext.Msg, arguments);
+    };
+
+    S.installMessageFocusGuard();
+
+    function registerDynamicCard() {
+        if (Ext.ClassManager.get('SRIOV.panel.DynamicCard')) {
+            return;
+        }
+        Ext.define('SRIOV.panel.DynamicCard', {
+            extend: 'Ext.panel.Panel',
+            alias: 'widget.sriovDynamicCard',
+            layout: 'fit',
+            border: false,
+            header: false,
+
+            initComponent: function () {
+                var me = this;
+                var view = S.views[me.sriovViewKey];
+                var content;
+                try {
+                    content = view && view.factory
+                        ? view.factory(me.sriovNode, me.sriovVmid)
+                        : S.errorPanel('SR-IOV view is unavailable.');
+                } catch (e) {
+                    content = S.errorPanel(S.errorText(e));
+                }
+                me.items = [content];
+                // Runtime-defined cards must not use callParent() here.
+                // ExtJS can lose the method metadata needed by callParent for
+                // classes registered after the PVE bundle has initialized,
+                // producing `Cannot read properties of null (reading apply)`.
+                // Call the known parent implementation directly, matching the
+                // fail-open direct-call pattern used by the ANAS integration.
+                Ext.panel.Panel.prototype.initComponent.call(me);
+            }
+        });
+    }
+
+    S.makeCard = function (node, key, view) {
+        registerDynamicCard();
+        return {
+            xtype: 'sriovDynamicCard',
+            itemId: view.itemId,
+            title: view.text,
+            iconCls: view.iconCls,
+            header: false,
+            sriovNode: node,
+            sriovViewKey: key
+        };
+    };
+
+
+    S.makeVmCard = function (node, vmid, key, view) {
+        registerDynamicCard();
+        return {
+            xtype: 'sriovDynamicCard',
+            itemId: view.itemId,
+            title: view.text,
+            iconCls: view.iconCls,
+            header: false,
+            sriovNode: node,
+            sriovVmid: vmid,
+            sriovViewKey: key
+        };
+    };
+
+    S.injectVmMenu = function (config, key) {
+        var vm = config && config.pveSelNode && config.pveSelNode.data;
+        var view = S.views[key];
+        if (!vm || !vm.node || !vm.vmid || vm.template || !view) {
+            return;
+        }
+        if (!config.savedItems || config.savedItems[view.itemId]) {
+            return;
+        }
+        if (typeof config.insertNodes !== 'function') {
+            throw new Error('PVE VM config insertNodes() unavailable');
+        }
+        var caps = Ext.state.Manager.get('GuiCap') || {};
+        var nodes = caps.nodes || {};
+        if (!nodes['Sys.Audit'] && !nodes['Sys.Modify']) {
+            return;
+        }
+        config.insertNodes([S.makeVmCard(vm.node, vm.vmid, key, view)]);
+    };
+
+    S.installVmMenu = function (key) {
+        if (!window.PVE || !PVE.qemu || !PVE.qemu.Config
+            || !PVE.qemu.Config.prototype
+            || typeof PVE.qemu.Config.prototype.initComponent !== 'function') {
+            throw new Error('PVE.qemu.Config unavailable');
+        }
+        var proto = PVE.qemu.Config.prototype;
+        if (proto.sriovVmMenuPatched) {
+            return;
+        }
+        var original = proto.initComponent;
+        proto.initComponent = function () {
+            original.apply(this, arguments);
+            try {
+                S.injectVmMenu(this, key);
+            } catch (e) {
+                S.warn('VM SR-IOV menu injection failed: ' + S.errorText(e));
+            }
+        };
+        proto.sriovVmMenuPatched = true;
+    };
+
+    S.injectMenu = function (config, order) {
+        var store = config && config.store;
+        var saved = config && config.savedItems;
+        if (!store || !saved || typeof store.getRoot !== 'function') {
+            throw new Error('PVE config panel internals unavailable');
+        }
+        var node = config.pveSelNode && config.pveSelNode.data
+            && config.pveSelNode.data.node;
+        if (!node) {
+            throw new Error('PVE node name unavailable');
+        }
+        var root = store.getRoot();
+        if (root.findChild('id', 'sriov', false)) {
+            return;
+        }
+        var group = Ext.create('Ext.data.TreeModel', {
+            id: 'sriov',
+            text: pvetkGettext('SR-IOV'),
+            iconCls: 'fa fa-sitemap',
+            leaf: false,
+            expanded: true
+        });
+        root.appendChild(group);
+        order.forEach(function (key) {
+            var view = S.views[key];
+            if (!view || !view.itemId || typeof view.factory !== 'function') {
+                return;
+            }
+            var card = S.makeCard(node, key, view);
+            saved[card.itemId] = card;
+            group.appendChild(Ext.create('Ext.data.TreeModel', {
+                id: card.itemId,
+                text: view.text,
+                iconCls: view.iconCls,
+                leaf: true
+            }));
+        });
+    };
+
+    S.installMenu = function (order) {
+        if (!window.PVE || !PVE.node || !PVE.node.Config
+            || !PVE.node.Config.prototype
+            || typeof PVE.node.Config.prototype.initComponent !== 'function') {
+            throw new Error('PVE.node.Config unavailable');
+        }
+        var proto = PVE.node.Config.prototype;
+        if (proto.sriovMenuPatched) {
+            return;
+        }
+        var original = proto.initComponent;
+        proto.initComponent = function () {
+            original.apply(this, arguments);
+            try {
+                S.injectMenu(this, order);
+            } catch (e) {
+                S.warn('menu injection failed: ' + S.errorText(e));
+            }
+        };
+        proto.sriovMenuPatched = true;
+    };
+})();
+/* Same-origin API helper for the loopback pve-toolkit-sriovd service. */
+(function () {
+    'use strict';
+
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV = window.SRIOV || {};
+    var BASE = '/pve-toolkit-sriov';
+
+    function csrfToken() {
+        if (window.Proxmox && Proxmox.CSRFPreventionToken) {
+            return Proxmox.CSRFPreventionToken;
+        }
+        if (window.PVE && PVE.CSRFPreventionToken) {
+            return PVE.CSRFPreventionToken;
+        }
+        return window.CSRFPreventionToken || '';
+    }
+
+    function nodeBase(node) {
+        return BASE + '/api/nodes/' + encodeURIComponent(node) + '/v1';
+    }
+
+
+    function compactParams(body) {
+        var result = {};
+        Object.keys(body || {}).forEach(function (key) {
+            var value = body[key];
+            if (value === undefined || value === null || value === '') {
+                return;
+            }
+            result[key] = value;
+        });
+        return result;
+    }
+
+    // HTTP success is transport evidence, not confirmation of an API operation.
+    function apiError(response, payload, node, invalid) {
+        var object = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+        var detail = object.error && typeof object.error === 'object' ? object.error : {};
+        var message = typeof detail.message === 'string' && detail.message ? detail.message :
+            (typeof object.error === 'string' && object.error ? object.error :
+            (typeof object.message === 'string' && object.message ? object.message :
+            (invalid ? pvetkGettext('Invalid server response') : ('HTTP ' + response.status))));
+        var error = new Error(message);
+        var status = object.status;
+        error.status = typeof status === 'number' && status % 1 === 0 && status >= 400 && status <= 599 ? status : response.status;
+        error.httpStatus = response.status;
+        error.code = typeof detail.code === 'string' ? detail.code : (invalid ? 'invalid_response' : 'api_error');
+        error.node = typeof detail.node === 'string' && detail.node ? detail.node : node;
+        error.body = payload;
+        error.pvetkTimesyncUnavailable = error.code === 'plugin_unavailable' || error.status === 501 ||
+            (error.status === 404 && /method.*not implemented|plugin.*not installed|not available on node/i.test(message));
+        return error;
+    }
+
+    function decodeResponse(response, text, node) {
+        var payload;
+        try { payload = JSON.parse(text); }
+        catch (e) { throw apiError(response, {error:{message:pvetkGettext('Invalid server response')}, raw:text}, node, true); }
+        var object = payload && typeof payload === 'object' && !Array.isArray(payload);
+        var own = function (name) { return object && Object.prototype.hasOwnProperty.call(payload, name); };
+        var invalid = !object || !own('data');
+        var failed = own('error') && payload.error !== null;
+        ['success', 'ok'].forEach(function (name) {
+            if (own(name) && payload[name] !== true && payload[name] !== 1) { failed = true; }
+        });
+        if (own('errors') && payload.errors !== null) { failed = true; }
+        if (own('status') && typeof payload.status === 'number' && payload.status >= 400) { failed = true; }
+        if (!response.ok || invalid || failed) { throw apiError(response, payload, node, invalid); }
+        return payload;
+    }
+
+    function request(method, node, path, body) {
+        var headers = { Accept: 'application/json' };
+        var options = {
+            method: method,
+            credentials: 'include',
+            headers: headers
+        };
+        if (method !== 'GET') {
+            headers.CSRFPreventionToken = csrfToken();
+        }
+        if (body !== undefined && body !== null) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(compactParams(body));
+        }
+        return fetch(nodeBase(node) + path, options).then(function (response) {
+            return response.text().then(function (text) {
+                return decodeResponse(response, text, node);
+            });
+        });
+    }
+
+    S.api = {
+        get: function (node, path) { return request('GET', node, path); },
+        post: function (node, path, body) { return request('POST', node, path, body); },
+        downloadUrl: function (node, path) { return nodeBase(node) + path; },
+        download: function (node, path) {
+            var link = document.createElement('a');
+            link.href = nodeBase(node) + path;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    };
+
+    function pollDelay(attempts) {
+        if (attempts < 5) { return 1000; }
+        if (attempts < 15) { return 2000; }
+        return 3000;
+    }
+
+    S.pollJob = function (node, jobId, callback, failure, options) {
+        var attempts = 0, started = performance.now(), done = false, pollTimer = null, deadlineTimer = null;
+        var timeout = options && options.timeoutMs;
+        if (typeof timeout !== 'number' || !isFinite(timeout) || timeout <= 0) { timeout = 1800000; }
+        function cancel() {
+            done = true;
+            if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
+            if (deadlineTimer !== null) { clearTimeout(deadlineTimer); deadlineTimer = null; }
+        }
+        function fail(message, job) {
+            if (done) { return; } cancel();
+            var error = message instanceof Error ? message : new Error(message);
+            error.node = node; error.jobId = jobId;
+            if (job !== undefined) { error.body = {data: job}; }
+            failure(error);
+        }
+        function uncertain(job) { fail(pvetkGettext('SR-IOV job result is unverified. Refresh node state and review Jobs before retrying.'), job); }
+        function expired() { return performance.now() - started >= timeout; }
+        function watchDeadline() {
+            if (done) { return; }
+            if (expired()) { uncertain(); return; }
+            deadlineTimer = setTimeout(watchDeadline, Math.max(1, timeout - (performance.now() - started)));
+        }
+        if (typeof jobId !== 'string' || !/^[a-f0-9]{32}$/.test(jobId)) { uncertain(); return cancel; }
+        var poll = function () {
+            if (done) { return; }
+            if (expired()) { uncertain(); return; }
+            S.api.get(node, '/jobs/' + encodeURIComponent(jobId)).then(function (result) {
+                if (done) { return; }
+                var job = result && result.data;
+                if (!job || typeof job !== 'object' || Array.isArray(job) || job.id !== jobId
+                    || ['queued', 'running', 'success', 'failed', 'interrupted'].indexOf(job.state) < 0) { uncertain(job); return; }
+                if (expired() || job.state === 'interrupted') { uncertain(job); return; }
+                if (job.state === 'success' || job.state === 'failed') { cancel(); callback(job); return; }
+                attempts += 1;
+                pollTimer = setTimeout(poll, Math.min(pollDelay(attempts), Math.max(0, timeout - (performance.now() - started))));
+            }).catch(function (error) { fail(error); });
+        };
+        deadlineTimer = setTimeout(watchDeadline, timeout);
+        poll(); return cancel;
+    };
+
+})();
+/* Node-level SR-IOV summary. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function rebootHtml(data) {
+        var reasons = Array.isArray(data.reboot_reasons) ? data.reboot_reasons : [];
+        var items = reasons.map(function (reason) {
+            return '<li>' + Ext.String.htmlEncode(String(reason)) + '</li>';
+        }).join('');
+        if (data.reboot_required !== true && data.manual_recovery_required !== true) {
+            return '';
+        }
+        return '<div class="sriov-alert ' + (data.manual_recovery_required === true ? 'sriov-alert-error' : 'sriov-alert-warning') + '">'
+            + '<b>' + (data.manual_recovery_required === true ? pvetkGettext('Manual recovery required — do not reboot') : pvetkGettext('Host reboot required')) + '</b>'
+            + (items ? '<ul style="margin-bottom:0">' + items + '</ul>' : '')
+            + '</div>';
+    }
+
+
+    function attentionHtml(data) {
+        var reasons = Array.isArray(data.attention_reasons) ? data.attention_reasons : [];
+        if (data.attention_required !== true) { return ''; }
+        var items = reasons.map(function (reason) {
+            return '<li>' + Ext.String.htmlEncode(String(reason)) + '</li>';
+        }).join('');
+        return '<div class="sriov-alert sriov-alert-error">'
+            + '<b><span class="fa fa-times-circle"></span> '
+            + 'SR-IOV runtime needs attention</b>'
+            + (items ? '<ul style="margin-bottom:0">' + items + '</ul>' : '')
+            + '</div>';
+    }
+
+    function admissionHtml(data) {
+        var status = data.job_admission;
+        if (status && status.schema === 1 && status.state === 'clear' && status.changes_allowed === true) { return ''; }
+        var reasons = status && Array.isArray(status.reasons) ? status.reasons : [];
+        return '<div class="sriov-alert sriov-alert-warning"><b>'
+            + pvetkGettext('Change admission held or unconfirmed') + '</b>'
+            + (reasons.length ? '<ul>' + reasons.map(reason => '<li>'
+                + Ext.String.htmlEncode(String(reason)) + '</li>').join('') + '</ul>' : '')
+            + '</div>';
+    }
+
+    function renderStatus(data) {
+        var encode = value => Ext.String.htmlEncode(String(value));
+        var unknown = pvetkGettext('Unknown');
+        var count = value => Number.isSafeInteger(value) && value >= 0 ? value : unknown;
+        var text = value => typeof value === 'string' && value.length > 0 ? value : unknown;
+        var yesNo = value => value === true ? pvetkGettext('Yes') : value === false ? pvetkGettext('No') : unknown;
+        var restore = data.restore || {}, service = restore.service || {};
+        var metrics = [
+            ['Adapters', count(data.adapter_count)],
+            ['Configured', count(data.configured_count)],
+            ['PTP-capable PFs', count(data.ptp_capable_count)],
+            ['Runtime drift', Array.isArray(restore.runtime_drift) ? restore.runtime_drift.length : unknown],
+            ['Preflight ready', yesNo(data.ready)],
+            ['Boot restore', service.ok === true ? 'OK' : service.ok === false ? pvetkGettext('Needs attention') : unknown],
+            ['Reboot required', yesNo(data.reboot_required)],
+            ['Manual recovery required', yesNo(data.manual_recovery_required)],
+        ];
+        return '<div class="pvt-workspace-header"><div><strong>SR-IOV</strong><span>'
+            + encode(pvetkGettext('Node')) + ': ' + encode(text(data.node)) + '</span></div>'
+            + '<span class="pvt-workspace-version">' + encode(text(data.version)) + '</span></div>'
+            + admissionHtml(data) + rebootHtml(data) + attentionHtml(data)
+            + '<div class="pvt-workspace-metrics" style="margin-top:10px">'
+            + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
+                + encode(pvetkGettext(row[0])) + '</span><strong>' + encode(row[1]) + '</strong></div>').join('')
+            + '</div><p class="pvt-workspace-freshness">'
+            + encode(pvetkGettext('Observed status. Refresh before making changes.')) + '</p>';
+    }
+
+    function recoveryAvailable(data) {
+        var recovery = data && data.manual_recovery;
+        return !!(data && data.manual_recovery_required === true && recovery &&
+            recovery.required === true && Array.isArray(recovery.reasons) &&
+            recovery.reasons.every(reason => reason && typeof reason === 'object' &&
+                typeof reason.reason === 'string'));
+    }
+
+    function recoveryGuide(node, data, reload, isCurrent) {
+        if (!isCurrent()) { return; }
+        var reasons = data.manual_recovery.reasons || [];
+        var details = reasons.map(function (r) { return '<li>'+Ext.String.htmlEncode(r.reason)+'</li>'; }).join('');
+        var win = Ext.create('Ext.window.Window', {
+            title: pvetkGettext('SR-IOV recovery'), modal: true, width: 700,
+            layout: 'fit', items: [{xtype: 'component', padding: 12,
+                html: '<p>'+pvetkGettext('Do not reboot before verifying boot files, bootloader and initramfs.')+
+                    '</p><ul>'+details+'</ul><p>'+pvetkGettext('Recovery acknowledgement is unavailable; markers retained.')+'</p>'}],
+            buttons: [{text: pvetkGettext('Close'), handler: function () { win.close(); }}]
+        });
+        win.show();
+    }
+
+    function factory(node) {
+        var panel = Ext.create('Ext.panel.Panel', {
+            border: false,
+            bodyPadding: 12,
+            html: pvetkGettext('Loading SR-IOV status...'),
+            tbar:[{text:pvetkGettext('Reload'),handler:function () {reload();}},
+                {text:pvetkGettext('Recovery guide'),itemId:'recoveryGuide',disabled:true,handler:function () {var data = panel.recoveryData; if (recoveryAvailable(data)) {recoveryGuide(node,data,reload,() => !panel.destroyed && !panel.destroying && panel.recoveryData === data);}}}]
+        });
+        var generation = 0;
+        var reload = function () {
+            if (panel.destroyed || panel.destroying) { return; }
+            var request = ++generation;
+            var current = () => !panel.destroyed && !panel.destroying && request === generation;
+            panel.recoveryData = null;
+            panel.down('#recoveryGuide').setDisabled(true);
+            panel.setLoading(true);
+            S.api.get(node, '/status').then(function (result) {
+                if (!current()) { return; }
+                var data = result && result.data;
+                if (!data || typeof data !== 'object' || Array.isArray(data) || data.node !== node) {
+                    throw new Error(pvetkGettext('Invalid server response'));
+                }
+                panel.recoveryData = data;
+                panel.down('#recoveryGuide').setDisabled(!recoveryAvailable(data));
+                panel.update(renderStatus(data));
+            }).catch(function (error) {
+                if (!current()) { return; }
+                panel.recoveryData = null;
+                panel.down('#recoveryGuide').setDisabled(true);
+                panel.update('<p>' + Ext.String.htmlEncode(S.errorText(error)) + '</p>');
+            }).finally(function () {
+                if (current()) { panel.setLoading(false); }
+            });
+        };
+        panel.on('afterrender', reload);
+        return panel;
+    }
+
+    S.views.overview = {
+        itemId: 'sriov-overview',
+        text: pvetkGettext('Overview'),
+        iconCls: 'fa fa-dashboard',
+        factory: factory
+    };
+})();
+/* Cluster-wide SR-IOV inventory with per-node drift visibility. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV;
+
+    function factory(node) {
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['node', 'version', 'ready', 'adapter_count',
+                'configured_count', 'reboot_required', 'state', 'error']
+        });
+        var grid = Ext.create('Ext.grid.Panel', {
+            border: false,
+            store: store,
+            columns: [
+                { text: pvetkGettext('Node'), dataIndex: 'node', width: 180 },
+                { text: pvetkGettext('Version'), dataIndex: 'version', width: 100 },
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 100 },
+                { text: pvetkGettext('Ready'), dataIndex: 'ready', width: 80,
+                    renderer: function (v) { return v ? 'Yes' : 'No'; } },
+                { text: pvetkGettext('Adapters'), dataIndex: 'adapter_count', width: 90 },
+                { text: pvetkGettext('Configured'), dataIndex: 'configured_count', width: 100 },
+                { text: pvetkGettext('Reboot'), dataIndex: 'reboot_required', width: 80,
+                    renderer: function (v) { return v ? 'Yes' : 'No'; } },
+                { text: pvetkGettext('Error / drift'), dataIndex: 'error', flex: 1 }
+            ],
+            tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
+        });
+
+        function loadNode(name, baseVersion) {
+            S.api.get(name, '/status').then(function (result) {
+                var data = result.data || {};
+                var drift = baseVersion && data.version !== baseVersion
+                    ? 'Version drift: ' + data.version + ' vs ' + baseVersion : '';
+                store.add({ node: name, version: data.version || '', state: 'online',
+                    ready: data.ready, adapter_count: data.adapter_count || 0,
+                    configured_count: data.configured_count || 0,
+                    reboot_required: data.reboot_required, error: drift });
+            }).catch(function (error) {
+                store.add({ node: name, state: 'offline', error: S.errorText(error) });
+            });
+        }
+
+        function reload() {
+            store.removeAll();
+            S.api.get(node, '/cluster').then(function (result) {
+                var rows = result.data || [];
+                S.api.get(node, '/status').then(function (local) {
+                    var version = (local.data || {}).version || '';
+                    rows.forEach(function (row) { loadNode(row.node, version); });
+                });
+            }).catch(function (error) {
+                S.warn('cluster reload failed: ' + S.errorText(error));
+            });
+        }
+        grid.on('afterrender', reload);
+        return grid;
+    }
+
+    S.views.cluster = {
+        itemId: 'sriov-cluster', text: pvetkGettext('Cluster'), iconCls: 'fa fa-sitemap', factory: factory
+    };
+})();
+/* Adapter inventory and inspect -> plan -> apply workflow. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function makeStore() {
+        return Ext.create('Ext.data.Store', {
+            fields: [
+                'pci', 'card_id', 'firmware_pci', 'iface', 'description', 'driver',
+                'current_vfs', 'max_vfs', 'firmware_query_ok',
+                'firmware_query_error', 'firmware_sriov_supported',
+                'firmware_sriov_enabled', 'firmware_num_vfs', 'persisted',
+                'ptp_capable', 'phc_device', 'phc_clock_name', 'ptp_hw_tx', 'ptp_hw_rx'
+            ]
+        });
+    }
+
+    function planText(plan) {
+        var actions = (plan.actions || []).map(function (item) {
+            return '&bull; ' + Ext.String.htmlEncode(item.description);
+        }).join('<br>');
+        if (!actions) { actions = Ext.String.htmlEncode(pvetkGettext('No changes required.')); }
+        actions += '<br><br><b>' + Ext.String.htmlEncode(pvetkGettext('Firmware device')) + ':</b> ' + Ext.String.htmlEncode(plan.firmware_pci || plan.pci)
+            + '<br><b>' + Ext.String.htmlEncode(pvetkGettext('Requested firmware')) + ':</b> SR-IOV '
+            + (plan.desired_firmware_enabled ? pvetkGettext('Enabled') : pvetkGettext('Disabled'))
+            + ', NUM_OF_VFS=' + plan.desired_firmware_num_vfs;
+        if (plan.reboot_required) {
+            actions += '<br><b>' + Ext.String.htmlEncode(pvetkGettext('Reboot or power cycle required.')) + '</b>';
+        }
+        return actions;
+    }
+
+    function firmwareCount(record, runtimeCount) {
+        var value = parseInt(record.get('firmware_num_vfs'), 10);
+        if (!isNaN(value)) { return value; }
+        return runtimeCount || record.get('max_vfs') || 1;
+    }
+
+    function adapterForm(record) {
+        var persisted = record.get('persisted') || {};
+        var runtime = persisted.vf_count !== undefined
+            ? persisted.vf_count : (record.get('current_vfs') || 0);
+        return Ext.create('Ext.form.Panel', {
+            bodyPadding: 12,
+            defaults: { anchor: '100%', labelWidth: 180 },
+            items: [
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('PCI'), value: Ext.String.htmlEncode(String(record.get('pci') || '')) },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Interface'), value: Ext.String.htmlEncode(String(record.get('iface') || '')) || '' },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Physical card'), value: Ext.String.htmlEncode(String(record.get('card_id') || '')) || '' },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Firmware management PCI'),
+                    value: Ext.String.htmlEncode(String(record.get('firmware_pci') || record.get('pci') || '')) },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Current firmware SR-IOV'),
+                    value: !record.get('firmware_query_ok') ? pvetkGettext('Unknown') : pvetkGettext(record.get('firmware_sriov_enabled') ? 'Enabled' : 'Disabled') },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Current FW NUM_OF_VFS'),
+                    value: !Number.isInteger(record.get('firmware_num_vfs')) ? pvetkGettext('Unknown') : record.get('firmware_num_vfs') },
+                { xtype: 'checkbox', name: 'firmware_enabled',
+                    fieldLabel: pvetkGettext('Firmware SR-IOV (next boot)'),
+                    disabled: !record.get('firmware_sriov_supported'),
+                    checked: Boolean(record.get('firmware_sriov_enabled')) },
+                { xtype: 'numberfield', name: 'firmware_num_vfs',
+                    fieldLabel: pvetkGettext('Firmware NUM_OF_VFS (next boot)'),
+                    disabled: !record.get('firmware_sriov_supported'),
+                    minValue: 0, maxValue: 255,
+                    value: firmwareCount(record, runtime), allowBlank: false },
+                { xtype: 'numberfield', name: 'vf_count',
+                    fieldLabel: pvetkGettext('Active/runtime VFs'),
+                    minValue: 0, maxValue: 255,
+                    value: runtime, allowBlank: false },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Current runtime capacity'),
+                    value: !Number.isInteger(record.get('max_vfs'))
+                        ? pvetkGettext('Unknown') : record.get('max_vfs') },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('PTP Hardware Clock'),
+                    value: record.get('phc_device') || 'Not detected' },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('PHC name'),
+                    value: Ext.String.htmlEncode(String(record.get('phc_clock_name') || '')) || 'Not detected' },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('HW timestamping'),
+                    value: (record.get('ptp_hw_tx') ? 'TX ' : '') + (record.get('ptp_hw_rx') ? 'RX' : '') || 'Not detected' },
+                { xtype: 'displayfield', fieldLabel: pvetkGettext('Firmware command'),
+                    value: '<code style="white-space:normal;overflow-wrap:anywhere">' + Ext.String.htmlEncode('mstconfig -y -d ' + (record.get('firmware_pci') || record.get('pci'))
+                        + ' set SRIOV_EN=<0|1> NUM_OF_VFS=<count>') + '</code>' },
+                { xtype: 'textfield', name: 'mac_prefix', fieldLabel: pvetkGettext('MAC prefix'),
+                    emptyText: pvetkGettext('auto / keep existing'), value: persisted.mac_prefix || '' },
+                { xtype: 'checkbox', name: 'reset_vfs', fieldLabel: pvetkGettext('Reset VFs first'),
+                    checked: persisted.reset_vfs !== false }
+            ]
+        });
+    }
+
+    function pciValue(value) { return typeof value === 'string' && /^(?:0000:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/.test(value); }
+    function samePci(a, b) { return String(a).replace(/^0000:/, '') === String(b).replace(/^0000:/, ''); }
+    function count(value) { return Number.isSafeInteger(value) && value >= 0 && value <= 65535; }
+    function integer(value) { return Number.isInteger(value) && value >= 0 && value <= 255; }
+    function validReadiness(data, node, pci) {
+        var row = data && data.adapter;
+        return !!(data && data.schema === 1 && data.node === node && data.read_only === true
+            && data.execution_rechecks_permissions === true && data.actions && typeof data.actions.apply === 'boolean'
+            && row && pciValue(row.pci) && samePci(row.pci, pci) && pciValue(row.firmware_pci || row.pci)
+            && typeof row.firmware_query_ok === 'boolean' && typeof row.firmware_sriov_supported === 'boolean'
+            && typeof row.firmware_sriov_enabled === 'boolean'
+            && (row.current_vfs === null || count(row.current_vfs)) && (row.max_vfs === null || count(row.max_vfs)));
+    }
+    function validPlan(result, node, pci, body) {
+        var plan = result && result.data;
+        return !!(result && result.schema === 1 && result.node === node && plan && pciValue(plan.pci)
+            && samePci(plan.pci, pci) && pciValue(plan.firmware_pci) && plan.vf_count === body.vf_count
+            && plan.reset_vfs === body.reset_vfs && plan.desired_firmware_enabled === body.firmware_enabled
+            && plan.desired_firmware_num_vfs === body.firmware_num_vfs && typeof plan.mac_prefix === 'string'
+            && typeof plan.reboot_required === 'boolean' && Array.isArray(plan.actions)
+            && plan.actions.every(function (item) { return item && typeof item.kind === 'string'
+                && typeof item.description === 'string' && typeof item.destructive === 'boolean'; })
+            && /^[A-Za-z0-9_-]{32}$/.test(result.confirm_token || '') && Number.isInteger(result.confirm_expires)
+            && result.confirm_expires > Date.now() / 1000);
+    }
+    function configure(node, record, reload) {
+        var pci = record.get('pci');
+        if (!pciValue(pci)) { S.msgAlert(pvetkGettext('SR-IOV'), pvetkGettext('Invalid server response')); return null; }
+        var state = {busy: false, loaded: false, allowed: false, sampled: 0, generation: 0};
+        var form, cancelPoll, applyButton, refreshButton;
+        var scope = Ext.create('Ext.Component', {padding: '8 12', ariaRole: 'status', html: '',
+            listeners: {afterrender: function (cmp) { cmp.el.dom.setAttribute('aria-live', 'polite'); }}});
+        var win = Ext.create('Ext.window.Window', {
+            title: pvetkGettext('Configure firmware / VFs') + ' — ' + pci,
+            modal: true, width: 660, maxHeight: Math.max(360, window.innerHeight - 60), layout: 'anchor', scrollable: true,
+            items: [scope], buttons: [
+                {text: pvetkGettext('Reload'), itemId: 'reload', handler: refresh},
+                {text: pvetkGettext('Plan & Apply'), itemId: 'apply', disabled: true, handler: submit},
+                {text: pvetkGettext('Cancel'), handler: function () {win.close();}}
+            ]
+        });
+        applyButton = win.down('#apply'); refreshButton = win.down('#reload');
+        function live(generation) { return !win.destroyed && generation === state.generation; }
+        function fresh() { return state.loaded && performance.now() - state.sampled < 15000; }
+        function update() {
+            if (win.destroyed) { return; }
+            applyButton.setDisabled(state.busy || !fresh() || !state.allowed || !form || !form.getForm().isValid());
+            refreshButton.setDisabled(state.busy);
+            scope.update(Ext.String.htmlEncode(pvetkGettext('Node') + ': ' + node + ' · PF ' + pci + ' · '
+                + (state.busy ? pvetkGettext('Checking state and permissions...') : !fresh()
+                    ? pvetkGettext('Adapter observation is stale. Reload before changing configuration.')
+                    : !state.allowed ? pvetkGettext('Read only: mutation prerequisites or node privileges are unavailable.')
+                        : pvetkGettext('Adapter state checked. Execution rechecks node privileges.'))));
+        }
+        function busy(value) { state.busy = value; if (form) { form.setDisabled(value); } win.setLoading(value); update(); }
+        function invalidate() { state.loaded = false; state.allowed = false; update(); }
+        function failure(error, generation) {
+            if (!live(generation)) { return; }
+            invalidate(); busy(false);
+            S.msgAlert(pvetkGettext('SR-IOV'), S.errorText(error) + ' ' + pvetkGettext('Reload and review Jobs before retrying.'));
+        }
+        function refresh() {
+            if (state.busy || win.destroyed) { return; }
+            var generation = ++state.generation, started = performance.now(); invalidate(); busy(true);
+            S.api.get(node, '/adapters/' + encodeURIComponent(pci) + '/readiness').then(function (result) {
+                if (!live(generation)) { return; }
+                if (!validReadiness(result.data, node, pci)) { throw new Error(pvetkGettext('Invalid server response')); }
+                if (form) { win.remove(form, true); }
+                form = adapterForm(Ext.create('Ext.data.Model', result.data.adapter)); win.add(form);
+                form.adapterSnapshot = result.data.adapter;
+                form.on('validitychange', update); state.loaded = true; state.sampled = started;
+                state.allowed = result.data.actions.apply && result.data.adapter.firmware_query_ok;
+            }).catch(function (error) { failure(error, generation); })
+                .finally(function () { if (live(generation)) { busy(false); win.updateLayout(); win.center(); } });
+        }
+        function submit() {
+            if (state.busy || !fresh() || !state.allowed || !form || !form.getForm().isValid()) { update(); return; }
+            var values = form.getForm().getValues();
+            var body = {vf_count: Number(values.vf_count), mac_prefix: values.mac_prefix || '',
+                reset_vfs: form.down('[name=reset_vfs]').getValue(), firmware_enabled: form.down('[name=firmware_enabled]').getValue(),
+                firmware_num_vfs: Number(values.firmware_num_vfs)};
+            if (!body.firmware_enabled) {body.firmware_num_vfs = 0;}
+            if (body.firmware_enabled && body.firmware_num_vfs === 0 || !integer(body.vf_count) || !integer(body.firmware_num_vfs)
+                || body.firmware_enabled && body.firmware_num_vfs < body.vf_count || !body.firmware_enabled && body.vf_count > 0) {
+                S.msgAlert(pvetkGettext('Invalid SR-IOV settings'), pvetkGettext('Active/runtime VFs require enabled firmware and sufficient firmware VF capacity.')); return;
+            }
+            var generation = state.generation, started = performance.now(), answered = false; busy(true);
+            S.api.post(node, '/adapters/' + encodeURIComponent(pci) + '/plan', body).then(function (result) {
+                if (!live(generation)) { return; }
+                if (!validPlan(result, node, pci, body)) { throw new Error(pvetkGettext('Invalid server response')); }
+                var baseline = form.adapterSnapshot;
+                if (result.data.current_vfs !== baseline.current_vfs || result.data.max_vfs !== baseline.max_vfs
+                    || result.data.firmware_query_ok !== true || result.data.firmware_sriov_enabled !== baseline.firmware_sriov_enabled
+                    || String(result.data.firmware_num_vfs) !== String(baseline.firmware_num_vfs)
+                    || !samePci(result.data.firmware_pci, baseline.firmware_pci || baseline.pci)) {
+                    throw new Error(pvetkGettext('Adapter state changed. Reload and review a new plan.'));
+                }
+
+                if (!result.data.actions.length) { busy(false); S.msgAlert(pvetkGettext('SR-IOV'), pvetkGettext('No changes required.')); return; }
+                body.mac_prefix = result.data.mac_prefix; body.confirm_token = result.confirm_token;
+                var message = '<b>' + Ext.String.htmlEncode(pvetkGettext('Node') + ': ' + node + ' · PF ' + pci) + '</b><br>'
+                    + '<br>' + Ext.String.htmlEncode(pvetkGettext('Active VFs') + ': ' + result.data.current_vfs + ' → ' + result.data.vf_count)
+                    + '<br>' + planText(result.data) + '<br><br>' + Ext.String.htmlEncode(pvetkGettext('VF reset or firmware changes can interrupt networking. Firmware rollback may require manual recovery.'));
+                S.msgConfirm(pvetkGettext('Apply SR-IOV changes?'), message, function (choice) {
+                    if (answered) { return; } answered = true;
+                    if (!live(generation)) { return; }
+                    if (choice !== 'yes') { busy(false); return; }
+                    if (!fresh() || performance.now() - started >= 15000 || result.confirm_expires <= Date.now() / 1000) {
+                        failure(new Error(pvetkGettext('Adapter observation is stale. Reload before changing configuration.')), generation); return;
+                    }
+                    invalidate();
+                    S.api.post(node, '/adapters/' + encodeURIComponent(pci) + '/apply', body).then(function (accepted) {
+                        if (!live(generation)) { return; }
+                        var job = accepted && accepted.data;
+                        cancelPoll = S.pollJob(node, job && job.id, function (finished) {
+                            if (!live(generation)) { return; }
+                            if (finished.state !== 'success') { failure(new Error(finished.error || pvetkGettext('Unknown error')), generation); return; }
+                            win.close(); reload(); S.msgAlert(pvetkGettext('SR-IOV'), finished.result && finished.result.message || pvetkGettext('Configuration applied.'));
+                        }, function (error) {failure(error, generation);});
+                    }).catch(function (error) { failure(error, generation); });
+                });
+            }).catch(function (error) {failure(error, generation);});
+        }
+        win.on('destroy', function () {state.generation++; if (cancelPoll) {cancelPoll();} if (win.freshnessTask) {Ext.TaskManager.stop(win.freshnessTask);} });
+        win.hostAdapter = {state: state, update: update, refresh: refresh, submit: submit, scope: scope, form: function () {return form;}};
+        win.show(); win.freshnessTask = Ext.TaskManager.start({run: update, interval: 1000}); refresh(); return win;
+    }
+
+    function factory(node) {
+        var store = makeStore(), generation = 0, observed = false;
+        function encode(value) { return Ext.String.htmlEncode(String(value === undefined || value === null || value === '' ? pvetkGettext('Unknown') : value)); }
+        function count(value) { return Number.isSafeInteger(value) && value >= 0 ? String(value) : encode(null); }
+        var grid = Ext.create('Ext.grid.Panel', {
+            store: store, border: false, viewConfig: {emptyText: pvetkGettext('No adapters available. Reload inventory.'), deferEmptyText: false},
+            title: pvetkGettext('Adapter observations') + ' — ' + encode(node),
+            columns: [
+                { text: pvetkGettext('PCI'), dataIndex: 'pci', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: pvetkGettext('Card'), dataIndex: 'card_id', width: 85, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: pvetkGettext('FW PCI'), dataIndex: 'firmware_pci', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: pvetkGettext('Interface'), dataIndex: 'iface', width: 130, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: pvetkGettext('Active VFs'), dataIndex: 'current_vfs', width: 90, renderer: count },
+                { text: pvetkGettext('Runtime cap.'), dataIndex: 'max_vfs', width: 95, renderer: count },
+                { text: pvetkGettext('PHC'), dataIndex: 'phc_device', width: 90, renderer: encode },
+                { text: pvetkGettext('PTP clock'), dataIndex: 'phc_clock_name', width: 150, renderer: function (v) { return Ext.String.htmlEncode(v || '-'); } },
+                { text: 'HW TX/RX', dataIndex: 'ptp_capable', width: 95, renderer: function (v, m, r) { var tx = r.get('ptp_hw_tx'), rx = r.get('ptp_hw_rx'); return typeof tx === 'boolean' && typeof rx === 'boolean' ? (tx ? 'TX' : '-') + '/' + (rx ? 'RX' : '-') : encode(null); } },
+                { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 90,
+                    renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
+                { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 120, renderer: count },
+                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
+            ],
+            tbar: {enableOverflow: true, items: [
+                { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: function () { reload(); } },
+                { text: pvetkGettext('Restore persisted VFs'), iconCls: 'fa fa-undo', handler: function () { S.persistedRestore.open(node, reload); } },
+                { text: pvetkGettext('Configure firmware / VFs'), iconCls: 'fa fa-wrench', handler: function () {
+                    var selected = grid.getSelectionModel().getSelection()[0];
+                    if (observed && selected) { configure(node, selected, reload); }
+                } }
+            ]}
+        });
+        function reload() {
+            var request = ++generation; observed = false; grid.setLoading(true); store.removeAll();
+            S.api.get(node, '/adapters').then(function (result) {
+                if (grid.destroyed || request !== generation) { return; }
+                if (!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(row => !row || typeof row.pci !== 'string' || !/^(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]$/.test(row.pci)) || new Set(result.data.map(row => row.pci.replace(/^0000:/, ''))).size !== result.data.length) { throw new Error(pvetkGettext('Invalid server response')); }
+                store.loadData(result.data); observed = true;
+            }).catch(function (error) {
+                if (grid.destroyed || request !== generation) { return; }
+                store.removeAll(); S.msgAlert(pvetkGettext('SR-IOV adapters'), S.errorText(error));
+            }).finally(function () {
+                if (!grid.destroyed && request === generation) { grid.setLoading(false); }
+            });
+        }
+        grid.on('afterrender', reload);
+        // Configuration requires the explicit toolbar action and fresh inspection.
+        return grid;
+    }
+
+    S.hostAdapters = {configure: configure, validReadiness: validReadiness, validPlan: validPlan};
+    S.views.adapters = {
+        itemId: 'sriov-adapters', text: pvetkGettext('Adapters'),
+        iconCls: 'fa fa-sitemap', factory: factory
+    };
+})();
+/* Node-local persisted PF/VF restore, reviewed independently of file backup rollback. */
+(function () {
+    'use strict';
+    function tr(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV;
+    function enc(value) { return Ext.String.htmlEncode(String(value === undefined ? '' : value)); }
+    function pci(value) { return typeof value === 'string' && /^(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]$/.test(value); }
+    function count(value) { return Number.isSafeInteger(value) && value >= 0 && value <= 65535; }
+    function validScope(scope,node) {
+        if (!scope || scope.node !== node || scope.operation !== 'persisted-vf-restore' || !Array.isArray(scope.rows)
+            || !Array.isArray(scope.desired) || scope.rows.length !== scope.desired.length || !Array.isArray(scope.vmids)
+            || scope.vmids.some(function(v){return !Number.isSafeInteger(v) || v<1 || v>999999999;}) || new Set(scope.vmids).size!==scope.vmids.length) { return false; }
+        var seen = {};
+        return scope.rows.every(function (row,index) {
+            var desired = scope.desired[index];
+            if (!row || !pci(row.pci) || seen[row.pci] || !desired || desired.pci !== row.pci || desired.iface_hint === undefined
+                || !/^[A-Za-z0-9_.:-]{1,15}$/.test(row.iface || '') || !count(row.current_vfs) || !count(row.desired_vfs)
+                || !count(row.max_vfs) || row.desired_vfs > row.max_vfs || desired.vf_count !== row.desired_vfs
+                || typeof desired.reset_vfs !== 'boolean' || typeof desired.mac_prefix !== 'string'
+                || row.recovery_needed !== undefined && typeof row.recovery_needed !== 'boolean'
+                || typeof row.blocked !== 'boolean' || typeof row.changed !== 'boolean' || typeof row.reason !== 'string'
+                || row.changed !== (row.current_vfs !== row.desired_vfs) || !Array.isArray(row.vfs)
+                || row.vfs.length !== row.current_vfs || row.vfs.some(function (v) {return !pci(v);})
+                || new Set(row.vfs).size !== row.vfs.length || !Array.isArray(row.owners)
+                || row.owners.some(function (o) {return !o || !pci(o.pci) || !Number.isSafeInteger(o.vmid) || o.vmid < 1
+                    || typeof o.name !== 'string' || typeof o.lock !== 'string' || typeof o.hostpci !== 'string'
+                    || ['running','stopped'].indexOf(o.status) < 0;})
+                || row.blocked !== ((row.changed || row.recovery_needed === true) && row.owners.some(function(o) {return o.status !== 'stopped' || !!o.lock;}))) { return false; }
+            seen[row.pci] = true; return true;
+        });
+    }
+    function impact(row) {
+        return row.owners.map(function (owner) {
+            return 'VM ' + owner.vmid + (owner.name ? ' (' + owner.name + ')' : '') + ': '
+                + tr(owner.status === 'running' ? 'Running' : 'Stopped') + (owner.lock ? ' · ' + owner.lock : '');
+        }).join('; ') || tr('No VM assignments');
+    }
+    function open(node,reloadInventory) {
+        var state = {generation:0,busy:false,loaded:false,allowed:false,sampled:0,scope:null,started:0,note:''};
+        var observer=null,timer;
+        var store=Ext.create('Ext.data.Store',{fields:['pci','iface','current_vfs','desired_vfs','owners','blocked','changed','reason','outcome'],sorters:[{property:'pci',direction:'ASC'}]});
+        var context=Ext.create('Ext.Component',{padding:10,ariaRole:'status',autoEl:{tag:'div',role:'status','aria-live':'polite'}});
+        var details=Ext.create('Ext.Component',{padding:10,scrollable:true,height:100,html:''});
+        var grid=Ext.create('Ext.grid.Panel',{border:false,flex:1,store:store,scrollable:true,
+            viewConfig:{emptyText:tr('No persisted adapters. Configure an adapter first.'),deferEmptyText:false},columns:[
+                {text:tr('PCI'),dataIndex:'pci',width:110,renderer:enc},
+                {text:tr('Interface'),dataIndex:'iface',width:105,renderer:enc},
+                {text:tr('Current VFs'),dataIndex:'current_vfs',width:95},
+                {text:tr('Desired VFs'),dataIndex:'desired_vfs',width:130},
+                {text:tr('VM impact'),dataIndex:'owners',flex:1,minWidth:150,renderer:function(v,m,r){return enc(impact(r.data));}},
+                {text:tr('Status'),dataIndex:'outcome',width:130,renderer:enc}
+            ]});
+        var win=Ext.create('Ext.window.Window',{title:tr('Restore persisted VFs'),modal:true,
+            width:Math.min(1000,window.innerWidth-40),height:Math.min(560,window.innerHeight-50),resizable:true,
+            layout:{type:'vbox',align:'stretch'},items:[context,grid,details],buttons:[
+                {text:tr('Reload'),itemId:'reload',iconCls:'fa fa-refresh',handler:reload},
+                {text:tr('Review & restore'),itemId:'restore',disabled:true,iconCls:'fa fa-undo',handler:review},
+                {text:tr('Close'),handler:function(){win.close();}}
+            ]});
+        function live(generation){return !win.destroyed && state.generation === generation;}
+        function fresh(){return state.loaded && performance.now()-state.sampled < 15000;}
+        function update(message){
+            if(win.destroyed)return;
+            if(typeof message==='string')state.note=message;
+            win.down('#restore').setDisabled(state.busy || !fresh() || !state.allowed);
+            win.down('#reload').setDisabled(state.busy);
+            context.update('<b>'+enc(tr('Node'))+': '+enc(node)+'</b> · '+enc(state.note || (state.busy ? tr('Operation in progress')
+                +' · '+Math.floor((performance.now()-state.started)/1000)+' s' : !fresh() ? tr('Reload required')
+                    : !state.allowed ? tr('Read only or blocked: inspect adapter reasons and recovery status.') : tr('Fresh readiness'))));
+        }
+        function showDetails(){
+            var record=grid.getSelectionModel().getSelection()[0];
+            if(record)details.update('<b>'+enc(record.get('pci'))+'</b><br>'+enc(impact(record.data))+'<br>'
+                +enc(tr('Native configuration locks cover PF/VF owner VMs only; new assignments, VM arrival, migration and direct root changes require separate coordination.'))+'<br>'+enc(record.get('recovery_needed')?tr('Interrupted restore: original VF ownership remains protected. Review restores the desired count and reapplies MACs; no automatic rollback.'):'')+'<br>'
+                +enc(record.get('reason') ? tr(record.get('reason')) : record.get('recovery_needed') ? '' : tr('VF count changes reset networking; MAC addresses are reapplied. Matching VF counts are verified without rewriting MACs.')));
+        }
+        function failure(error,generation){
+            if(!live(generation))return;
+            state.busy=false;state.loaded=false;state.allowed=false;update(tr('Check Jobs and reload before another action'));
+            S.msgAlert(tr('Restore persisted VFs'),enc(node)+': '+enc(S.errorText(error)));
+        }
+        function readiness(data){return data && data.schema===1 && data.node===node && data.read_only===true
+            && data.execution_rechecks_permissions===true && typeof data.recovery_required==='boolean'
+            && data.actions && typeof data.actions.restore==='boolean' && validScope(data.scope,node);}
+        function reload(){
+            if(win.destroyed || state.busy)return;
+            var generation=++state.generation,started=performance.now();state.loaded=false;state.allowed=false;state.busy=true;state.started=started;state.note='';update();grid.setLoading(true);
+            S.api.get(node,'/restore/readiness').then(function(result){
+                if(!live(generation))return;
+                var data=result.data;
+                if(!readiness(data) || data.actions.restore && (data.recovery_required || !data.scope.rows.length || data.scope.rows.some(function(r){return r.blocked;})))throw Error(tr('Invalid readiness response'));
+                state.scope=data.scope;state.sampled=started;state.loaded=true;state.allowed=data.actions.restore;
+                store.loadData(data.scope.rows.map(function(row){return Object.assign({},row,{outcome:tr(row.blocked?'Blocked':row.recovery_needed?'Recovery required':row.changed?'Action required':'No changes')});}));
+                if(store.getCount())grid.getSelectionModel().select(0);
+                if(data.recovery_required)details.update(enc(tr('Manual recovery required; mutations blocked. Do not reboot.')));
+                else if(store.getCount())showDetails();
+                else details.update(enc(tr('No persisted adapters. Configure an adapter first.')));
+            }).catch(function(error){if(live(generation)){store.removeAll();failure(error,generation);}})
+                .finally(function(){if(live(generation)){state.busy=false;grid.setLoading(false);update();}});
+        }
+        function showResult(job,scope){
+            var result=job.result,seen={};
+            if(!result || result.node!==node || typeof result.ok!=='boolean' || !Array.isArray(result.results)
+                || result.results.length!==scope.rows.length || result.results.some(function(row){
+                    if(!row || seen[row.pci] || !scope.rows.some(function(r){return r.pci===row.pci;})
+                        || ['applied','verified','failed','not_attempted'].indexOf(row.status)<0
+                        || typeof row.changed!=='boolean' && !(row.status==='failed' && row.changed===null))return true;
+                    seen[row.pci]=true;return false;
+                }) || result.ok !== result.results.every(function(r){return ['applied','verified'].indexOf(r.status)>=0;})
+                || (job.state==='success') !== result.ok)throw Error(tr('Invalid server response'));
+            var labels={applied:tr('Applied'),verified:tr('Verified'),failed:tr('Failed'),not_attempted:tr('Not attempted')};
+            store.loadData(scope.rows.map(function(row){var out=result.results.find(function(r){return r.pci===row.pci;});
+                return Object.assign({},row,{outcome:labels[out.status],reason:out.error || ''});}));
+            if(store.getCount())grid.getSelectionModel().select(0);showDetails();
+            return result.ok;
+        }
+        function review(){
+            if(win.destroyed || state.busy || !fresh() || !state.allowed){update();return;}
+            var generation=state.generation,scope=state.scope,started=performance.now(),answered=false;
+            state.busy=true;state.started=started;update();
+            S.api.post(node,'/restore/plan',{}).then(function(planned){
+                if(!live(generation))return;
+                if(!planned || planned.schema!==1 || planned.node!==node || !validScope(planned.data,node)
+                    || JSON.stringify(planned.data)!==JSON.stringify(scope) || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '')
+                    || !Number.isInteger(planned.confirm_expires) || planned.confirm_expires<=Date.now()/1000 || !fresh())throw Error(tr('Restore scope changed. Reload and review again.'));
+                var nativeImpact=tr('Native start and config updates for these local VMs may wait or time out during restore:')+' '+(Array.from(new Set(scope.rows.reduce(function(ids,row){return ids.concat(row.owners.map(function(o){return o.vmid;}));},[]))).sort(function(a,b){return a-b;}).join(', ') || tr('None'));
+                var message='<b>'+enc(tr('Node'))+': '+enc(node)+'</b><div style="max-height:200px;overflow:auto">'
+                    +scope.rows.map(function(row){return enc(row.pci+' / '+row.iface+' · '+row.current_vfs+' → '+row.desired_vfs)+'<br>'+enc(impact(row));}).join('<br><br>')+'</div><br>'
+                    +enc(tr('VF count changes reset networking; MAC addresses are reapplied. Matching VF counts are verified without rewriting MACs.'))+'<br>'
+                    +enc(tr('No automatic reboot or rollback. A partial failure requires reviewing Jobs and current adapter state.'))+'<br><br><div style="max-height:100px;overflow:auto;overflow-wrap:anywhere">'+enc(nativeImpact)+'</div>';
+                S.msgConfirm(tr('Restore persisted VFs'),message,function(choice){
+                    if(answered)return;answered=true;
+                    if(!live(generation))return;
+                    if(choice!=='yes'){state.busy=false;update();return;}
+                    if(!fresh() || performance.now()-started>=15000 || planned.confirm_expires<=Date.now()/1000){failure(Error(tr('Reload required')),generation);return;}
+                    state.loaded=false;state.allowed=false;update();
+                    S.api.post(node,'/restore/apply',{confirm_token:planned.confirm_token}).then(function(accepted){
+                        if(!live(generation))return;
+                        if(!accepted.data || !/^[a-f0-9]{32}$/.test(accepted.data.id || ''))throw Error(tr('Invalid server response'));
+                        observer=S.pollJob(node,accepted.data.id,function(job){
+                            if(!live(generation))return;observer=null;
+                            if(job.state!=='success' && !job.result){failure(Error(job.error || tr('Unknown error')),generation);return;}
+                            try{
+                                var ok=showResult(job,scope);state.busy=false;state.loaded=false;state.allowed=false;
+                                update(ok ? tr('Completed') : tr('Partial failure: check each adapter and reload before retrying.'));
+                                if(reloadInventory)reloadInventory();
+                                if(ok)reload();
+                            }catch(error){failure(error,generation);}
+                        },function(error){observer=null;failure(error,generation);});
+                    }).catch(function(error){failure(error,generation);});
+                });
+            }).catch(function(error){failure(error,generation);});
+        }
+        grid.getSelectionModel().on('selectionchange',showDetails);
+        win.on('destroy',function(){state.generation++;if(timer)Ext.TaskManager.stop(timer);if(observer)observer();});
+        win.persistedRestore={state:state,store:store,grid:grid,details:details,context:context,reload:reload,review:review,update:update};
+        win.show();timer=Ext.TaskManager.start({interval:1000,run:function(){update();}});reload();return win;
+    }
+    S.persistedRestore={open:open,validScope:validScope};
+}());
+/* Physical Mellanox card inventory and read-only MFT diagnostics. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function encode(value) {
+        return Ext.String.htmlEncode(value === undefined || value === null ? '' : String(value));
+    }
+
+    function makeStore() {
+        return Ext.create('Ext.data.Store', {
+            fields: ['card_id', 'firmware_pci', 'pfs', 'identity', 'config', 'reset'],
+            sorters: [{ property: 'card_id', direction: 'ASC' }]
+        });
+    }
+
+    function pfsRenderer(value) {
+        return (value || []).map(function (item) {
+            return encode(item.pci + (item.iface ? ' / ' + item.iface : ''));
+        }).join('<br>');
+    }
+
+    function identityField(name) {
+        return function (value, meta, record) {
+            var identity = record.get('identity') || {};
+            return encode(identity[name] || '');
+        };
+    }
+
+    function configRenderer(name) {
+        return function (value, meta, record) {
+            var config = record.get('config') || {};
+            var attributes = config.attributes || {};
+            return encode(attributes[name] || 'Unknown');
+        };
+    }
+
+    function resetRenderer(value, meta, record) {
+        var reset = record.get('reset') || {};
+        var levels = reset.levels || {};
+        var keys = Object.keys(levels);
+        if (!reset.available) { return '<span class="sriov-muted">Unavailable</span>'; }
+        if (!keys.length) { return 'Supported'; }
+        return keys.map(function (key) { return encode(key); }).join(', ');
+    }
+
+    function diagnosticsHtml(data) {
+        return '<pre style="white-space:pre-wrap;margin:0;padding:12px">'
+            + encode(JSON.stringify(data || {}, null, 2)) + '</pre>';
+    }
+
+    function openDiagnostics(node, record) {
+        var cardId = encodeURIComponent(record.get('card_id'));
+        var win = Ext.create('Ext.window.Window', {
+            title: 'Mellanox diagnostics — ' + record.get('card_id'),
+            modal: true, width: 950, height: 680, layout: 'fit',
+            items: [{ xtype: 'panel', scrollable: true, html: 'Loading diagnostics...' }],
+            buttons: [{ text: pvetkGettext('Close'), handler: function () { win.close(); } }]
+        });
+        win.show();
+        win.setLoading(true);
+        S.api.get(node, '/cards/' + cardId + '/diagnostics').then(function (result) {
+            if (!win.destroyed) { win.down('panel').update(diagnosticsHtml(result.data)); }
+        }).catch(function (error) {
+            if (!win.destroyed) {
+                win.down('panel').update('<p>' + encode(S.errorText(error)) + '</p>');
+            }
+        }).finally(function () {
+            if (!win.destroyed) { win.setLoading(false); }
+        });
+    }
+
+    function factory(node) {
+        var store = makeStore();
+        var grid = Ext.create('Ext.grid.Panel', {
+            store: store, border: false,
+            columns: [
+                { text: pvetkGettext('Card'), dataIndex: 'card_id', width: 90 },
+                { text: pvetkGettext('Firmware PCI'), dataIndex: 'firmware_pci', width: 105 },
+                { text: pvetkGettext('PFs / interfaces'), dataIndex: 'pfs', width: 190, renderer: pfsRenderer },
+                { text: pvetkGettext('FW version'), dataIndex: 'identity', width: 115,
+                    renderer: identityField('firmware_version') },
+                { text: pvetkGettext('PSID'), dataIndex: 'identity', width: 150,
+                    renderer: identityField('psid') },
+                { text: pvetkGettext('Part number'), dataIndex: 'identity', width: 150,
+                    renderer: identityField('part_number') },
+                { text: pvetkGettext('Serial'), dataIndex: 'identity', width: 140,
+                    renderer: identityField('serial_number') },
+                { text: pvetkGettext('SRIOV_EN'), dataIndex: 'config', width: 95,
+                    renderer: configRenderer('SRIOV_EN') },
+                { text: pvetkGettext('NUM_OF_VFS'), dataIndex: 'config', width: 105,
+                    renderer: configRenderer('NUM_OF_VFS') },
+                { text: pvetkGettext('Reset levels'), dataIndex: 'reset', flex: 1,
+                    renderer: resetRenderer }
+            ],
+            tbar: [
+                { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload },
+                { text: pvetkGettext('Diagnostics'), iconCls: 'fa fa-stethoscope', handler: function () {
+                    var selected = grid.getSelectionModel().getSelection()[0];
+                    if (selected) { openDiagnostics(node, selected); }
+                } }
+            ]
+        });
+
+        function reload() {
+            grid.setLoading(true);
+            S.api.get(node, '/cards').then(function (result) {
+                if (!grid.destroyed) { store.loadData(result.data || []); }
+            }).catch(function (error) {
+                S.msgAlert('Mellanox cards', S.errorText(error));
+            }).finally(function () {
+                if (!grid.destroyed) { grid.setLoading(false); }
+            });
+        }
+
+        grid.on('afterrender', reload);
+        grid.on('itemdblclick', function (view, record) { openDiagnostics(node, record); });
+        return grid;
+    }
+
+    S.views.cards = {
+        itemId: 'sriov-cards', text: pvetkGettext('Mellanox cards'),
+        iconCls: 'fa fa-microchip', factory: factory
+    };
+}());
+/* VM/VF assignment inventory with PTP Hardware Clock visibility. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function makeStore() {
+        return Ext.create('Ext.data.Store', {
+            fields: [
+                'pf_pci', 'pf_iface', 'vf_index', 'vf_pci', 'iommu_group',
+                'driver', 'vf_mac', 'vmid', 'vm_name', 'vm_status', 'hostpci', 'mapping',
+                'owners', 'assignment_count', 'conflict', 'pf_phc_device',
+                'pf_phc_clock_name', 'pf_ptp_hw_tx', 'pf_ptp_hw_rx',
+                'vf_phc_device', 'vf_phc_clock_name', 'vf_ptp_capable',
+                'vf_ptp_state', 'vf_ptp_note',
+                'guest_phcs', 'guest_phc_count', 'guest_phcs_checked'
+            ],
+            sorters: [{ property: 'pf_pci', direction: 'ASC' },
+                { property: 'vf_index', direction: 'ASC' }]
+        });
+    }
+
+    function ownerRenderer(value, meta, record) {
+        var owners = record.get('owners') || [];
+        if (!owners.length) { return '<span class="sriov-muted">'+Ext.String.htmlEncode(pvetkGettext('No owner reported'))+'</span>'; }
+        return owners.map(function (owner) {
+            var name = Ext.String.htmlEncode(owner.name || 'VM');
+            var status = Ext.String.htmlEncode(pvetkGettext(owner.status === 'running' ? 'Running' : owner.status === 'stopped' ? 'Stopped' : 'Unknown'));
+            return name + ' (' + owner.vmid + ') — ' + status;
+        }).join('<br>');
+    }
+
+    function sourceRenderer(value, meta, record) {
+        var owners = record.get('owners') || [];
+        return owners.map(function (owner) {
+            var slot = Ext.String.htmlEncode(owner.hostpci || 'hostpci');
+            var source = owner.mapping
+                ? 'mapping=' + Ext.String.htmlEncode(owner.mapping)
+                : Ext.String.htmlEncode(record.get('vf_pci') || '');
+            return owner.vmid + ':' + slot + ' (' + source + ')';
+        }).join('<br>');
+    }
+
+
+    function vfPhcRenderer(value, meta, record) {
+        var state = record.get('vf_ptp_state') || 'unknown';
+        var note = record.get('vf_ptp_note') || '';
+        if (note) {
+            meta.tdAttr = 'data-qtip="' + Ext.String.htmlEncode(Ext.String.htmlEncode(note)) + '"';
+        }
+        if (state === 'guest-owned') {
+            return '<span class="sriov-muted">'+Ext.String.htmlEncode(pvetkGettext('Guest-owned'))+'</span>';
+        }
+        if (state === 'unavailable') {
+            return '<span class="sriov-muted">'+Ext.String.htmlEncode(pvetkGettext('Unavailable'))+'</span>';
+        }
+        return Ext.String.htmlEncode(state === 'unknown' ? pvetkGettext('Unknown') : value || '-');
+    }
+
+    function guestPhcRenderer(value, meta, record) {
+        meta.tdStyle='white-space:normal';
+        if (record.get('guest_phcs_checked') !== true) {
+            return '<span class="sriov-muted">' + Ext.String.htmlEncode(pvetkGettext('Not inspected: use VM Time Sync')) + '</span>';
+        }
+        meta.tdStyle='white-space:normal';
+        var items = Array.isArray(value) ? value : [];
+        if (!Array.isArray(value)) {return Ext.String.htmlEncode(pvetkGettext('Unknown'));}
+        if (!items.length) {return Ext.String.htmlEncode(pvetkGettext('No guest hardware PHC reported'));}
+        return items.map(function(item){return Ext.String.htmlEncode(item.device || '') + '<br><small>'
+            + Ext.String.htmlEncode(item.clock_name || '') + '</small>';}).join('<br>');
+    }
+
+    function conflictRenderer(value, meta, record) {
+        var count = record.get('assignment_count');
+        if (!Number.isSafeInteger(count) || count < 0) { return Ext.String.htmlEncode(pvetkGettext('Unknown')); }
+        if (count < 2) { return ''; }
+        return '<span class="sriov-text-error">'+Ext.String.htmlEncode(pvetkGettext('Conflict'))+': '
+            + count + ' VMs</span>';
+    }
+
+    function factory(node) {
+        var store = makeStore();
+        var grid = Ext.create('Ext.grid.Panel', {
+            store: store, border: false,
+            columns: [
+                { text: 'PF', dataIndex: 'pf_pci', width: 120, renderer: Ext.String.htmlEncode },
+                { text: pvetkGettext('Interface'), dataIndex: 'pf_iface', width: 105, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
+                { text: pvetkGettext('PF PHC'), dataIndex: 'pf_phc_device', width: 85, hidden:true,
+                    renderer: function (v) { return Ext.String.htmlEncode(v || '-'); } },
+                { text: 'HW TS', dataIndex: 'pf_ptp_hw_tx', width: 75, hidden:true,
+                    renderer: function (v, m, r) {
+                        var tx=r.get('pf_ptp_hw_tx'),rx=r.get('pf_ptp_hw_rx');
+                        if(typeof tx!=='boolean' || typeof rx!=='boolean')return Ext.String.htmlEncode(pvetkGettext('Unknown'));
+                        return (tx ? 'TX' : '-') + '/' + (rx ? 'RX' : '-');
+                    } },
+                { text: 'VF', dataIndex: 'vf_index', width: 50 },
+                { text: pvetkGettext('VF PCI'), dataIndex: 'vf_pci', width: 120, renderer: Ext.String.htmlEncode },
+                { text: pvetkGettext('VF MAC'), dataIndex: 'vf_mac', width: 140, hidden:true,
+                    renderer: function (value) { return value ? Ext.String.htmlEncode(value) : '-'; } },
+                { text: pvetkGettext('VF PHC'), dataIndex: 'vf_phc_device', width: 105, hidden:true,
+                    renderer: vfPhcRenderer },
+                { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 85, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
+                { text: 'VM(s)', dataIndex: 'vmid', flex:1, minWidth:160, renderer: ownerRenderer },
+                { text: pvetkGettext('Guest Hardware PHC'), dataIndex: 'guest_phcs', flex:1, minWidth:160,
+                    renderer: guestPhcRenderer },
+                { text: pvetkGettext('Assignment(s)'), dataIndex: 'hostpci', width:220, hidden:true,
+                    renderer: sourceRenderer },
+                { text: pvetkGettext('Conflict'), dataIndex: 'conflict', width: 110,
+                    renderer: conflictRenderer }
+            ],
+            dockedItems:[{xtype:'component',itemId:'vf-details',dock:'bottom',height:110,scrollable:true,padding:8,ariaRole:'status',autoEl:{tag:'div',role:'status','aria-live':'polite'}}],
+            title: pvetkGettext('VF assignment observations') + ' — ' + Ext.String.htmlEncode(node),
+            viewConfig: {emptyText:pvetkGettext('No visible VF rows'),deferEmptyText:false},
+            tbar: {enableOverflow:true,items:[
+                { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload },
+                { xtype: 'tbtext', text: pvetkGettext('Reported owners are not proof of exclusive access. Guest inspection is separate in VM Time Sync.') }
+            ]}
+        });
+
+        function details() {
+            var record=grid.getSelectionModel().getSelection()[0],component=grid.down('#vf-details');
+            function encode(v){return Ext.String.htmlEncode(String(v===undefined || v===null ? pvetkGettext('Unknown') : v));}
+            if(!record){component.update(encode(pvetkGettext('Select a VF to inspect host metadata.')));return;}
+            component.update('<b>'+encode(record.get('vf_pci'))+'</b><br>'+encode(pvetkGettext('VF MAC'))+': '+encode(record.get('vf_mac'))
+                +' · '+encode(pvetkGettext('PF PHC'))+': '+encode(record.get('pf_phc_device') || pvetkGettext('Unknown'))
+                +' · '+encode(pvetkGettext('VF PHC'))+': '+encode(record.get('vf_phc_device') || pvetkGettext('Unknown'))
+                +'<br>'+ownerRenderer(null,{},record)+'<br>'+sourceRenderer(null,null,record)+'<br>'+encode(pvetkGettext('Reported owners are not proof of exclusive access. Guest inspection is separate in VM Time Sync.')));
+        }
+        grid.getSelectionModel().on('selectionchange',details);
+        var generation=0;
+        function reload() {
+            var request=++generation;
+            grid.setLoading(true);
+            store.removeAll(); details();
+            S.api.get(node, '/vf-usage').then(function (result) {
+                if(grid.destroyed || request!==generation)return;
+                if(!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(function(row){
+                    return !row || !/^(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]$/.test(row.pf_pci || '')
+                        || !/^(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]$/.test(row.vf_pci || '')
+                        || !Number.isSafeInteger(row.vf_index) || row.vf_index<0 || !Array.isArray(row.owners) || row.owners.length > 256
+                        || row.assignment_count !== row.owners.length
+                        || (row.guest_phcs_checked === true && (!Array.isArray(row.guest_phcs) || row.guest_phcs.length > 256 || row.guest_phcs.some(item => !item || typeof item !== 'object')))
+                        || row.owners.some(function(owner){return !owner || !Number.isSafeInteger(owner.vmid) || owner.vmid<1;});
+                }))throw Error(pvetkGettext('Invalid server response'));
+                if (new Set(result.data.map(row => row.vf_pci.replace(/^0000:/, ''))).size !== result.data.length) { throw Error(pvetkGettext('Invalid server response')); }
+                store.loadData(result.data);if(store.getCount())grid.getSelectionModel().select(0);else details();
+            }).catch(function (error) {
+                if(grid.destroyed || request!==generation)return;
+                store.removeAll();details();S.msgAlert(pvetkGettext('VM / VF assignments'), S.errorText(error));
+            }).finally(function () {
+                if (!grid.destroyed && request===generation) { grid.setLoading(false); }
+            });
+        }
+
+        grid.vfObservation={store:store,reload:reload};
+        grid.on('afterrender', reload);
+        return grid;
+    }
+
+    S.views.vfusage = {
+        itemId: 'sriov-vf-usage', text: pvetkGettext('VM / VF assignments'),
+        iconCls: 'fa fa-exchange', factory: factory
+    };
+})();
+/* VM-level SR-IOV assignment: bounded observations and one reviewed submission. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV;
+    var pciPattern = /^(?:0000:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/;
+    function html(value) { return Ext.String.htmlEncode(String(value)); }
+    function now() { return performance.now(); }
+    function pciList(values) {
+        return Array.isArray(values) && values.every(function (v) { return typeof v === 'string' && pciPattern.test(v); })
+            && new Set(values).size === values.length;
+    }
+    function same(a, b) { return JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort()); }
+    function validState(data, node, vmid) {
+        if (!data || data.schema !== 1 || data.node !== node || data.vmid !== Number(vmid)
+            || data.read_only !== true || data.execution_rechecks_permissions !== true
+            || !data.actions || typeof data.actions.apply !== 'boolean'
+            || ['running', 'stopped', 'paused', 'unknown'].indexOf(data.vm_status) < 0
+            || data.modifiable !== (data.vm_status === 'stopped')
+            || !Array.isArray(data.adapters)) { return false; }
+        var pfs = new Set(), allVfs = new Set();
+        return data.adapters.every(function (pf) {
+            if (!pf || typeof pf.pf_pci !== 'string' || !pciPattern.test(pf.pf_pci) || pfs.has(pf.pf_pci)
+                || typeof pf.label !== 'string' || !Array.isArray(pf.vfs) || pf.active_vfs !== pf.vfs.length) { return false; }
+            pfs.add(pf.pf_pci);
+            return pf.vfs.every(function (vf) {
+                if (!vf || typeof vf.vf_pci !== 'string' || !pciPattern.test(vf.vf_pci) || allVfs.has(vf.vf_pci)
+                    || vf.pf_pci !== pf.pf_pci || !Number.isInteger(vf.vf_index) || vf.vf_index < 0
+                    || ['selected', 'assigned_to_current', 'locked', 'conflict'].some(function (key) { return typeof vf[key] !== 'boolean'; })) { return false; }
+                allVfs.add(vf.vf_pci); return true;
+            });
+        });
+    }
+    function planHtml(plan) {
+        return '<b>' + html(pvetkGettext('Node')) + ':</b> ' + html(plan.node)
+            + '<br><b>VM:</b> ' + html(plan.vmid) + '<br><b>PF:</b> ' + html(plan.pf_pci)
+            + '<br><b>' + html(pvetkGettext('Add')) + ':</b> ' + html(plan.added.join(', ') || pvetkGettext('None'))
+            + '<br><b>' + html(pvetkGettext('Remove')) + ':</b> ' + html(plan.removed.join(', ') || pvetkGettext('None'));
+    }
+    function ownerText(record) {
+        var message = record.get('conflict') ? record.get('conflict_reason') || pvetkGettext('VF assignment conflict')
+            : record.get('locked') ? record.get('locked_reason') || pvetkGettext('In use')
+            : record.get('assigned_to_current') ? Ext.String.format(pvetkGettext('Assigned to this VM ({0})'), record.get('hostpci') || 'hostpci')
+            : pvetkGettext('Available');
+        return '<span class="' + (record.get('conflict') ? 'sriov-text-error' : record.get('locked') ? 'sriov-muted' : 'sriov-text-success') + '">' + html(message) + '</span>';
+    }
+    function selectedVfs(store) {
+        var result = [];
+        store.each(function (record) { if (record.get('selected')) { result.push(record.get('vf_pci')); } });
+        return result.sort();
+    }
+    function factory(node, vmid) {
+        var state = { generation: 0, busy: false, loaded: false, allowed: false, sampled: 0, vmStatus: 'unknown', note: '' };
+        var pending = {}, panel, loadingRows = false;
+        var base = '/vms/' + encodeURIComponent(vmid) + '/sriov';
+        var adapters = Ext.create('Ext.data.Store', { fields: ['pf_pci', 'pf_iface', 'active_vfs', 'label', 'vfs', 'conflict_count'], sorters: [{ property: 'pf_pci', direction: 'ASC' }] });
+        var vfs = Ext.create('Ext.data.Store', { fields: ['pf_pci', 'vf_index', 'vf_pci', 'vf_mac', 'selected', 'assigned_to_current', 'hostpci', 'locked', 'locked_reason', 'conflict', 'conflict_reason'], sorters: [{ property: 'vf_index', direction: 'ASC' }] });
+        var scope = Ext.create('Ext.Component', { margin: '0 0 8 0', ariaRole: 'status', autoEl: { tag: 'div', role: 'status', 'aria-live': 'polite' } });
+        var adapter = Ext.create('Ext.form.field.ComboBox', {
+            fieldLabel: pvetkGettext('Network adapter'), labelWidth: 130, store: adapters, queryMode: 'local', editable: false,
+            displayField: 'label', valueField: 'pf_pci', anchor: '100%', emptyText: pvetkGettext('Select a physical SR-IOV adapter'),
+            listConfig: { getInnerTpl: function () { return '{label:htmlEncode}'; } }
+        });
+        var grid = Ext.create('Ext.grid.Panel', {
+            store: vfs, border: false, columns: [
+                { xtype: 'checkcolumn', text: pvetkGettext('Use'), dataIndex: 'selected', width: 100,
+                    listeners: { beforecheckchange: function (column, row, checked, record) { return !state.busy && fresh() && !(checked && record.get('locked')); } } },
+                { text: 'VF', dataIndex: 'vf_index', width: 55 },
+                { text: pvetkGettext('PCI'), dataIndex: 'vf_pci', width: 125, renderer: html },
+                { text: pvetkGettext('MAC'), dataIndex: 'vf_mac', width: 155, renderer: function (value) { return html(value || '-'); } },
+                { text: pvetkGettext('Assignment'), dataIndex: 'locked_reason', flex: 1, minWidth: 200, renderer: function (value, meta, record) { return ownerText(record); } }
+            ], viewConfig: { emptyText: pvetkGettext('No active VFs are available on the selected adapter.'), deferEmptyText: false }
+        });
+        var applyButton = Ext.create('Ext.button.Button', { text: pvetkGettext('Apply VF selection'), iconCls: 'fa fa-check', disabled: true, handler: applySelection });
+        var reloadButton = Ext.create('Ext.button.Button', { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload });
+        panel = Ext.create('Ext.panel.Panel', {
+            border: false, layout: 'border',
+            items: [{ xtype: 'panel', region: 'north', border: false, bodyPadding: '8 10', layout: 'anchor', items: [scope, adapter] },
+                { xtype: 'panel', region: 'center', layout: 'fit', border: false, items: [grid] }],
+            tbar: { enableOverflow: true, items: [reloadButton, applyButton] }
+        });
+        function alive(generation) { return !panel.destroyed && !panel.destroying && generation === state.generation; }
+        function fresh() { return state.loaded && now() - state.sampled < 15000; }
+        function conflict() { var found = false; vfs.each(function (r) { if (r.get('selected') && r.get('conflict')) { found = true; } }); return found; }
+        function permitted() { return fresh() && state.allowed && state.vmStatus === 'stopped' && !!adapter.getValue() && !conflict(); }
+        function update() {
+            if (panel.destroyed || panel.destroying) { return; }
+            applyButton.setDisabled(state.busy || !permitted()); reloadButton.setDisabled(state.busy);
+            adapter.setDisabled(state.busy); grid.down('checkcolumn').setDisabled(state.busy || !fresh());
+            var reason = state.note || (state.busy ? pvetkGettext('Operation in progress.') : !fresh() ? pvetkGettext('VF inventory is stale or unverified. Reload before changing assignments.')
+                : !state.allowed ? pvetkGettext('SR-IOV assignment permission is unavailable.') : state.vmStatus !== 'stopped' ? pvetkGettext('Stop the VM before changing SR-IOV VFs.')
+                : conflict() ? pvetkGettext('Uncheck conflicting VFs before applying this selection.') : pvetkGettext('VFs assigned to other VMs are locked.'));
+            scope.update(html(Ext.String.format(pvetkGettext('Scope: VM {0}; node {1}; state {2}.'), vmid, node, window.PVEToolkitI18n ? PVEToolkitI18n.state(state.vmStatus) : state.vmStatus)) + '<br>' + html(reason));
+        }
+        function invalidate(message) { state.loaded = false; state.allowed = false; state.note = message; }
+        function finish(generation) { if (alive(generation)) { state.busy = false; S.setLoadingSafe(panel, false); update(); } }
+        function fail(generation, error) {
+            if (!alive(generation)) { return; }
+            invalidate(pvetkGettext('Result is unverified. Reload VM state and review Jobs before retrying.'));
+            finish(generation); S.msgAlert(pvetkGettext('VM SR-IOV'), S.errorText(error));
+        }
+        function selectAdapter(record) {
+            loadingRows = true;
+            var pf = record && record.get('pf_pci');
+            vfs.loadData(record ? (record.get('vfs') || []).map(function (item) {
+                var copy = Ext.apply({}, item);
+                if (pending[pf]) { copy.selected = pending[pf].indexOf(copy.vf_pci) >= 0; }
+                return copy;
+            }) : []);
+            loadingRows = false; update();
+        }
+        function reload() {
+            if (state.busy || panel.destroyed || panel.destroying) { return; }
+            var requested = now(), generation = ++state.generation; state.busy = true; invalidate(''); update(); S.setLoadingSafe(panel, true);
+            S.api.get(node, base).then(function (result) {
+                if (!alive(generation)) { return; }
+                if (!validState(result.data, node, vmid)) { throw Error(pvetkGettext('SR-IOV inventory does not match the selected VM and node.')); }
+                var data = result.data; pending = {}; adapters.loadData(data.adapters);
+                state.vmStatus = data.vm_status; state.allowed = data.actions.apply; state.loaded = true; state.sampled = requested; state.note = '';
+                var record = adapters.findRecord('pf_pci', adapter.getValue(), 0, false, true, true) || adapters.getAt(0);
+                adapter.setValue(record ? record.get('pf_pci') : null); selectAdapter(record);
+            }).catch(function (error) { fail(generation, error); }).finally(function () { finish(generation); });
+        }
+        function applySelection() {
+            if (state.busy || !permitted()) { return; }
+            var generation = state.generation, pf = adapter.getValue(), desired = selectedVfs(vfs);
+            var row = adapters.findRecord('pf_pci', pf, 0, false, true, true);
+            var current = row.get('vfs').filter(function (vf) { return vf.assigned_to_current; }).map(function (vf) { return vf.vf_pci; });
+            var body = { pf_pci: pf, vf_pcis: desired };
+            function reviewed() { return alive(generation) && permitted() && adapter.getValue() === pf && same(selectedVfs(vfs), desired); }
+            state.busy = true; state.note = ''; update(); S.setLoadingSafe(panel, true);
+            S.api.post(node, base + '/plan', body).then(function (result) {
+                if (!alive(generation)) { return; }
+                var plan = result.data;
+                if (!reviewed() || !plan || plan.node !== node || plan.vmid !== Number(vmid) || plan.pf_pci !== pf || plan.vm_status !== 'stopped'
+                    || plan.requires_stopped_vm !== true || typeof plan.changed !== 'boolean'
+                    || !['desired_vfs', 'current_vfs', 'added', 'removed'].every(function (key) { return pciList(plan[key]); })
+                    || !same(plan.desired_vfs, desired) || !same(plan.current_vfs, current)
+                    || !same(plan.added, desired.filter(function (v) { return current.indexOf(v) < 0; }))
+                    || !same(plan.removed, current.filter(function (v) { return desired.indexOf(v) < 0; }))
+                    || plan.changed !== !!(plan.added.length || plan.removed.length)
+                    || typeof result.confirm_token !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(result.confirm_token)
+                    || !Number.isInteger(result.confirm_expires) || result.confirm_expires <= 0) { throw Error(pvetkGettext('Reviewed SR-IOV plan is stale or does not match the selection.')); }
+                S.setLoadingSafe(panel, false);
+                if (!plan.changed) { finish(generation); S.msgAlert(pvetkGettext('VM SR-IOV'), pvetkGettext('No configuration changes are required.')); return; }
+                body.confirm_token = result.confirm_token;
+                var answered = false;
+                S.msgConfirm(pvetkGettext('Apply VM SR-IOV assignment?'), planHtml(plan), function (choice) {
+                    if (answered || !alive(generation)) { return; } answered = true;
+                    if (choice !== 'yes') { finish(generation); return; }
+                    if (!reviewed()) { fail(generation, Error(pvetkGettext('Reviewed SR-IOV plan is stale or does not match the selection.'))); return; }
+                    invalidate(pvetkGettext('Operation in progress.')); update(); S.setLoadingSafe(panel, true);
+                    S.api.post(node, base + '/apply', body).then(function (reply) {
+                        if (!alive(generation)) { return; }
+                        panel.sriovPollCancel = S.pollJob(node, reply.data && reply.data.id, function (job) {
+                            if (!alive(generation)) { return; }
+                            if (job.state !== 'success') { fail(generation, Error(job.error || pvetkGettext('Unknown error'))); return; }
+                            finish(generation); reload(); S.msgAlert(pvetkGettext('VM SR-IOV'), pvetkGettext('Virtual Function assignment updated.'));
+                        }, function (error) { fail(generation, error); });
+                    }).catch(function (error) { fail(generation, error); });
+                });
+            }).catch(function (error) { fail(generation, error); });
+        }
+        adapter.on('change', function (field, value) { selectAdapter(adapters.findRecord('pf_pci', value, 0, false, true, true)); });
+        vfs.on('update', function () { if (!loadingRows && adapter.getValue()) { pending[adapter.getValue()] = selectedVfs(vfs); } update(); });
+        panel.on('afterrender', function () { reload(); panel.sriovStatusTask = Ext.TaskManager.start({ run: update, interval: 1000 }); });
+        panel.on('destroy', function () { state.generation++; if (panel.sriovPollCancel) { panel.sriovPollCancel(); } if (panel.sriovStatusTask) { Ext.TaskManager.stop(panel.sriovStatusTask); } });
+        panel.vmSriov = { state: state, grid: grid, scope: scope, adapter: adapter, apply: applySelection, reload: reload, update: update, validState: validState };
+        update(); return panel;
+    }
+    S.views.vmsriov = { itemId: 'sriov-vm-settings', text: pvetkGettext('SR-IOV'), iconCls: 'fa fa-sitemap', factory: factory };
+})();
+/* Read-only SR-IOV health checks with targeted safe repair. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV;
+
+    function stateCell(meta, record) {
+        var level = record.get('level');
+        var cls = level === 'warning' ? 'sriov-cell-warning'
+            : level === 'error' ? 'sriov-cell-error' : '';
+        if (cls) {
+            meta.tdCls = ((meta.tdCls || '') + ' ' + cls).trim();
+        }
+    }
+
+    function stateRenderer(value, meta, record) {
+        stateCell(meta, record);
+        if (record.get('level') === 'warning') {
+            return '<span class="fa fa-exclamation-triangle"></span> Warning';
+        }
+        if (record.get('level') === 'error') {
+            return '<span class="fa fa-times-circle"></span> Needs attention';
+        }
+        return value ? 'OK' : 'Needs attention';
+    }
+
+    function textRenderer(value, meta, record) {
+        stateCell(meta, record);
+        return Ext.String.htmlEncode(String(value || ''));
+    }
+
+    function factory(node) {
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['id', 'name', 'ok', 'detail', 'level']
+        });
+        var statusText = Ext.create('Ext.toolbar.TextItem', {
+            text: '<span class="sriov-muted">Not refreshed yet</span>'
+        });
+        var repairButton = Ext.create('Ext.button.Button', {
+            text: pvetkGettext('Apply safe fixes'), iconCls: 'fa fa-wrench',
+            disabled: true, handler: repair
+        });
+        var reloadButton = Ext.create('Ext.button.Button', {
+            text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload
+        });
+        var grid = Ext.create('Ext.grid.Panel', {
+            border: false, store: store,
+            columns: [
+                { text: pvetkGettext('State'), dataIndex: 'ok', width: 120, renderer: stateRenderer },
+                { text: pvetkGettext('Check'), dataIndex: 'name', width: 240, renderer: textRenderer },
+                { text: pvetkGettext('Details'), dataIndex: 'detail', flex: 1, renderer: textRenderer }
+            ],
+            tbar: [reloadButton, repairButton, '-', statusText]
+        });
+
+        function setBusy(busy) {
+            reloadButton.setDisabled(busy);
+            repairButton.setDisabled(true);
+            statusText.setText(busy
+                ? '<span class="fa fa-spinner fa-spin"></span> Refreshing health checks...'
+                : '');
+            S.setLoadingSafe(grid, busy ? 'Refreshing health checks...' : false);
+        }
+
+        function setUpdated(data) {
+            var now = Ext.Date.format(new Date(), 'H:i:s');
+            statusText.setText('<span class="sriov-muted">Updated ' + now + '</span>');
+            repairButton.setDisabled(!data.safe_fix_available);
+            repairButton.setTooltip(
+                data.safe_fix_summary || 'No safe fixes required.'
+            );
+        }
+
+        function reload() {
+            if (grid.destroyed) { return; }
+            setBusy(true);
+            S.api.get(node, '/health-check').then(function (result) {
+                if (grid.destroyed || store.destroyed) { return; }
+                var data = result.data || {};
+                store.loadData(data.checks || []);
+                setUpdated(data);
+            }).catch(function (error) {
+                if (!grid.destroyed) {
+                    statusText.setText(
+                        '<span class="sriov-text-error">Refresh failed</span>'
+                    );
+                    S.warn(S.errorText(error));
+                }
+            }).finally(function () {
+                if (!grid.destroyed) {
+                    S.setLoadingSafe(grid, false);
+                    reloadButton.setDisabled(false);
+                }
+            });
+        }
+
+        function repair() {
+            S.msgConfirm('Apply safe fixes?',
+                pvetkGettext('Repair packages, boot parameters and modules. Restore persisted VFs separately from Adapters. A reboot may be required.'),
+                function (choice) {
+                    if (choice !== 'yes') { return; }
+                    S.api.post(node, '/preflight/apply', {
+                        packages: true, iommu: true, modules: true,
+                        boot_cleanup: true, runtime_restore: false
+                    }).then(function (result) {
+                        S.pollJob(node, result.data.id, reload, function (e) {
+                            S.warn(S.errorText(e));
+                        });
+                    }).catch(function (error) {
+                        if (!grid.destroyed) { S.warn(S.errorText(error)); }
+                    });
+                });
+        }
+        grid.on('afterrender', reload);
+        return grid;
+    }
+
+    S.views.health = {
+        itemId: 'sriov-health', text: pvetkGettext('Health Check'), iconCls: 'fa fa-heartbeat', factory: factory
+    };
+})();
+/* Host readiness, boot/IOMMU configuration, and firmware management. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function alive(component) {
+        return component && !component.destroyed;
+    }
+
+    function encode(value) {
+        return Ext.String.htmlEncode(String(value === undefined ? '' : value));
+    }
+
+    function list(values) {
+        return values && values.length ? encode(values.join(', ')) : encode(pvetkGettext('None'));
+    }
+    function detail(label, value) {
+        return '<p><b>' + encode(pvetkGettext(label)) + ':</b> ' + value + '</p>';
+    }
+    function render(report) {
+        var boot = report.boot, yes = encode(pvetkGettext('Yes')), no = encode(pvetkGettext('No'));
+        var warnings = (boot.warnings || []).map(encode).join('<br>');
+        return '<div style="padding:12px;overflow-wrap:anywhere">'
+            + '<h3>' + encode(pvetkGettext('Host readiness')) + '</h3>'
+            + detail('CPU vendor', encode(report.cpu_vendor))
+            + detail('Missing packages', list(report.missing_packages))
+            + detail('Missing IOMMU parameters', list(report.missing_iommu_params))
+            + detail('Missing persistent modules', list(report.missing_modules))
+            + '<h3>' + encode(pvetkGettext('Boot / IOMMU')) + '</h3>'
+            + detail('Bootloader', encode(boot.bootloader))
+            + detail('Configuration', encode(boot.config_file))
+            + detail('Configured baseline', '<code>' + encode(boot.configured_cmdline) + '</code>')
+            + detail('Effective configured', '<code>' + encode(boot.effective_configured_cmdline || boot.configured_cmdline) + '</code>')
+            + detail('Running kernel', '<code>' + encode(boot.active_cmdline) + '</code>')
+            + detail('Recommended IOMMU', list(boot.recommended_params))
+            + (warnings ? detail('Warning', warnings) : '')
+            + (boot.safe_fix_available ? detail('Safe fix', encode(boot.safe_fix_summary)) : '')
+            + detail('Missing from configuration', list(boot.missing_configured_params))
+            + detail('Missing from running kernel', list(boot.missing_active_params))
+            + detail('Reboot required', boot.reboot_required ? yes : no)
+            + '<h3>' + encode(pvetkGettext('Firmware')) + '</h3>'
+            + detail('Tool', encode(report.firmware_tool))
+            + detail('Online update', encode(pvetkGettext(report.firmware_update_supported ? 'Available' : 'Unavailable')))
+            + '<ul>' + report.firmware.map(function (item) {
+                return '<li>' + encode(item.device_type + ' ' + item.device + ': ' + item.current + ' → ' + item.available)
+                    + (item.update_required ? ' · ' + encode(pvetkGettext('Update available')) : '') + '</li>';
+            }).join('') + '</ul>'
+            + (report.firmware_query_error ? detail('Firmware query', encode(report.firmware_query_error)) : '')
+            + '</div>';
+    }
+
+    function mergeRecommended(cmdline, recommended) {
+        var values = String(cmdline || '').trim().split(/\s+/).filter(Boolean);
+        (recommended || []).forEach(function (item) {
+            if (values.indexOf(item) === -1) { values.push(item); }
+        });
+        return values.join(' ');
+    }
+
+    function factory(node) {
+        var state = {generation: 0, busy: false, loaded: false, sampled: 0, snapshot: null};
+        var pollCancel = null, editor = null, timer;
+        var context = Ext.create('Ext.Component', {padding: 10, ariaRole: 'status',
+            autoEl: {tag: 'div', role: 'status', 'aria-live': 'polite'}});
+        var panel = Ext.create('Ext.panel.Panel', {
+            border: false, layout: {type: 'vbox', align: 'stretch'},
+            tbar: {enableOverflow: true, items: [
+                {text: pvetkGettext('Reload'), itemId: 'reload', iconCls: 'fa fa-refresh', handler: reload},
+                {text: pvetkGettext('Apply safe fixes'), itemId: 'repair', disabled: true,
+                    iconCls: 'fa fa-wrench', handler: function () { prepare('repair'); }},
+                {text: pvetkGettext('Edit boot / IOMMU'), itemId: 'boot', disabled: true,
+                    iconCls: 'fa fa-cog', handler: openBoot}, '-',
+                {text: pvetkGettext('Install mlxup'), itemId: 'install_mlxup', disabled: true,
+                    iconCls: 'fa fa-download', handler: function () { prepare('install_mlxup'); }},
+                {text: pvetkGettext('Update firmware online'), itemId: 'firmware', disabled: true,
+                    iconCls: 'fa fa-cloud-download', handler: function () { prepare('firmware'); }}
+            ]}, items: [context, {xtype: 'panel', itemId: 'report', flex: 1, scrollable: true,
+                border: false, html: encode(pvetkGettext('Loading'))}]
+        });
+        function fresh() { return state.loaded && performance.now() - state.sampled < 15000; }
+        function permitted(action) { return fresh() && state.snapshot.actions[action] === true; }
+        function update(message) {
+            if (!alive(panel)) { return; }
+            context.update('<b>' + encode(pvetkGettext('Node')) + ': ' + encode(node) + '</b> · '
+                + encode(message || (state.busy ? pvetkGettext('Operation in progress')
+                    : fresh() ? pvetkGettext('Fresh readiness') : pvetkGettext('Reload required'))));
+            ['boot', 'repair', 'install_mlxup', 'firmware'].forEach(function (action) {
+                panel.down('#' + action).setDisabled(state.busy || !permitted(action));
+            });
+            panel.down('#reload').setDisabled(state.busy);
+            if (alive(editor)) {
+                editor.down('#review').setDisabled(state.busy || !permitted('boot')
+                    || !editor.down('form').getForm().isValid());
+                editor.down('#refresh').setDisabled(state.busy);
+                editor.down('#recommended').setDisabled(state.busy || !permitted('boot'));
+                editor.down('[name=cmdline]').setReadOnly(state.busy);
+                editor.down('#scope').update(context.html);
+            }
+        }
+        function invalidate(error) {
+            state.loaded = false; state.busy = false;
+            update(pvetkGettext('Check Jobs and reload before another action'));
+            S.msgAlert(pvetkGettext('Host operation'), encode(node) + ': ' + S.errorText(error));
+        }
+        function valid(dto) {
+            var actions = ['boot', 'repair', 'install_mlxup', 'firmware'];
+            return dto && dto.schema === 1 && dto.node === node && dto.read_only === true
+                && dto.execution_rechecks_permissions === true && dto.actions
+                && actions.every(function (a) { return typeof dto.actions[a] === 'boolean'; })
+                && dto.report && dto.report.boot && typeof dto.report.boot.supported === 'boolean'
+                && ['configured_cmdline', 'config_file', 'bootloader', 'active_cmdline'].every(function (a) {
+                    return typeof dto.report.boot[a] === 'string';
+                }) && Array.isArray(dto.report.boot.recommended_params)
+                && dto.report.boot.recommended_params.every(function (x) { return typeof x === 'string'; })
+                && ['missing_packages', 'missing_modules', 'missing_iommu_params'].every(function (a) {
+                    return Array.isArray(dto.report[a]) && dto.report[a].every(function (x) { return typeof x === 'string'; });
+                }) && Array.isArray(dto.report.firmware) && dto.report.firmware.every(function (x) {
+                    return x && ['device', 'current', 'available', 'device_type'].every(function (key) { return typeof x[key] === 'string'; });
+                }) && typeof dto.report.firmware_update_supported === 'boolean';
+        }
+        function reload() {
+            if (!alive(panel) || state.busy) { return Promise.resolve(false); }
+            var generation = ++state.generation, started = performance.now();
+            state.loaded = false; state.busy = true; update();
+            return S.api.get(node, '/preflight/readiness').then(function (result) {
+                if (!alive(panel) || generation !== state.generation) { return false; }
+                if (!valid(result.data)) { throw new Error(pvetkGettext('Invalid readiness response')); }
+                state.snapshot = result.data; state.sampled = started; state.loaded = true;
+                panel.down('#report').update(render(result.data.report));
+                if (alive(editor)) { editor.down('#baseline').setValue(encode(result.data.report.boot.configured_cmdline)); }
+                return fresh();
+            }).catch(function (error) {
+                if (alive(panel) && generation === state.generation) {
+                    state.loaded = false;
+                    panel.down('#report').update('<p>' + encode(S.errorText(error)) + '</p>');
+                }
+                return false;
+            }).finally(function () {
+                if (alive(panel) && generation === state.generation) { state.busy = false; update(); }
+            });
+        }
+        function openBoot() {
+            if (state.busy || alive(editor)) { return; }
+            reload().then(function (ok) {
+                if (!alive(panel) || !ok || !permitted('boot')) { return; }
+                var boot = state.snapshot.report.boot;
+                editor = Ext.create('Ext.window.Window', {
+                    title: pvetkGettext('Boot / IOMMU parameters') + ' · ' + node,
+                    modal: true, width: 760, maxHeight: Math.max(300, Ext.getBody().getViewSize().height - 40),
+                    layout: 'fit', scrollable: true,
+                    items: [{xtype: 'form', bodyPadding: 12, defaults: {anchor: '100%', labelWidth: 150}, items: [
+                        {xtype: 'component', itemId: 'scope', ariaRole: 'status',
+                            autoEl: {tag: 'div', role: 'status', 'aria-live': 'polite'}},
+                        {xtype: 'displayfield', fieldLabel: pvetkGettext('Bootloader'), value: encode(boot.bootloader)},
+                        {xtype: 'displayfield', fieldLabel: pvetkGettext('Configuration'), value: encode(boot.config_file)},
+                        {xtype: 'displayfield', itemId: 'baseline', fieldLabel: pvetkGettext('Configured baseline'), value: encode(boot.configured_cmdline)},
+                        {xtype: 'textarea', name: 'cmdline', fieldLabel: pvetkGettext('Boot parameters'),
+                            value: boot.configured_cmdline, allowBlank: false, grow: true,
+                            listeners: {change: function () { update(); }}},
+                        {xtype: 'displayfield', fieldLabel: pvetkGettext('Running kernel'), value: encode(boot.active_cmdline)}
+                    ]}], buttons: [
+                        {text: pvetkGettext('Reload'), itemId: 'refresh', handler: reload},
+                        {text: pvetkGettext('Use recommended IOMMU'), itemId: 'recommended', handler: function () {
+                            if (!state.busy && permitted('boot')) {
+                                var field = editor.down('[name=cmdline]');
+                                field.setValue(mergeRecommended(field.getValue(), state.snapshot.report.boot.recommended_params));
+                            }
+                        }},
+                        {text: pvetkGettext('Review and apply'), itemId: 'review', handler: function () {
+                            prepare('boot', editor.down('[name=cmdline]').getValue(), editor);
+                        }},
+                        {text: pvetkGettext('Cancel'), handler: function () { editor.close(); }}
+                    ], listeners: {destroy: function () {
+                        state.generation++;
+                        if (pollCancel) { pollCancel(); pollCancel = null; }
+                        state.busy = false; state.loaded = false; editor = null; update();
+                    }}
+                });
+                editor.show(); update(); editor.center();
+            });
+        }
+        function planValid(action, planned, cmdline) {
+            if (!planned || planned.schema !== 1 || planned.node !== node
+                || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '')
+                || !Number.isInteger(planned.confirm_expires) || planned.confirm_expires <= Date.now() / 1000) { return false; }
+            var data = planned.data, report = state.snapshot.report;
+            if (!data) { return false; }
+            if (action === 'boot') {
+                return data.config_file === report.boot.config_file && data.bootloader === report.boot.bootloader
+                    && data.before_cmdline === String(report.boot.configured_cmdline).trim().split(/\s+/).join(' ')
+                    && data.after_cmdline === String(cmdline).trim().split(/\s+/).join(' ')
+                    && typeof data.reboot_required === 'boolean' && Array.isArray(data.added) && Array.isArray(data.removed);
+            }
+            if (action === 'firmware') {
+                return data.tool === report.firmware_tool && data.online === true && data.reboot_required === true
+                    && JSON.stringify(data.devices) === JSON.stringify(report.firmware);
+            }
+            return data.node === node && data.runtime_restore === false
+                && JSON.stringify(data.boot) === JSON.stringify(report.boot)
+                && ['missing_packages', 'missing_modules', 'missing_iommu_params'].every(function (key) {
+                    return JSON.stringify(data[key]) === JSON.stringify(report[key]);
+                }) && data.cpu_vendor === report.cpu_vendor;
+        }
+        function description(action, planned) {
+            var data = planned && planned.data;
+            var prefix = '<b>' + encode(pvetkGettext('Node')) + ': ' + encode(node) + '</b><br>';
+            if (action === 'boot') {
+                return prefix + encode(data.config_file) + '<br><code>' + encode(data.before_cmdline)
+                    + ' → ' + encode(data.after_cmdline) + '</code><br>'
+                    + encode(pvetkGettext('Boot configuration will be backed up and changed. Reboot required.'));
+            }
+            if (action === 'firmware') {
+                return prefix + encode(data.tool) + '<br>' + data.devices.map(function (device) {
+                    return encode(device.device + ': ' + device.current + ' → ' + device.available);
+                }).join('<br>') + '<br>' + encode(pvetkGettext('Downloads and flashes NVIDIA firmware. Reboot or power cycle may be required. Firmware rollback is manual.'));
+            }
+            if (action === 'install_mlxup') {
+                return prefix + encode(pvetkGettext('Download and install the NVIDIA mlxup utility on this node.'));
+            }
+            return prefix + encode(pvetkGettext('Repair packages, boot parameters and modules. Restore persisted VFs separately from Adapters. A reboot may be required.'))
+                + '<br>' + encode(data.missing_packages.join(', ')) + '<br>' + encode(data.missing_modules.join(', '))
+                + '<br>' + encode(data.missing_iommu_params.join(', '));
+        }
+        function prepare(action, cmdline, owner) {
+            if (!alive(panel) || state.busy || !permitted(action)) { update(); return; }
+            state.busy = true; update();
+            var generation = state.generation, started = performance.now();
+            var route = {boot: '/boot/plan', firmware: '/firmware/update/plan', repair: '/preflight/repair/plan'}[action];
+            var promise = route ? S.api.post(node, route, action === 'boot' ? {cmdline: cmdline} : {}) : Promise.resolve(null);
+            promise.then(function (planned) {
+                if (!alive(panel) || generation !== state.generation || (owner && !alive(owner))) { return; }
+                if (!fresh() || (route && !planValid(action, planned, cmdline))) {
+                    throw new Error(pvetkGettext('State changed. Reload and review a new plan.'));
+                }
+                if (action === 'boot' && !planned.data.reboot_required) { state.busy = false; update(); return; }
+                var answered = false;
+                S.msgConfirm(pvetkGettext('Review host operation'), description(action, planned), function (choice) {
+                    if (answered) { return; } answered = true;
+                    if (!alive(panel) || generation !== state.generation || (owner && !alive(owner))) { return; }
+                    if (choice !== 'yes') { state.busy = false; update(); return; }
+                    if (!fresh() || performance.now() - started >= 15000 || !permitted(action)
+                        || (planned && planned.confirm_expires <= Date.now() / 1000)) {
+                        invalidate(new Error(pvetkGettext('State changed. Reload and review a new plan.'))); return;
+                    }
+                    apply(action, cmdline, planned, generation, owner);
+                });
+            }).catch(function (error) {
+                if (alive(panel) && generation === state.generation) { invalidate(error); }
+            });
+        }
+        function apply(action, cmdline, planned, generation, owner) {
+            var route = {boot: '/boot/apply', firmware: '/firmware/update/apply',
+                repair: '/preflight/repair/apply', install_mlxup: '/firmware/install-mlxup'}[action];
+            var body = planned ? {confirm_token: planned.confirm_token} : {};
+            if (action === 'boot') { body.cmdline = cmdline; }
+            S.api.post(node, route, body).then(function (result) {
+                if (!alive(panel) || generation !== state.generation) { return; }
+                var job = result.data;
+                if (!job || !/^[a-f0-9]{32}$/.test(job.id || '')) { throw new Error(pvetkGettext('Invalid task response')); }
+                pollCancel = S.pollJob(node, job.id, function (finished) {
+                    if (!alive(panel) || generation !== state.generation) { return; }
+                    pollCancel = null;
+                    if (finished.state !== 'success' || (finished.result && finished.result.ok === false)) {
+                        invalidate(new Error(finished.error || pvetkGettext('Host operation failed'))); return;
+                    }
+                    state.busy = false;
+                    if (owner && alive(owner)) { owner.close(); }
+                    reload();
+                    S.msgAlert(pvetkGettext('Host operation'), encode(node) + ': ' + encode(pvetkGettext('Completed. Review reboot requirements in readiness.')));
+                }, function (error) {
+                    if (alive(panel) && generation === state.generation) { pollCancel = null; invalidate(error); }
+                });
+            }).catch(function (error) {
+                if (alive(panel) && generation === state.generation) { invalidate(error); }
+            });
+        }
+        panel.on('afterrender', function () {
+            reload(); timer = Ext.TaskManager.start({interval: 1000, run: function () { update(); }});
+        });
+        panel.on('destroy', function () {
+            state.generation++;
+            if (timer) { Ext.TaskManager.stop(timer); }
+            if (pollCancel) { pollCancel(); }
+            if (alive(editor)) { editor.close(); }
+        });
+        panel.hostPreflight = {state: state, reload: reload, update: update, openBoot: openBoot,
+            prepare: prepare, editor: function () { return editor; }};
+        return panel;
+    }
+
+    S.views.preflight = {
+        itemId: 'sriov-preflight', text: pvetkGettext('Preflight / Firmware'),
+        iconCls: 'fa fa-check-circle', factory: factory
+    };
+}());
+/* Audit-friendly job status view. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function factory(node) {
+        var generation = 0;
+        function encode(value) { return Ext.String.htmlEncode(String(value === undefined || value === null || value === '' ? pvetkGettext('Unknown') : value)); }
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['id', 'kind', 'actor', 'state', 'created_at', 'updated_at']
+        });
+        var grid = Ext.create('Ext.grid.Panel', {
+            border: false,
+            title: pvetkGettext('My reported change jobs') + ' — ' + encode(node),
+            viewConfig: {emptyText: pvetkGettext('No jobs reported by this query'), deferEmptyText: false},
+            store: store,
+            columns: [
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 90, renderer: encode },
+                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 150, renderer: encode },
+                { text: pvetkGettext('User'), dataIndex: 'actor', width: 150, renderer: encode },
+                { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 210, renderer: encode },
+                { text: pvetkGettext('Updated'), dataIndex: 'updated_at', flex: 1, renderer: encode }
+            ],
+            tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
+        });
+        function reload() {
+            var request = ++generation;
+            store.removeAll(); grid.setLoading(true);
+            S.api.get(node, '/jobs').then(function (result) {
+                if (grid.destroyed || request !== generation) { return; }
+                if (!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(row => !row || typeof row !== 'object' || Array.isArray(row))) { throw Error(pvetkGettext('Invalid server response')); }
+                store.loadData(result.data);
+            }).catch(function (error) {
+                if (!grid.destroyed && request === generation) { S.msgAlert(pvetkGettext('Change jobs unavailable'), S.errorText(error)); }
+            }).finally(function () {
+                if (!grid.destroyed && request === generation) { grid.setLoading(false); }
+            });
+        }
+        grid.on('afterrender', reload);
+        return grid;
+    }
+
+    S.views.jobs = {
+        itemId: 'sriov-jobs',
+        text: pvetkGettext('Change jobs'),
+        iconCls: 'fa fa-tasks',
+        factory: factory
+    };
+})();
+/* Retired: diagnostics are available through the Core native journal view. */
+/* Reviewed restoration of retained host configuration snapshots. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV;
+    function encode(value) { return Ext.String.htmlEncode(String(value === undefined ? '' : value)); }
+    function factory(node) {
+        var state = {generation: 0, busy: false, loaded: false, sampled: 0, allowed: false};
+        var observer = null, timer;
+        var store = Ext.create('Ext.data.Store', {fields: ['id', 'created_at', 'reason', 'actor'], sorters: [{property: 'created_at', direction: 'DESC'}]});
+        var context = Ext.create('Ext.Component', {padding: 10, ariaRole: 'status', autoEl: {tag: 'div', role: 'status', 'aria-live': 'polite'}});
+        var grid = Ext.create('Ext.grid.Panel', {border: false, store: store, flex: 1,
+            viewConfig: {emptyText: pvetkGettext('No retained backups'), deferEmptyText: false},
+            columns: [
+                {text: pvetkGettext('Created'), dataIndex: 'created_at', width: 220, renderer: encode},
+                {text: pvetkGettext('Reason'), dataIndex: 'reason', width: 200, renderer: encode},
+                {text: pvetkGettext('User'), dataIndex: 'actor', width: 160, renderer: encode},
+                {text: pvetkGettext('Backup ID'), dataIndex: 'id', flex: 1, minWidth: 220, renderer: encode}
+            ]});
+        var panel = Ext.create('Ext.panel.Panel', {border: false, layout: {type: 'vbox', align: 'stretch'}, items: [context,grid],
+            tbar: {enableOverflow: true, items: [
+                {text: pvetkGettext('Reload'), itemId: 'reload', iconCls: 'fa fa-refresh', handler: reload},
+                {text: pvetkGettext('Restore selected'), itemId: 'restore', disabled: true, iconCls: 'fa fa-undo', handler: restore}
+            ]}});
+        function live(generation) { return !panel.destroyed && generation === state.generation; }
+        function fresh() { return state.loaded && performance.now() - state.sampled < 15000; }
+        function selected() { return grid.getSelectionModel().getSelection()[0]; }
+        function update(message) {
+            if (panel.destroyed) { return; }
+            panel.down('#reload').setDisabled(state.busy);
+            panel.down('#restore').setDisabled(state.busy || !fresh() || !state.allowed || !selected());
+            grid.setDisabled(state.busy);
+            context.update('<b>' + encode(pvetkGettext('Node')) + ': ' + encode(node) + '</b> · '
+                + encode(message || (state.busy ? pvetkGettext('Operation in progress') : fresh() ? pvetkGettext('Fresh readiness') : pvetkGettext('Reload required')))
+                + (state.recovery ? '<br>' + encode(pvetkGettext('Manual recovery is required. Review retained original files and recovery status before restoring. Restoration does not reboot the node.')) : '')); 
+        }
+        function invalidate(error) {
+            state.loaded = false; state.allowed = false; state.busy = false;
+            update(pvetkGettext('Check Jobs and reload before another action'));
+            S.msgAlert(pvetkGettext('Restore SR-IOV configuration'), encode(node) + ': ' + encode(S.errorText(error)));
+        }
+        function envelope(data) {
+            return data && data.schema === 1 && data.node === node && data.read_only === true
+                && data.execution_rechecks_permissions === true && data.actions && typeof data.actions.restore === 'boolean';
+        }
+        function validScope(scope,id) {
+            return scope && scope.backup_id === id && /^[a-f0-9]{64}$/.test(scope.snapshot_sha256 || '')
+                && /^[a-f0-9]{64}$/.test(scope.current_sha256 || '') && typeof scope.config_restore === 'boolean'
+                && typeof scope.reboot_required === 'boolean' && Array.isArray(scope.files)
+                && scope.files.every(function (p) { return ['/etc/default/grub', '/etc/kernel/cmdline', '/etc/modules'].indexOf(p) >= 0; });
+        }
+        function reload() {
+            if (panel.destroyed || state.busy) { return; }
+            var generation = ++state.generation, started = performance.now();
+            state.loaded = false; state.allowed = false; state.busy = true; update();
+            S.api.get(node, '/backups/readiness').then(function (result) {
+                if (!live(generation)) { return; }
+                var data = result.data, ids = {};
+                if (!envelope(data) || typeof data.recovery_required !== 'boolean' || !Array.isArray(data.rows)
+                    || data.rows.some(function (row) {
+                        if (!row || !/^[0-9TZabcdefghijklmnopqrstuvwxyz-]+$/.test(row.id || '') || ids[row.id]
+                            || ['created_at','reason','actor'].some(function (key) { return typeof row[key] !== 'string'; })) { return true; }
+                        ids[row.id] = true; return false;
+                    })) { throw new Error(pvetkGettext('Invalid readiness response')); }
+                store.loadData(data.rows); state.loaded = true; state.sampled = started; state.allowed = data.actions.restore;
+                state.recovery = data.recovery_required;
+            }).catch(function (error) { if (live(generation)) { store.removeAll(); invalidate(error); } })
+                .finally(function () { if (live(generation)) { state.busy = false; update(); } });
+        }
+        function restore() {
+            var record = selected();
+            if (panel.destroyed || state.busy || !fresh() || !state.allowed || !record) { update(); return; }
+            var id = record.get('id'), generation = state.generation, started = performance.now(), scope;
+            state.busy = true; update();
+            S.api.get(node, '/backups/' + encodeURIComponent(id) + '/readiness').then(function (result) {
+                if (!live(generation)) { return; }
+                var data = result.data;
+                if (!envelope(data) || data.actions.restore !== true || !validScope(data.scope,id) || !fresh()) {
+                    throw new Error(pvetkGettext('State changed. Reload and review a new plan.'));
+                }
+                scope = data.scope;
+                return S.api.post(node, '/backups/restore/plan', {backup_id: id});
+            }).then(function (planned) {
+                if (!live(generation) || !scope) { return; }
+                if (!planned || planned.node !== node || planned.schema !== 1 || !fresh()
+                    || performance.now() - started >= 15000 || JSON.stringify(planned.data) !== JSON.stringify(scope)
+                    || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '') || !Number.isInteger(planned.confirm_expires)
+                    || planned.confirm_expires <= Date.now()/1000) { throw new Error(pvetkGettext('State changed. Reload and review a new plan.')); }
+                var answered = false;
+                S.msgConfirm(pvetkGettext('Restore SR-IOV configuration'), '<b>' + encode(pvetkGettext('Node')) + ': ' + encode(node)
+                    + '</b><br>' + encode(pvetkGettext('Backup ID')) + ': ' + encode(id) + '<br>' + scope.files.map(encode).join('<br>')
+                    + '<br>' + encode(pvetkGettext('Replaces saved SR-IOV and boot configuration. Bootloader and initramfs may be rebuilt. Review the result before rebooting. Original files are retained for rollback on failure.')),
+                    function (answer) {
+                        if (answered) { return; } answered = true;
+                        if (!live(generation)) { return; }
+                        if (answer !== 'yes') { state.busy = false; update(); return; }
+                        if (!fresh() || performance.now()-started >= 15000 || planned.confirm_expires <= Date.now()/1000
+                            || !selected() || selected().get('id') !== id) {
+                            invalidate(new Error(pvetkGettext('State changed. Reload and review a new plan.'))); return;
+                        }
+                        S.api.post(node, '/backups/restore/apply', {backup_id: id, confirm_token: planned.confirm_token}).then(function (result) {
+                            if (!live(generation)) { return; }
+                            var job = result.data;
+                            if (!job || !/^[a-f0-9]{32}$/.test(job.id || '')) { throw new Error(pvetkGettext('Invalid task response')); }
+                            observer = S.pollJob(node, job.id, function (finished) {
+                                if (!live(generation)) { return; } observer = null;
+                                if (finished.state !== 'success' || finished.result && finished.result.ok === false) {
+                                    invalidate(new Error(finished.error || pvetkGettext('Host operation failed'))); return;
+                                }
+                                state.busy = false; reload();
+                                S.msgAlert(pvetkGettext('Restore SR-IOV configuration'), encode(node) + ': ' + encode(pvetkGettext('Completed. Review reboot requirements in readiness.')));
+                            }, function (error) { if (live(generation)) { observer = null; invalidate(error); } });
+                        }).catch(function (error) { if (live(generation)) { invalidate(error); } });
+                    });
+            }).catch(function (error) { if (live(generation)) { invalidate(error); } });
+        }
+        grid.getSelectionModel().on('selectionchange', function () { update(); });
+        panel.on('afterrender', function () { reload(); timer = Ext.TaskManager.start({interval:1000,run:function () { update(); }}); });
+        panel.on('destroy', function () { state.generation++; if(timer)Ext.TaskManager.stop(timer); if(observer)observer(); });
+        panel.backups = {state:state,store:store,grid:grid,reload:reload,restore:restore,update:update};
+        return panel;
+    }
+    S.views.backups = {itemId:'sriov-backups',text:pvetkGettext('Backups / Rollback'),iconCls:'fa fa-history',factory:factory};
+}());
+/* Retired: diagnostics are available through the Core native journal view. */
+/* Group related SR-IOV views into compact native Proxmox tab pages. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var S = window.SRIOV;
+
+    function childTab(node, key, title) {
+        var view = S.views[key];
+        function load(tab) {
+            if (tab.destroyed || tab.destroying || tab.sriovViewLoaded) { return; }
+            tab.sriovViewLoaded = true;
+            var content;
+            try {
+                content = view && view.factory
+                    ? view.factory(node)
+                    : S.errorPanel('SR-IOV view is unavailable: ' + key);
+            } catch (e) {
+                content = S.errorPanel(S.errorText(e));
+            }
+            if (!tab.destroyed && !tab.destroying) { tab.add(content); }
+        }
+        return {
+            xtype: 'panel',
+            title: title || (view && view.text) || key,
+            iconCls: view && view.iconCls,
+            border: false,
+            layout: 'fit',
+            listeners: {activate: load, afterrender: load},
+        };
+    }
+
+    function groupedFactory(tabs) {
+        return function (node) {
+            return Ext.create('Ext.tab.Panel', {
+                border: false,
+                plain: true,
+                deferredRender: true,
+                activeTab: 0,
+                items: tabs.map(function (tab) {
+                    return childTab(node, tab.key, tab.title);
+                })
+            });
+        };
+    }
+
+    S.views.summary = {
+        itemId: 'sriov-summary',
+        text: pvetkGettext('SR-IOV observations'),
+        iconCls: 'fa fa-dashboard',
+        factory: groupedFactory([
+            { key: 'overview', title: pvetkGettext('Node') },
+            { key: 'cluster', title: pvetkGettext('Cluster') }
+        ])
+    };
+
+    S.views.hardware = {
+        itemId: 'sriov-hardware',
+        text: pvetkGettext('Hardware & assignments'),
+        iconCls: 'fa fa-sitemap',
+        factory: groupedFactory([
+            { key: 'adapters', title: pvetkGettext('Adapters') },
+            { key: 'cards', title: pvetkGettext('Card inventory') },
+            { key: 'vfusage', title: pvetkGettext('VF assignment observations') }
+        ])
+    };
+
+    S.views.healthfirmware = {
+        itemId: 'sriov-health-firmware',
+        text: pvetkGettext('Readiness & firmware'),
+        iconCls: 'fa fa-heartbeat',
+        factory: groupedFactory([
+            { key: 'health', title: pvetkGettext('Health Check') },
+            { key: 'preflight', title: pvetkGettext('Preflight / Firmware') }
+        ])
+    };
+
+    S.views.operations = {
+        itemId: 'sriov-operations',
+        text: pvetkGettext('Change management'),
+        iconCls: 'fa fa-tasks',
+        factory: groupedFactory([
+            { key: 'jobs', title: pvetkGettext('Change jobs') },
+            { key: 'backups', title: pvetkGettext('Backups / Rollback') }
+        ])
+    };
+
+})();
+
+(function(){'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+var R=window.SRIOV;if(!R){return;}try{R.installVmMenu('vmsriov');}catch(e){R.warn('VM SR-IOV integration disabled: '+R.errorText(e));}
+function tab(node,key){var v=R.views[key];var c=v.factory(node);c.title=v.text;c.iconCls=v.iconCls;c.itemId='suite-'+v.itemId;return c;}
+if(window.PVEToolkit){window.PVEToolkit.registerModule({id:'sriov',title: pvetkGettext('SR-IOV'),iconCls:'fa fa-sitemap',order:30,description:'NIC SR-IOV, VFs, firmware, health and VM assignments.',makeConfig:function(node){return {xtype:'tabpanel',border:false,activeTab:0,items:[tab(node,'summary'),tab(node,'hardware'),tab(node,'healthfirmware'),tab(node,'operations')]};}});}}());
+
+
+
+/* PVE_TOOLKIT GENERATED VIRTUAL NVME BEGIN */
+/* source SHA256: 074d83b15d5e905be449ebcc156725a01d64c70b92254447dd8c6f8f6c05927e */
+window.PVEToolkitVirtualNVMe = window.PVEToolkitVirtualNVMe || {};
+window.PVEToolkitVirtualNVMe.packageVersion = "0.1.0-1+pve9";
+window.PVEToolkitVirtualNVMe.version = "0.1.0";
+/* PVE Virtual NVMe Manager - Proxmox UI integration core. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var V = window.PVEToolkitVirtualNVMe = window.PVEToolkitVirtualNVMe || {};
+    V.version = V.version || '0.1.0';
+
+    V.nodePanel = function (node) {
+        return {xtype:'panel',border:false,bodyPadding:20,items:[{
+            xtype:'component',itemId:'versionInfo',cls:'vnvme-status-box vnvme-status-info',
+            html:'<b>PVE Virtual NVMe Manager</b> · package '+V.escape(V.packageVersion||V.version)+' · API loading...',
+            listeners:{afterrender:function(cmp){
+                function show(suffix){if(!cmp.destroyed&&!cmp.destroying){cmp.update('<b>PVE Virtual NVMe Manager</b> · package '+V.escape(V.packageVersion||V.version)+suffix);}}
+                V.request({url:V.apiBase(node),method:'GET',
+                    success:function(response){var meta=response.result.data||{},api=meta.api_version||meta.version||'?',engine=meta.engine_version||'?';
+                        show(' · API '+V.escape(api)+' · engine '+V.escape(engine)+((api!==V.version||engine!==V.version)?' · <span class="vnvme-status-inline vnvme-status-error">version mismatch</span>':''));},
+                    failure:function(response){show(V.isPluginMissing(response)?' · not installed on node '+V.escape(node):' · API unavailable');}
+                });
+            }}
+        },{xtype:'component',html:'<div class="pvetk-suite-page"><h2>Virtual NVMe</h2><p>Node: <b>'+V.escape(node)+'</b></p><p>Open a QEMU VM and select <b>Virtual NVMe</b> to manage its devices.</p></div>'}]};
+    };
+
+    V.warn = function (message) {
+        if (window.console && console.warn) {
+            console.warn('[Virtual NVMe] ' + message);
+        }
+    };
+
+    V.errorText = function (response) {
+        return response && response.htmlStatus ? response.htmlStatus : 'Unknown error';
+    };
+
+    V.apiBase = function (node) {
+        return '/nodes/' + encodeURIComponent(node) + '/scan/virtual-nvme';
+    };
+
+    V.apiUrl = function (node, action) {
+        return V.apiBase(node) + '/' + action;
+    };
+
+    V.showTask = function (upid, callback) {
+        var viewer = Ext.create('Proxmox.window.TaskViewer', { upid: upid });
+        if (callback) {
+            viewer.on('destroy', callback);
+        }
+        viewer.show();
+    };
+
+    V.watchTask = function (upid, callback) {
+        var task = Proxmox.Utils.parse_task_upid(upid);
+        var attempts = 0;
+        var maxAttempts = 600;
+        var poll = function () {
+            attempts += 1;
+            V.request({
+                url: '/nodes/' + encodeURIComponent(task.node) + '/tasks/' +
+                    encodeURIComponent(upid) + '/status',
+                method: 'GET',
+                success: function (response) {
+                    var data = response.result.data || {};
+                    if (data.status === 'stopped') {
+                        callback(data.exitstatus === 'OK', data);
+                        return;
+                    }
+                    if (attempts < maxAttempts) {
+                        Ext.defer(poll, 1000);
+                    } else {
+                        callback(false, { exitstatus: 'Task status timeout' });
+                    }
+                },
+                failure: function () {
+                    if (attempts < maxAttempts) {
+                        Ext.defer(poll, 1000);
+                    } else {
+                        callback(false, { exitstatus: 'Task status unavailable' });
+                    }
+                }
+            });
+        };
+        poll();
+    };
+
+    V.isPluginMissing = function (response) {
+        var status = response && (response.status ||
+            (response.response && response.response.status));
+        var text = V.errorText(response);
+        return status === 404 || status === 501 ||
+            /(?:^|\b)(?:404|501)(?:\b|:).*?(?:method|not implemented|not found)/i.test(text) ||
+            /method .*?(?:not implemented|not found)/i.test(text);
+    };
+
+    V.formatBytes = function (bytes) {
+        var value = Number(bytes || 0);
+        var units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+        var index = 0;
+        while (value >= 1024 && index < units.length - 1) {
+            value /= 1024;
+            index += 1;
+        }
+        return (index === 0 ? value.toFixed(0) : value.toFixed(2)) + ' ' + units[index];
+    };
+
+    V.mutationFields = {
+        'create-unused': [
+            'storage', 'size_gib', 'attach', 'nvme_index', 'serial', 'nsid',
+            'eui64', 'format', 'cache', 'aio', 'logical_block_size',
+            'physical_block_size', 'max_ioqpairs', 'msix_qsize', 'mdts',
+            'use_intel_id', 'ocp', 'ms', 'mset', 'pi', 'pil', 'pif'
+        ],
+        attach: [
+            'slot', 'nvme_index', 'serial', 'nsid', 'eui64', 'format', 'cache',
+            'aio', 'logical_block_size', 'physical_block_size', 'max_ioqpairs',
+            'msix_qsize', 'mdts', 'use_intel_id', 'ocp', 'ms', 'mset', 'pi', 'pil', 'pif'
+        ],
+        detach: ['index', 'slot', 'delete_backing'],
+        'set-params': [
+            'index', 'serial', 'nsid', 'eui64', 'format', 'cache', 'aio',
+            'logical_block_size', 'physical_block_size', 'max_ioqpairs',
+            'msix_qsize', 'mdts', 'use_intel_id', 'ocp', 'ms', 'mset', 'pi', 'pil', 'pif'
+        ],
+        repair: [],
+        activate: [],
+        'move-storage': ['target_storage', 'index', 'include_standard'],
+        'migrate-node': ['target_node', 'target_storage']
+    };
+
+    V.approvedMutationParams = function (action, params) {
+        var allowed = V.mutationFields[action] || [];
+        var clean = {};
+        allowed.forEach(function (name) {
+            var value = (params || {})[name];
+            if (value !== undefined && value !== null && value !== '') {
+                clean[name] = value;
+            }
+        });
+        return clean;
+    };
+
+    V.request = function (cfg) {
+        Proxmox.Utils.API2Request(cfg);
+    };
+
+    V.compactParams = function (params) {
+        var clean = {};
+        Ext.Object.each(params || {}, function (name, value) {
+            if (value === undefined || value === null || value === '') {
+                return;
+            }
+            clean[name] = value;
+        });
+        return clean;
+    };
+
+    V.escape = function (value) {
+        return Ext.String.htmlEncode(String(value === undefined ? '' : value));
+    };
+
+    V.statusClass = function (status) {
+        if (status === 'ok' || status === 'success') {
+            return 'vnvme-status-success';
+        }
+        if (status === 'warning') {
+            return 'vnvme-status-warning';
+        }
+        if (status === 'error' || status === 'failed') {
+            return 'vnvme-status-error';
+        }
+        if (status === 'loading') {
+            return 'vnvme-status-loading';
+        }
+        return 'vnvme-status-info';
+    };
+
+    V.statusHtml = function (status) {
+        var icon = status === 'ok' ? 'check' : (status === 'warning' ? 'warning' : 'times');
+        return '<span class="vnvme-status-inline ' + V.statusClass(status) + '">' +
+            '<i class="fa fa-' + icon + '"></i> ' + V.escape(status || 'unknown') +
+            '</span>';
+    };
+
+    V.resultHtml = function (result) {
+        var data = result && result.data ? result.data : [];
+        var lines = [];
+        if (!Ext.isArray(data)) {
+            return '<pre class="vnvme-pre">' +
+                V.escape(JSON.stringify(result, null, 2)) + '</pre>';
+        }
+        data.forEach(function (item) {
+            lines.push(
+                '<div class="vnvme-result-row ' + V.statusClass(item.status) + '">' +
+                V.statusHtml(item.status) + ' &mdash; ' + V.escape(item.message) + '</div>'
+            );
+        });
+        return lines.join('') || '<div class="vnvme-status-muted">No issues found.</div>';
+    };
+
+    V.injectVmTab = function (panel) {
+        var root;
+        if (!panel.store || !panel.savedItems) {
+            throw new Error('PVE config panel internals unavailable');
+        }
+        root = panel.store.getRoot();
+        if (root.findChild('id', 'virtual-nvme', true)) {
+            return;
+        }
+        panel.savedItems['virtual-nvme'] = {
+            xtype: 'pvetkVirtualNvmeView',
+            title: pvetkGettext('Virtual NVMe'),
+            itemId: 'virtual-nvme',
+            iconCls: 'fa fa-hdd-o'
+        };
+        root.appendChild(Ext.create('Ext.data.TreeModel', {
+            id: 'virtual-nvme',
+            text: pvetkGettext('Virtual NVMe'),
+            iconCls: 'fa fa-hdd-o',
+            leaf: true
+        }));
+    };
+
+    V.installVmTab = function () {
+        var proto;
+        var original;
+        if (!window.PVE || !PVE.qemu || !PVE.qemu.Config || !PVE.qemu.Config.prototype) {
+            throw new Error('PVE.qemu.Config unavailable');
+        }
+        proto = PVE.qemu.Config.prototype;
+        if (proto.virtualNvmePatched) {
+            return;
+        }
+        original = proto.initComponent;
+        proto.initComponent = function () {
+            original.apply(this, arguments);
+            try {
+                V.injectVmTab(this);
+            } catch (error) {
+                V.warn('VM tab injection failed: ' + error.message);
+            }
+        };
+        proto.virtualNvmePatched = true;
+    };
+}());
+/* PVE Virtual NVMe Manager - VM tab and dialogs. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var V = window.PVEToolkitVirtualNVMe;
+
+    function boolValue(value) {
+        return value ? 1 : 0;
+    }
+
+    function layoutPayload(response, vmid) {
+        var result = response && response.result && response.result.data;
+        var payload = result && result.data;
+        if (!result || result.status !== 'ok' || result.action !== 'layout' || String(result.vmid) !== String(vmid)
+            || !payload || ['running', 'stopped', 'paused', 'unknown'].indexOf(payload.status) < 0
+            || !Array.isArray(payload.devices) || payload.devices.length > 4096) { return null; }
+        var seen = new Set();
+        if (!payload.devices.every(row => {
+            if (!row || !Number.isSafeInteger(row.index) || row.index < 0 || seen.has(row.index)
+                || typeof row.linked !== 'boolean' || typeof row.path_exists !== 'boolean') { return false; }
+            seen.add(row.index); return true;
+        })) { return null; }
+        return payload;
+    }
+
+    function recoveryReport(report, vmid) {
+        return report && String(report.vmid) === String(vmid) && report.read_only === true
+            && typeof report.blocked === 'boolean' && (report.blocked || report.state === 'clear')
+            && ['running', 'stopped', 'unknown'].indexOf(report.vm_status) >= 0 ? report : null;
+    }
+
+    function observationHeader(view, status, message) {
+        var unknown = pvetkGettext('Unknown');
+        var metrics = [['VM state', status || unknown], ['Namespaces reported', view.layoutReady ? view.store.getCount() : unknown],
+            ['Operation barrier', view.isOperationStateFresh() ? (view.operationRecovery.blocked ? pvetkGettext('Blocked') : pvetkGettext('Clear')) : unknown]];
+        return '<div class="pvt-workspace-header"><div><strong>Virtual NVMe</strong><span>'
+            + V.escape(view.node) + ' · VM ' + V.escape(view.vmid) + '</span></div></div>'
+            + '<div class="pvt-workspace-metrics">' + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
+                + V.escape(pvetkGettext(row[0])) + '</span><strong>' + V.escape(row[1]) + '</strong></div>').join('') + '</div>'
+            + '<p class="pvt-workspace-freshness">' + message + '</p>';
+    }
+
+    function selectedRecord(grid) {
+        return grid.getSelectionModel().getSelection()[0] || null;
+    }
+
+    function handlePluginFailure(view, response, title) {
+        if (V.isPluginMissing(response)) {
+            if (view && view.markPluginUnavailable) {
+                view.markPluginUnavailable(response);
+            }
+            return true;
+        }
+        if (title) {
+            Ext.Msg.alert(title, V.errorText(response));
+        }
+        return false;
+    }
+
+    function taskRequest(view, action, params) {
+        var mutations = {
+            'create-unused': true,
+            attach: true,
+            detach: true,
+            'set-params': true,
+            repair: true,
+            'move-storage': true,
+            'migrate-node': true,
+            activate: true
+        };
+        if (action === 'move-storage' || action === 'migrate-node') {
+            Ext.Msg.alert('Virtual NVMe', 'Transfer held pending cluster recovery qualification.');
+            return;
+        }
+        if (mutations[action] && (view.pluginUnavailable || !view.isOperationStateFresh() || !view.operationRecovery || view.operationRecovery.blocked !== false)) {
+            view.showRecovery();
+            return;
+        }
+        if (mutations[action] && view.vmStatus !== 'stopped') {
+            Ext.Msg.alert(
+                'Virtual NVMe',
+                'Disk-changing operations are blocked while the VM is ' +
+                    V.escape(view.vmStatus || 'unknown') + '. Stop the VM first.'
+            );
+            if (view.loadVmState) {
+                view.loadVmState();
+            }
+            return;
+        }
+        V.request({
+            url: V.apiUrl(view.node, action),
+            method: 'POST',
+            params: Ext.apply({ vmid: view.vmid }, V.approvedMutationParams(action, params || {})),
+            failure: function (response) {
+                if (view && view.loadVmState) {
+                    view.loadVmState();
+                }
+                handlePluginFailure(view, response, 'Virtual NVMe');
+            },
+            success: function (response) {
+                V.showTask(response.result.data, function () {
+                    if (view && view.store && !view.destroyed && !view.destroying) {
+                        view.reloadData();
+                    }
+                });
+            }
+        });
+    }
+
+    function resultRequest(view, action, title, callback) {
+        V.request({
+            url: V.apiUrl(view.node, action),
+            method: 'GET',
+            params: { vmid: view.vmid },
+            failure: function (response) {
+                handlePluginFailure(view, response, title);
+            },
+            success: function (response) {
+                if (callback) {
+                    callback(response.result.data);
+                    return;
+                }
+                Ext.Msg.show({
+                    title: title,
+                    message: V.resultHtml(response.result.data),
+                    buttons: Ext.Msg.OK,
+                    width: 720
+                });
+            }
+        });
+    }
+
+
+    Ext.define('PVE.virtualnvme.DetachWindow', {
+        extend: 'Ext.window.Window',
+        title: pvetkGettext('Detach Virtual NVMe'),
+        modal: true,
+        width: 620,
+        bodyPadding: 12,
+
+        initComponent: function () {
+            var me = this;
+            var record = me.record;
+            var linked = !!record.get('slot');
+            var missing = record.get('path_exists') === false;
+            var description;
+
+            if (!linked && missing) {
+                description = 'The backing path no longer exists. Only the orphan Virtual NVMe QEMU arguments will be removed.';
+            } else {
+                description = 'By default only the Virtual NVMe QEMU arguments are removed. The backing PVE volume remains registered as <b>' +
+                    V.escape(record.get('slot')) + '</b>.';
+            }
+
+            me.items = [{
+                xtype: 'component',
+                html: '<div class="vnvme-dialog-lead">Detach <b>nvme' +
+                    V.escape(record.get('index')) + '</b>?</div><div>' + description + '</div>'
+            }, {
+                xtype: 'checkboxfield',
+                itemId: 'deleteBacking',
+                boxLabel: '<b>Delete backing disk permanently</b>',
+                checked: false,
+                disabled: !linked,
+                margin: '16 0 4 0'
+            }, {
+                xtype: 'component',
+                hidden: !linked,
+                cls: 'vnvme-status-box vnvme-status-error',
+                html: 'When selected, the linked volume <b>' +
+                    V.escape(record.get('volid') || '') +
+                    '</b> will be removed from storage after detach. This cannot be undone.'
+            }];
+            me.buttons = [{
+                text: pvetkGettext('Detach'),
+                iconCls: 'fa fa-unlink',
+                handler: function () { me.submit(); }
+            }, {
+                text: pvetkGettext('Cancel'),
+                handler: function () { me.close(); }
+            }];
+            PVE.virtualnvme.DetachWindow.superclass.initComponent.call(me);
+        },
+
+        submit: function () {
+            var me = this;
+            var record = me.record;
+            var removeDisk = !!me.down('#deleteBacking').getValue();
+            var run = function () {
+                me.close();
+                taskRequest(me.view, 'detach', {
+                    index: record.get('index'),
+                    slot: record.get('slot') || undefined,
+                    delete_backing: boolValue(removeDisk)
+                });
+            };
+
+            if (!removeDisk) {
+                run();
+                return;
+            }
+            Ext.Msg.confirm(
+                'Delete backing disk',
+                'Permanently delete <b>' + V.escape(record.get('volid') || '') +
+                    '</b> after detaching nvme' + V.escape(record.get('index')) + '?',
+                function (answer) {
+                    if (answer === 'yes') {
+                        run();
+                    }
+                }
+            );
+        }
+    });
+
+
+    Ext.define('PVE.virtualnvme.CreateWindow', {
+        extend: 'Ext.window.Window',
+        title: pvetkGettext('Create Virtual NVMe disk'),
+        modal: true,
+        width: 650,
+        bodyPadding: 10,
+
+        initComponent: function () {
+            var me = this;
+            me.items = [{
+                xtype: 'form',
+                itemId: 'form',
+                border: false,
+                defaults: { anchor: '100%', labelWidth: 175 },
+                items: me.formItems()
+            }];
+            me.buttons = [{
+                text: pvetkGettext('Create'),
+                iconCls: 'fa fa-plus-circle',
+                handler: function () { me.submit(); }
+            }, { text: pvetkGettext('Cancel'), handler: function () { me.close(); } }];
+            PVE.virtualnvme.CreateWindow.superclass.initComponent.call(me);
+        },
+
+        formItems: function () {
+            var me = this;
+            return [{
+                xtype: 'pveDiskStorageSelector',
+                itemId: 'diskselector',
+                nodename: me.view.node,
+                storageContent: 'images',
+                storageLabel: 'Storage',
+                autoSelect: true,
+                hideSelection: true,
+                hideFormat: false,
+                defaultSize: '32'
+            }, {
+                xtype: 'checkbox',
+                name: 'attach',
+                fieldLabel: pvetkGettext('Attach immediately'),
+                checked: true,
+                boxLabel: pvetkGettext('Create unusedN and attach it as Virtual NVMe')
+            }, {
+                xtype: 'numberfield',
+                name: 'nvme_index',
+                fieldLabel: pvetkGettext('NVMe index'),
+                emptyText: pvetkGettext('Auto'),
+                minValue: 0,
+                maxValue: 255,
+                allowBlank: true
+            }, {
+                xtype: 'combo',
+                name: 'logical_block_size',
+                fieldLabel: pvetkGettext('Logical block size'),
+                store: [[4096, '4096 B'], [512, '512 B']],
+                value: 4096,
+                editable: false,
+                forceSelection: true
+            }, {
+                xtype: 'numberfield',
+                name: 'nsid',
+                fieldLabel: pvetkGettext('Namespace ID'),
+                value: 1,
+                minValue: 1
+            }, {
+                xtype: 'textfield',
+                name: 'serial',
+                fieldLabel: pvetkGettext('Serial'),
+                emptyText: pvetkGettext('Auto')
+            }, {
+                xtype: 'fieldset',
+                title: pvetkGettext('Advanced controller options'),
+                collapsible: true,
+                collapsed: true,
+                defaults: { anchor: '100%', labelWidth: 160 },
+                items: [{
+                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: pvetkGettext('max_ioqpairs'), minValue: 1
+                }, {
+                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: pvetkGettext('msix_qsize'), minValue: 1
+                }, {
+                    xtype: 'numberfield', name: 'mdts', fieldLabel: pvetkGettext('mdts'), minValue: 0
+                }, {
+                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: pvetkGettext('use-intel-id')
+                }, {
+                    xtype: 'checkbox', name: 'ocp', fieldLabel: pvetkGettext('OCP mode')
+                }]
+            }, {
+                xtype: 'displayfield',
+                fieldLabel: pvetkGettext('Storage behavior'),
+                value: 'Allocates one ordinary PVE VM image only. It does not create, edit, or delete storage configuration. If NVMe attach fails, the new volume remains preserved as unusedN.'
+            }];
+        },
+
+        submit: function () {
+            var me = this;
+            var form = me.down('#form').getForm();
+            var values;
+            if (!form.isValid()) {
+                return;
+            }
+            values = form.getValues();
+            values.storage = values.hdstorage;
+            values.size_gib = values.disksize;
+            values.format = values.diskformat;
+            values.attach = boolValue(form.findField('attach').getValue());
+            values.use_intel_id = boolValue(form.findField('use_intel_id').getValue());
+            values.ocp = boolValue(form.findField('ocp').getValue());
+            delete values.hdstorage;
+            delete values.disksize;
+            delete values.diskformat;
+            delete values.hdimage;
+            me.close();
+            taskRequest(me.view, 'create-unused', values);
+        }
+    });
+
+    Ext.define('PVE.virtualnvme.AttachWindow', {
+        extend: 'Ext.window.Window',
+        title: pvetkGettext('Attach existing volume as NVMe'),
+        modal: true,
+        width: 620,
+        bodyPadding: 10,
+
+        initComponent: function () {
+            var me = this;
+            me.candidateStore = Ext.create('Ext.data.Store', {
+                fields: ['slot', 'volid', 'path', 'available', 'error'],
+                data: []
+            });
+            me.items = [{
+                xtype: 'form',
+                itemId: 'form',
+                border: false,
+                defaults: { anchor: '100%', labelWidth: 170 },
+                items: me.formItems()
+            }];
+            me.buttons = [{
+                text: pvetkGettext('Attach'),
+                iconCls: 'fa fa-plus',
+                handler: function () { me.submit(); }
+            }, { text: pvetkGettext('Cancel'), handler: function () { me.close(); } }];
+            PVE.virtualnvme.AttachWindow.superclass.initComponent.call(me);
+            me.on('show', function () { me.loadCandidates(); });
+        },
+
+        formItems: function () {
+            var me = this;
+            return [{
+                xtype: 'combo',
+                name: 'slot',
+                fieldLabel: pvetkGettext('Existing unused volume'),
+                store: me.candidateStore,
+                queryMode: 'local',
+                displayField: 'volid',
+                valueField: 'slot',
+                editable: false,
+                forceSelection: true,
+                allowBlank: false,
+                listConfig: {
+                    getInnerTpl: function () {
+                        return '<b>{slot}</b> - {volid}<br><small>{path}</small>';
+                    }
+                }
+            }, {
+                xtype: 'numberfield',
+                name: 'nvme_index',
+                fieldLabel: pvetkGettext('NVMe index'),
+                emptyText: pvetkGettext('Auto'),
+                minValue: 0,
+                maxValue: 255,
+                allowBlank: true
+            }, {
+                xtype: 'combo',
+                name: 'logical_block_size',
+                fieldLabel: pvetkGettext('Logical block size'),
+                store: [[4096, '4096 B'], [512, '512 B']],
+                value: 4096,
+                editable: false,
+                forceSelection: true
+            }, {
+                xtype: 'numberfield',
+                name: 'nsid',
+                fieldLabel: pvetkGettext('Namespace ID'),
+                value: 1,
+                minValue: 1
+            }, {
+                xtype: 'textfield',
+                name: 'serial',
+                fieldLabel: pvetkGettext('Serial'),
+                emptyText: pvetkGettext('Auto')
+            }, {
+                xtype: 'fieldset',
+                title: pvetkGettext('Advanced controller options'),
+                collapsible: true,
+                collapsed: true,
+                defaults: { anchor: '100%', labelWidth: 160 },
+                items: [{
+                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: pvetkGettext('max_ioqpairs'), minValue: 1
+                }, {
+                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: pvetkGettext('msix_qsize'), minValue: 1
+                }, {
+                    xtype: 'numberfield', name: 'mdts', fieldLabel: pvetkGettext('mdts'), minValue: 0
+                }, {
+                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: pvetkGettext('use-intel-id')
+                }, {
+                    xtype: 'checkbox', name: 'ocp', fieldLabel: pvetkGettext('OCP mode')
+                }]
+            }, {
+                xtype: 'displayfield',
+                fieldLabel: pvetkGettext('Storage behavior'),
+                value: 'The selected volume is not resized, moved, deleted, or reconfigured.'
+            }];
+        },
+
+        loadCandidates: function () {
+            var me = this;
+            V.request({
+                url: V.apiUrl(me.view.node, 'candidates'),
+                method: 'GET',
+                params: { vmid: me.view.vmid },
+                failure: function (response) {
+                    if (handlePluginFailure(me.view, response, null)) {
+                        me.close();
+                        return;
+                    }
+                    Ext.Msg.alert('Virtual NVMe', V.errorText(response));
+                },
+                success: function (response) {
+                    var rows = response.result.data.data || [];
+                    rows = rows.filter(function (item) { return item.available; });
+                    me.candidateStore.loadData(rows);
+                }
+            });
+        },
+
+        submit: function () {
+            var me = this;
+            var form = me.down('#form').getForm();
+            var values;
+            if (!form.isValid()) {
+                return;
+            }
+            values = form.getValues();
+            values.use_intel_id = boolValue(form.findField('use_intel_id').getValue());
+            values.ocp = boolValue(form.findField('ocp').getValue());
+            me.close();
+            taskRequest(me.view, 'attach', values);
+        }
+    });
+
+    Ext.define('PVE.virtualnvme.ParamsWindow', {
+        extend: 'Ext.window.Window',
+        title: pvetkGettext('Virtual NVMe parameters'),
+        modal: true,
+        width: 610,
+        bodyPadding: 10,
+
+        initComponent: function () {
+            var me = this;
+            var record = me.record;
+            var cp = record.get('controller_params') || {};
+            var np = record.get('namespace_params') || {};
+            me.items = [{
+                xtype: 'form',
+                itemId: 'form',
+                border: false,
+                defaults: { anchor: '100%', labelWidth: 175 },
+                items: [{
+                    xtype: 'displayfield', fieldLabel: pvetkGettext('NVMe index'), value: record.get('index')
+                }, {
+                    xtype: 'textfield', name: 'serial', fieldLabel: pvetkGettext('Serial'), value: record.get('serial')
+                }, {
+                    xtype: 'combo', name: 'logical_block_size', fieldLabel: pvetkGettext('Logical block size'),
+                    store: [[4096, '4096 B'], [512, '512 B']],
+                    value: parseInt(record.get('logical_block_size'), 10) || 512,
+                    editable: false, forceSelection: true
+                }, {
+                    xtype: 'numberfield', name: 'nsid', fieldLabel: pvetkGettext('Namespace ID'),
+                    value: parseInt(record.get('nsid'), 10) || 1, minValue: 1
+                }, {
+                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: pvetkGettext('max_ioqpairs'), value: cp.max_ioqpairs
+                }, {
+                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: pvetkGettext('msix_qsize'), value: cp.msix_qsize
+                }, {
+                    xtype: 'numberfield', name: 'mdts', fieldLabel: pvetkGettext('mdts'), value: cp.mdts
+                }, {
+                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: pvetkGettext('use-intel-id'),
+                    checked: !!record.get('use_intel_id')
+                }, {
+                    xtype: 'checkbox', name: 'ocp', fieldLabel: pvetkGettext('OCP mode'), checked: !!record.get('ocp')
+                }, {
+                    xtype: 'fieldset', title: pvetkGettext('Namespace metadata / protection'), collapsible: true,
+                    collapsed: true, defaults: { anchor: '100%', labelWidth: 160 }, items: [
+                        { xtype: 'numberfield', name: 'ms', fieldLabel: 'ms', value: np.ms },
+                        { xtype: 'numberfield', name: 'mset', fieldLabel: pvetkGettext('mset'), value: np.mset },
+                        { xtype: 'numberfield', name: 'pi', fieldLabel: 'pi', value: np.pi },
+                        { xtype: 'numberfield', name: 'pil', fieldLabel: pvetkGettext('pil'), value: np.pil },
+                        { xtype: 'numberfield', name: 'pif', fieldLabel: pvetkGettext('pif (0 or 2)'), value: np.pif }
+                    ]
+                }]
+            }];
+            me.buttons = [{
+                text: pvetkGettext('Apply'), iconCls: 'fa fa-check', handler: function () { me.submit(); }
+            }, { text: pvetkGettext('Cancel'), handler: function () { me.close(); } }];
+            PVE.virtualnvme.ParamsWindow.superclass.initComponent.call(me);
+        },
+
+        submit: function () {
+            var me = this;
+            var form = me.down('#form').getForm();
+            var values;
+            if (!form.isValid()) {
+                return;
+            }
+            values = form.getValues();
+            ['use_intel_id', 'ocp'].forEach(function (name) {
+                values[name] = boolValue(form.findField(name).getValue());
+            });
+            values.index = me.record.get('index');
+            me.close();
+            taskRequest(me.view, 'set-params', values);
+        }
+    });
+
+    Ext.define('PVE.virtualnvme.MoveStorageWindow', {
+        extend: 'Ext.window.Window',
+        title: pvetkGettext('Move VM storage'),
+        modal: true,
+        width: 560,
+        bodyPadding: 10,
+
+        initComponent: function () {
+            var me = this;
+            me.items = [{
+                xtype: 'form', itemId: 'form', border: false,
+                defaults: { anchor: '100%', labelWidth: 150 },
+                items: [{
+                    xtype: 'displayfield', fieldLabel: pvetkGettext('Selected'),
+                    value: me.record ? ('nvme' + me.record.get('index') + ' - ' + me.record.get('volid')) : 'Whole VM'
+                }, {
+                    xtype: 'checkbox', name: 'all_devices', fieldLabel: pvetkGettext('Scope'),
+                    boxLabel: pvetkGettext('Move all Virtual NVMe backing volumes'), checked: !me.record
+                }, {
+                    xtype: 'checkbox', name: 'include_standard', fieldLabel: pvetkGettext('Standard disks'),
+                    boxLabel: pvetkGettext('Also move all standard VM disks (SCSI/VirtIO/SATA/IDE/EFI/TPM)'),
+                    checked: !me.record
+                }, {
+                    xtype: 'pveStorageSelector', name: 'target_storage',
+                    fieldLabel: pvetkGettext('Target storage'), nodename: me.view.node,
+                    storageContent: 'images', autoSelect: false, allowBlank: false
+                }, {
+                    xtype: 'displayfield', fieldLabel: pvetkGettext('Safety'),
+                    value: 'VM must be stopped. Native PVE disk move transfers standard and Virtual NVMe backing volumes. CD-ROM/ISO devices are not moved. Source volumes are kept until final verification succeeds.'
+                }]
+            }];
+            me.buttons = [{
+                text: pvetkGettext('Move'), iconCls: 'fa fa-exchange', handler: function () { me.submit(); }
+            }, { text: pvetkGettext('Cancel'), handler: function () { me.close(); } }];
+            PVE.virtualnvme.MoveStorageWindow.superclass.initComponent.call(me);
+        },
+
+        submit: function () {
+            var me = this;
+            var form = me.down('#form').getForm();
+            var values;
+            if (!form.isValid()) { return; }
+            values = form.getValues();
+            if (!form.findField('all_devices').getValue() && me.record) {
+                values.index = me.record.get('index');
+            }
+            values.include_standard = boolValue(form.findField('include_standard').getValue());
+            delete values.all_devices;
+            me.close();
+            taskRequest(me.view, 'move-storage', values);
+        }
+    });
+
+    Ext.define('PVE.virtualnvme.MigrateWindow', {
+        extend: 'Ext.window.Window',
+        title: pvetkGettext('Migrate VM with Virtual NVMe'),
+        modal: true,
+        width: 590,
+        bodyPadding: 10,
+
+        initComponent: function () {
+            var me = this;
+            me.items = [{
+                xtype: 'form', itemId: 'form', border: false,
+                defaults: { anchor: '100%', labelWidth: 180 },
+                items: [{
+                    xtype: 'pveNodeSelector', name: 'target_node', itemId: 'targetNode',
+                    fieldLabel: pvetkGettext('Target node'), allowBlank: false,
+                    listeners: {
+                        change: function (field, value) {
+                            var storage = me.down('#targetStorage');
+                            if (storage) {
+                                storage.setValue(null);
+                                storage.setNodename(value || '');
+                            }
+                        }
+                    }
+                }, {
+                    xtype: 'pveStorageSelector', name: 'target_storage', itemId: 'targetStorage',
+                    fieldLabel: pvetkGettext('Target storage (all local disks)'), storageContent: 'images',
+                    autoSelect: false, allowBlank: true,
+                    emptyText: pvetkGettext('Keep native PVE storage mapping')
+                }, {
+                    xtype: 'displayfield', fieldLabel: pvetkGettext('Migration mode'),
+                    value: '<b>Offline only.</b> Native PVE migrates the whole VM. If target storage is selected, PVE applies it to all local VM disks. Virtual NVMe volumes are then activated and relinked on the destination.'
+                }, {
+                    xtype: 'displayfield', fieldLabel: pvetkGettext('Requirement'),
+                    value: 'PVE Virtual NVMe Manager 2.4+ must be installed on the destination node.'
+                }]
+            }];
+            me.buttons = [{
+                text: pvetkGettext('Migrate'), iconCls: 'fa fa-send', handler: function () { me.submit(); }
+            }, { text: pvetkGettext('Cancel'), handler: function () { me.close(); } }];
+            PVE.virtualnvme.MigrateWindow.superclass.initComponent.call(me);
+        },
+
+        submit: function () {
+            var me = this;
+            var form = me.down('#form').getForm();
+            var values;
+            if (!form.isValid()) { return; }
+            values = V.compactParams(form.getValues());
+            if (values.target_node === me.view.node) {
+                Ext.Msg.alert('Virtual NVMe', 'Target node must differ from the current node.');
+                return;
+            }
+            Ext.Msg.confirm('Offline VM migration',
+                'Migrate VM ' + me.view.vmid + ' from <b>' + V.escape(me.view.node) +
+                '</b> to <b>' + V.escape(values.target_node) + '</b>?<br><br>' +
+                'The VM must remain stopped until destination Virtual NVMe verification completes.',
+                function (answer) {
+                    if (answer !== 'yes') { return; }
+                    me.close();
+                    V.request({
+                        url: V.apiUrl(me.view.node, 'migrate-node'),
+                        method: 'POST',
+                        params: Ext.apply({ vmid: me.view.vmid }, V.approvedMutationParams('migrate-node', values)),
+                        failure: function (response) {
+                            handlePluginFailure(me.view, response, 'Virtual NVMe migration');
+                        },
+                        success: function (response) {
+                            V.showTask(response.result.data);
+                        }
+                    });
+                });
+        }
+    });
+
+    Ext.define('PVE.virtualnvme.View', {
+        extend: 'Ext.grid.Panel',
+        alias: 'widget.pvetkVirtualNvmeView',
+        border: false,
+
+        initComponent: function () {
+            var me = this;
+            var data = me.pveSelNode.data;
+            me.node = data.node;
+            me.vmid = data.vmid;
+            me.store = Ext.create('Ext.data.Store', {
+                fields: [
+                    'index', 'controller', 'drive', 'nsid', 'serial',
+                    'logical_block_size', 'physical_block_size', 'format',
+                    'path', 'slot', 'volid', 'state', 'linked', 'path_exists', 'recovery',
+                    'legacy_lbads', 'controller_params', 'namespace_params',
+                    'use_intel_id', 'ocp'
+                ],
+                data: []
+            });
+            me.columns = me.gridColumns();
+            me.tbar = me.toolbarItems();
+            me.dockedItems = [{
+                xtype: 'component',
+                dock: 'top',
+                itemId: 'vmStateInfo',
+                cls: 'vnvme-status-box vnvme-status-loading',
+                html: '<b>VM state:</b> loading · disk-changing operations are disabled until the VM is confirmed stopped.'
+            }, {
+                xtype: 'component',
+                dock: 'top',
+                itemId: 'compatWarning',
+                cls: 'vnvme-status-box vnvme-status-warning',
+                html: '<b>Compatibility:</b> backing volumes stay as unusedN entries. ' +
+                    'Standard PVE vzdump does not include unused volumes. ' +
+                    'Native snapshot, clone and migration are blocked; use Virtual NVMe offline migration.'
+            }];
+            PVE.virtualnvme.View.superclass.initComponent.call(me);
+            me.on('afterrender', function () {
+                me.reloadData();
+                me.loadMetadata();
+                me.vmStateTask = Ext.TaskManager.start({
+                    run: function () {
+                        if (!me.destroyed && !me.destroying) {
+                            me.loadVmState();
+                        }
+                    },
+                    interval: 5000
+                });
+            });
+            me.on('destroy', function () {
+                if (me.vmStateTask) {
+                    Ext.TaskManager.stop(me.vmStateTask);
+                    me.vmStateTask = null;
+                }
+            });
+        },
+
+        gridColumns: function () {
+            return [
+                { text: pvetkGettext('Index'), dataIndex: 'index', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('Controller'), dataIndex: 'controller', width: 100, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('NSID'), dataIndex: 'nsid', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('LBA'), dataIndex: 'logical_block_size', width: 90, renderer: function (v) { return Number.isSafeInteger(v) && v > 0 ? v + ' B' : pvetkGettext('Unknown'); } },
+                { text: pvetkGettext('unusedN'), dataIndex: 'slot', width: 90, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('PVE volume'), dataIndex: 'volid', flex: 1, minWidth: 180, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('Backing path'), dataIndex: 'path', flex: 1, minWidth: 220, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('Format'), dataIndex: 'format', width: 80, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 95, renderer: function (v) { return V.statusHtml(v); } }
+            ];
+        },
+
+        toolbarItems: function () {
+            var me = this;
+            return [{
+                text: pvetkGettext('Create disk'), itemId: 'createDiskBtn', disabled: true, iconCls: 'fa fa-plus-circle', handler: function () {
+                    Ext.create('PVE.virtualnvme.CreateWindow', { view: me }).show();
+                }
+            }, {
+                text: pvetkGettext('Attach existing'), itemId: 'attachBtn', disabled: true, iconCls: 'fa fa-plus', handler: function () {
+                    Ext.create('PVE.virtualnvme.AttachWindow', { view: me }).show();
+                }
+            }, {
+                text: pvetkGettext('Detach'), itemId: 'detachBtn', disabled: true, iconCls: 'fa fa-unlink', handler: function () { me.detachSelected(); }
+            }, {
+                text: pvetkGettext('Parameters'), itemId: 'paramsBtn', disabled: true, iconCls: 'fa fa-sliders', handler: function () { me.editSelected(); }
+            }, {
+                text: pvetkGettext('Move VM Storage'), itemId: 'moveBtn', disabled: true, iconCls: 'fa fa-exchange', handler: function () { me.moveStorage(); }
+            }, {
+                text: pvetkGettext('Migrate VM'), itemId: 'migrateBtn', disabled: true, iconCls: 'fa fa-send', handler: function () {
+                    Ext.create('PVE.virtualnvme.MigrateWindow', { view: me }).show();
+                }
+            }, '-', {
+                text: pvetkGettext('Activate backing'), itemId: 'activateBtn', disabled: true, iconCls: 'fa fa-bolt', handler: function () {
+                    taskRequest(me, 'activate', {});
+                }
+            }, {
+                text: pvetkGettext('Preflight'), itemId: 'preflightBtn', iconCls: 'fa fa-check-square-o', handler: function () {
+                    resultRequest(me, 'preflight', 'Virtual NVMe preflight');
+                }
+            }, {
+                text: pvetkGettext('Verify'), itemId: 'verifyBtn', iconCls: 'fa fa-search', handler: function () {
+                    resultRequest(me, 'verify', 'Virtual NVMe verification');
+                }
+            }, {
+                text: pvetkGettext('Repair'), itemId: 'repairBtn', disabled: true, iconCls: 'fa fa-wrench', handler: function () { me.previewRepair(); }
+            }, {
+                text: pvetkGettext('Recovery status'), itemId: 'recoveryBtn', iconCls: 'fa fa-info-circle',
+                handler: function () { me.showRecovery(); }
+            }, '->', {
+                text: pvetkGettext('Refresh'), itemId: 'refreshBtn', iconCls: 'fa fa-refresh', handler: function () {
+                    me.reloadData();
+                    me.loadMetadata();
+                }
+            }];
+        },
+
+        markPluginUnavailable: function (response) {
+            var me = this;
+            var cmp = me.down('#versionInfo');
+            var ids = [
+                'createDiskBtn', 'attachBtn', 'detachBtn', 'paramsBtn',
+                'moveBtn', 'migrateBtn', 'activateBtn', 'preflightBtn',
+                'verifyBtn', 'repairBtn', 'logsBtn', 'recoveryBtn'
+            ];
+            me.pluginUnavailable = true;
+            me.layoutReady = false; me.layoutPending = false;
+            me.layoutGeneration = (me.layoutGeneration || 0) + 1;
+            me.recoveryGeneration = (me.recoveryGeneration || 0) + 1;
+            me.operationProbePending = false; me.recoveryCallbacks = [];
+            me.setOperationRecovery(null);
+            me.setLoading(false);
+            if (me.store) {
+                me.store.removeAll();
+            }
+            ids.forEach(function (id) {
+                var button = me.down('#' + id);
+                if (button) {
+                    button.setDisabled(true);
+                    button.setTooltip('PVE Virtual NVMe Manager is not installed on this node.');
+                }
+            });
+            if (cmp && !me.destroyed && !me.destroying) {
+                cmp.removeCls([
+                    'vnvme-status-loading', 'vnvme-status-success',
+                    'vnvme-status-warning', 'vnvme-status-error'
+                ]);
+                cmp.addCls('vnvme-status-info');
+                cmp.update(
+                    '<b>PVE Virtual NVMe Manager</b> · package ' +
+                    V.escape(V.packageVersion || V.version) +
+                    ' · not installed on node <b>' + V.escape(me.node) + '</b>'
+                );
+            }
+            return response;
+        },
+
+        updateMutationState: function (status) {
+            var me = this;
+            var recoveryBlocked = !me.isOperationStateFresh() || !me.operationRecovery || me.operationRecovery.blocked !== false;
+            var stopped = status === 'stopped' && !me.pluginUnavailable && !recoveryBlocked;
+            var message = me.pluginUnavailable
+                ? '<b>VM state:</b> ' + V.escape(status || 'unknown') +
+                    ' · Virtual NVMe operations are unavailable because the plugin is not installed on this node.'
+                : (stopped
+                    ? '<b>VM state:</b> stopped · observation checks passed; the server still authorizes every change.'
+                    : '<b>VM state:</b> ' + V.escape(status || 'unknown') +
+                        ' · <b>disk-changing operations are disabled.</b> Stop the VM first.');
+            if (recoveryBlocked && !me.pluginUnavailable) {
+                message = '<b>' + V.escape(pvetkGettext('Recovery verification required')) + '</b> · ' +
+                    V.escape((me.operationRecovery || {}).reason || me.recoveryError || pvetkGettext('Refresh operation status before changing disks.'));
+            }
+            message = observationHeader(me, status, message);
+            var stateInfo = me.down('#vmStateInfo');
+            var ids = [
+                'createDiskBtn', 'attachBtn', 'detachBtn', 'paramsBtn',
+                'moveBtn', 'migrateBtn', 'activateBtn', 'repairBtn'
+            ];
+
+            me.vmStatus = status || 'unknown';
+            ids.forEach(function (id) {
+                var button = me.down('#' + id);
+                if (button) {
+                    var transferHeld = id === 'moveBtn' || id === 'migrateBtn';
+                    button.setDisabled(!stopped || transferHeld);
+                    if (transferHeld) {
+                        button.setTooltip('Transfer held pending cluster recovery qualification.');
+                        return;
+                    }
+                    button.setTooltip(stopped ? '' : (me.pluginUnavailable ? 'Plugin not installed on this node.' : 'Stop the VM before changing disks.'));
+                }
+            });
+            if (stateInfo) {
+                stateInfo.update(message);
+                stateInfo.removeCls([
+                    'vnvme-status-loading', 'vnvme-status-success',
+                    'vnvme-status-warning', 'vnvme-status-error'
+                ]);
+                stateInfo.addCls(me.pluginUnavailable ? 'vnvme-status-info' : (stopped ? 'vnvme-status-success' : 'vnvme-status-warning'));
+            }
+        },
+
+        setOperationRecovery: function (report) {
+            this.operationRecovery = recoveryReport(report, this.vmid);
+            this.operationRecoveryAt = this.operationRecovery ? window.performance.now() : 0;
+        },
+
+        isOperationStateFresh: function () {
+            return !this.pluginUnavailable && this.layoutReady === true && !!this.operationRecovery && !this.operationProbePending && !this.layoutPending &&
+                window.performance.now() - this.operationRecoveryAt < 15000;
+        },
+
+        refreshOperationState: function (callback) {
+            var me = this;
+            me.recoveryCallbacks = me.recoveryCallbacks || [];
+            if (callback) { me.recoveryCallbacks.push(callback); }
+            if (me.operationProbePending) { return; }
+            me.operationProbePending = true;
+            var generation = me.recoveryGeneration = (me.recoveryGeneration || 0) + 1;
+            me.updateMutationState(me.vmStatus);
+            function finish(report, response) {
+                if (me.destroyed || me.destroying) { return; }
+                if (!me.operationProbePending || generation !== me.recoveryGeneration) { return; }
+                report = recoveryReport(report, me.vmid);
+                me.operationProbePending = false;
+                me.recoveryError = report ? '' : pvetkGettext('Recovery observation unavailable or invalid.');
+                me.setOperationRecovery(report);
+                me.updateMutationState(report ? report.vm_status : 'unknown');
+                var callbacks = me.recoveryCallbacks.splice(0);
+                callbacks.forEach(function (done) { done(report, response); });
+            }
+            V.request({url: V.apiUrl(me.node, 'recovery-status'), method: 'GET',
+                params: {vmid: me.vmid}, timeout: 15000,
+                success: function (response) { var result = response && response.result && response.result.data; finish(result && result.data || null, response); },
+                failure: function (response) { finish(null, response); }});
+        },
+
+        showRecovery: function () {
+            var me = this;
+            me.refreshOperationState(function (report, response) {
+                if (!report) { Ext.Msg.alert(pvetkGettext('Recovery status'), V.escape(pvetkGettext('Node') + ': ' + me.node + ' · VM ' + me.vmid) + '<br>' + V.escape(window.PVEToolkit.apiErrorMessage(response)) + '<br>' + V.escape(pvetkGettext('Refresh operation status before changing disks.'))); return; }
+                window.PVEToolkit.showOperationalReport({title: pvetkGettext('Recovery status'),
+                    scope: pvetkGettext('Node') + ': ' + me.node + ' · VM ' + me.vmid,
+                    summary: report.blocked ? pvetkGettext('Action required') : pvetkGettext('Observation status'),
+                    rows: [{node: me.node, object: 'VM ' + me.vmid,
+                        status: report.state || pvetkGettext('Unknown'),
+                        message: report.reason || pvetkGettext('No persistent operation marker.')},
+                        {node: me.node, object: pvetkGettext('Task'),
+                            status: pvetkGettext('Verification required'), message: pvetkGettext('Review native tasks with appropriate permissions. Historical archives are held.')}],
+                    details: report});
+            });
+        },
+
+        loadVmState: function () { this.refreshOperationState(); },
+
+        loadMetadata: function () {
+            var me = this;
+            V.request({
+                url: V.apiBase(me.node),
+                method: 'GET',
+                failure: function (response) {
+                    var cmp = me.down('#versionInfo');
+                    if (V.isPluginMissing(response)) {
+                        me.markPluginUnavailable(response);
+                        return;
+                    }
+                    if (cmp && !me.destroyed && !me.destroying) {
+                        cmp.update('<b>PVE Virtual NVMe Manager</b> · package ' +
+                            V.escape(V.packageVersion || V.version) + ' · API unavailable');
+                    }
+                },
+                success: function (response) {
+                    var meta = response.result.data || {};
+                    var cmp = me.down('#versionInfo');
+                    var apiVersion = meta.api_version || meta.version || '?';
+                    var engineVersion = meta.engine_version || '?';
+                    var mismatch = apiVersion !== V.version || engineVersion !== V.version;
+                    if (!cmp || me.destroyed || me.destroying) {
+                        return;
+                    }
+                    cmp.update('<b>PVE Virtual NVMe Manager</b> · package ' +
+                        V.escape(V.packageVersion || V.version) + ' · API ' +
+                        V.escape(apiVersion) + ' · engine ' + V.escape(engineVersion) +
+                        (mismatch ? ' · <span class="vnvme-status-inline vnvme-status-error">version mismatch</span>' : ''));
+                }
+            });
+        },
+
+        reloadData: function () {
+            var me = this;
+            var generation = me.layoutGeneration = (me.layoutGeneration || 0) + 1;
+            me.layoutReady = false; me.layoutPending = true;
+            me.recoveryGeneration = (me.recoveryGeneration || 0) + 1;
+            me.operationProbePending = false; me.recoveryCallbacks = [];
+            me.store.removeAll(); me.setOperationRecovery(null);
+            me.updateMutationState('unknown');
+            if (me.rendered) { me.setLoading('Refreshing Virtual NVMe...'); }
+            function current() { return !me.destroyed && !me.destroying && generation === me.layoutGeneration && me.layoutPending; }
+            function failed(response) {
+                if (!current()) { return; }
+                me.setLoading(false); me.layoutPending = false; me.layoutReady = false;
+                me.setOperationRecovery(null); me.updateMutationState('unknown');
+                if (response && V.isPluginMissing(response)) { me.markPluginUnavailable(response); return; }
+                Ext.Msg.alert('Virtual NVMe', V.escape(pvetkGettext('Layout observation unavailable or invalid.')));
+            }
+            V.request({url: V.apiUrl(me.node, 'layout'), method: 'GET', params: {vmid: me.vmid},
+                failure: failed,
+                success: function (response) {
+                    if (!current()) { return; }
+                    var payload = layoutPayload(response, me.vmid);
+                    if (!payload) { failed(null); return; }
+                    me.setLoading(false); me.layoutPending = false;
+                    me.pluginUnavailable = false; me.layoutReady = true;
+                    ['preflightBtn', 'verifyBtn', 'logsBtn', 'recoveryBtn'].forEach(id => {
+                        var button = me.down('#' + id); if (button) { button.setDisabled(false); button.setTooltip(''); }
+                    });
+                    me.store.loadData(payload.devices);
+                    me.recoveryGeneration = (me.recoveryGeneration || 0) + 1;
+                    me.operationProbePending = false; me.recoveryCallbacks = [];
+                    me.setOperationRecovery(null);
+                    me.updateMutationState(payload.status);
+                    me.refreshOperationState();
+                }});
+        },
+
+        detachSelected: function () {
+            var me = this;
+            var record = selectedRecord(me);
+            if (!record) {
+                Ext.Msg.alert('Virtual NVMe', 'Select a virtual NVMe device first.');
+                return;
+            }
+            if (!record.get('slot') && record.get('path_exists') !== false) {
+                Ext.Msg.alert(
+                    'Virtual NVMe',
+                    'nvme' + record.get('index') +
+                    ' has an existing backing path but no unusedN link.<br><br>' +
+                    '<b>Detach is blocked to avoid losing the storage reference. Recover/register the PVE volume first.</b>'
+                );
+                return;
+            }
+            Ext.create('PVE.virtualnvme.DetachWindow', {
+                view: me,
+                record: record
+            }).show();
+        },
+
+        moveStorage: function () {
+            var me = this;
+            var record = selectedRecord(me);
+            if (record && !record.get('slot')) {
+                Ext.Msg.alert('Virtual NVMe',
+                    'nvme' + record.get('index') + ' is an orphan and is not linked to an unusedN volume. ' +
+                    'Remove/recover the orphan first. To move all VM disks, clear the selection and use Move VM Storage again.');
+                return;
+            }
+            Ext.create('PVE.virtualnvme.MoveStorageWindow', { view: me, record: record }).show();
+        },
+
+        editSelected: function () {
+            var me = this;
+            var record = selectedRecord(me);
+            if (!record) {
+                Ext.Msg.alert('Virtual NVMe', 'Select a virtual NVMe device first.');
+                return;
+            }
+            Ext.create('PVE.virtualnvme.ParamsWindow', { view: me, record: record }).show();
+        },
+
+        previewRepair: function () {
+            var me = this;
+            resultRequest(me, 'repair-preview', 'Repair preview', function (result) {
+                var count = (result.changes || []).length;
+                if (!count) {
+                    Ext.Msg.alert('Repair preview', 'No repairable issues found.');
+                    return;
+                }
+                Ext.Msg.confirm('Repair preview',
+                    '<pre class="vnvme-pre vnvme-pre-scroll">' +
+                    V.escape(JSON.stringify(result.changes, null, 2)) + '</pre>' +
+                    '<br>Apply these storage-neutral QEMU args repairs?',
+                    function (answer) {
+                        if (answer === 'yes') {
+                            taskRequest(me, 'repair', {});
+                        }
+                    });
+            });
+        }
+    });
+}());
+/* PVE Virtual NVMe Manager - load last. */
+(function () {
+    'use strict';
+    var V = window.PVEToolkitVirtualNVMe;
+    if (!V) {
+        return;
+    }
+    try {
+        V.installVmTab();
+    } catch (error) {
+        V.warn('integration disabled: ' + error.message);
+    }
+}());
+/* PVE_TOOLKIT GENERATED VIRTUAL NVME END */
+(function(){'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+if(window.PVEToolkit){window.PVEToolkit.registerModule({id:'virtual-nvme',title: pvetkGettext('Virtual NVMe'),iconCls:'fa fa-hdd-o',order:50,description:'QEMU Virtual NVMe management.',makeConfig:function(node){return window.PVEToolkitVirtualNVMe.nodePanel(node);}});}}());
+
+
+
+
+
+/* PVE Toolkit SR-IOV clone notice.
+ * Cloning is not blocked and SR-IOV hostpci assignments are not silently removed.
+ * When the source VM owns VFs, explain the duplicate-ownership risk in the native clone window.
+ */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    function vfCount(data) {
+        var count = 0;
+        Ext.Array.each((data && data.adapters) || [], function (adapter) {
+            Ext.Array.each(adapter.vfs || [], function (vf) {
+                if (vf.assigned_to_current || vf.selected) {
+                    count += 1;
+                }
+            });
+        });
+        return count;
+    }
+
+    function installCloneNotice() {
+        var R = window.SRIOV;
+        var Clone;
+        var originalInit;
+
+        if (!window.Ext || !R || !R.api) {
+            return;
+        }
+        Clone = Ext.ClassManager.get('PVE.window.Clone');
+        if (!Clone || Clone.prototype.pveToolkitSriovCloneNoticeInstalled) {
+            return;
+        }
+        originalInit = Clone.prototype.initComponent;
+        if (typeof originalInit !== 'function') {
+            return;
+        }
+
+        Ext.override(Clone, {
+            initComponent: function () {
+                var me = this;
+                var notice;
+                originalInit.apply(me, arguments);
+
+                notice = Ext.create('Ext.Component', {
+                    hidden: true,
+                    dock: 'top',
+                    margin: '8 10 0 10',
+                    cls: 'sriov-alert sriov-alert-warning',
+                    html: ''
+                });
+                if (typeof me.addDocked === 'function') {
+                    me.addDocked(notice);
+                }
+
+                me.on('afterrender', function () {
+                    var node = me.nodename;
+                    var vmid = me.vmid;
+                    if (!node || vmid === undefined || vmid === null || me.destroyed) {
+                        return;
+                    }
+                    R.api.get(node, '/vms/' + encodeURIComponent(vmid) + '/sriov')
+                        .then(function (result) {
+                            var data = (result && result.data) || {};
+                            var count = vfCount(data);
+                            if (!count || me.destroyed || notice.destroyed) {
+                                return;
+                            }
+                            notice.update(
+                                '<i class="fa fa-exclamation-triangle"></i> '
+                                + '<b>SR-IOV:</b> this VM has ' + count
+                                + ' VF assignment(s). Proxmox will clone the hostpci configuration. '
+                                + 'The source and clone can therefore reference the same physical VF. '
+                                + 'Reassign or remove VFs on the clone before starting both VMs concurrently.'
+                            );
+                            notice.show();
+                        })
+                        .catch(function () {
+                            /* SR-IOV may not be installed on the selected node. */
+                        });
+                }, null, { single: true });
+            }
+        });
+        Clone.prototype.pveToolkitSriovCloneNoticeInstalled = true;
+    }
+
+    Ext.onReady(installCloneNotice);
+}());
+
+Ext.onReady(function(){
+    if(window.PVEToolkit){
+        window.PVEToolkit.installMenu();
+    }
+});

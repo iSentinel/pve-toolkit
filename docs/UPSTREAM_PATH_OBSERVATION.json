@@ -1,0 +1,40 @@
+{
+  "pve_version": "9.3.1",
+  "pattern": "pve-toolkit|pve_toolkit|pvetoolkit|virtualnvme",
+  "dpkg_lists": 923,
+  "matching_dpkg_paths": [
+    [
+      "python3-pyvmomi.list",
+      "/usr/lib/python3/dist-packages/pyVmomi/vim/vm/device/VirtualNVMEController.pyi"
+    ],
+    [
+      "python3-pyvmomi.list",
+      "/usr/lib/python3/dist-packages/pyVmomi/vim/vm/device/VirtualNVMEControllerOption.pyi"
+    ]
+  ],
+  "matching_filesystem_roots": [],
+  "parents": {
+    "/etc": "directory",
+    "/etc/default": "directory",
+    "/etc/logrotate.d": "directory",
+    "/usr": "directory",
+    "/usr/bin": "directory",
+    "/usr/lib": "directory",
+    "/usr/lib/python3": "directory",
+    "/usr/lib/python3/dist-packages": "directory",
+    "/usr/lib/systemd": "directory",
+    "/usr/lib/systemd/system": "directory",
+    "/usr/lib/systemd/system/pve-guests.service.d": "absent",
+    "/usr/sbin": "directory",
+    "/usr/share": "directory",
+    "/usr/share/doc": "directory",
+    "/usr/share/perl5": "directory",
+    "/usr/share/perl5/PVE": "directory",
+    "/usr/share/perl5/PVE/API2": "directory",
+    "/usr/share/perl5/PVE/API2/Storage": "directory",
+    "/usr/share/pve-manager": "directory",
+    "/usr/share/pve-manager/css": "directory",
+    "/usr/share/pve-manager/js": "directory"
+  },
+  "matching_diversions": []
+}

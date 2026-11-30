@@ -1,0 +1,16 @@
+# pve-toolkit-sriovd only listens on loopback. pveproxy exposes /sriov on :8006.
+PVETK_SRIOV_PORT=9876
+PVETK_SRIOV_AUTH_MODE=pve
+
+# Boot restore waits for PF netdev/sysfs readiness before giving up.
+PVETK_SRIOV_RESTORE_ATTEMPTS=12
+PVETK_SRIOV_RESTORE_RETRY_SECONDS=1.0
+
+# Read-only UI caches. Mutations invalidate them immediately and revalidate fresh.
+PVETK_SRIOV_HARDWARE_CACHE_TTL=30
+PVETK_SRIOV_FIRMWARE_CACHE_TTL=300
+PVETK_SRIOV_VF_CACHE_TTL=30
+PVETK_SRIOV_PTP_CACHE_TTL=60
+
+# Warm hardware/VF read caches in a background thread after pve-toolkit-sriovd starts.
+PVETK_SRIOV_CACHE_WARMUP=1

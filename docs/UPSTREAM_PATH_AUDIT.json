@@ -1,0 +1,11 @@
+{
+  "candidate_files": 286,
+  "namespace_roots": 58,
+  "parent_directories": 21,
+  "collisions": [],
+  "unsafe_parents": [],
+  "diversion_review": false,
+  "observed_clear": true,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

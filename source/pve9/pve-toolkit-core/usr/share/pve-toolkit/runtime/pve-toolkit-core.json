@@ -1,0 +1,38 @@
+{
+  "commands": [
+    "python3",
+    "perl",
+    "systemctl",
+    "logrotate",
+    "deb-systemd-invoke",
+    "deb-systemd-helper",
+    "timeout",
+    "pveversion",
+    "pvesh",
+    "ssh",
+    "ip",
+    "pveperf",
+    "ssh-keygen",
+    "sshd",
+    "py3clean"
+  ],
+  "depends": "libjs-extjs (>= 7.0.0), proxmox-widget-toolkit, qemu-server, pve-manager (>= 9.3), pve-manager (<< 10.0), libpve-storage-perl, libpve-common-perl, libpve-access-control, python3 (>= 3.11), python3-minimal (>= 3.11), python3-loguru, perl, systemd, logrotate, init-system-helpers (>= 1.51), libpve-http-server-perl, libpve-cluster-perl, openssh-client, openssh-server, iproute2",
+  "optional_commands": [
+    "ib_read_bw",
+    "ib_read_lat",
+    "ib_send_bw",
+    "ib_send_lat",
+    "ib_write_bw",
+    "ib_write_lat",
+    "iperf3"
+  ],
+  "perl": [
+    "PVE::Tools",
+    "PVE::Storage",
+    "PVE::AccessControl",
+    "PVE::Cluster",
+    "PVE::SSHInfo"
+  ],
+  "python": [],
+  "recommends": "perftest, iperf3"
+}

@@ -1,0 +1,156 @@
+"""Headless administrator CLI used by systemd and troubleshooting."""
+
+import argparse
+import json
+import os
+import time
+
+from .audit import write_event
+from .executor import apply_plan
+from .inventory import adapter_to_dict, list_adapters
+from .models import AdapterRequest, ApplyResult
+from .planner import build_plan
+from .preflight_core import inspect_preflight
+from .runtime import restore_all
+from .jobs import execute_root_local_intent, require_root_local_admission
+from .writer_lock import mutation_lock
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build pve-toolkit-sriovctl command parser."""
+    parser = argparse.ArgumentParser(prog="pve-toolkit-sriovctl")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="Show host and adapter status as JSON")
+    sub.add_parser("preflight", help="Inspect host readiness without changes")
+    sub.add_parser("restore", help="Apply all persisted adapter configurations")
+    show = sub.add_parser("show", help="Show one PCI adapter")
+    show.add_argument("pci")
+    plan = sub.add_parser("plan", help="Plan an adapter change")
+    _add_request_args(plan)
+    apply = sub.add_parser("apply", help="Apply an adapter change without prompts")
+    _add_request_args(apply)
+    return parser
+
+
+def _add_request_args(parser: argparse.ArgumentParser) -> None:
+    """Add shared plan/apply arguments."""
+    parser.add_argument("pci")
+    parser.add_argument("--vfs", type=int, required=True)
+    parser.add_argument("--mac-prefix", default="")
+    parser.add_argument("--no-reset", action="store_true")
+
+
+def main() -> None:
+    """Run requested headless administration command."""
+    args = build_parser().parse_args()
+    if args.command in {"restore", "apply"} and os.geteuid() != 0:
+        raise SystemExit("This command must run as root.")
+    try:
+        output = _dispatch(args)
+    except (RuntimeError, OSError, ValueError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        raise SystemExit(1) from None
+    print(json.dumps(output, indent=2, sort_keys=True))
+    if args.command in {"restore", "apply"} and output.get("ok") is False:
+        raise SystemExit(1)
+
+
+def _dispatch(args: argparse.Namespace):
+    """Execute one CLI command and return JSON-ready data."""
+    if args.command == "status":
+        return {"preflight": inspect_preflight().to_dict(), "adapters": list_adapters()}
+    if args.command == "preflight":
+        return inspect_preflight().to_dict()
+    if args.command == "restore":
+        return _restore_cli()
+    if args.command == "show":
+        return adapter_to_dict(args.pci)
+    request = AdapterRequest(
+        pci=args.pci,
+        vf_count=args.vfs,
+        mac_prefix=args.mac_prefix,
+        reset_vfs=not args.no_reset,
+    )
+    if args.command == "apply":
+        return _apply_cli(request)
+    return build_plan(request).to_dict()
+
+
+def _restore_cli() -> dict:
+    """Restore persistent state with the same audit semantics as API jobs."""
+    with mutation_lock():
+        require_root_local_admission()
+        return execute_root_local_intent(
+            "restore-all", lambda: _audited_cli("restore-all", restore_all))
+
+
+def _apply_cli(request: AdapterRequest) -> dict:
+    """Build and execute the plan inside the same cooperating lock."""
+    with mutation_lock():
+        require_root_local_admission()
+        plan = build_plan(request)
+        return execute_root_local_intent(
+            "adapter-apply", lambda: _audited_cli(
+                "adapter-apply", lambda: _apply_result(plan)))
+
+
+def _apply_result(plan) -> dict:
+    """Require a typed successful executor result before clearing intent."""
+    result = apply_plan(plan)
+    if not isinstance(result, ApplyResult):
+        raise RuntimeError("Adapter apply outcome unconfirmed")
+    return {**result.to_dict(), "ok": True}
+
+
+def _audited_cli(action: str, function):
+    """Audit a privileged CLI mutation and preserve the original exception."""
+    actor = os.environ.get("SUDO_USER") or os.environ.get("USER") or "root"
+    started = time.monotonic()
+    write_event("INFO", "mutation.start", "CLI mutation started",
+                operation=action, actor=actor, source="cli")
+    try:
+        result = function()
+    except Exception as exc:
+        _log_cli_failure(action, actor, started, exc)
+        raise
+    if isinstance(result, dict) and result.get("ok") is False:
+        _log_cli_result_failure(action, actor, started, result)
+    else:
+        _log_cli_success(action, actor, started, result)
+    return result
+
+
+def _log_cli_success(action: str, actor: str, started: float, result) -> None:
+    """Write one successful CLI mutation event."""
+    write_event(
+        "INFO", "mutation.complete", "CLI mutation completed",
+        operation=action, actor=actor, source="cli", status="success",
+        duration_ms=int((time.monotonic() - started) * 1000), result=result,
+    )
+
+
+def _log_cli_failure(
+    action: str, actor: str, started: float, exc: Exception
+) -> None:
+    """Write one failed CLI mutation event."""
+    write_event(
+        "ERROR", "mutation.failed", "CLI mutation failed",
+        operation=action, actor=actor, source="cli", status="failed",
+        duration_ms=int((time.monotonic() - started) * 1000),
+        error=str(exc), error_class=type(exc).__name__,
+    )
+
+
+def _log_cli_result_failure(
+    action: str, actor: str, started: float, result: dict
+) -> None:
+    """Audit an aggregate restore that completed with per-PF failures."""
+    write_event(
+        "ERROR", "mutation.failed", "CLI mutation completed with failures",
+        operation=action, actor=actor, source="cli", status="failed",
+        duration_ms=int((time.monotonic() - started) * 1000), result=result,
+    )
+
+
+if __name__ == "__main__":
+    main()

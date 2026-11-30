@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Entrypoint installed on Proxmox nodes."""
+from __future__ import annotations
+
+import os
+import sys
+sys.dont_write_bytecode = True  # private engine is small; avoid stale timestamp-based caches
+
+ENGINE = "/usr/lib/pve-toolkit-vnvme/engine"
+if os.path.isdir(ENGINE) and ENGINE not in sys.path:
+    sys.path.insert(0, ENGINE)
+
+from pve_toolkit_vnvme.cli import main  # noqa: E402
+
+raise SystemExit(main())

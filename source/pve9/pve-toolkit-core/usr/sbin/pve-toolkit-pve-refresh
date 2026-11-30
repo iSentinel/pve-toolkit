@@ -1,0 +1,10 @@
+#!/bin/sh
+# Private entry point: never dispatch to an installed host-side helper.
+set -eu
+if [ "$#" -eq 1 ] && { [ "$1" = --help ] || [ "$1" = -h ]; }; then
+    printf '%s\n' 'Usage: pve-toolkit-pve-refresh --help' \
+        'Core refresh is disabled pending native integration qualification.'
+    exit 0
+fi
+printf '%s\n' 'Private development checkpoint: Core refresh is not qualified' >&2
+exit 2

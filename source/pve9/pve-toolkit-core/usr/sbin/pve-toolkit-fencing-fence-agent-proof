@@ -1,0 +1,130 @@
+#!/usr/bin/python3
+"""Convert a read-only ClusterLabs fence-agent status check into Suite proof JSON."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import time
+from typing import Any
+
+CONFIG = Path('/etc/pve-toolkit/fence-agent-proof.json')
+DEFAULT_TIMEOUT = 10
+MAX_TIMEOUT = 30
+SECRET_FLAGS = ('password', 'passwd', 'secret', 'token')
+
+
+def _safe_json(path: Path) -> dict[str, Any]:
+    """Load one root-owned non-writable JSON configuration file."""
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or path.is_symlink():
+        raise ValueError('provider config must be a regular non-symlink file')
+    if info.st_uid != 0 or info.st_mode & 0o022:
+        raise ValueError('provider config must be root-owned and not group/world writable')
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(data, dict):
+        raise ValueError('provider config must contain a JSON object')
+    return data
+
+
+def _safe_executable(path: str) -> str:
+    """Require one absolute root-owned executable that is not writable by others."""
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        raise ValueError('fence agent path must be absolute')
+    info = candidate.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise ValueError('fence agent must be root-owned and not group/world writable')
+    if not os.access(candidate, os.X_OK):
+        raise ValueError('fence agent is not executable')
+    return str(candidate)
+
+
+def _validate_args(args: list[str]) -> list[str]:
+    """Reject obvious inline secret options from process-visible agent arguments."""
+    if not all(isinstance(item, str) and item for item in args):
+        raise ValueError('node args must be a JSON string array')
+    lowered = [item.lower() for item in args]
+    for index, item in enumerate(lowered):
+        if 'script' in item:
+            continue
+        if any(flag in item for flag in SECRET_FLAGS):
+            raise ValueError(f'inline secret option is not allowed: {args[index]}')
+    return list(args)
+
+
+def _node_config(config: dict[str, Any], node: str) -> tuple[str, list[str], int, str]:
+    """Resolve one node to a trusted fence agent status invocation."""
+    nodes = config.get('nodes')
+    if not isinstance(nodes, dict) or not isinstance(nodes.get(node), dict):
+        raise ValueError(f'node is not configured for fence-agent proof: {node}')
+    row = nodes[node]
+    agent = _safe_executable(str(row.get('agent') or config.get('agent') or ''))
+    args = _validate_args(row.get('args') or [])
+    timeout = row.get('timeout_seconds', config.get('timeout_seconds', DEFAULT_TIMEOUT))
+    if not isinstance(timeout, int) or isinstance(timeout, bool) or not 1 <= timeout <= MAX_TIMEOUT:
+        raise ValueError(f'timeout_seconds must be between 1 and {MAX_TIMEOUT}')
+    cluster = str(config.get('cluster_name') or '')
+    return agent, args, timeout, cluster
+
+
+def _status(agent: str, args: list[str], timeout: int) -> tuple[bool, str]:
+    """Run the standard read-only status action and interpret fence-agent exit codes."""
+    command = [agent, *args, '--action=status']
+    result = subprocess.run(
+        command, text=True, capture_output=True, timeout=timeout, check=False,
+        env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'},
+    )
+    detail = (result.stderr or result.stdout).strip()[:240]
+    if result.returncode == 2:
+        return True, detail or 'fence agent reports power off'
+    if result.returncode == 0:
+        return False, detail or 'fence agent reports power on'
+    return False, detail or f'fence agent status failed with exit {result.returncode}'
+
+
+def _proof(node: str, token: str, cluster: str, ttl: int) -> dict[str, Any]:
+    """Create one fresh proof bound to the requested node and lock generation."""
+    observed = time.time()
+    seed = f'{node}\0{token}\0{observed:.9f}\0{os.getpid()}'.encode()
+    proof_id = 'fence-agent-' + hashlib.sha256(seed).hexdigest()[:24]
+    result: dict[str, Any] = {
+        'fenced': True, 'node': node, 'lock_token': token,
+        'proof_id': proof_id, 'observed_at': observed, 'expires_at': observed + ttl,
+    }
+    if cluster:
+        result['cluster'] = cluster
+    return result
+
+
+def main() -> int:
+    """Verify hardware power-off state without issuing a fencing action."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, default=CONFIG)
+    parser.add_argument('--node', required=True)
+    parser.add_argument('--lock-token', required=True)
+    parser.add_argument('--lock', default='')
+    parser.add_argument('--proof-ttl-seconds', type=int, default=60)
+    args = parser.parse_args()
+    try:
+        config = _safe_json(args.config)
+        agent, agent_args, timeout, cluster = _node_config(config, args.node)
+        fenced, reason = _status(agent, agent_args, timeout)
+        if not fenced:
+            print(reason, file=sys.stderr)
+            return 2
+        ttl = max(1, min(120, args.proof_ttl_seconds))
+        print(json.dumps(_proof(args.node, args.lock_token, cluster, ttl), sort_keys=True))
+        return 0
+    except (OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
+        print(f'fence-agent proof failed: {exc}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1,0 +1,165 @@
+"""Inspect and configure the Proxmox host chrony service."""
+
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+
+from .system import CommandError, atomic_write, run
+
+CHRONY_MAIN = Path("/etc/chrony/chrony.conf")
+CHRONY_DROPIN = Path("/etc/chrony/conf.d/pve-toolkit-timesync.conf")
+_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}$")
+
+
+def inspect_host() -> dict:
+    """Return host time synchronization state without changing it."""
+    tracking = _command_text(["chronyc", "tracking"])
+    sources = _command_text(["chronyc", "-n", "sources"])
+    source_rows = _source_rows(sources)
+    return {
+        "chrony_installed": shutil.which("chronyc") is not None,
+        "chrony_active": _service_active("chrony") or _service_active("chronyd"),
+        "ntp_synchronized": _timedate_synced(),
+        "tracking": tracking,
+        "sources_text": sources,
+        "tracking_fields": _tracking_fields(tracking),
+        "sources": source_rows,
+        "source_health": _source_health(source_rows),
+        "managed_sources": read_managed_sources(),
+        "dropin_supported": _dropin_supported(),
+    }
+
+
+def read_managed_sources() -> list[str]:
+    """Read only sources created by this plugin."""
+    if not CHRONY_DROPIN.exists():
+        return []
+    result = []
+    for line in CHRONY_DROPIN.read_text(encoding="utf-8").splitlines():
+        fields = line.strip().split()
+        if len(fields) >= 2 and fields[0] in {"server", "pool"}:
+            result.append(fields[1])
+    return result
+
+
+def configure_sources(sources: list[str], prefer_first: bool) -> dict:
+    """Write isolated chrony source lines and restart chrony."""
+    clean = _validate_sources(sources)
+    if not shutil.which("chronyc"):
+        raise RuntimeError("chrony is not installed on this Proxmox node.")
+    if not _dropin_supported():
+        raise RuntimeError(
+            "chrony.conf does not enable /etc/chrony/conf.d. "
+            "Add 'confdir /etc/chrony/conf.d' before using managed sources."
+        )
+    content = _render_sources(clean, prefer_first)
+    atomic_write(CHRONY_DROPIN, content)
+    _restart_chrony()
+    return inspect_host()
+
+
+def _validate_sources(sources: list[str]) -> list[str]:
+    if not isinstance(sources, list):
+        raise ValueError("sources must be an array")
+    clean = []
+    for value in sources:
+        item = str(value).strip()
+        if not item:
+            continue
+        if not _HOST_RE.fullmatch(item):
+            raise ValueError(f"Invalid NTP source: {item}")
+        if item not in clean:
+            clean.append(item)
+    if len(clean) > 16:
+        raise ValueError("At most 16 managed NTP sources are allowed.")
+    return clean
+
+
+def _render_sources(sources: list[str], prefer_first: bool) -> str:
+    lines = ["# Managed by pve-toolkit-timesync. Do not edit manually."]
+    for index, source in enumerate(sources):
+        options = "iburst"
+        if prefer_first and index == 0:
+            options += " prefer"
+        lines.append(f"server {source} {options}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _dropin_supported() -> bool:
+    try:
+        text = CHRONY_MAIN.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    patterns = (
+        r"(?m)^\s*confdir\s+/etc/chrony/conf\.d\s*$",
+        r"(?m)^\s*include\s+/etc/chrony/conf\.d/\*\.conf\s*$",
+    )
+    return any(re.search(pattern, text) for pattern in patterns)
+
+
+def _restart_chrony() -> None:
+    for service in ("chrony", "chronyd"):
+        result = run(["systemctl", "restart", service], check=False, timeout=30)
+        if result.returncode == 0:
+            return
+    raise RuntimeError("Failed to restart chrony/chronyd.")
+
+
+def _service_active(name: str) -> bool:
+    result = run(["systemctl", "is-active", name], check=False, timeout=5)
+    return result.stdout.strip() == "active"
+
+
+def _timedate_synced() -> bool:
+    result = run(
+        ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+        check=False,
+        timeout=5,
+    )
+    return result.stdout.strip().lower() == "yes"
+
+
+def _command_text(argv: list[str]) -> str:
+    try:
+        return run(argv, timeout=8).stdout.strip()
+    except CommandError as exc:
+        return str(exc)
+
+
+def _tracking_fields(text: str) -> dict[str, str]:
+    fields = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        if sep:
+            fields[key.strip().lower().replace(" ", "_")] = value.strip()
+    return fields
+
+
+
+def _source_health(rows: list[dict[str, str]]) -> dict[str, object]:
+    """Summarize Chrony source states for UI diagnostics."""
+    selected = [row["name"] for row in rows if row.get("state", "").endswith("*")]
+    unusable = [row["name"] for row in rows if row.get("state", "").endswith("?")]
+    suspect = [row["name"] for row in rows if row.get("state", "").endswith(("x", "~"))]
+    return {
+        "selected": selected[0] if selected else "",
+        "unusable": unusable,
+        "suspect": suspect,
+        "total": len(rows),
+        "usable": max(0, len(rows) - len(unusable) - len(suspect)),
+    }
+
+def _source_rows(text: str) -> list[dict[str, str]]:
+    rows = []
+    for line in text.splitlines():
+        match = re.match(r"^([\^=#~][*+\-?x~])\s+(\S+)\s+(.*)$", line.strip())
+        if match:
+            rows.append({
+                "state": match.group(1),
+                "name": match.group(2),
+                "details": match.group(3),
+            })
+    return rows

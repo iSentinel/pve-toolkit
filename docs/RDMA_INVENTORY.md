@@ -1,0 +1,7 @@
+# RDMA read-only inventory
+
+`python3 tools/rdma_inventory.py` reads Linux sysfs (`/sys/class/infiniband` and `/sys/class/nvme`) with Python standard library only. It does not load modules, invoke external commands, discover targets, connect or disconnect, or write configuration. `--help` is supported; exit 0 means observation complete, exit 2 means one or more observations are unavailable or partial. Neither is a connectivity or hardware qualification verdict.
+
+Report RDMA device port state and link layer; report NVMe controllers only when the transport attribute is explicitly `rdma`. Other transports are excluded. Missing attributes/classes are partial/unavailable rather than fabricated zeros. A local empty list is not cluster ownership proof. All results explicitly set `connectivity_verified`, `ownership_verified` and `apply_allowed` to false.
+
+Live reference: on 2026-11-28 the PVE 9.3.1 host had no `/sys/class/infiniband` directory; `/sys/class/nvme` contained one PCIe controller. This is a read-only environment observation, not an RDMA acceptance test. Offline synthetic fixtures cover active/down/missing ports, explicit RDMA vs PCIe/TCP, missing transport, empty classes and bounded reads. Actual hardware tests, native ACL/REST integration, stable identity/ANA correlation and package dependency retirement remain necessary. Do not use this report to authorize a destructive or connection lifecycle operation.

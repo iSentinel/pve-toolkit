@@ -1,0 +1,56 @@
+#!/bin/bash
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+case "${1:-configure}" in configure|triggered) ;; *) exit 0 ;; esac
+# Clear only bytecode owned by this DEB before any Suite module import.
+/usr/bin/py3clean -p pve-toolkit-vnvme
+/usr/bin/python3 /usr/share/pve-toolkit/runtime_check.py --package pve-toolkit-vnvme
+export PVETK_UPGRADE=no
+if [ "${1:-configure}" = configure ] && [ -n "${2:-}" ]; then PVETK_UPGRADE=yes; fi
+# shellcheck source=service_helpers.sh
+. /usr/share/pve-toolkit/service_helpers.sh
+INTEGRATION=${VNVME_INTEGRATION:-/usr/lib/pve-toolkit-vnvme/pve-integration/install.sh}
+ENGINE=${VNVME_ENGINE:-/usr/bin/pve-toolkit-vnvme}
+EXPECTED_VERSION=0.1.0
+
+fail() {
+    echo "pve-toolkit-vnvme: $*" >&2
+    exit 1
+}
+
+require_command() {
+    command -v "$1" >/dev/null 2>&1 || fail "required command '$1' is missing"
+}
+
+verify_runtime() {
+    local command
+    for command in python3 perl qm pvesm pveversion tar lsblk systemctl journalctl; do
+        require_command "$command"
+    done
+
+    python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' \
+        || fail "Python 3.11 or newer is required"
+
+    perl -MPVE::Cluster -MPVE::QemuConfig -MPVE::QemuServer \
+        -MPVE::Storage -MPVE::Tools -MPVE::SSHInfo -e 1 \
+        || fail "required Proxmox Perl modules are unavailable"
+
+    local engine_version
+    engine_version=$(PYTHONDONTWRITEBYTECODE=1 "$ENGINE" --version 2>/dev/null | tr -d '\r\n') \
+        || fail "Virtual NVMe engine self-check failed"
+    [ "$engine_version" = "$EXPECTED_VERSION" ] \
+        || fail "Virtual NVMe engine version mismatch: expected $EXPECTED_VERSION, got ${engine_version:-unknown}"
+
+}
+
+# Debian payload timestamps can match the previous release; invalidate old Python bytecode.
+/usr/bin/python3 /usr/lib/pve-toolkit-vnvme/clear_engine_cache.py
+verify_runtime
+"$INTEGRATION"
+pvetk_daemon_reload
+# Static activation unit: install does not force storage activation. The existing
+# pve-guests/pre-start hooks activate backing volumes when VMs actually start.
+pvetk_request_refresh
+exit 0

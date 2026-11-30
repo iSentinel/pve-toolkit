@@ -1,0 +1,109 @@
+"""Reentrant, bounded node lock for cooperating Suite writers and stage authority."""
+import fcntl
+import os
+import stat
+import threading
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
+from pathlib import Path
+
+LOCK_PATH = Path("/run/lock/pve-toolkit-sriov-vm-vf.lock")
+PUBLICATION_MARKER = Path("/var/lib/pve-toolkit-sriov/job-publication.pending")
+_MUTEX = threading.RLock()
+_LOCAL = threading.local()
+_GUARD = ContextVar("sriov_write_guard", default=None)
+
+
+def _open_lock(path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        os.close(fd)
+        raise RuntimeError("Unsafe SR-IOV/native lock file")
+    return fd
+
+
+def _acquire(fd, deadline):
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError as exc:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("SR-IOV/native writer is busy; no mutation was started") from exc
+            time.sleep(0.05)
+
+
+@contextmanager
+def mutation_lock(path=None, *, timeout=30):
+    """One lock path per node, reentrant within a thread, never inherited by exec."""
+    path = Path(path or LOCK_PATH)
+    deadline = time.monotonic() + timeout
+    if not _MUTEX.acquire(timeout=max(0, timeout)):
+        raise RuntimeError("SR-IOV writer is busy; retry after the current task")
+    fd = None
+    try:
+        held = getattr(_LOCAL, "held", {})
+        key = (os.getpid(), str(path))
+        if key in held:
+            yield
+            return
+        fd = _open_lock(path)
+        _acquire(fd, deadline)
+        if path == LOCK_PATH:
+            require_clear_publication(PUBLICATION_MARKER)
+        held[key] = True
+        _LOCAL.held = held
+        try:
+            yield
+        finally:
+            held.pop(key, None)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        _MUTEX.release()
+
+
+def require_default_lock_held() -> None:
+    """Require the current process and thread to own the default lock."""
+    held = getattr(_LOCAL, "held", {})
+    if (os.getpid(), str(LOCK_PATH)) not in held:
+        raise RuntimeError("SR-IOV default writer lock is not held")
+
+
+def require_clear_publication(path: Path) -> None:
+    """Treat every retained publication marker as a fail-closed barrier."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise RuntimeError("SR-IOV publication marker unavailable") from exc
+    raise RuntimeError("SR-IOV publication requires independent review")
+
+
+def mutating(function):
+    @wraps(function)
+    def locked(*args, **kwargs):
+        with mutation_lock():
+            return function(*args, **kwargs)
+    return locked
+
+
+@contextmanager
+def execution_scope(guard):
+    token = _GUARD.set(guard)
+    try:
+        yield
+    finally:
+        _GUARD.reset(token)
+
+
+def guard_write():
+    guard = _GUARD.get()
+    if guard is not None:
+        guard()

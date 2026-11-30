@@ -1,0 +1,121 @@
+/* Read-only SR-IOV health checks with targeted safe repair. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.SRIOV;
+
+    function stateCell(meta, record) {
+        var level = record.get('level');
+        var cls = level === 'warning' ? 'sriov-cell-warning'
+            : level === 'error' ? 'sriov-cell-error' : '';
+        if (cls) {
+            meta.tdCls = ((meta.tdCls || '') + ' ' + cls).trim();
+        }
+    }
+
+    function stateRenderer(value, meta, record) {
+        stateCell(meta, record);
+        if (record.get('level') === 'warning') {
+            return '<span class="fa fa-exclamation-triangle"></span> Warning';
+        }
+        if (record.get('level') === 'error') {
+            return '<span class="fa fa-times-circle"></span> Needs attention';
+        }
+        return value ? 'OK' : 'Needs attention';
+    }
+
+    function textRenderer(value, meta, record) {
+        stateCell(meta, record);
+        return Ext.String.htmlEncode(String(value || ''));
+    }
+
+    function factory(node) {
+        var store = Ext.create('Ext.data.Store', {
+            fields: ['id', 'name', 'ok', 'detail', 'level']
+        });
+        var statusText = Ext.create('Ext.toolbar.TextItem', {
+            text: '<span class="sriov-muted">Not refreshed yet</span>'
+        });
+        var repairButton = Ext.create('Ext.button.Button', {
+            text: pvetkGettext('Apply safe fixes'), iconCls: 'fa fa-wrench',
+            disabled: true, handler: repair
+        });
+        var reloadButton = Ext.create('Ext.button.Button', {
+            text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload
+        });
+        var grid = Ext.create('Ext.grid.Panel', {
+            border: false, store: store,
+            columns: [
+                { text: pvetkGettext('State'), dataIndex: 'ok', width: 120, renderer: stateRenderer },
+                { text: pvetkGettext('Check'), dataIndex: 'name', width: 240, renderer: textRenderer },
+                { text: pvetkGettext('Details'), dataIndex: 'detail', flex: 1, renderer: textRenderer }
+            ],
+            tbar: [reloadButton, repairButton, '-', statusText]
+        });
+
+        function setBusy(busy) {
+            reloadButton.setDisabled(busy);
+            repairButton.setDisabled(true);
+            statusText.setText(busy
+                ? '<span class="fa fa-spinner fa-spin"></span> Refreshing health checks...'
+                : '');
+            S.setLoadingSafe(grid, busy ? 'Refreshing health checks...' : false);
+        }
+
+        function setUpdated(data) {
+            var now = Ext.Date.format(new Date(), 'H:i:s');
+            statusText.setText('<span class="sriov-muted">Updated ' + now + '</span>');
+            repairButton.setDisabled(!data.safe_fix_available);
+            repairButton.setTooltip(
+                data.safe_fix_summary || 'No safe fixes required.'
+            );
+        }
+
+        function reload() {
+            if (grid.destroyed) { return; }
+            setBusy(true);
+            S.api.get(node, '/health-check').then(function (result) {
+                if (grid.destroyed || store.destroyed) { return; }
+                var data = result.data || {};
+                store.loadData(data.checks || []);
+                setUpdated(data);
+            }).catch(function (error) {
+                if (!grid.destroyed) {
+                    statusText.setText(
+                        '<span class="sriov-text-error">Refresh failed</span>'
+                    );
+                    S.warn(S.errorText(error));
+                }
+            }).finally(function () {
+                if (!grid.destroyed) {
+                    S.setLoadingSafe(grid, false);
+                    reloadButton.setDisabled(false);
+                }
+            });
+        }
+
+        function repair() {
+            S.msgConfirm('Apply safe fixes?',
+                pvetkGettext('Repair packages, boot parameters and modules. Restore persisted VFs separately from Adapters. A reboot may be required.'),
+                function (choice) {
+                    if (choice !== 'yes') { return; }
+                    S.api.post(node, '/preflight/apply', {
+                        packages: true, iommu: true, modules: true,
+                        boot_cleanup: true, runtime_restore: false
+                    }).then(function (result) {
+                        S.pollJob(node, result.data.id, reload, function (e) {
+                            S.warn(S.errorText(e));
+                        });
+                    }).catch(function (error) {
+                        if (!grid.destroyed) { S.warn(S.errorText(error)); }
+                    });
+                });
+        }
+        grid.on('afterrender', reload);
+        return grid;
+    }
+
+    S.views.health = {
+        itemId: 'sriov-health', text: pvetkGettext('Health Check'), iconCls: 'fa fa-heartbeat', factory: factory
+    };
+})();

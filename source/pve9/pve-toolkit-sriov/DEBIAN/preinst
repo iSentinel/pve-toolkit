@@ -1,0 +1,25 @@
+#!/bin/sh
+# PRIVATE CHECKPOINT LIFECYCLE HOLD
+printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
+exit 2
+set -e
+case "${1:-install}" in install|upgrade) ;; *) exit 0 ;; esac
+if [ "${1:-}" = upgrade ]; then
+    /usr/bin/python3 - <<'CHECK_JOBS'
+import json
+from pathlib import Path
+for path in Path('/var/lib/pve-toolkit-sriov/jobs').glob('*.json'):
+    try:
+        active = json.loads(path.read_text()).get('state') in {'queued', 'running'}
+    except (OSError, ValueError, AttributeError):
+        raise SystemExit('Cannot validate SR-IOV jobs before upgrade; inspect their persistent state.')
+    if active:
+        raise SystemExit('Active SR-IOV job prevents upgrade. Wait for completion before retrying.')
+CHECK_JOBS
+fi
+MODULE_DIR=/usr/lib/python3/dist-packages/pve_toolkit_sriov
+if [ -d "$MODULE_DIR" ]; then
+    find "$MODULE_DIR" -type d -name __pycache__ -prune -exec rm -rf -- {} +
+    find "$MODULE_DIR" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
+fi
+exit 0

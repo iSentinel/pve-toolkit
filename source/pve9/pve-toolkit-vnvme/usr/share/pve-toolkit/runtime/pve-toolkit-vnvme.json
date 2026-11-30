@@ -1,0 +1,31 @@
+{
+  "commands": [
+    "python3",
+    "perl",
+    "systemctl",
+    "deb-systemd-invoke",
+    "deb-systemd-helper",
+    "timeout",
+    "qm",
+    "pvesm",
+    "pveversion",
+    "tar",
+    "lsblk",
+    "ssh",
+    "journalctl",
+    "py3clean"
+  ],
+  "depends": "pve-manager (>= 9.3), pve-manager (<< 10.0), qemu-server, libpve-storage-perl, libpve-common-perl, libpve-access-control, libpve-cluster-perl, libpve-http-server-perl, python3 (>= 3.11), python3-minimal (>= 3.11), perl, systemd, openssh-client, init-system-helpers (>= 1.51), pve-toolkit-core (>= 0.1.0-1+pve9), util-linux",
+  "perl": [
+    "PVE::Cluster",
+    "PVE::QemuConfig",
+    "PVE::QemuServer",
+    "PVE::Storage",
+    "PVE::Tools",
+    "PVE::SSHInfo",
+    "Sys::Syslog"
+  ],
+  "python": [
+    "syslog"
+  ]
+}
