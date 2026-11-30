@@ -28,6 +28,7 @@ test('exact native identity and successful terminal status resolve', async () =>
 test('foreign and incomplete task status cannot prove success', async () => {
     for (const data of [{...identity,upid:upid.replace('!test','!other')},
         {...identity,node:'other'}, {...identity,pstart:2}, {...identity,id:'102'},
+        {...identity,user:'other@pam'}, {...identity,user:undefined}, {...identity,tokenid:'other'},
         {status:'stopped',exitstatus:'OK'}, {...identity,status:'unknown'},
         {...identity,status:'stopped',exitstatus:undefined}]) {
         const {S,requests,timers} = fixture();
@@ -55,4 +56,18 @@ test('invalid input node prevents any request', async () => {
     const {S,requests} = fixture();
     await assert.rejects(S.watchTask('other',upid,{quiet:true}),/Invalid/);
     assert.equal(requests.length,0);
+});
+
+test('normalized API token identity and exact UPID are verified', async () => {
+    const {S,requests} = fixture();
+    const promise = S.watchTask('pve01',upid,{quiet:true});
+    status(requests[0],{...identity,tokenid:'test',status:'stopped',exitstatus:'OK'});
+    assert.equal((await promise).upid,upid);
+});
+test('unexpected token on a non-token task is rejected', async () => {
+    const {S,requests} = fixture();
+    const plain = upid.replace('!test','');
+    const promise = S.watchTask('pve01',plain,{quiet:true});
+    status(requests[0],{...identity,upid:plain,tokenid:'test',status:'stopped',exitstatus:'OK'});
+    await assert.rejects(promise,/unverified/);
 });

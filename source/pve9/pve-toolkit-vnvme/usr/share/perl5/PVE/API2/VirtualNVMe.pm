@@ -6,6 +6,10 @@ use warnings;
 use JSON::PP qw(decode_json encode_json);
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::Cluster;
+use PVE::AccessControl;
+use PVE::INotify;
+use PVE::ProcFSTools;
+use PVE::Tools;
 use PVE::QemuConfig;
 use PVE::QemuServer;
 use PVE::QemuServer::Drive;
@@ -232,6 +236,54 @@ sub _assert_vm_stopped {
     die "$message\n";
 }
 
+# The callback UPID is issued by PVE, not supplied by the REST client.
+sub _check_worker_identity {
+    my ($upid, $node, $type, $vmid, $authuser) = @_;
+    my $task = PVE::Tools::upid_decode($upid // '', 1);
+    my $pstart = PVE::ProcFSTools::read_proc_starttime($$);
+    die "Virtual NVMe worker identity mismatch\n" if ref($task) ne 'HASH'
+        || !$pstart || ($task->{pid} // 0) != $$ || ($task->{pstart} // 0) != $pstart
+        || ($task->{node} // '') ne $node || PVE::INotify::nodename() ne $node
+        || ($task->{type} // '') ne $type || ($task->{id} // '') ne "$vmid"
+        || ($task->{user} // '') ne $authuser;
+}
+
+sub _refresh_worker_acl {
+    my ($rpcenv, $authuser) = @_;
+    PVE::Cluster::cfs_update(1);
+    $rpcenv->init_request();
+    PVE::Cluster::cfs_update(1);
+    my ($username, $token) = PVE::AccessControl::split_tokenid($authuser, 1);
+    $rpcenv->check_user_enabled($username // $authuser);
+    if (defined($token)) {
+        my $cfg = PVE::Cluster::cfs_read_file('user.cfg');
+        my $info = PVE::AccessControl::check_token_exist($cfg, $username, $token);
+        die "Virtual NVMe worker token expired\n"
+            if $info->{expire} && $info->{expire} < time();
+    }
+}
+
+sub _check_worker_authority {
+    my ($rpcenv, $node, $vmid, $authuser, $action, $details) = @_;
+    _refresh_worker_acl($rpcenv, $authuser);
+    my $vmlist = PVE::Cluster::get_vmlist();
+    my $vm = $vmlist->{ids}->{$vmid};
+    die "Virtual NVMe worker VM placement changed or unavailable\n"
+        if ref($vm) ne 'HASH' || ($vm->{node} // '') ne $node
+        || ($vm->{type} // '') ne 'qemu';
+    if ($action eq 'create-unused') {
+        $rpcenv->check($authuser, "/vms/$vmid", ['VM.Config.Disk']);
+        $rpcenv->check($authuser, "/vms/$vmid", ['VM.Config.Options']) if $details->{attach};
+        _check_create_storage_access($rpcenv, $authuser, $node, $details->{storage});
+    } elsif ($action eq 'activate') {
+        $rpcenv->check($authuser, "/vms/$vmid", ['VM.Config.Disk']);
+    } elsif ($action =~ /\A(?:attach|detach|set-params|repair)\z/) {
+        _check_mutation_permissions($rpcenv, $authuser, $vmid);
+    } else {
+        die "Virtual NVMe worker action HOLD\n";
+    }
+}
+
 sub _logged_fork_worker {
     my ($rpcenv, $type, $vmid, $authuser, $action, $code, $details) = @_;
     PVE::VirtualNVMe::Activation::assert_transfer_admitted()
@@ -239,9 +291,12 @@ sub _logged_fork_worker {
     die "Virtual NVMe diagnostic archive HOLD\n" if $action eq 'bundle';
     PVE::VirtualNVMe::Activation::assert_not_busy($vmid);
     $details ||= {};
+    my $node = PVE::INotify::nodename();
     my $wrapped = sub {
         my ($upid) = @_;
         PVE::VirtualNVMe::Activation::assert_not_busy($vmid);
+        _check_worker_identity($upid, $node, $type, $vmid, $authuser);
+        _check_worker_authority($rpcenv, $node, $vmid, $authuser, $action, $details);
         my $busy = $action eq 'move-storage' || $action eq 'migrate-node';
         local $BUSY_CONTEXT = $busy ? {vmid=>$vmid,upid=>$upid,action=>$action,started=>0} : undef;
         my $started = time();
@@ -595,6 +650,8 @@ __PACKAGE__->register_method({
         my $vmid = $param->{vmid};
         my $code = sub {
             _assert_vm_stopped($vmid, 'attaching a Virtual NVMe disk');
+            my $current = _check_attach_volume_access($rpcenv, $authuser, $vmid, $param->{slot});
+            die "Virtual NVMe backing changed before attach\n" if $current ne $volid;
             PVE::VirtualNVMe::Activation::activate_volids([$volid]);
             my $result = _run_helper(@args);
             print encode_json($result) . "\n";
@@ -640,6 +697,10 @@ __PACKAGE__->register_method({
         my $vmid = $param->{vmid};
         my $code = sub {
             _assert_vm_stopped($vmid, 'detaching a Virtual NVMe disk');
+            if ($param->{delete_backing}) {
+                my $current = _check_delete_backing_access($rpcenv, $authuser, $vmid, $param->{slot});
+                die "Virtual NVMe backing changed before detach\n" if $current ne $expected_volid;
+            }
             my $result = _run_helper(
                 'detach', '--vmid', $vmid, '--index', $param->{index},
             );
@@ -724,7 +785,14 @@ __PACKAGE__->register_method({
             );
         }
         my $code = sub {
-            my $result = PVE::VirtualNVMe::Activation::activate_volids($volids);
+            my $current = PVE::VirtualNVMe::Activation::managed_volids($vmid);
+            die "Virtual NVMe backing inventory changed before activation\n"
+                if join("\0", sort @$current) ne join("\0", sort @$volids);
+            my $freshcfg = PVE::Storage::config();
+            for my $volid (@$current) {
+                PVE::Storage::check_volume_access($rpcenv, $authuser, $freshcfg, $vmid, $volid, 'images');
+            }
+            my $result = PVE::VirtualNVMe::Activation::activate_volids($current);
             print encode_json({
                 status => 'ok', action => 'activate', vmid => "$vmid",
                 message => "Activated $result->{activated} Virtual NVMe backing volume(s)",

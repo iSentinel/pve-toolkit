@@ -15,7 +15,7 @@ sub _child {
     my ($cmd, $out, $err, $out_read, $err_read) = @_;
     close $out_read;
     close $err_read;
-    $SIG{$_} = 'DEFAULT' for qw(INT TERM HUP CHLD PIPE);
+    $SIG{$_} = 'DEFAULT' for qw(INT TERM HUP QUIT CHLD PIPE);
     defined(setpgid(0, 0)) or _exit(125);
     open STDIN, '<', '/dev/null' or _exit(125);
     open STDOUT, '>&', $out or _exit(125);
@@ -94,7 +94,7 @@ sub capture_command {
         || !defined($limit) || $limit !~ /\A[0-9]+\z/ || !$limit || $limit > MAX_BYTES;
     my $deadline = clock_gettime(CLOCK_MONOTONIC) + $timeout;
     my $cancelled = 0;
-    local $SIG{INT} = local $SIG{TERM} = local $SIG{HUP} = sub { $cancelled = 1 };
+    local $SIG{INT} = local $SIG{TERM} = local $SIG{HUP} = local $SIG{QUIT} = sub { $cancelled = 1 };
     local $SIG{CHLD} = 'DEFAULT';
     pipe(my $out_read, my $out) or die "capture pipe failed\n";
     pipe(my $err_read, my $err) or die "capture pipe failed\n";

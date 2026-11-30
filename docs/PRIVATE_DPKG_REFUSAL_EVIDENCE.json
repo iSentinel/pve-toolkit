@@ -7,8 +7,8 @@
       "not_installed": true,
       "unpacked_files": 0,
       "guard_verified": true,
-      "sha256": "e0191085beaca5522e76b1fa37cc5d7ea74a4fcfcfaffcd4f29ee78b991e94c7",
-      "bytes": 204576
+      "sha256": "4f17ba00c66feafc903477e3c11eb556cfa6a229b278307e6585b0faca2a2b90",
+      "bytes": 204636
     },
     {
       "package": "pve-toolkit-sriov",
@@ -27,8 +27,8 @@
       "not_installed": true,
       "unpacked_files": 0,
       "guard_verified": true,
-      "sha256": "88f83236318eb8454c27f8eebfc7628c82ca6df492d9ebf298f7297f31d604ed",
-      "bytes": 9436
+      "sha256": "df9ab6c746515d1005b80df0c250b05e993d63ed6e2ff93e54e48bfd562ee3f8",
+      "bytes": 9284
     },
     {
       "package": "pve-toolkit-timesync",
@@ -47,8 +47,8 @@
       "not_installed": true,
       "unpacked_files": 0,
       "guard_verified": true,
-      "sha256": "38f7204ea121bb1323a86e303566c49ae9f5092b0da682195436dcf9d6440544",
-      "bytes": 82460
+      "sha256": "addf7162efd3f0a774b4c936c3546334c03c46cafe54a9d6f03c15322a4eca04",
+      "bytes": 84372
     },
     {
       "package": "pve-toolkit-addon-qa",

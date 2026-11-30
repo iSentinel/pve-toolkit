@@ -35,3 +35,10 @@ or use this checkpoint as a live acceptance result.
   payload count. That count and the separate recorded host comparison count
   were corrected; full regression remains unverified. No new dpkg refusal,
   live host collision scan or hardware/browser acceptance is claimed.
+
+## Stage 96B-B1 follow-up
+
+- The installed native PVE worker handles SIGQUIT, SIGINT and SIGTERM. Capture now handles SIGQUIT alongside its existing cancellation signals; the direct child resets SIGQUIT before exec. Disposable signal fixtures pass.
+- Fresh cgroup v2 observation: read-only mount; cgroup.procs, cgroup.events and cgroup.kill are visible, but delegation and containment are unverified. Exit 2 is intentional. Do not treat process-group cleanup as full containment.
+- Native worker identity and ACL refresh checks are a separate offline improvement. No durable cross-worker uncertainty publication or recovery release was added.
+- Full grouped Python regression (no pytest cache): 551 passed, 95 subtests passed; separate Time Sync package regression: 12 passed. JavaScript: 95 passed. Six matched builds, payload audit (287 files), six disposable dpkg refusal probes passed.

@@ -74,14 +74,18 @@
         var match = /^UPID:([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?):([0-9A-Fa-f]{8}):([0-9A-Fa-f]{8,9}):([0-9A-Fa-f]{8}):([^:\s/]+):([^:\s/]*):([^:\s/]+):$/.exec(upid);
         if (!match || match[0] !== upid || match[1] !== node ||
                 ![2, 3, 4].every(function (i) { return parseInt(match[i], 16) > 0; })) { return null; }
+        var owner = match[7].split('!');
+        if (owner.length > 2 || !owner[0] || (owner.length === 2 && !owner[1])) { return null; }
         return {upid:upid, node:node, pid:parseInt(match[2],16), pstart:parseInt(match[3],16),
-            starttime:parseInt(match[4],16), type:match[5], id:match[6]};
+            starttime:parseInt(match[4],16), type:match[5], id:match[6], user:owner[0], tokenid:owner[1]};
     }
     function matchingTaskStatus(identity, data) {
-        // PVE may normalize API-token user fields. Exact UPID retains the principal.
+        // PVE 9.3 splits the token principal into user and tokenid. The full
+        // UPID always binds the token; tokenid is absent from the return schema.
         return data && typeof data === 'object' && !Array.isArray(data) &&
-            Object.keys(identity).every(function (key) { return data[key] === identity[key]; }) &&
-            (data.status === 'running' || (data.status === 'stopped' &&
+            Object.keys(identity).every(function (key) {
+                return key === 'tokenid' && data.tokenid === undefined || data[key] === identity[key];
+            }) && (data.status === 'running' || (data.status === 'stopped' &&
                 typeof data.exitstatus === 'string' && data.exitstatus.length > 0));
     }
     S.watchTask = function (node, upid, options) {

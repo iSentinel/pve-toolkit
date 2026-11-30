@@ -10,7 +10,8 @@ PERL = ROOT / 'source/pve9/pve-toolkit-vnvme/usr/share/perl5'
 STUBS = r'''
 BEGIN {
     for my $module (qw(PVE/Cluster PVE/QemuConfig PVE/QemuServer
-        PVE/QemuServer/Drive PVE/SSHInfo PVE/Storage PVE/RPCEnvironment)) {
+        PVE/QemuServer/Drive PVE/SSHInfo PVE/Storage PVE/RPCEnvironment
+        PVE/AccessControl PVE/INotify PVE/ProcFSTools)) {
         $INC{"$module.pm"} = 1;
     }
     $INC{'PVE/Tools.pm'}=1;
@@ -22,9 +23,26 @@ BEGIN {
     use Exporter 'import'; our @EXPORT_OK=qw(run_command);
     sub run_command { die 'unexpected command'; }
     sub upid_decode {
-        my ($upid)=@_; return undef unless $upid =~ /^fixture:(\w+):(\w+):(\d+)$/;
-        return {node=>$1,type=>$2,id=>$3};
+        my ($upid)=@_;
+        if ($upid =~ /^fixture:(\w+):(\w+):(\d+)$/) {
+            return {node=>$1,type=>$2,id=>$3};
+        }
+        if ($upid =~ /^UPID:([a-z0-9-]+):([A-F0-9]{8}):([A-F0-9]{8}):([A-F0-9]{8}):([^:]+):([^:]+):([^:]+):$/) {
+            return {node=>$1,pid=>hex($2),pstart=>hex($3),starttime=>hex($4),type=>$5,id=>$6,user=>$7};
+        }
+        return undef;
     }
+    package PVE::INotify;
+    sub nodename { 'node1' }
+    package PVE::ProcFSTools;
+    sub read_proc_starttime { 123 }
+    package PVE::Cluster;
+    sub cfs_update { 1 }
+    sub get_vmlist { {ids=>{101=>{node=>'node1',type=>'qemu'}}} }
+    sub cfs_read_file { {} }
+    package PVE::AccessControl;
+    sub split_tokenid { return $_[0] =~ /^([^!]+)!(.+)$/ ? ($1,$2) : (); }
+    sub check_token_exist { {expire=>0} }
     package PVE::JSONSchema;
     use Exporter 'import'; our @EXPORT_OK=qw(get_standard_option);
     sub get_standard_option { return {}; }
@@ -32,12 +50,15 @@ BEGIN {
     our %methods; sub register_method { $methods{$_[1]->{name}}=$_[1]; }
     package PVE::VirtualNVMe::Log;
     use Exporter 'import'; our @EXPORT_OK=qw(log_event log_path read_recent_logs);
+    sub log_event {}
     package PVE::VirtualNVMe::Bundle;
     use Exporter 'import'; our @EXPORT_OK=qw(collect_bundle bundle_dir latest_bundle bundle_by_name);
     package PVE::RPCEnvironment;
     sub get { bless {}, __PACKAGE__ }
     sub get_user { 'fixture@pam' }
     sub check { 1 }
+    sub init_request { 1 }
+    sub check_user_enabled { 1 }
     sub fork_worker { die 'unexpected worker'; }
     package PVE::QemuConfig;
     sub load_config { return {}; }

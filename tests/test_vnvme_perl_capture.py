@@ -61,6 +61,15 @@ class PerlCaptureTests(unittest.TestCase):
             stdout, _ = proc.communicate(timeout=3)
         self.assertIn('cancelled', json.loads(stdout)['error'])
 
+    def test_quit_cancellation(self):
+        """Match PVE worker cancellation on SIGQUIT as well as TERM."""
+        with subprocess.Popen(self.command('import time; time.sleep(10)'),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            time.sleep(.15)
+            proc.send_signal(signal.SIGQUIT)
+            stdout, _ = proc.communicate(timeout=3)
+        self.assertIn('cancelled', json.loads(stdout)['error'])
+
     def test_exec_failure(self):
         args = ['perl', '-I', str(PERL), '-e', HARNESS, '--', '1', '4096', '/nonexistent-fixture']
         result = subprocess.run(args, capture_output=True, check=True, timeout=3)

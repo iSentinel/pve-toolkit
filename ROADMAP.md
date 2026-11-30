@@ -14,8 +14,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
 - [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty.
-- [x] Initial source review of native task identity; see docs/NATIVE_TASK_REVIEW.md.
-- [ ] Verify native task/UPID identity, exact owner, node and VM authorization at submission, execution and observation; qualify API worker attribution and journal delivery.
+- [x] Stage 96B-B1: match native worker SIGQUIT cancellation; verify fresh read-only cgroup observation (read-only mount, containment not verified). Complete grouped regression.
+- [x] Native task first slice: verify installed PVE 9.3.1 source contracts; bind Virtual NVMe callback UPID to process, owner and VM; refresh ACL and placement, recheck backing access; validate task status owner in UI. See docs/NATIVE_TASK_REVIEW.md.
+- [ ] Finish native task/UPID qualification: Core directed SSH worker identity and fresh source/peer ACL, native task log/observation delivery, live non-root/token tests and cross-worker state changes. Offline Virtual NVMe and UI gates are implemented but not live qualified.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
