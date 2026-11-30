@@ -24,9 +24,11 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-C4: in-memory create-only publication and readback model; conflicts and missing readback remain held. No native writer.
 - [x] Stage 96B-C5A: bounded read-only native lab preflight; report prerequisites without granting authority. Single-node host observation is not a qualified lab.
 - [x] Stage 96B-C5B: exact-candidate evidence matrix and bounded byte integrity verification, offline only.
+- [x] Stage 96B-C5C: verify two externally pinned, role-separated Ed25519 signatures over candidate/manifest/challenge; offline signature matching only.
 - [ ] Stage 96B-C5: actual isolated multi-node lab qualification, signed evidence review, native fencing, publication, crash/quorum tests and delegated cgroup remain unqualified.
 - [ ] Finish native task/UPID qualification: native task log/observation delivery, live non-root/token tests and cross-worker state changes. Offline gates are not live qualified.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
+- [ ] SR-IOV restore review started: full PF/VF/MAC postconditions and retained marker identity; see docs/SRIOV_RESTORE_REVIEW.md.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.

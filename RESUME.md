@@ -1,7 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-C5B
+# PVE Toolkit 0.1.0 — private Stage 96B-C5C
 
-Base: Stage 96B-C4 (`c26855b`), verified archive and bundle. C5A adds bounded fixed-command read-only lab preflight (always HOLD); C5B checks candidate-bound evidence bytes for seven scenarios and 21 roles. Neither verifies live authority, voting topology, isolation, signature authenticity or delegation. No runtime files changed.
+Base `af1f502`; archive SHA-256, bundle SHA-256, Git integrity and all 479 tracked file bytes matched. Added development-only pinned Ed25519 evidence verification, with ephemeral-key tests. Signature matching is not trust provisioning, replay protection, independence, live qualification or release authority. No runtime trees changed.
 
-Executed: 597 Python tests across 84 root test files, 286 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes. All six hashes match C4 and all three current reports. Structural source audit only. Fresh read-only host observations: PVE 9.3.1, single online node, native mount/quorum true, cgroup2 rw; local preflight exit 2, cgroup ro.
+Executed grouped root regression: 606 Python tests across 85 files, 286 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes; all package hashes match base and all three reports. Structural source audit only.
 
-Next: actual isolated multi-node lab/delegation and independent signed evidence review before native writer qualification. No production writes, fault tests, installation, release or publication. External historical materials and rights review remain open. Preserve all runtime and lifecycle HOLD.
+Next: independent SR-IOV restore postcondition and recovery review started (docs/SRIOV_RESTORE_REVIEW.md). Actual isolated multi-node lab, native fencing, cgroup delegation, key provisioning and independent semantic evidence review remain open. No production access or mutation this session. Installation/publication HOLD; external historical materials and rights review remain open.

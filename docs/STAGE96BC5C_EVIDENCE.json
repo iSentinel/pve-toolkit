@@ -1,0 +1,21 @@
+{
+  "base": "af1f502",
+  "dpkg_refusal_probes": 6,
+  "file_collisions": 0,
+  "javascript": {
+    "passed": 95
+  },
+  "live_qualification": false,
+  "native_publication_qualified": false,
+  "package_hashes_equal_to_base": true,
+  "payload_unique_files": 287,
+  "private_deb_reproducibility": 6,
+  "production_changed": false,
+  "python": {
+    "files": 85,
+    "passed": 606,
+    "subtests_passed": 286
+  },
+  "real_lab_signatures_verified": false,
+  "stage": "96B-C5C"
+}

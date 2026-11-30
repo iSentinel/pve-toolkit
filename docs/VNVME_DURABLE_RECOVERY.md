@@ -135,3 +135,21 @@ review or release authority. No native writer or runtime gate is added.
 Next: qualify actual lab isolation and delegated scope on a separate approved
 multi-node lab, and independently review signed case evidence and fencing
 before enabling any writer. Neither helper is packaged. No fault cases run.
+
+## Stage 96B-C5C — pinned evidence signatures (offline)
+
+`tools/vnvme_lab_attestation.py` verifies Ed25519 signatures from two distinct
+externally pinned raw public keys (operator and reviewer). Both sign a
+role-separated canonical statement binding the exact candidate digest,
+validated manifest digest and externally provided 32-byte challenge (hex).
+The existing evidence byte verifier must also pass. Swapped roles, changed
+bytes, altered manifests, wrong pins, reused signatures with a different
+challenge, malformed signatures and missing cryptographic support refuse.
+The verifier requires the development-only `cryptography` dependency
+(tested with 46.0.4); no runtime dependency or private key is shipped.
+
+This verifies only cryptographic matching to caller-provisioned pins. Key
+provisioning, revocation, challenge freshness and single-use storage, review
+independence and semantic truth of observations remain unqualified. No key
+material for a real lab was supplied. Tests generate ephemeral synthetic keys.
+No mutation, publication, recovery release or live qualification is granted.
