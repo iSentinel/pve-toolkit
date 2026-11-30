@@ -171,10 +171,14 @@ def restore_plan(node):
         retained=recovery.pending(config.pci,node,data)
         original_vfs=retained['original']['vfs'] if retained else []
         owners = _owners(config.pci, sorted(set(vfs+original_vfs)), ownership)
-        changed = current != config.vf_count
+        macs = runtime.observe_runtime(config, iface, current)
+        expected = {i: runtime.build_vf_mac(config.mac_prefix, i).lower()
+                    for i in range(config.vf_count)}
+        mac_drift = current == config.vf_count and macs != expected
+        changed = current != config.vf_count or mac_drift
         blocked = (changed or bool(retained)) and any(o["status"] != "stopped" or o["lock"] for o in owners)
         rows.append({"pci": config.pci, "iface": iface, "current_vfs": current, "desired_vfs": config.vf_count,
-            "max_vfs": maximum, "vfs": vfs, "owners": owners, "recovery_needed":bool(retained), "recovery_id":retained["id"] if retained else "", "original_vfs":original_vfs, "changed": changed, "blocked": blocked,
+            "max_vfs": maximum, "vfs": vfs, "observed_macs": {str(i): mac for i, mac in macs.items()}, "mac_drift": mac_drift, "owners": owners, "recovery_needed":bool(retained), "recovery_id":retained["id"] if retained else "", "original_vfs":original_vfs, "changed": changed, "blocked": blocked,
             "reason": "Running or locked VM uses this PF/VF" if blocked else ""})
     return {"node": node, "operation": "persisted-vf-restore", "desired": desired, "rows": rows, "vmids": getattr(ownership, "vmids", [])}
 
@@ -234,12 +238,14 @@ def execute_restore(node, reviewed, execution_guard):
                             raise RestoreDrift("VM ownership/status changed before a runtime write")
                     attempted = row["changed"] or row.get("recovery_needed",False)
                     if attempted:receipt=recovery.begin(node,data,row)
-                    kwargs={'force_macs':True} if row.get('recovery_needed') else {}
-                    result = runtime.apply_runtime(config, protect_running_vms=True, execution_guard=guard,**kwargs)
+                    kwargs={'force_macs': True} if row.get('recovery_needed') or row.get('mac_drift') else {}
+                    result = runtime.apply_runtime(config, protect_running_vms=True, execution_guard=guard, allow_changes=attempted, **kwargs)
                     fence.check()
                     iface, actual, _, _ = _topology(config)
                     if iface != row["iface"] or actual != row["desired_vfs"]:
                         raise RestoreDrift("Runtime VF count could not be verified after apply")
+                    runtime.verify_runtime(config, iface)
+                    guard()
                     if receipt:recovery.finish(receipt,True)
                     results.append(dict(result, status="applied" if result["changed"] else "verified"))
                 except Exception as exc:  # noqa: BLE001 - preserve completed PFs and failed-write uncertainty

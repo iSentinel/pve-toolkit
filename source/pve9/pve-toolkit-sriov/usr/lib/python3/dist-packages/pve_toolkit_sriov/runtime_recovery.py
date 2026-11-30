@@ -1,6 +1,7 @@
 """Durable evidence for interrupted reviewed VF restoration; no automatic rollback."""
 import copy
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -17,21 +18,74 @@ def path(pci):
     return ROOT/(pci+'.json')
 
 
-def read(pci):
-    target=path(pci)
-    if not target.exists() and not target.is_symlink():return None
-    if ROOT.is_symlink() or target.is_symlink():raise ValueError('Unsafe runtime recovery directory')
-    fd=os.open(target,os.O_RDONLY|os.O_NOFOLLOW)
-    with os.fdopen(fd) as stream:
-        info=os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.geteuid() or info.st_nlink!=1 or info.st_mode&0o077 or info.st_size>262144:raise ValueError('Unsafe runtime recovery evidence')
-        data=json.load(stream)
-    if not isinstance(data,dict) or data.get('schema')!=1 or data.get('pci')!=pci.lower().removeprefix('0000:') or not re.fullmatch(r'[a-f0-9]{32}',str(data.get('id',''))) or data.get('phase') not in {'PREPARED','WRITING','FAILED','VERIFIED'}:
+def _validate(data: dict, pci: str) -> None:
+    """Require an identity-bound record, including retained VERIFIED records."""
+    expected = pci.lower().removeprefix('0000:')
+    fields = {'schema', 'id', 'node', 'pci', 'desired', 'original',
+              'created_at', 'updated_at', 'phase', 'error'}
+    if (not isinstance(data, dict) or set(data) != fields
+            or type(data['schema']) is not int or data['schema'] != 1
+            or data['pci'] != expected or not isinstance(data['id'], str)
+            or not re.fullmatch(r'[a-f0-9]{32}', data['id'])
+            or not isinstance(data['node'], str) or not data['node']
+            or data['phase'] not in ('PREPARED', 'WRITING', 'FAILED', 'VERIFIED')
+            or not isinstance(data['error'], str) or len(data['error']) > 8192):
         raise ValueError('Unknown runtime recovery evidence')
+    for key in ('created_at', 'updated_at'):
+        value = data[key]
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError('Invalid runtime recovery timestamp')
+    _validate_scope(data, expected)
+
+
+def _validate_scope(data: dict, pci: str) -> None:
+    """Reject a marker belonging to another adapter or malformed VF scope."""
+    from .state import PersistedAdapterConfig
+    desired, original = data['desired'], data['original']
+    if not isinstance(desired, dict) or not isinstance(original, dict):
+        raise ValueError('Invalid runtime recovery scope')
+    try:
+        config = PersistedAdapterConfig(**desired)
+        config.validate()
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError('Invalid runtime recovery desired state') from exc
+    if (type(config.vf_count) is not int or type(config.reset_vfs) is not bool
+            or not isinstance(config.pci, str)
+            or config.pci.lower().removeprefix('0000:') != pci
+            or str(original.get('pci', '')).lower().removeprefix('0000:') != pci):
+        raise ValueError('Invalid runtime recovery adapter identity')
+    vfs = original.get('vfs')
+    if (not isinstance(vfs, list) or len(vfs) > 255
+            or any(not isinstance(v, str) or not PCI.fullmatch(v) for v in vfs)
+            or len(set(vfs)) != len(vfs)):
+        raise ValueError('Invalid runtime recovery VF identity')
+
+
+def read(pci):
+    """Read bounded regular-file evidence without following the target link."""
+    target = path(pci)
+    if ROOT.is_symlink():
+        raise ValueError('Unsafe runtime recovery directory')
+    try:
+        fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_nlink != 1 or info.st_mode & 0o077
+                or info.st_size > 262144):
+            raise ValueError('Unsafe runtime recovery evidence')
+        payload = stream.read(262145)
+    if len(payload) > 262144:
+        raise ValueError('Runtime recovery evidence exceeds limit')
+    data = json.loads(payload)
+    _validate(data, pci)
     return data
 
 
 def write(data):
+    _validate(data, data['pci'])
     target=path(data['pci']);ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
     if ROOT.is_symlink() or target.is_symlink():raise ValueError('Unsafe runtime recovery directory')
     payload=(json.dumps(data,sort_keys=True)+'\n').encode()
@@ -48,10 +102,10 @@ def write(data):
 
 def pending(pci,node,desired):
     data=read(pci)
-    if not data or data['phase']=='VERIFIED':return None
+    if not data:return None
     if data.get('node')!=node or data.get('desired')!=desired or not isinstance(data.get('original'),dict) or not isinstance(data['original'].get('vfs'),list) or any(not PCI.fullmatch(str(v)) for v in data['original']['vfs']):
         raise ValueError('Interrupted VF restore identity or desired configuration changed; manual recovery required')
-    return data
+    return None if data['phase']=='VERIFIED' else data
 
 
 def begin(node,data,row):
@@ -61,4 +115,9 @@ def begin(node,data,row):
 
 
 def finish(record,success,error=''):
-    record.update(phase='VERIFIED' if success else 'FAILED',updated_at=time.time(),error=str(error)[:8192]);write(record)
+    current = read(record['pci'])
+    if current != record or record.get('phase') != 'WRITING':
+        raise ValueError('Runtime recovery receipt changed; preserve current evidence')
+    updated = dict(record, phase='VERIFIED' if success else 'FAILED',
+                   updated_at=time.time(), error=str(error)[:8192])
+    write(updated)

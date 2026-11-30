@@ -1,7 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-C5C
+# PVE Toolkit 0.1.0 — private Stage 96B-D1
 
-Base `af1f502`; archive SHA-256, bundle SHA-256, Git integrity and all 479 tracked file bytes matched. Added development-only pinned Ed25519 evidence verification, with ephemeral-key tests. Signature matching is not trust provisioning, replay protection, independence, live qualification or release authority. No runtime trees changed.
+Base `d317314`; archive and bundle SHA-256 verified. Added strict indexed PF/VF identity and independent MAC readback, reviewed same-count drift handling, no-op write refusal and retained receipt validation/compare-before-completion. No hardware testing. External writers, crash durability and retained receipt release remain open.
 
-Executed grouped root regression: 606 Python tests across 85 files, 286 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes; all package hashes match base and all three reports. Structural source audit only.
+Executed grouped root regression: 617 Python tests across 86 files, 294 subtests; 95 JavaScript tests. Six reproducible private DEBs; only SR-IOV hash changed relative to C5C. 287 unique payload files, zero collisions, six isolated dpkg refusal probes. Structural source audit only.
 
-Next: independent SR-IOV restore postcondition and recovery review started (docs/SRIOV_RESTORE_REVIEW.md). Actual isolated multi-node lab, native fencing, cgroup delegation, key provisioning and independent semantic evidence review remain open. No production access or mutation this session. Installation/publication HOLD; external historical materials and rights review remain open.
+Next D2: restore status/UI count-only agreement and retained receipt lifecycle. Multi-node Virtual NVMe qualification, native fencing and delegated cgroup remain open. No production access or mutation this session. Installation/publication HOLD; historical materials and rights review remain open.

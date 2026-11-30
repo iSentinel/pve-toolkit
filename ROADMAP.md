@@ -28,7 +28,8 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Stage 96B-C5: actual isolated multi-node lab qualification, signed evidence review, native fencing, publication, crash/quorum tests and delegated cgroup remain unqualified.
 - [ ] Finish native task/UPID qualification: native task log/observation delivery, live non-root/token tests and cross-worker state changes. Offline gates are not live qualified.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
-- [ ] SR-IOV restore review started: full PF/VF/MAC postconditions and retained marker identity; see docs/SRIOV_RESTORE_REVIEW.md.
+- [x] Stage 96B-D1: offline SR-IOV indexed PF/VF identity, independent MAC readback, same-count drift refusal, reviewed no-op guard and retained receipt identity checks; see docs/SRIOV_RESTORE_REVIEW.md.
+- [ ] Stage 96B-D2: make restore attention/UI distinguish count agreement from independently observed MAC agreement; audit boot and direct root admission and retained receipt lifecycle, then qualify actual adapters.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.

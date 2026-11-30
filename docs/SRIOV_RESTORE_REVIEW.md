@@ -20,3 +20,25 @@ postcondition observations and negative tests for same-count MAC drift,
 missing VF observations, identity changes and interrupted completion. Do not
 clear a retained barrier based solely on command success. Hardware readback,
 external writer exclusion and reboot recovery must be qualified separately.
+
+## Stage 96B-D1 — offline postconditions and receipt admission
+
+- Observe complete indexed `virtfn` links, reciprocal `physfn` identity and
+  per-index MAC values from a fresh `ip -j -d link show dev` response. Compare
+  topology before and after reading the link; malformed or incomplete evidence
+  is not success. Same-count drift fails automatic restore without MAC writes.
+- Reviewed restore captures MAC drift in the confirmation plan, treats it as
+  a mutation for ownership checks and rechecks the readback and authority
+  before journal completion. A reviewed no-op cannot turn into a write.
+- Validate retained record identity even in VERIFIED phase. Refuse to finish
+  a receipt that no longer matches the current record. Changed desired state
+  with a retained receipt now requires explicit manual review. This is a
+  conservative compatibility restriction, not a qualified release protocol.
+- All verification is offline with temporary sysfs fixtures and mocked
+  iproute2. This is not an atomic hardware snapshot, a cross-writer CAS,
+  bounded-output capture, a qualified crash-safe journal or evidence of
+  hardware MAC behavior. External writers and fsync uncertainty remain open.
+
+Next D2: `restore_status.runtime_drift()` still reports count-only agreement;
+inspect the API/UI observation path and avoid presenting that as MAC assurance.
+Review the retained receipt lifecycle, reboot and external-writer exclusion.

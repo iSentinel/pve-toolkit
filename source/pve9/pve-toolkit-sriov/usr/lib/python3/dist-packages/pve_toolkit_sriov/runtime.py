@@ -2,14 +2,18 @@
 
 from .writer_lock import mutating, guard_write
 
+import json
 import os
+import re
 import time
 from pathlib import Path
 
 from loguru import logger
 
+from dataclasses import asdict
+
 from .audit import write_event
-from .constants import SYSFS_NET_DEVICE, SYSFS_NUMVFS, SYSFS_TOTALVFS
+from .constants import MAX_VF_COUNT, SYSFS_NET_DEVICE, SYSFS_NUMVFS, SYSFS_TOTALVFS
 from .discovery import get_netdevs
 from .mac import build_vf_mac
 from .state import PersistedAdapterConfig, list_configs
@@ -28,35 +32,124 @@ def apply_runtime(
     protect_running_vms: bool = True,
     execution_guard=None,
     force_macs=False,
+    allow_changes: bool = True,
 ) -> dict:
     """Apply one desired adapter configuration and return change metadata."""
     if execution_guard is not None:
         execution_guard()
     guard_write()
+    config.validate()
     iface = _resolve_iface(config)
     device = require_physical_interface(iface)
     maximum = _read_max_vfs(device)
-    validate_vf_count(config.vf_count, maximum)
-    current = int(read_sysfs(SYSFS_NUMVFS.format(iface=iface)) or 0)
+    if maximum is None or config.vf_count > maximum:
+        raise RuntimeError("Runtime VF capacity unavailable or insufficient")
+    current = _vf_count(iface)
     from . import runtime_recovery
-    retained=runtime_recovery.read(config.pci)
-    if retained and retained['phase']!='VERIFIED' and execution_guard is None:
+    retained = runtime_recovery.read(config.pci)
+    if retained and retained.get("desired") != asdict(config):
+        raise RuntimeError("Retained VF restore identity requires manual review")
+    if retained and retained['phase'] != 'VERIFIED' and execution_guard is None:
         raise RuntimeError('Interrupted reviewed VF restore requires fresh Review & restore; automatic restore is blocked')
-    if force_macs and execution_guard is None:raise RuntimeError('MAC recovery requires reviewed execution guard')
+    if force_macs and execution_guard is None:
+        raise RuntimeError('MAC recovery requires reviewed execution guard')
     if current == config.vf_count and not force_macs:
+        verify_runtime(config, iface)
         return _apply_result(config, iface, current, changed=False)
+    if not allow_changes:
+        raise RuntimeError("Reviewed no-op cannot become a runtime write")
+    _vf_identity(config, iface, current)
     _guard_running_vfs(config, current, protect_running_vms)
-    if execution_guard is None:
-        _set_vf_count(iface, config.vf_count, config.reset_vfs)
-    else:
-        _set_vf_count(iface, config.vf_count, config.reset_vfs, execution_guard=execution_guard)
+    guard = execution_guard or (lambda: None)
+    _set_vf_count(iface, config.vf_count, config.reset_vfs, execution_guard=guard)
     if config.vf_count:
-        if execution_guard is None:
-            _assign_macs(iface, config.mac_prefix, config.vf_count)
-        else:
-            _assign_macs(iface, config.mac_prefix, config.vf_count, execution_guard=execution_guard)
+        _assign_macs(iface, config.mac_prefix, config.vf_count, execution_guard=guard)
+    verify_runtime(config, iface)
     logger.success("Applied SR-IOV runtime state for {} ({})", config.pci, iface)
     return _apply_result(config, iface, current, changed=True)
+
+
+def _vf_count(iface: str) -> int:
+    """Read a known, bounded VF count without treating missing data as zero."""
+    raw = read_sysfs(SYSFS_NUMVFS.format(iface=iface))
+    if raw is None or not re.fullmatch(r"[0-9]{1,3}", raw):
+        raise RuntimeError("Runtime VF count is unknown")
+    count = int(raw)
+    if count > MAX_VF_COUNT:
+        raise RuntimeError("Runtime VF count exceeds supported range")
+    return count
+
+
+def _vf_identity(config, iface: str, count: int) -> tuple[str, ...]:
+    """Verify indexed VF PCI identities and reciprocal PF links from sysfs."""
+    device = require_physical_interface(iface).resolve(strict=True)
+    expected = config.pci.lower().removeprefix("0000:")
+    if device.name.lower() != "0000:" + expected:
+        raise RuntimeError("Physical interface identity changed")
+    if _vf_count(iface) != count:
+        raise RuntimeError("Runtime VF count changed")
+    links = list(device.glob("virtfn*"))
+    if {link.name for link in links} != {f"virtfn{i}" for i in range(count)}:
+        raise RuntimeError("Incomplete indexed VF topology")
+    identities = []
+    for index in range(count):
+        link = device / f"virtfn{index}"
+        if not link.is_symlink():
+            raise RuntimeError("Invalid VF topology link")
+        vf = link.resolve(strict=True)
+        if not re.fullmatch(r"0000:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", vf.name):
+            raise RuntimeError("Invalid VF PCI identity")
+        if not (vf / "physfn").is_symlink() or (vf / "physfn").resolve(strict=True) != device:
+            raise RuntimeError("VF belongs to a different PF")
+        identities.append(vf.name)
+    if len(set(identities)) != count:
+        raise RuntimeError("Duplicate VF PCI identity")
+    return tuple(identities)
+
+
+def _observed_macs(payload: object, iface: str, count: int) -> dict[int, str]:
+    """Reject missing, duplicate, malformed or ambiguous iproute2 VF rows."""
+    if not isinstance(payload, list) or len(payload) != 1:
+        raise RuntimeError("Ambiguous PF link observation")
+    link = payload[0]
+    if not isinstance(link, dict) or link.get("ifname") != iface:
+        raise RuntimeError("PF link observation identity mismatch")
+    rows = link.get("vfinfo_list", [])
+    if not isinstance(rows, list) or len(rows) != count:
+        raise RuntimeError("Incomplete VF MAC observation")
+    observed = {}
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("vf")) is not int:
+            raise RuntimeError("Invalid VF MAC row")
+        index = row["vf"]
+        values = [row[key] for key in ("address", "mac") if key in row]
+        if (not values or any(not isinstance(v, str) or not re.fullmatch(
+                r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", v) for v in values)
+                or len({v.lower() for v in values}) != 1):
+            raise RuntimeError("Invalid or ambiguous VF MAC address")
+        if index in observed or not 0 <= index < count:
+            raise RuntimeError("Duplicate or unexpected VF index")
+        observed[index] = values[0].lower()
+    return observed
+
+
+def observe_runtime(config, iface: str, count: int) -> dict[int, str]:
+    """Read MACs independently between matching indexed topology snapshots."""
+    before = _vf_identity(config, iface, count)
+    result = run(["ip", "-j", "-d", "link", "show", "dev", iface], timeout=10)
+    observed = _observed_macs(json.loads(result.stdout), iface, count)
+    if before != _vf_identity(config, iface, count):
+        raise RuntimeError("VF topology changed during MAC observation")
+    return observed
+
+
+def verify_runtime(config, iface: str) -> None:
+    """Require desired count and exact per-index MAC state before success."""
+    observed = observe_runtime(config, iface, config.vf_count)
+    expected = {i: build_vf_mac(config.mac_prefix, i).lower()
+                for i in range(config.vf_count)}
+    if observed != expected:
+        raise RuntimeError("Runtime VF MAC drift requires reviewed restore")
 
 
 @mutating
@@ -176,7 +269,7 @@ def _read_max_vfs(device) -> int | None:
 def _set_vf_count(iface: str, count: int, reset: bool, *, execution_guard=lambda: None) -> None:
     """Set the active VF count with an optional reset to zero first."""
     path = SYSFS_NUMVFS.format(iface=iface)
-    current = int(read_sysfs(path) or 0)
+    current = _vf_count(iface)
     if reset and current and current != count:
         execution_guard()
         guard_write()
