@@ -185,7 +185,7 @@ def _conflict_detail(items: list[dict]) -> str:
 def _drift_detail(items: list[dict]) -> str:
     """Summarize desired/runtime drift without hiding individual PF failures."""
     if not items:
-        return "Persisted VF counts match the running kernel"
+        return "No persisted VF count/MAC drift observed"
     return "; ".join(str(item.get("message") or "runtime drift") for item in items)
 
 

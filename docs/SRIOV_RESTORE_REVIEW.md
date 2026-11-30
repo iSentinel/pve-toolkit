@@ -42,3 +42,30 @@ external writer exclusion and reboot recovery must be qualified separately.
 Next D2: `restore_status.runtime_drift()` still reports count-only agreement;
 inspect the API/UI observation path and avoid presenting that as MAC assurance.
 Review the retained receipt lifecycle, reboot and external-writer exclusion.
+
+## Stage 96B-D2 — status and reviewed UI contract
+
+- Restore status uses freshly loaded persisted configs rather than trusting
+  cached adapter counts. For each config, read indexed topology and MACs,
+  compare the current desired config and retained receipt again, and classify
+  count drift, MAC drift, retained recovery or unknown evidence. A missing or
+  invalid observation cannot report agreement. Scope changes between scans
+  and external writers remain unqualified; this is not an atomic snapshot.
+- Status is advisory, no automatic runtime safe fix is advertised. The UI
+  independently validates indexed MAC values and consistent `mac_drift` and
+  `changed` flags. MAC-only reviewed plans are accepted, with running/locked
+  owners still blocked; confirmation warns that MACs can be reapplied at equal
+  counts. Generated Core JS contains the exact changed source fragment.
+- Offline tests only. No adapter, service, VM or production changes. Existing
+  command capture and failure logging are unchanged; total status latency and
+  hardware-specific iproute2 schema remain to be qualified.
+
+## Stage 96B-D3 — initial static review
+
+The boot oneshot invokes `pve-toolkit-sriovctl restore` before pve-guests.
+`_restore_cli()` holds the cooperating writer lock, checks root-local admission
+and creates an intent. `apply_runtime()` checks a retained receipt against
+desired config but not against the local node, unlike reviewed `pending()`;
+verify and correct this boundary next. Audit direct calls to `restore_all` and
+`apply_preflight_repairs` for equivalent admission and recovery handling. No
+claim of external-writer exclusion, crash safety or live boot qualification.

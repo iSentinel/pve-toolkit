@@ -1,7 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-D1
+# PVE Toolkit 0.1.0 — private Stage 96B-D2
 
-Base `d317314`; archive and bundle SHA-256 verified. Added strict indexed PF/VF identity and independent MAC readback, reviewed same-count drift handling, no-op write refusal and retained receipt validation/compare-before-completion. No hardware testing. External writers, crash durability and retained receipt release remain open.
+Base `7e9eeb0`; archive/bundle SHA-256 verified, restored Git clean. Fresh persisted scope and independent indexed MAC observation in SR-IOV status; count/MAC drift, held and unknown evidence remain advisory, no automatic runtime safe fix. Reviewed UI accepts consistent MAC-only plans, rejects missing or inconsistent evidence. Core generated asset synchronized.
 
-Executed grouped root regression: 617 Python tests across 86 files, 294 subtests; 95 JavaScript tests. Six reproducible private DEBs; only SR-IOV hash changed relative to C5C. 287 unique payload files, zero collisions, six isolated dpkg refusal probes. Structural source audit only.
+Grouped root regression: 624 Python tests across 87 files, 296 subtests; 97 JavaScript tests. Six reproducible private DEBs, Core and SR-IOV changed relative to D1; four others unchanged. 287 unique payload files, zero collisions, six isolated dpkg refusal probes; all three report hashes match. Structural source audit only.
 
-Next D2: restore status/UI count-only agreement and retained receipt lifecycle. Multi-node Virtual NVMe qualification, native fencing and delegated cgroup remain open. No production access or mutation this session. Installation/publication HOLD; historical materials and rights review remain open.
+Next D3: check boot/root-local and direct restore admission, retained node identity and recovery lifecycle. Initial static review recorded in docs/SRIOV_RESTORE_REVIEW.md. Atomic snapshots, external writer exclusion, actual hardware/boot recovery and multi-node Virtual NVMe/cgroup remain unqualified. No server access or production mutation in this session. Installation/publication HOLD; rights and historical materials review remain open.

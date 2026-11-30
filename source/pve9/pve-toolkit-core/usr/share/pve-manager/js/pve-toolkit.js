@@ -1901,7 +1901,20 @@
     var S = window.SRIOV;
     function enc(value) { return Ext.String.htmlEncode(String(value === undefined ? '' : value)); }
     function pci(value) { return typeof value === 'string' && /^(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]$/.test(value); }
-    function count(value) { return Number.isSafeInteger(value) && value >= 0 && value <= 65535; }
+    function count(value) { return Number.isSafeInteger(value) && value >= 0 && value <= 255; }
+    function validMacObservation(row, desired) {
+        var macs = row.observed_macs;
+        if (!macs || typeof macs !== 'object' || Array.isArray(macs)
+            || Object.keys(macs).length !== row.current_vfs || typeof row.mac_drift !== 'boolean'
+            || (row.desired_vfs > 0 && !/^(?:[0-9a-f]{2}:){4}[0-9a-f]{2}$/.test(desired.mac_prefix))) return false;
+        var mismatch = false;
+        for (var i=0; i<row.current_vfs; i++) {
+            var value = macs[String(i)];
+            if (typeof value !== 'string' || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(value)) return false;
+            if (value !== desired.mac_prefix + ':' + i.toString(16).padStart(2,'0')) mismatch = true;
+        }
+        return row.mac_drift === (row.current_vfs === row.desired_vfs && mismatch);
+    }
     function validScope(scope,node) {
         if (!scope || scope.node !== node || scope.operation !== 'persisted-vf-restore' || !Array.isArray(scope.rows)
             || !Array.isArray(scope.desired) || scope.rows.length !== scope.desired.length || !Array.isArray(scope.vmids)
@@ -1911,11 +1924,11 @@
             var desired = scope.desired[index];
             if (!row || !pci(row.pci) || seen[row.pci] || !desired || desired.pci !== row.pci || desired.iface_hint === undefined
                 || !/^[A-Za-z0-9_.:-]{1,15}$/.test(row.iface || '') || !count(row.current_vfs) || !count(row.desired_vfs)
-                || !count(row.max_vfs) || row.desired_vfs > row.max_vfs || desired.vf_count !== row.desired_vfs
+                || !Number.isSafeInteger(row.max_vfs) || row.max_vfs > 65535 || row.max_vfs < row.current_vfs || row.desired_vfs > row.max_vfs || desired.vf_count !== row.desired_vfs
                 || typeof desired.reset_vfs !== 'boolean' || typeof desired.mac_prefix !== 'string'
                 || row.recovery_needed !== undefined && typeof row.recovery_needed !== 'boolean'
                 || typeof row.blocked !== 'boolean' || typeof row.changed !== 'boolean' || typeof row.reason !== 'string'
-                || row.changed !== (row.current_vfs !== row.desired_vfs) || !Array.isArray(row.vfs)
+                || !validMacObservation(row, desired) || row.changed !== (row.current_vfs !== row.desired_vfs || row.mac_drift) || !Array.isArray(row.vfs)
                 || row.vfs.length !== row.current_vfs || row.vfs.some(function (v) {return !pci(v);})
                 || new Set(row.vfs).size !== row.vfs.length || !Array.isArray(row.owners)
                 || row.owners.some(function (o) {return !o || !pci(o.pci) || !Number.isSafeInteger(o.vmid) || o.vmid < 1
@@ -1934,7 +1947,7 @@
     function open(node,reloadInventory) {
         var state = {generation:0,busy:false,loaded:false,allowed:false,sampled:0,scope:null,started:0,note:''};
         var observer=null,timer;
-        var store=Ext.create('Ext.data.Store',{fields:['pci','iface','current_vfs','desired_vfs','owners','blocked','changed','reason','outcome'],sorters:[{property:'pci',direction:'ASC'}]});
+        var store=Ext.create('Ext.data.Store',{fields:['pci','iface','current_vfs','desired_vfs','owners','blocked','changed','mac_drift','recovery_needed','reason','outcome'],sorters:[{property:'pci',direction:'ASC'}]});
         var context=Ext.create('Ext.Component',{padding:10,ariaRole:'status',autoEl:{tag:'div',role:'status','aria-live':'polite'}});
         var details=Ext.create('Ext.Component',{padding:10,scrollable:true,height:100,html:''});
         var grid=Ext.create('Ext.grid.Panel',{border:false,flex:1,store:store,scrollable:true,
@@ -1968,7 +1981,7 @@
             var record=grid.getSelectionModel().getSelection()[0];
             if(record)details.update('<b>'+enc(record.get('pci'))+'</b><br>'+enc(impact(record.data))+'<br>'
                 +enc(tr('Native configuration locks cover PF/VF owner VMs only; new assignments, VM arrival, migration and direct root changes require separate coordination.'))+'<br>'+enc(record.get('recovery_needed')?tr('Interrupted restore: original VF ownership remains protected. Review restores the desired count and reapplies MACs; no automatic rollback.'):'')+'<br>'
-                +enc(record.get('reason') ? tr(record.get('reason')) : record.get('recovery_needed') ? '' : tr('VF count changes reset networking; MAC addresses are reapplied. Matching VF counts are verified without rewriting MACs.')));
+                +enc(record.get('reason') ? tr(record.get('reason')) : record.get('recovery_needed') ? '' : tr('VF count changes may reset networking. Reviewed MAC drift can reapply MACs even when counts match.')));
         }
         function failure(error,generation){
             if(!live(generation))return;
@@ -1986,7 +1999,7 @@
                 var data=result.data;
                 if(!readiness(data) || data.actions.restore && (data.recovery_required || !data.scope.rows.length || data.scope.rows.some(function(r){return r.blocked;})))throw Error(tr('Invalid readiness response'));
                 state.scope=data.scope;state.sampled=started;state.loaded=true;state.allowed=data.actions.restore;
-                store.loadData(data.scope.rows.map(function(row){return Object.assign({},row,{outcome:tr(row.blocked?'Blocked':row.recovery_needed?'Recovery required':row.changed?'Action required':'No changes')});}));
+                store.loadData(data.scope.rows.map(function(row){return Object.assign({},row,{outcome:tr(row.blocked?'Blocked':row.recovery_needed?'Recovery required':row.mac_drift?'MAC drift':row.changed?'Action required':'No changes')});}));
                 if(store.getCount())grid.getSelectionModel().select(0);
                 if(data.recovery_required)details.update(enc(tr('Manual recovery required; mutations blocked. Do not reboot.')));
                 else if(store.getCount())showDetails();
@@ -2021,8 +2034,8 @@
                     || !Number.isInteger(planned.confirm_expires) || planned.confirm_expires<=Date.now()/1000 || !fresh())throw Error(tr('Restore scope changed. Reload and review again.'));
                 var nativeImpact=tr('Native start and config updates for these local VMs may wait or time out during restore:')+' '+(Array.from(new Set(scope.rows.reduce(function(ids,row){return ids.concat(row.owners.map(function(o){return o.vmid;}));},[]))).sort(function(a,b){return a-b;}).join(', ') || tr('None'));
                 var message='<b>'+enc(tr('Node'))+': '+enc(node)+'</b><div style="max-height:200px;overflow:auto">'
-                    +scope.rows.map(function(row){return enc(row.pci+' / '+row.iface+' · '+row.current_vfs+' → '+row.desired_vfs)+'<br>'+enc(impact(row));}).join('<br><br>')+'</div><br>'
-                    +enc(tr('VF count changes reset networking; MAC addresses are reapplied. Matching VF counts are verified without rewriting MACs.'))+'<br>'
+                    +scope.rows.map(function(row){return enc(row.pci+' / '+row.iface+' · '+row.current_vfs+' → '+row.desired_vfs)+(row.mac_drift?' · '+enc(tr('MAC drift')):'')+'<br>'+enc(impact(row));}).join('<br><br>')+'</div><br>'
+                    +enc(tr('VF count changes may reset networking. Reviewed MAC drift can reapply MACs even when counts match.'))+'<br>'
                     +enc(tr('No automatic reboot or rollback. A partial failure requires reviewing Jobs and current adapter state.'))+'<br><br><div style="max-height:100px;overflow:auto;overflow-wrap:anywhere">'+enc(nativeImpact)+'</div>';
                 S.msgConfirm(tr('Restore persisted VFs'),message,function(choice){
                     if(answered)return;answered=true;

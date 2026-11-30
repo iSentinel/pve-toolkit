@@ -110,3 +110,38 @@ test('overview displays admission HOLD, escapes reasons and treats missing state
     await flush();
     assert.doesNotMatch(panel.html, /Change admission held or unconfirmed/);
 });
+
+const restore = fs.readFileSync(path.join(src, '31-restore.js'), 'utf8');
+function restoreScope() {
+    const desired = {pci:'01:00.0', iface_hint:'eth0', vf_count:1,
+        mac_prefix:'02:01:02:03:04', reset_vfs:true};
+    return {node:'pve01',operation:'persisted-vf-restore',desired:[desired],vmids:[],
+        rows:[{pci:desired.pci,iface:'eth0',current_vfs:1,desired_vfs:1,max_vfs:8,
+            observed_macs:{'0':'02:01:02:03:04:00'},mac_drift:false,changed:false,
+            blocked:false,reason:'',vfs:['01:00.1'],owners:[]}]};
+}
+function restoreValidator() {
+    const S = {};
+    vm.runInNewContext(restore, {window:{SRIOV:S},gettext:x=>x});
+    return S.persistedRestore.validScope;
+}
+test('restore plan admits reviewed same-count MAC drift but not false claims', () => {
+    const valid = restoreValidator(), scope = restoreScope(), row = scope.rows[0];
+    assert.equal(valid(scope,'pve01'),true);
+    row.observed_macs['0']='02:00:00:00:00:00';
+    assert.equal(valid(scope,'pve01'),false);
+    row.mac_drift=true; row.changed=true;
+    assert.equal(valid(scope,'pve01'),true);
+    row.owners=[{pci:'01:00.1',vmid:101,name:'vm',lock:'',hostpci:'hostpci0',status:'running'}];
+    assert.equal(valid(scope,'pve01'),false);
+    row.blocked=true;
+    assert.equal(valid(scope,'pve01'),true);
+});
+test('restore plan rejects absent, malformed or wrong-index MAC evidence', () => {
+    const valid = restoreValidator();
+    for (const macs of [undefined, [], {}, {'1':'02:01:02:03:04:00'}, {'0':'bad'}]) {
+        const scope = restoreScope(); scope.rows[0].observed_macs=macs;
+        assert.equal(valid(scope,'pve01'),false);
+    }
+    assert.ok(generated.includes(restore));
+});

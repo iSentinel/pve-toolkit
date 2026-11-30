@@ -1,6 +1,12 @@
 """Read-only status for persisted SR-IOV restore and runtime drift."""
 
-from .system import run
+from dataclasses import asdict
+import re
+
+from . import runtime, runtime_recovery
+from .cluster import local_node
+from .state import list_configs, load_config
+from .system import CommandError, run
 
 RESTORE_UNIT = "pve-toolkit-sriov-restore.service"
 
@@ -25,33 +31,64 @@ def restore_service_state() -> dict:
     }
 
 
+def _status_row(config, iface, current, state, recovery_required=False):
+    """Describe observations without granting permission to repair."""
+    messages = {
+        "count-drift": "VF count differs from desired state.",
+        "mac-drift": "VF MAC differs from desired state; reviewed restore required.",
+        "recovery-held": "Interrupted reviewed restore requires recovery review.",
+        "unknown": "Runtime identity, MAC or recovery evidence unavailable.",
+    }
+    row = {"pci": config.pci, "iface": iface, "desired_vfs": config.vf_count,
+           "current_vfs": current, "observation": state,
+           "recovery_required": recovery_required}
+    row["message"] = _drift_message(row, config.vf_count, current) + " " + messages[state]
+    return row
+
+
+def _observe_config(config):
+    """Recheck fresh topology and retained evidence, not cached VF counts."""
+    iface, current = None, None
+    try:
+        config.validate()
+        if (type(config.vf_count) is not int or type(config.reset_vfs) is not bool
+                or not re.fullmatch(r"(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]", config.pci)):
+            raise ValueError("Invalid persisted adapter identity")
+        desired = asdict(config)
+        receipt = runtime_recovery.read(config.pci)
+        if receipt and (receipt["node"] != local_node() or receipt["desired"] != desired):
+            raise ValueError("Retained receipt identity differs")
+        iface = runtime._resolve_iface(config)
+        current = runtime._vf_count(iface)
+        observed = runtime.observe_runtime(config, iface, current)
+        if load_config(config.pci) != config or runtime_recovery.read(config.pci) != receipt:
+            raise ValueError("Desired or recovery state changed during observation")
+        if receipt and receipt["phase"] != "VERIFIED":
+            return _status_row(config, iface, current, "recovery-held", True)
+        if current != config.vf_count:
+            return _status_row(config, iface, current, "count-drift")
+        expected = {i: runtime.build_vf_mac(config.mac_prefix, i).lower()
+                    for i in range(config.vf_count)}
+        if observed != expected:
+            return _status_row(config, iface, current, "mac-drift")
+        return None
+    except (ValueError, TypeError, AttributeError, OSError, RuntimeError, CommandError):
+        return _status_row(config, iface, current, "unknown", True)
+
+
 def runtime_drift(adapters: list[dict]) -> list[dict]:
-    """Return persisted PFs whose desired VF count differs from runtime."""
-    from .runtime_recovery import read
-    drift = []
-    for item in adapters:
-        persisted = item.get("persisted") or {}
-        if not persisted:
-            continue
-        desired = persisted.get("vf_count")
-        current = item.get("current_vfs")
-        try:
-            recovery=read(str(item.get('pci') or ''))
-            pending=bool(recovery and recovery['phase']!='VERIFIED')
-        except (ValueError,OSError) as exc:
-            drift.append({'pci':item.get('pci'),'iface':item.get('iface'),'desired_vfs':desired,'current_vfs':current,'message':'Runtime recovery evidence unavailable: '+str(exc),'recovery_required':True})
-            continue
-        if desired == current and not pending:
-            continue
-        drift.append({
-            "pci": item.get("pci"),
-            "iface": item.get("iface") or persisted.get("iface_hint"),
-            "desired_vfs": desired,
-            "current_vfs": current,
-            "message": _drift_message(item, desired, current)+( " Interrupted reviewed restore: MAC/ownership verification required." if pending else ""),
-            "recovery_required":pending,
-        })
-    return drift
+    """Inspect fresh persisted scope even when cached inventory omits a PF."""
+    try:
+        configs = list_configs()
+        identities = [config.pci.removeprefix("0000:") for config in configs]
+        if len(identities) != len(set(identities)):
+            raise ValueError("Duplicate persisted PF")
+    except (ValueError, OSError, TypeError, AttributeError):
+        return [{"pci": None, "iface": None, "desired_vfs": None,
+                 "current_vfs": None, "observation": "unknown",
+                 "recovery_required": True,
+                 "message": "Persisted adapter scope unavailable; review required."}]
+    return [row for config in configs if (row := _observe_config(config)) is not None]
 
 
 def restore_attention(adapters: list[dict]) -> dict:
@@ -67,8 +104,9 @@ def restore_attention(adapters: list[dict]) -> dict:
         "service": service,
         "runtime_drift": drift,
         "reasons": reasons,
-        "safe_fix_available": bool(drift),
-        "safe_fix_summary": _safe_fix_summary(drift),
+        "safe_fix_available": False,
+        "safe_fix_summary": "",
+        "observation_only": True,
     }
 
 
@@ -124,19 +162,9 @@ def _unavailable_state(message: str) -> dict:
 
 
 def _drift_message(item: dict, desired, current) -> str:
-    """Explain one persisted/runtime VF count mismatch."""
+    """Describe observed VF counts without asserting MAC agreement."""
     pci = item.get("pci") or "adapter"
     iface = item.get("iface") or (item.get("persisted") or {}).get("iface_hint")
     label = f"{pci}/{iface}" if iface else str(pci)
     current_text = "unavailable" if current is None else str(current)
     return f"{label}: persisted VFs={desired}; runtime VFs={current_text}."
-
-
-def _safe_fix_summary(drift: list[dict]) -> str:
-    """Describe the persisted-state repair without promising it is always safe."""
-    if not drift:
-        return ""
-    return (
-        f"Restore persisted SR-IOV runtime state on {len(drift)} PF(s). "
-        "Running VM assignments are re-checked immediately before mutation."
-    )
