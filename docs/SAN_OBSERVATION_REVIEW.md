@@ -19,3 +19,42 @@ work, preserve redaction, and test membership/reference replacement. Keep
 `identity_verified`, `ownership_verified`, `exclusive_access_verified` and
 `apply_allowed` false. Real multi-node/native ACL/path qualification remains
 separate. Do not introduce a competing SAN session controller or storage writes.
+
+## G1 offline implementation and results
+
+The common 45-second monotonic observation acceptance budget includes initial
+census/reference, fan-out and final census/reference. Each GET receives at most
+15 seconds and the remaining budget; queued work does not dispatch after budget
+expiry. At most 32 nodes and four concurrent workers are admitted. Late results
+cannot produce a complete report. Subprocess termination/reap and scheduler
+latency may extend wall time; this is not a hard execution deadline or proof of
+containment. Final census comparison is order-independent. The selected path,
+WWID, capacity and exact reported by-id link must agree across initial/final
+observations. Reference node fan-out also checks the selected path. Membership
+or reference changes withhold completeness; failed rechecks and deadline expiry
+remain distinct. No raw identifier or native command error is published.
+Endpoint agreement does not prove uninterrupted stability or device ownership.
+All identity, ownership, exclusive access and apply flags remain false.
+
+Nine added offline tests cover membership transition, reorder, missing census,
+reference change/absence, ambiguous reference, changed intermediate path,
+remaining time and queued work. Targeted regression: 72 tests / 13 subtests.
+Grouped full regression: 710 tests / 395 subtests; 97 JS. One group initially
+failed because the installed storage observation CLI mirrors the shared
+`storage_node_observation.py`; synchronized the exact file and reran the group
+successfully. All six packages reproducible; only Storage digest changed.
+No live GET, storage access or production operation was performed.
+
+## G2 initial source review — configured storage observations
+
+The installed `pve-toolkit-storage-observe` uses `observe(storage)` from the
+mirrored storage node tool. It reads `/storage` and `/nodes` once before querying
+per-node `/storage`. A changed selected storage definition (including a change
+that preserves its type), disappearance, ACL-dependent partial response, or
+membership transition is not corroborated afterward. The independent GET
+budgets do not bound the age of a complete report. Existing completeness is
+advisory, but stale data can still mislead diagnostics. Next slice: compare
+selected configuration and census without disclosing raw fields, preserve
+unavailable versus inconsistent results, apply common remaining-budget dispatch,
+update mirrored CLI and test the installed payload. Native ACL, schema and
+actual backend/path qualification remain open. No G2 runtime change yet.

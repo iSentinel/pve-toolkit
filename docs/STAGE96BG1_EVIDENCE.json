@@ -1,0 +1,64 @@
+{
+  "stage": "96B-G1",
+  "base": "d0771f4",
+  "python_tests": 710,
+  "python_subtests": 395,
+  "python_files": 93,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "tests": 70,
+      "subtests": 44
+    },
+    {
+      "tests": 73,
+      "subtests": 15
+    },
+    {
+      "tests": 109,
+      "subtests": 9
+    },
+    {
+      "tests": 103,
+      "subtests": 38
+    },
+    {
+      "tests": 109,
+      "subtests": 45
+    },
+    {
+      "tests": 92,
+      "subtests": 54
+    },
+    {
+      "tests": 84,
+      "subtests": 80
+    },
+    {
+      "tests": 63,
+      "subtests": 105
+    },
+    {
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "targeted_san_tests": 72,
+  "targeted_san_subtests": 13,
+  "javascript_tests": 97,
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "package_digests_match": true,
+  "changed_packages": [
+    "pve-toolkit-storage"
+  ],
+  "initial_group_failure": "Installed CLI source mirror differed; synchronized and reran group successfully",
+  "structural_source_audit": true,
+  "external_rights_audit": false,
+  "native_get_executed": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

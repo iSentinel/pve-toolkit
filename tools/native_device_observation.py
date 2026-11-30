@@ -36,11 +36,11 @@ def command_for(node: str, section: str) -> list[str]:
             '--output-format', 'json', *options]
 
 
-def read_rows(node: str, section: str) -> list[dict] | None:
+def read_rows(node: str, section: str, *, timeout: float = 15) -> list[dict] | None:
     """Return valid array observations, without publishing raw API errors."""
     command = command_for(node, section)
     try:
-        rows = capture_json(command, timeout=15)
+        rows = capture_json(command, timeout=timeout)
     except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
         return None
     if not isinstance(rows, list) or len(rows) > MAX_ROWS:

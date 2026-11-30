@@ -17,14 +17,14 @@ NODE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z')
 MAX_NODES = 32
 
 
-def read_list(route: str) -> list[dict] | None:
+def read_list(route: str, *, timeout: float = 15) -> list[dict] | None:
     """Read a fixed caller-generated GET route; suppress raw response errors."""
     if route not in ('/storage', '/nodes') and not re.fullmatch(
             r'/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/storage', route):
         raise ValueError('invalid observation route')
     try:
         data = capture_json(['/usr/bin/pvesh', 'get', route,
-                             '--output-format', 'json'], timeout=15)
+                             '--output-format', 'json'], timeout=timeout)
     except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
         return None
     if (not isinstance(data, list) or len(data) > MAX_ROWS

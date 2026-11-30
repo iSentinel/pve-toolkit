@@ -49,7 +49,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Repeat full grouped regression against F2C: 701 Python tests, 387 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes. Offline only.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.
-- [ ] Stage 96B-G1: Native SAN observation stability; initial source review in docs/SAN_OBSERVATION_REVIEW.md. Reconcile membership and reference identity before reporting matching observations; bound aggregate work.
+- [x] Stage 96B-G1 (offline slice): corroborate membership and selected SAN reference path, WWID, size and reported link after bounded fan-out; cap observations at 32 nodes, four concurrent GETs and a common 45-second acceptance budget. No write authority.
+- [x] Repeat grouped regression against G1: 710 Python tests, 395 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes. Offline only.
+- [ ] Stage 96B-G2: corroborate configured-storage observation (installed `pve-toolkit-storage-observe`), including selected configuration and membership, with aggregate deadline and redaction. Initial review in docs/SAN_OBSERVATION_REVIEW.md.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
