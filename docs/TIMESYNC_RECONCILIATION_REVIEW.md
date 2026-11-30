@@ -48,3 +48,29 @@ not re-read the retained envelope after reconciliation. Assess bounded
 readback, stable identity and create-only publication separately, including
 namespace replacement, external writers, crash recovery and capacity.
 No deletion, automatic replay or retention authority is granted.
+
+
+## E3 — offline reservation and result stability
+
+Initial publication uses a synced temporary file and create-only hard
+link, then removes the temporary name, syncs the directory and checks
+readback. Existing targets are preserved. The worker retains a byte and
+metadata snapshot of its reservation, including directory identity. A
+changed snapshot refuses terminal publication. Delivery repeats the
+record and ACL checks after native status. Access time is deliberately
+excluded from the fingerprint. Inventory charges the requested budget
+on stability failure. The 16 MiB logical admission budget reserves the
+full 1 MiB maximum for each pending task and the prospective task;
+terminal entries charge actual bytes. Invalid/unrecognized entries and
+scan deadline exhaustion refuse new work without pruning.
+
+Limitations: hard-link support and fsync behavior are tested on the
+local disposable filesystem only. The final terminal replace is not a
+compare-and-swap against noncooperating writers; directory and identity
+checks are observations, not fencing. A replacement between publication
+and readback with identical bytes is not excluded. Transient temporary
+files and filesystem overhead are outside the logical budget. The
+namespace is under /run and does not establish power-loss persistence.
+The two-second scan budget is cooperative, not a guarantee against a
+stalled filesystem. The status/ACL checks do not establish atomic native
+state. No automatic deletion or replay is authorized.

@@ -39,7 +39,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [x] Stage 96B-E1: corroborate native Time Sync task status owner, including split token ID; inconsistent or incomplete owner fields withhold results. Offline regression only.
 - [x] Stage 96B-E2 (offline slice): bounded peer network I/O, strict JSON and HTTP framing, bounded membership lookup and repeated selected address/leaf checks; local TLS and socket tests. No live peer rotation/freshness qualification.
-- [ ] Stage 96B-E3: examine create-only reservation, retained record stability and revalidation after native status, aggregate capacity admission and external-writer/crash limits; no retention deletion or replay.
+- [x] Stage 96B-E3 (offline slice): create-only initial publication, synced readback, retained byte/inode identity checks before terminal transition and after native observation, repeated ACL checks, bounded logical capacity admission. No deletion or replay.
+- [ ] Stage 96B-E3: qualify actual filesystem support, boot persistence, external writers, crash/power-loss behavior and retention policy.
+- [ ] Stage 96B-F1: review Performance retained worker identity and stale terminal publication; see docs/PERFORMANCE_RECONCILIATION_REVIEW.md.
 - [ ] Qualify Time Sync task reconciliation, peer TLS/authentication, retention admission and host/guest operation ownership; guest configuration writes remain disabled.
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.

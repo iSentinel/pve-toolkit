@@ -1,0 +1,62 @@
+{
+  "stage": "96B-E3",
+  "base": "ee19c89",
+  "python_tests": 680,
+  "python_files": 91,
+  "python_subtests": 383,
+  "javascript_tests": 97,
+  "groups": {
+    "timesync_certificate": {
+      "tests": 75,
+      "subtests": 59
+    },
+    "sriov": {
+      "tests": 150,
+      "subtests": 75
+    },
+    "vnvme_cgroup": {
+      "tests": 109,
+      "subtests": 177
+    },
+    "listener_group": {
+      "tests": 32,
+      "subtests": 0
+    },
+    "performance_group": {
+      "tests": 41,
+      "subtests": 2
+    },
+    "common1": {
+      "tests": 75,
+      "subtests": 55
+    },
+    "common2": {
+      "tests": 84,
+      "subtests": 3
+    },
+    "common3": {
+      "tests": 95,
+      "subtests": 0
+    },
+    "common4": {
+      "tests": 12,
+      "subtests": 7
+    },
+    "installer": {
+      "tests": 7,
+      "subtests": 5
+    }
+  },
+  "reproducible_debs": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "refusal_probes": 6,
+  "matching_package_hashes": true,
+  "changed_packages": [
+    "pve-toolkit-timesync"
+  ],
+  "source_audit": "structural only",
+  "external_writer_fencing": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

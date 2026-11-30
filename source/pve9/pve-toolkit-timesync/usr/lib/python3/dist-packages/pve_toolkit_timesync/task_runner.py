@@ -26,6 +26,7 @@ WORKER_TYPE = 'pvetoolkittimesync'
 MAX_BYTES = 1024 * 1024
 MAX_RECORDS = 200
 MAX_INVENTORY_BYTES = 16 * 1024 * 1024
+MAX_RETAINED_BYTES = 16 * 1024 * 1024
 INVENTORY_SECONDS = 2
 ACTIONS = {
     'host.configure': ('POST', '/host/configure'),
@@ -120,16 +121,48 @@ def _finite_float(value: str) -> float:
     return result
 
 
-def _read_record_bytes(fd: int, task_id: str, limit: int) -> bytes:
-    """Read a bounded owned regular record without following a symlink."""
-    raw_fd = os.open(task_name(task_id), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
-                     dir_fd=fd)
+def _file_identity(info: os.stat_result) -> tuple[int, ...]:
+    """Fingerprint file metadata, excluding access time changed by reads."""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid,
+            info.st_gid, info.st_nlink, info.st_size, info.st_mtime_ns,
+            info.st_ctime_ns)
+
+
+def _directory_identity(fd: int) -> tuple[int, int]:
+    """Check the open directory still names the configured namespace."""
+    info = os.fstat(fd)
+    named = os.stat(TASK_ROOT, follow_symlinks=False)
+    if (not stat.S_ISDIR(named.st_mode) or named.st_uid != os.geteuid()
+            or stat.S_IMODE(named.st_mode) != 0o700
+            or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
+        raise ValueError('Task result directory changed')
+    return info.st_dev, info.st_ino
+
+
+def _record_snapshot(fd: int, task_id: str, limit: int) -> tuple[bytes, tuple[int, ...]]:
+    """Read bounded bytes and corroborate open and named file identities."""
+    directory = _directory_identity(fd)
+    name = task_name(task_id)
+    raw_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     with os.fdopen(raw_fd, 'rb') as handle:
         info = os.fstat(handle.fileno())
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
                 or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
             raise ValueError('Unsafe task result file')
-        return handle.read(limit)
+        raw = handle.read(limit)
+        identity = _file_identity(info)
+        named = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if (len(raw) != min(info.st_size, limit)
+                or identity != _file_identity(os.fstat(handle.fileno()))
+                or identity != _file_identity(named)
+                or directory != _directory_identity(fd)):
+            raise ValueError('Task result changed during read')
+    return raw, directory + identity
+
+
+def _read_record_bytes(fd: int, task_id: str, limit: int) -> bytes:
+    """Read a bounded and corroborated record."""
+    return _record_snapshot(fd, task_id, limit)[0]
 
 
 def _decode_record(raw: bytes) -> dict[str, Any]:
@@ -201,7 +234,8 @@ def _inventory_record(fd: int, name: str, node: str, remaining: int) -> tuple[st
         # A failed read may have consumed the entire requested allowance.
         return 'unavailable', limit
     except ValueError:
-        return 'malformed', 0
+        # A stability failure can occur after the full read.
+        return 'malformed', limit
     if len(raw) == limit and limit <= MAX_BYTES:
         return 'budget-exhausted', len(raw)
     try:
@@ -264,8 +298,22 @@ def retention_inventory(node: str) -> dict[str, Any]:
     return report
 
 
-def write_record(fd: int, task_id: str, row: dict[str, Any]) -> None:
-    """Atomically replace a record within the already validated directory."""
+def _publish_name(fd: int, temporary: str, name: str, create_only: bool) -> None:
+    """Publish an initial name without replacement, or a terminal transition."""
+    _directory_identity(fd)
+    if not create_only:
+        os.replace(temporary, name, src_dir_fd=fd, dst_dir_fd=fd)
+        return
+    try:
+        os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd,
+                follow_symlinks=False)
+    except FileExistsError as exc:
+        raise ValueError('Task result namespace busy') from exc
+
+
+def write_record(fd: int, task_id: str, row: dict[str, Any],
+                 *, create_only: bool = False) -> tuple[bytes, tuple[int, ...]]:
+    """Publish a synced record; never replace an existing reservation."""
     encoded = json.dumps(row, allow_nan=False).encode('utf-8')
     if len(encoded) > MAX_BYTES:
         raise ValueError('Task result exceeds limit')
@@ -276,10 +324,16 @@ def write_record(fd: int, task_id: str, row: dict[str, Any]) -> None:
             handle.write(encoded)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, task_name(task_id), src_dir_fd=fd, dst_dir_fd=fd)
+        _publish_name(fd, temporary, task_name(task_id), create_only)
         try:
+            if create_only:
+                os.unlink(temporary, dir_fd=fd)
             os.fsync(fd)
-        except OSError as exc:
+            snapshot = _record_snapshot(fd, task_id, MAX_BYTES + 1)
+            if snapshot[0] != encoded:
+                raise ValueError('Published task result changed')
+            return snapshot
+        except (OSError, ValueError) as exc:
             # The new record may be visible. Never roll back or retry dispatch.
             raise ResultDurabilityUncertain(
                 'Task result published; durability unknown; do not replay') from exc
@@ -290,38 +344,58 @@ def write_record(fd: int, task_id: str, row: dict[str, Any]) -> None:
             pass
 
 
-def reserve(record: dict[str, Any]) -> None:
-    """Reserve an unused result slot before running a potentially mutating task."""
+def _check_capacity(fd: int, record: dict[str, Any]) -> None:
+    """Budget one maximum-sized result per pending or prospective task."""
+    count = 0
+    charged = MAX_BYTES
+    deadline = time.monotonic() + INVENTORY_SECONDS
+    with os.scandir(fd) as entries:
+        for entry in entries:
+            count += 1
+            if (entry.name == task_name(record['task_id']) or count >= MAX_RECORDS
+                    or time.monotonic() >= deadline):
+                raise ValueError('Task result namespace busy or full')
+            if not re.fullmatch(r'[a-f0-9]{64}\.json', entry.name):
+                raise ValueError('Unrecognized task result entry; review required')
+            task_id = entry.name[:-5]
+            raw = _read_record_bytes(fd, task_id, MAX_BYTES + 1)
+            existing = _decode_record(raw)
+            validate_scope(existing, task_id, record['node'])
+            charged += MAX_BYTES if existing['state'] == 'pending' else len(raw)
+            if charged > MAX_RETAINED_BYTES or time.monotonic() >= deadline:
+                raise ValueError('Task result capacity unavailable')
+    if charged > MAX_RETAINED_BYTES or time.monotonic() >= deadline:
+        raise ValueError('Task result capacity unavailable')
+
+
+def reserve(record: dict[str, Any]) -> tuple[bytes, tuple[int, ...]]:
+    """Reserve an unused, bounded result slot before dispatch."""
     task_id = record['task_id']
-    name = task_name(task_id)
     validate_scope(record, task_id, record['node'])
     with state_directory(create=True) as fd:
-        # Never prune records or adopt an existing task identifier.
-        with os.scandir(fd) as entries:
-            count = 0
-            for entry in entries:
-                count += 1
-                if entry.name == name or count >= MAX_RECORDS:
-                    raise ValueError('Task result namespace busy or full')
-        write_record(fd, task_id, record)
+        _check_capacity(fd, record)
+        return write_record(fd, task_id, record, create_only=True)
 
 
-def finish(record: dict[str, Any], outcome: dict[str, Any]) -> None:
+def finish(record: dict[str, Any], outcome: dict[str, Any],
+           reservation: tuple[bytes, tuple[int, ...]]) -> None:
     """Complete only the exact pending record created by this worker."""
     task_id = record['task_id']
     row = {**record, **outcome}
     validate_scope(row, task_id, record['node'])
     with state_directory() as fd:
-        if read_record(fd, task_id) != record:
+        if _record_snapshot(fd, task_id, MAX_BYTES + 1) != reservation:
             raise ValueError('Task result reservation changed')
         write_record(fd, task_id, row)
 
 
-def _read_authorized(app: ApiApplication, task_id: str, user: AuthUser) -> dict[str, Any]:
+def _read_authorized(app: ApiApplication, task_id: str, user: AuthUser
+                     ) -> tuple[dict[str, Any], tuple[bytes, tuple[int, ...]]]:
     """Read the envelope and enforce current node, owner and VM permissions."""
     try:
         with state_directory() as fd:
-            row = read_record(fd, task_id)
+            snapshot = _record_snapshot(fd, task_id, MAX_BYTES + 1)
+            row = _decode_record(snapshot[0])
         validate_scope(row, task_id, app.node)
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         raise ApiError(404, 'Task result unavailable') from exc
@@ -333,7 +407,7 @@ def _read_authorized(app: ApiApplication, task_id: str, user: AuthUser) -> dict[
         raise ApiError(403, 'Task result privileges were revoked')
     if row['vmid'] and not authorize_vm(user, int(row['vmid']), row['action'] != 'vm.inspect'):
         raise ApiError(403, 'VM privileges were revoked')
-    return row
+    return row, snapshot
 
 
 
@@ -389,13 +463,16 @@ def reconcile_result(row: dict[str, Any]) -> dict[str, Any]:
 
 def get_result(app: ApiApplication, task_id: str, user: AuthUser, upid: str) -> dict[str, Any]:
     """Return a current authorized result, never an inherited or pending record."""
-    row = _read_authorized(app, task_id, user)
+    row, snapshot = _read_authorized(app, task_id, user)
     if row['upid'] != upid:
         raise ApiError(404, 'Native task identity mismatch')
     if row['state'] != 'complete':
         raise ApiError(409, 'Task result not complete')
     if not reconcile_result(row)['result_available']:
         raise ApiError(409, 'Native task success not confirmed; do not replay')
+    row, current = _read_authorized(app, task_id, user)
+    if current != snapshot:
+        raise ApiError(409, 'Task result changed during reconciliation')
     result = row['result']
     if row['action'] == 'node.inspect':
         data = result.get('data')
@@ -417,18 +494,18 @@ def execute(action: str, vmid: str, payload: dict[str, Any], userid: str,
     record = {'schema': SCHEMA, 'task_id': task_id, 'node': app.node,
               'userid': userid, 'vmid': vmid, 'action': action, 'upid': upid,
               'created_at': int(time.time()), 'state': 'pending'}
-    reserve(record)
+    reservation = reserve(record)
     try:
         status, result = app.dispatch_task(action, vmid, payload, AuthUser(userid))
         if status != 200:
             raise RuntimeError('Unexpected task response')
     except Exception:
         # A failed task does not imply that no side effects occurred.
-        finish(record, {'state': 'failed', 'error': 'Task failed'})
+        finish(record, {'state': 'failed', 'error': 'Task failed'}, reservation)
         raise
     # A failed publication may leave pending or visible terminal evidence.
     # Do not automatically retry the operation or claim it was rolled back.
-    finish(record, {'state': 'complete', 'result': result})
+    finish(record, {'state': 'complete', 'result': result}, reservation)
     return result
 
 

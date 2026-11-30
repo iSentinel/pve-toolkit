@@ -1,17 +1,19 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-E2
+# PVE Toolkit 0.1.0 — private Stage 96B-E3
 
-Base `5aa3f29`; checkpoint SHA-256 and Git fsck PASS. E2 peer network
-deadline, strict response JSON/HTTP framing and selected address/leaf
-rechecks implemented in Time Sync. Local socketpair and ephemeral TLS
-tests only; no live rotation or peer authorization qualification.
+Base `ee19c89`; archive/bundle SHA-256 and Git fsck PASS. Time Sync
+initial reservation uses hard-link create-only publication with synced
+readback. Compare retained byte/metadata snapshots before completion and
+after native status; recheck ACL. Capacity: 200 entries and 16 MiB logical
+budget, pending entries charged 1 MiB each, unrecognized entries held.
+No pruning or replay. This is cooperating-writer protection, not CAS
+against arbitrary external writers or a physical filesystem quota.
 
-Grouped regression: 671 Python tests across 90 files, 383 subtests; 97 JS.
-Six reproducible DEBs, 287 payload files, zero collisions, six disposable
-dpkg refusal probes; three package digest reports match. Only Time Sync
-changed. Structural source audit only. Initial sequential Performance
-run hit tool timeout; separate Listener and Performance runs passed.
+Grouped regression: 680 Python tests across 91 files, 383 subtests;
+97 JS tests. Six reproducible DEBs; 287 payload files, zero collisions,
+six disposable dpkg refusal probes; three package digest reports agree.
+Only Time Sync changed. Structural source audit only.
 
-Next E3: retained result stability, create-only reservation, capacity
-admission and external writers. See docs/TIMESYNC_RECONCILIATION_REVIEW.md.
-D4C live startup, hardware, native publication, cgroup containment,
-rights, installation and publication remain HOLD. No production changes.
+Next F1: Performance retained worker identity and stale terminal
+publication; initial review recorded. Time Sync live filesystem/crash,
+D4C startup, hardware, native publication, cgroup, rights, installation
+and publication remain HOLD. No production changes.

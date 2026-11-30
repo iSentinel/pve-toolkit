@@ -18,7 +18,7 @@ class TimeSyncResultDurability(unittest.TestCase):
 
     def test_order_and_success(self):
         """Both reservation and terminal publication sync the directory."""
-        real_sync, real_replace = os.fsync, os.replace
+        real_sync, real_replace, real_link = os.fsync, os.replace, os.link
         events = []
 
         def sync(fd):
@@ -34,12 +34,17 @@ class TimeSyncResultDurability(unittest.TestCase):
             events.append('rename')
             real_replace(*args, **kwargs)
 
+        def link(*args, **kwargs):
+            events.append('link')
+            real_link(*args, **kwargs)
+
         self.app.dispatch_task.side_effect = lambda *args: (
             events.append('dispatch') or (200, {'data': {}}))
         with patch.object(TASK.os, 'fsync', side_effect=sync), \
-                patch.object(TASK.os, 'replace', side_effect=replace):
+                patch.object(TASK.os, 'replace', side_effect=replace), \
+                patch.object(TASK.os, 'link', side_effect=link):
             self.execute()
-        self.assertEqual(events, ['parent', 'file', 'rename', 'directory',
+        self.assertEqual(events, ['parent', 'file', 'link', 'directory',
                                   'dispatch', 'file', 'rename', 'directory'])
 
     def test_parent_and_file_failure_prevent_dispatch(self):
