@@ -20,8 +20,8 @@
     },
     {
       "package": "pve-toolkit-timesync",
-      "sha256": "6b0ddb2c237a92ee423c7e16381d99457e127be937155c84be0c5a8e90041f6b",
-      "bytes": 73928,
+      "sha256": "b72b636f528e7eb347bbaeb086358f223ce0ffc8090861cf388cbf7256499acd",
+      "bytes": 75004,
       "reproducible": true
     },
     {

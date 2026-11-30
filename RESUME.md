@@ -1,18 +1,17 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-D4C / E1
+# PVE Toolkit 0.1.0 — private Stage 96B-E2
 
-Base `d54ee91`; checkpoint SHA-256 and Git fsck PASS. Partial D4C native
-source observation on PVE 9.3.1, qemu-server 9.2.24; synthetic direct PCI
-parser and host/mapping conflict probe PASS, no reservations/VM actions.
-Development-only conservative native alternative projection. D4C actual
-startup enforcement and isolated lab matrix remain open. E1 Time Sync
-native status owner corroboration implemented; offline tests only.
+Base `5aa3f29`; checkpoint SHA-256 and Git fsck PASS. E2 peer network
+deadline, strict response JSON/HTTP framing and selected address/leaf
+rechecks implemented in Time Sync. Local socketpair and ephemeral TLS
+tests only; no live rotation or peer authorization qualification.
 
-Grouped root regression: 663 Python tests across 90 files, 355 subtests;
-97 JS. Six reproducible DEBs, 287 payload files, zero collisions, six
-dpkg refusal probes, all three package digest reports match. Only Time
-Sync package changed. Structural source audit only.
+Grouped regression: 671 Python tests across 90 files, 383 subtests; 97 JS.
+Six reproducible DEBs, 287 payload files, zero collisions, six disposable
+dpkg refusal probes; three package digest reports match. Only Time Sync
+changed. Structural source audit only. Initial sequential Performance
+run hit tool timeout; separate Listener and Performance runs passed.
 
-Next E2: peer TLS transport deadline, strict JSON, membership and certificate
-rotation review; D4C live mapping/HA/migration/startall still pending. Hardware,
-external writers, cgroup containment, rights, installation and publication HOLD.
-No production changes.
+Next E3: retained result stability, create-only reservation, capacity
+admission and external writers. See docs/TIMESYNC_RECONCILIATION_REVIEW.md.
+D4C live startup, hardware, native publication, cgroup containment,
+rights, installation and publication remain HOLD. No production changes.
