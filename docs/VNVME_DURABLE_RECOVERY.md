@@ -65,3 +65,44 @@ Internal engine paths remain unqualified. No live state was modified.
 Next: design and test the read-only cluster authority observation contract,
 then qualify real atomic publication and lock/epoch ownership only in an
 isolated multi-node lab. Keep all public writes and lifecycle HOLD.
+
+## Stage 96B-C3/C4 — offline observation and publication model
+
+`tools/vnvme_cluster_authority.py` compares two exact-schema synthetic
+observations bound to an intent, consecutive observation sequence, claimed
+cluster epoch, local and VM placement, worker, principal, ACL, configuration,
+backing and request digests, mount/quorum and journal state. It reports claim
+consistency only; sequence and epoch fields are not native fencing tokens, and
+neither freshness nor authenticity is verified. No native collection occurs.
+
+`tools/vnvme_publication_model.py` simulates create-only publication in a
+single process. Existing bytes cannot be replaced, including corrupt records.
+Concurrent attempts for one VM produce one modeled create and a held conflict.
+Exact, absent, corrupt and conflicting readback all remain held. A fresh model
+loses its memory and proves nothing about durability. Neither model is packaged
+or usable as a runtime authority. No native writes or release path were added.
+
+## Stage 96B-C5 — isolated lab qualification design (not executed)
+
+Use a separate PVE 9.3 cluster with at least three voting nodes (or a separately
+validated quorum device), disposable VM and backing storage, dedicated network,
+and owner-approved test-only marker namespace. Do not run fault cases against
+production or reuse real workload IDs, storage, locks or recovery markers.
+Capture exact package versions and independent node observations before each
+case. Treat any missing or inconsistent observation as HOLD.
+
+| Case | Required evidence before PASS |
+| --- | --- |
+| Two contenders, same VM | One retained intent, independently read on both nodes; losing writer cannot replace bytes. |
+| Lock expires, worker delayed | No stale worker can publish or mutate; demonstrate a qualified fencing mechanism. |
+| Quorum loss before/during publication | Refusal or retained unknown state; no automatic retry and no mutation. |
+| Crash immediately before/after publication | Independent restart and readback; ambiguous absence stays held. |
+| ACL/token revoked, VM moved or backing changed | Re-observe under exclusion; refuse stale authority. |
+| Corrupt or foreign record | Preserve bytes and block all competing writes. |
+| Nested session, closed pipes, cancellation | Disposable delegated cgroup only: verify populated=0 before terminal result; no surviving descendant. |
+
+The native mount/quorum checks passed on the previously observed single-node
+PVE host; this does not establish cross-node exclusion. The local development
+container reported read-only cgroup v2. Native writer, epoch/fencing mechanism,
+crash durability, independent release protocol and actual lab execution remain
+unqualified. Preserve all current runtime and lifecycle holds.

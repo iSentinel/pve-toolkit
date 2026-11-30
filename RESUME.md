@@ -1,7 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-C2
+# PVE Toolkit 0.1.0 — private Stage 96B-C4
 
-Base: Stage 96B-B3 (`896df78`), verified archive and Git bundle. Stage 96B-C1 adds an offline-only bounded canonical intent validator with native task, operation and digest binding; all states deny mutation, replay, rollback and release. No pmxcfs writer or durable state transition was implemented. Stage 96B-C2 closes nonempty native backing activation (including boot, direct helper and VM pre-start) before the storage backend; bulk activation failure is an error, empty/unmanaged no-op retained. This may block managed VM startup if installed; installation remains HOLD.
+Base: Stage 96B-C2 (`4636aa8`), verified archive and Git bundle. C3 adds offline exact-schema cluster observation comparison; C4 adds an in-memory create-only publication and readback model. All authority, durability, mutation, replay, rollback and release flags remain false. No native collector/writer, persistence or distributed fencing implementation. No changes to packaged source, addons or installer.
 
-Executed: 568 Python tests across root test suite, 185 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes. All package digests agree across three evidence reports. No live mutation, no deployment, no publication, no new provenance or external identity audit.
+Executed: 582 Python tests across 82 root test files, 243 subtests; 95 JavaScript tests. Six reproducible private DEBs, 287 unique payload files, zero collisions, six isolated dpkg refusal probes. All package digests agree with Stage 96B-C2 and across three fresh reports. Structural source audit only; no fresh external identity or provenance audit.
 
-Next: read-only cluster authority/quorum observation contract, isolated pmxcfs cross-node exclusion and durable publication, delegated cgroup v2 process containment. Internal mutation engines remain unqualified. Stage 97G external historical materials remain open.
+Next: Stage 96B-C5 isolated multi-node publication/fencing qualification design documented; actual lab execution requires a separate approved multi-node cluster and delegated cgroup. Preserve runtime and lifecycle HOLD. Stage 97G external historical materials remain open. No live mutation, deployment or publication.

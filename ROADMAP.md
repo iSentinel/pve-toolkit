@@ -20,6 +20,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-B3: refuse public Virtual NVMe writes at REST, worker submission/dispatch, CLI and UI until durable recovery is qualified. Read-only repair preview remains available.
 - [x] Stage 96B-C1: offline-only canonical intent and held outcome validation; bind operation, native task, VM, owner, config/backing/request digests. Refuse ambiguous records; no persistence, replay, rollback or release authority.
 - [x] Stage 96B-C2: guard nonempty native Virtual NVMe activation, including boot/pre-start and direct activation helper; bulk failure is an error. Unmanaged/empty activation no-op remains. Offline regression only.
+- [x] Stage 96B-C3: offline comparison of exact-schema cluster observation claims; no authority/freshness grant.
+- [x] Stage 96B-C4: in-memory create-only publication and readback model; conflicts and missing readback remain held. No native writer.
+- [ ] Stage 96B-C5: isolated multi-node lab qualification design documented; native fencing, publication, crash/quorum tests and delegated cgroup still unqualified.
 - [ ] Finish native task/UPID qualification: native task log/observation delivery, live non-root/token tests and cross-worker state changes. Offline gates are not live qualified.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
