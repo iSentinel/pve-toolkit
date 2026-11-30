@@ -6,6 +6,9 @@ use PVE::JSONSchema qw(get_standard_option);
 use PVE::Tools qw(run_command);
 use PVE::Cluster;
 use PVE::RPCEnvironment;
+use PVE::AccessControl;
+use PVE::INotify;
+use PVE::ProcFSTools;
 
 my $DOCTOR = '/usr/sbin/pve-toolkit-doctor';
 my $PERF = '/usr/sbin/pve-toolkit-performance';
@@ -440,6 +443,54 @@ __PACKAGE__->register_method({
     },
 });
 
+# Worker authority is bound to the native callback, not a client-provided UPID.
+sub _ssh_scope {
+    my ($source, $peer) = @_;
+    for my $node ($source, $peer) {
+        die "Invalid SSH node scope\n" if !defined($node) || $node eq 'localhost'
+            || $node !~ /\A[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\z/ || length($node) > 63;
+    }
+    die "SSH source or peer mismatch\n" if $source eq $peer || PVE::INotify::nodename() ne $source;
+    PVE::Cluster::cfs_update(1);
+    my %members = map { $_ => 1 } @{PVE::Cluster::get_nodelist()};
+    die "SSH cluster membership changed\n" if !$members{$source} || !$members{$peer};
+}
+
+sub _ssh_worker_authority {
+    my ($rpc, $upid, $source, $peer, $user, $type, $repair) = @_;
+    my $task = PVE::Tools::upid_decode($upid // '', 1);
+    my $pstart = PVE::ProcFSTools::read_proc_starttime($$);
+    die "SSH worker identity mismatch\n" if ref($task) ne 'HASH' || !$pstart
+        || ($task->{pid} // 0) != $$ || ($task->{pstart} // 0) != $pstart
+        || ($task->{node} // '') ne $source || ($task->{type} // '') ne $type
+        || ($task->{id} // '') ne $peer || ($task->{user} // '') ne $user;
+    _ssh_scope($source, $peer);
+    $rpc->init_request();
+    PVE::Cluster::cfs_update(1);
+    my ($username, $token) = PVE::AccessControl::split_tokenid($user, 1);
+    $rpc->check_user_enabled($username // $user) or die "SSH worker account unavailable\n";
+    if (defined($token)) {
+        my $info = PVE::AccessControl::check_token_exist(PVE::Cluster::cfs_read_file('user.cfg'), $username, $token);
+        die "SSH worker token unavailable or expired\n" if ref($info) ne 'HASH'
+            || ($info->{expire} && $info->{expire} < time());
+    }
+    $rpc->check($user, "/nodes/$source", ['Sys.Modify']);
+    $rpc->check($user, "/nodes/$peer", ['Sys.Modify']);
+    $rpc->check($user, '/', ['Sys.Modify']) if $repair;
+}
+
+sub _ssh_fork_worker {
+    my ($rpc, $type, $source, $peer, $user, $repair, $callback) = @_;
+    _ssh_scope($source, $peer);
+    $rpc->check($user, "/nodes/$source", ['Sys.Modify']);
+    $rpc->check($user, "/nodes/$peer", ['Sys.Modify']);
+    $rpc->check($user, '/', ['Sys.Modify']) if $repair;
+    return $rpc->fork_worker($type, $peer, $user, sub {
+        _ssh_worker_authority($rpc, $_[0], $source, $peer, $user, $type, $repair);
+        $callback->();
+    });
+}
+
 # Directed root SSH checks are explicit Sys.Modify actions on both PVE nodes.
 __PACKAGE__->register_method({
     name => 'pve_toolkit_suite_ssh_inventory', path => 'pve-toolkit-ssh-trust',
@@ -462,8 +513,8 @@ __PACKAGE__->register_method({
     code => sub {
         my ($param) = @_;
         my $rpcenv = PVE::RPCEnvironment::get();
-        $rpcenv->check($rpcenv->get_user(), "/nodes/$param->{peer}", ['Sys.Modify']);
-        return $rpcenv->fork_worker('swsshcheck', $param->{peer}, $rpcenv->get_user(), sub {
+        return _ssh_fork_worker($rpcenv, 'pvetoolkitsshcheck', $param->{node},
+            $param->{peer}, $rpcenv->get_user(), 0, sub {
             my $data = _run_json(['/usr/bin/python3', '/usr/share/pve-toolkit/ssh_trust.py', 'probe',
                 '--peer', $param->{peer}, '--expected', $param->{expected}], 40, 0);
             print (($data->{source} // '?') . ' -> ' . ($data->{peer} // $param->{peer}) . ': ' . ($data->{state} // 'Unknown') . "\n");
@@ -487,6 +538,7 @@ for my $action ('preview','repair','verify') {
         returns => $write ? {type=>'string'} : {type=>'object',additionalProperties=>1},
         code => sub {
             my ($p)=@_; my $rpc=PVE::RPCEnvironment::get(); my $user=$rpc->get_user();
+            _ssh_scope($p->{node}, $p->{verifier});
             $rpc->check($user,"/nodes/$p->{verifier}",[$write ? 'Sys.Modify' : 'Sys.Audit']);
             $rpc->check($user,'/',['Sys.Modify']) if $action eq 'repair';
             die "Select explicit different nodes\n" if $p->{node} eq 'localhost' || $p->{node} eq $p->{verifier};
@@ -496,7 +548,8 @@ for my $action ('preview','repair','verify') {
             if ($action eq 'repair') {
                 die "Repair is not confirmed\n" if !$p->{confirmed};push @cmd,('--expected',$p->{expected});
             }
-            return $rpc->fork_worker('swsshrepair',$p->{verifier},$user,sub {
+            return _ssh_fork_worker($rpc, 'pvetoolkitsshrepair', $p->{node},
+                $p->{verifier}, $user, $action eq 'repair', sub {
                 my $data=_run_json(\@cmd,100,0);print encode_json($data)."\n";
                 die (($data->{error}//'SSH verification failed; inspect retained receipt')."\n") if !$data->{ok};
             });

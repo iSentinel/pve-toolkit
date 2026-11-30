@@ -7,8 +7,8 @@
       "package": "pve-toolkit-core",
       "files": 89,
       "conffiles": 1,
-      "sha256": "4f17ba00c66feafc903477e3c11eb556cfa6a229b278307e6585b0faca2a2b90",
-      "bytes": 204636
+      "sha256": "9fd956f85f00fd378368dc568af724213cb75b51e9c9ba4e00be589ce3517832",
+      "bytes": 205144
     },
     {
       "package": "pve-toolkit-sriov",
@@ -35,7 +35,7 @@
       "package": "pve-toolkit-vnvme",
       "files": 30,
       "conffiles": 0,
-      "sha256": "addf7162efd3f0a774b4c936c3546334c03c46cafe54a9d6f03c15322a4eca04",
+      "sha256": "d763e775eba52d7f5002cbcb6f20a9f722cedb32757decc283b5f543645196d4",
       "bytes": 84372
     },
     {

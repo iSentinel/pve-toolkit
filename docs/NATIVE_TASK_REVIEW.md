@@ -55,3 +55,13 @@ marker schema does not establish owner or actual task identity. A missing
 marker cannot authorize release, retry or transfer. Native task identity
 for retained markers, durable unknown-outcome barrier, cgroup containment
 and cross-node transaction semantics remain open.
+
+## Stage 96B-B2 offline follow-up
+
+Core directed SSH worker now binds native UPID, PID, process start time,
+source node, action and original principal. Fresh cluster/ACL and account/token
+checks precede execution, including both node paths and root-path Sys.Modify
+for repair. Deferred refresh recognizes both current and historical task types
+and checks native task identity and status rather than assuming completion
+from endtime. Native log delivery, non-root/token acceptance and concurrent
+changes remain unqualified.

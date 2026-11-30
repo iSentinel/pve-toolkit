@@ -6,6 +6,7 @@ import sys
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -116,12 +117,12 @@ def suite_tasks_busy():
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get('type'), str):
             raise RuntimeError('Malformed native task entry; refresh/removal deferred')
-        if not row['type'].startswith(('vnvme', 'vnvm', 'swinitiator', 'swsshcheck', 'swsshrepair', 'swtimesync', 'pvetoolkittimesync')):
-            continue
-        if row.get('endtime'):
+        if not row['type'].startswith(('vnvme', 'vnvm', 'swinitiator', 'swsshcheck', 'swsshrepair', 'pvetoolkitsshcheck', 'pvetoolkitsshrepair', 'swtimesync', 'pvetoolkittimesync')):
             continue
         upid = row.get('upid')
-        if not isinstance(upid, str) or not upid.startswith('UPID:') or len(upid) > 1024:
+        if not isinstance(upid, str) or len(upid) > 1024 or not re.fullmatch(
+                r'UPID:[A-Za-z0-9-]+:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{8,9}:'
+                r'[0-9A-Fa-f]{8}:[^:\s/]+:[^:\s/]*:[^:\s/]+:', upid):
             raise RuntimeError('Malformed Suite task identifier; refresh/removal deferred')
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -131,7 +132,11 @@ def suite_tasks_busy():
         if state.returncode or len(state.stdout) > 8192:
             raise RuntimeError('Cannot verify Suite task status; refresh/removal deferred')
         info = json.loads(state.stdout)
-        if not isinstance(info, dict) or info.get('status') not in {'running', 'stopped'}:
+        if (not isinstance(info, dict) or info.get('upid') != upid
+                or info.get('type') != row['type']
+                or upid.split(':')[5] != row['type']
+                or info.get('node') != upid.split(':')[1]
+                or info.get('status') not in {'running', 'stopped'}):
             raise RuntimeError('Invalid Suite task status; refresh/removal deferred')
         if info['status'] == 'running':
             busy.append(upid)

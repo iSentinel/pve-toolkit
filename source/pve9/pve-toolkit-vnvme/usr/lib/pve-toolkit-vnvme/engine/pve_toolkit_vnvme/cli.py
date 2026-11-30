@@ -106,6 +106,10 @@ def _options(args: argparse.Namespace) -> dict[str, str]:
 
 def dispatch(args: argparse.Namespace, client: ProxmoxClient):
     """Run the selected action."""
+    if _mutation_command(args):
+        raise VirtualNvmeError(
+            "Virtual NVMe mutation admission HOLD: durable recovery barrier is unqualified"
+        )
     read: dict[str, Callable] = {
         "layout": layout,
         "candidates": candidates,

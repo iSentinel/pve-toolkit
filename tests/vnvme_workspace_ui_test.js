@@ -29,7 +29,7 @@ test('layout refresh drops stale data and requires a separate matching recovery 
     assert.equal(components['#createDiskBtn'].disabled,true);
     assert.equal(requests[2].url,'recovery-status');
     requests[2].success(recovery());
-    assert.equal(components['#createDiskBtn'].disabled,false);
+    assert.equal(components['#createDiskBtn'].disabled,true);
     assert.match(components['#vmStateInfo'].html,/Namespaces reported<\/span><strong>1/);
 });
 test('an invalid or wrong-VM layout is not a valid empty layout', () => {
@@ -51,7 +51,7 @@ test('wrong-VM or stale recovery cannot enable mutations after refresh', () => {
     assert.equal(components['#activateBtn'].disabled,true);
     requests[3].success(recovery(102));
     assert.equal(view.operationRecovery,null);
-    assert.equal(components['#repairBtn'].disabled,true);
+    assert.equal(components['#repairBtn'].disabled,false) // Read-only preview remains available.;
 });
 test('layout text is encoded and missing LBA is not rendered as a byte size', () => {
     const {view} = fixture(); const columns = view.gridColumns();
@@ -64,11 +64,15 @@ test('generated Core asset contains the tested Virtual NVMe fragment', () => {
     const generated = fs.readFileSync(path.join(__dirname,'../source/pve9/pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js'),'utf8');
     assert.ok(generated.includes(source));
 });
-test('clear marker observation does not grant transfer or recovery release', () => {
+test('clear marker observation does not grant any mutation or recovery release', () => {
     const {view, requests, components} = fixture();
     view.reloadData(); requests[0].success(layout([]));
     requests[1].success(recovery());
-    assert.equal(components['#createDiskBtn'].disabled, false);
+    assert.equal(components['#createDiskBtn'].disabled, true);
+    for (const id of ['attachBtn','detachBtn','paramsBtn','activateBtn']) {
+        assert.equal(components['#'+id].disabled, true);
+    }
+    assert.equal(components['#repairBtn'].disabled, false);
     assert.equal(components['#moveBtn'].disabled, true);
     assert.equal(components['#migrateBtn'].disabled, true);
     assert.equal(view.toolbarItems().some(c=>c.itemId==='clearRecoveryBtn'), false);

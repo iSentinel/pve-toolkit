@@ -148,6 +148,7 @@ print encode_json(\@errors);
         result = self.perl(r'''
 no warnings 'redefine';
 my $called=0; my $worker;
+local *PVE::VirtualNVMe::Activation::assert_mutation_admitted=sub { 1 };
 local *PVE::RPCEnvironment::fork_worker=sub { $worker=$_[4]; return 'fixture'; };
 my $rpc=PVE::RPCEnvironment::get();
 PVE::API2::VirtualNVMe::_logged_fork_worker($rpc,'fixture',101,'fixture@pam','repair',sub {$called++},{});

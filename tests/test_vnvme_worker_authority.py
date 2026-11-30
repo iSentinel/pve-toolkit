@@ -12,6 +12,8 @@ my ($mode)=@ARGV[1];
 my $owner='fixture@pam!token';
 my $worker; my $called=0; my @checks;
 my $refresh=0;
+# Isolate the authority checks from the independent admission HOLD.
+local *PVE::VirtualNVMe::Activation::assert_mutation_admitted=sub { 1 };
 local *PVE::RPCEnvironment::fork_worker=sub { $worker=$_[4]; return 'fixture'; };
 local *PVE::RPCEnvironment::init_request=sub { $refresh++; die "ACL refresh unavailable\n" if $mode eq 'refresh'; };
 local *PVE::RPCEnvironment::check_user_enabled=sub { die "account disabled\n" if $mode eq 'disabled'; };

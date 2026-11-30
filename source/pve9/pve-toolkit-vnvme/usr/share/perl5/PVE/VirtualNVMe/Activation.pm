@@ -97,6 +97,12 @@ sub assert_not_busy {
 }
 
 # pmxcfs marker publication and removal are not qualified as durable transactions.
+# Absence of a marker is observation, not permission to mutate.
+# Admission stays closed until pre-mutation publication and recovery are qualified.
+sub assert_mutation_admitted {
+    die "Virtual NVMe mutation admission HOLD: durable recovery barrier is unqualified\n";
+}
+
 sub assert_transfer_admitted {
     die "Virtual NVMe transfer admission HOLD: cluster recovery transaction is unqualified\n";
 }

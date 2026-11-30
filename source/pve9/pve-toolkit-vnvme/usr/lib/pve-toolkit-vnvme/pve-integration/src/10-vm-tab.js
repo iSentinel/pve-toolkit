@@ -69,23 +69,8 @@
             'migrate-node': true,
             activate: true
         };
-        if (action === 'move-storage' || action === 'migrate-node') {
-            Ext.Msg.alert('Virtual NVMe', 'Transfer held pending cluster recovery qualification.');
-            return;
-        }
-        if (mutations[action] && (view.pluginUnavailable || !view.isOperationStateFresh() || !view.operationRecovery || view.operationRecovery.blocked !== false)) {
-            view.showRecovery();
-            return;
-        }
-        if (mutations[action] && view.vmStatus !== 'stopped') {
-            Ext.Msg.alert(
-                'Virtual NVMe',
-                'Disk-changing operations are blocked while the VM is ' +
-                    V.escape(view.vmStatus || 'unknown') + '. Stop the VM first.'
-            );
-            if (view.loadVmState) {
-                view.loadVmState();
-            }
+        if (mutations[action]) {
+            Ext.Msg.alert('Virtual NVMe', 'Mutation held pending durable recovery qualification.');
             return;
         }
         V.request({
@@ -771,7 +756,7 @@
                     resultRequest(me, 'verify', 'Virtual NVMe verification');
                 }
             }, {
-                text: pvetkGettext('Repair'), itemId: 'repairBtn', disabled: true, iconCls: 'fa fa-wrench', handler: function () { me.previewRepair(); }
+                text: pvetkGettext('Repair preview'), itemId: 'repairBtn', disabled: true, iconCls: 'fa fa-wrench', handler: function () { me.previewRepair(); }
             }, {
                 text: pvetkGettext('Recovery status'), itemId: 'recoveryBtn', iconCls: 'fa fa-info-circle',
                 handler: function () { me.showRecovery(); }
@@ -838,7 +823,8 @@
                 message = '<b>' + V.escape(pvetkGettext('Recovery verification required')) + '</b> · ' +
                     V.escape((me.operationRecovery || {}).reason || me.recoveryError || pvetkGettext('Refresh operation status before changing disks.'));
             }
-            message = observationHeader(me, status, message);
+            message = observationHeader(me, status, message) +
+                '<div>Mutation held pending durable recovery qualification.</div>';
             var stateInfo = me.down('#vmStateInfo');
             var ids = [
                 'createDiskBtn', 'attachBtn', 'detachBtn', 'paramsBtn',
@@ -849,13 +835,9 @@
             ids.forEach(function (id) {
                 var button = me.down('#' + id);
                 if (button) {
-                    var transferHeld = id === 'moveBtn' || id === 'migrateBtn';
-                    button.setDisabled(!stopped || transferHeld);
-                    if (transferHeld) {
-                        button.setTooltip('Transfer held pending cluster recovery qualification.');
-                        return;
-                    }
-                    button.setTooltip(stopped ? '' : (me.pluginUnavailable ? 'Plugin not installed on this node.' : 'Stop the VM before changing disks.'));
+                    var preview = id === 'repairBtn';
+                    button.setDisabled(!preview || me.pluginUnavailable || !me.layoutReady);
+                    button.setTooltip(preview ? 'Read-only repair preview' : 'Mutation held pending durable recovery qualification.');
                 }
             });
             if (stateInfo) {
@@ -1043,15 +1025,10 @@
                     Ext.Msg.alert('Repair preview', 'No repairable issues found.');
                     return;
                 }
-                Ext.Msg.confirm('Repair preview',
+                Ext.Msg.alert('Repair preview',
                     '<pre class="vnvme-pre vnvme-pre-scroll">' +
                     V.escape(JSON.stringify(result.changes, null, 2)) + '</pre>' +
-                    '<br>Apply these storage-neutral QEMU args repairs?',
-                    function (answer) {
-                        if (answer === 'yes') {
-                            taskRequest(me, 'repair', {});
-                        }
-                    });
+                    '<br>Apply is held pending durable recovery qualification.');
             });
         }
     });

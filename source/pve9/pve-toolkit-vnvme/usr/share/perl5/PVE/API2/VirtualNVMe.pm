@@ -290,6 +290,7 @@ sub _logged_fork_worker {
         if $action eq 'move-storage' || $action eq 'migrate-node';
     die "Virtual NVMe diagnostic archive HOLD\n" if $action eq 'bundle';
     PVE::VirtualNVMe::Activation::assert_not_busy($vmid);
+    PVE::VirtualNVMe::Activation::assert_mutation_admitted();
     $details ||= {};
     my $node = PVE::INotify::nodename();
     my $wrapped = sub {
@@ -297,6 +298,7 @@ sub _logged_fork_worker {
         PVE::VirtualNVMe::Activation::assert_not_busy($vmid);
         _check_worker_identity($upid, $node, $type, $vmid, $authuser);
         _check_worker_authority($rpcenv, $node, $vmid, $authuser, $action, $details);
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $busy = $action eq 'move-storage' || $action eq 'migrate-node';
         local $BUSY_CONTEXT = $busy ? {vmid=>$vmid,upid=>$upid,action=>$action,started=>0} : undef;
         my $started = time();
@@ -427,15 +429,16 @@ __PACKAGE__->register_method({
             api_version => $VERSION,
             engine_version => _helper_version(),
             scope => 'vm-virtual-nvme-only',
-            storage_volume_allocation => 1,
+            mutation_allowed => JSON::PP::false,
+            storage_volume_allocation => 0,
             storage_configuration_mutation => 0,
-            storage_delete => 1,
-            detach_delete_opt_in => 1,
+            storage_delete => 0,
+            detach_delete_opt_in => 0,
             storage_resize => 0,
             storage_move => 0,
             node_migration_offline => 0,
             live_migration => 0,
-            storage_runtime_activation => 1,
+            storage_runtime_activation => 0,
             diagnostic_history => 0,
             diagnostic_archive => 0,
         };
@@ -558,6 +561,7 @@ __PACKAGE__->register_method({
     returns => { type => 'string' },
     code => sub {
         my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $rpcenv = PVE::RPCEnvironment::get();
         my $authuser = $rpcenv->get_user();
         $rpcenv->check($authuser, "/vms/$param->{vmid}", ['VM.Config.Disk']);
@@ -639,6 +643,7 @@ __PACKAGE__->register_method({
     returns => { type => 'string' },
     code => sub {
         my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $rpcenv = PVE::RPCEnvironment::get();
         my $authuser = $rpcenv->get_user();
         _check_mutation_permissions($rpcenv, $authuser, $param->{vmid});
@@ -683,6 +688,7 @@ __PACKAGE__->register_method({
     returns => { type => 'string' },
     code => sub {
         my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $rpcenv = PVE::RPCEnvironment::get();
         my $authuser = $rpcenv->get_user();
         _check_mutation_permissions($rpcenv, $authuser, $param->{vmid});
@@ -750,6 +756,7 @@ __PACKAGE__->register_method({
     returns => { type => 'string' },
     code => sub {
         my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $rpcenv = PVE::RPCEnvironment::get();
         my $authuser = $rpcenv->get_user();
         _check_mutation_permissions($rpcenv, $authuser, $param->{vmid});
@@ -774,6 +781,7 @@ __PACKAGE__->register_method({
     returns => { type => 'string' },
     code => sub {
         my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $rpcenv = PVE::RPCEnvironment::get();
         my $authuser = $rpcenv->get_user();
         my $vmid = $param->{vmid};
@@ -820,6 +828,7 @@ __PACKAGE__->register_method({
     returns => { type => 'string' },
     code => sub {
         my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
         my $rpcenv = PVE::RPCEnvironment::get();
         my $authuser = $rpcenv->get_user();
         _check_mutation_permissions($rpcenv, $authuser, $param->{vmid});
