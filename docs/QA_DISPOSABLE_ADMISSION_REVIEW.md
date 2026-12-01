@@ -218,3 +218,42 @@ Next: bounded directory and file acquisition, strict identity/schema, repeat
 observations, fail closed for missing/invalid records, and independent review
 of explicit generation-bound retention authority. No historical cleanup or
 live job acquisition was executed in this stage.
+
+## I2G/I2H — retained metadata and historical mutation refusal
+
+The installed QA support reader now opens the private state and jobs directory
+using directory descriptors and no-follow final components. Files must be
+private owner-owned regular files with a single link. Reads are limited to
+1 MiB per record; scans are limited to 128 entries, 16 MiB of record bytes
+and a cooperative two-second budget. The reader checks device, inode, mode,
+owner, group, link count, size, mtime and ctime before/after acquisition and
+rechecks directory entries after scanning. Strict JSON rejects duplicate keys,
+nonfinite numbers and malformed identity/status/kind/process fields. Other
+legacy fields remain unqualified. A stable private root with no jobs directory
+or no matching name can report absence; a missing root or malformed, foreign,
+unavailable or changing record cannot. Unknown filenames block enumeration.
+No partial scan can prove absence of an active job. Read-only observations no
+longer interpret a missing PID as permission to repair or release a job;
+`lifecycle_verified` is false. Legacy records still carry their original
+unverified fields and must not be treated as authenticated evidence.
+
+I2H refuses legacy persistence, stale repair, cancellation, terminal publication
+and campaign reset before file/process I/O. Pruning is a no-op; maintenance
+validates metadata without signalling, overwriting or deleting historical
+records. This intentionally disables unqualified mutation rather than providing
+a replacement cancellation or recovery path. The directory checks do not
+establish an atomic CAS against external writers, continuous stability,
+trusted ancestors above the private root, or a hard filesystem deadline.
+Historical files exceeding the new limits or private-mode rules fail closed.
+Tests used disposable directories only; no live jobs were acquired or altered.
+
+## I2I — aggregate status / removal guard (initial review)
+
+`status()` performs three independent retained scans, so its active/archive/latest
+fields can come from different observations. `removal_check()` also takes a
+legacy writable lock and opens/creates a workspace lock, and the cluster
+`removal_guard()` accepts terminal claims without independently binding worker,
+receipt and reset evidence. Review a single coherent status projection and a
+strict refusal boundary for unqualified removal. The package lifecycle HOLD
+remains in force; no actual removal, upgrade, purge or workspace cleanup was
+executed. Legacy direct launch and helper paths remain separately unqualified.

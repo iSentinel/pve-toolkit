@@ -107,6 +107,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-I2F (runtime refusal slice): refuse unbound runner result/progress and direct legacy worker/runner invocations before I/O; preserve retained state. This is not replacement runner qualification.
 - [x] Grouped regression against I2E/I2F: 881 Python tests across 108 files, 796 subtests, 99 JavaScript tests; six reproducible DEBs and six disposable refusal probes, only QA package changed.
 - [ ] Stage 96B-I2G: bound retained QA job file acquisition and enumeration, reject unstable or malformed entries, distinguish unavailable state from absence, review historical cleanup ownership. Initial source review completed. No automatic cleanup authorization.
+- [x] Stage 96B-I2G (offline tested runtime slice): bounded private retained record acquisition and complete scan, strict critical fields, metadata/entry/namespace corroboration, fail closed on malformed/unavailable state; no lifecycle authority.
+- [x] Stage 96B-I2H (runtime refusal slice): refuse legacy persistence, cancellation, stale repair, terminal publication and reset before I/O; retain historical records, maintenance observation only.
+- [x] Grouped regression against I2G/I2H: 889 Python tests across 109 files, 810 subtests, 99 JavaScript tests; six reproducible DEBs and six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2I: coherent aggregate status and removal guard; initial source review completed. Keep lifecycle HOLD; no live workspace access or purge authorization.
 - [ ] Stage 96B-I2E/I2F follow-up: qualify native response provenance, full membership/quorum, actual runner capture/progress/invocation binding and containment on isolated lab; keep mutation bridge and worker execution held.
 
 ## Qualification and delivery

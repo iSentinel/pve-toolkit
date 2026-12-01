@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -32,8 +33,10 @@ LOG_FILE = STATE_ROOT / "qualification.log"
 BOOT_ID_FILE = Path("/proc/sys/kernel/random/boot_id")
 QA_PACKAGE = "pve-toolkit-addon-qa"
 CORE_PACKAGE = "pve-toolkit-core"
-MAX_JOBS = 20
-MAX_JOB_AGE = 14 * 24 * 60 * 60
+MAX_JOB_BYTES = 1024 * 1024
+MAX_JOB_SCAN_BYTES = 16 * 1024 * 1024
+MAX_JOB_ENTRIES = 128
+JOB_SCAN_SECONDS = 2
 MAX_JOB_RUNTIME = 2 * 60 * 60
 START_GRACE = 30
 LOCK_DEPTH = 0
@@ -108,29 +111,130 @@ def job_path(job: str) -> Path:
     return JOB_ROOT / f"{job}.json"
 
 
+def _metadata(info: os.stat_result) -> tuple:
+    """Bind observations to identity, ownership, size and change times."""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+            info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _private_directory(info: os.stat_result) -> None:
+    """Reject non-private or foreign retained state directories."""
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError("Invalid QA state directory")
+
+
+def _same_entry(fd: int, name: str, expected: tuple) -> None:
+    """Verify that the observed directory entry has not been replaced."""
+    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    if _metadata(info) != expected:
+        raise ValueError("QA retained state changed")
+
+
+@contextmanager
+def _job_directory():
+    """Open the private namespace without following its final components."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    root_fd = os.open(STATE_ROOT, flags)
+    try:
+        root_info = os.fstat(root_fd)
+        _private_directory(root_info)
+        root_snapshot = _metadata(root_info)
+        try:
+            jobs_fd = os.open(JOB_ROOT.name, flags, dir_fd=root_fd)
+        except FileNotFoundError:
+            yield None
+            try:
+                os.stat(JOB_ROOT.name, dir_fd=root_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError("QA job directory appeared")
+        else:
+            try:
+                info = os.fstat(jobs_fd)
+                _private_directory(info)
+                snapshot = _metadata(info)
+                yield jobs_fd
+                if _metadata(os.fstat(jobs_fd)) != snapshot:
+                    raise ValueError("QA job directory changed")
+                _same_entry(root_fd, JOB_ROOT.name, snapshot)
+            finally:
+                os.close(jobs_fd)
+        if (_metadata(os.fstat(root_fd)) != root_snapshot
+                or _metadata(STATE_ROOT.lstat()) != root_snapshot):
+            raise ValueError("QA state directory changed")
+    finally:
+        os.close(root_fd)
+
+
+def _decode_job(raw: bytes, job: str) -> dict:
+    """Validate legacy identity and fields used in read-only decisions."""
+    from qa_readiness import decode_observation
+    row = decode_observation(raw)
+    if (type(row) is not dict or row.get("job") != job
+            or type(row.get("status")) is not str
+            or row["status"] not in ACTIVE_STATES | TERMINAL_STATES
+            or row.get("kind", QUALIFICATION_KIND) not in
+            (QUALIFICATION_KIND, ARCHIVE_KIND)):
+        raise ValueError("Invalid retained QA record")
+    for field in ("pid", "pid_start_ticks", "runner_pid",
+                  "runner_pid_start_ticks"):
+        if field in row and (type(row[field]) is not int or row[field] < 0):
+            raise ValueError("Invalid retained QA process identity")
+    return row
+
+
+def _read_job_entry(fd: int, job: str, limit: int) -> tuple:
+    """Read a bounded regular file and corroborate its retained identity."""
+    name = f"{job}.json"
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    file_fd = os.open(name, flags, dir_fd=fd)
+    with os.fdopen(file_fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
+                or not 0 < info.st_size <= limit):
+            raise ValueError("Invalid retained QA file")
+        before = _metadata(info)
+        raw = handle.read(info.st_size + 1)
+        if (len(raw) != info.st_size
+                or _metadata(os.fstat(handle.fileno())) != before):
+            raise ValueError("QA retained state changed")
+        row = _decode_job(raw, job)
+        _same_entry(fd, name, before)
+    return row, before, len(raw)
+
+
 def read_job(job: str) -> dict:
-    """Load one retained qualification job."""
-    path = job_path(job)
-    if not path.is_file():
+    """Distinguish stable absence from invalid or unavailable state."""
+    job_path(job)
+    missing = False
+    try:
+        with _job_directory() as fd:
+            if fd is None:
+                missing = True
+            else:
+                try:
+                    row, _, _ = _read_job_entry(fd, job, MAX_JOB_BYTES)
+                except FileNotFoundError:
+                    # A failed read is absence only if the name is still absent.
+                    try:
+                        os.stat(f"{job}.json", dir_fd=fd, follow_symlinks=False)
+                    except FileNotFoundError:
+                        missing = True
+                    else:
+                        raise ValueError("QA retained state changed")
+    except (OSError, ValueError, RecursionError, TypeError):
+        raise RuntimeError("QA retained state unavailable or invalid") from None
+    if missing:
         raise FileNotFoundError("qualification job not found")
-    state = json.loads(path.read_text())
-    if not isinstance(state, dict) or state.get("job") != job or state.get("status") not in ACTIVE_STATES | TERMINAL_STATES:
-        raise ValueError("retained qualification job has invalid identity or status")
-    return state
+    return row
 
 
 def persist_job(state: dict) -> None:
-    """Persist under the lifecycle lock without resurrecting terminal jobs."""
-    with job_lock():
-        path = job_path(str(state["job"]))
-        if path.exists():
-            previous = read_job(str(state["job"]))
-            if previous.get("status") in TERMINAL_STATES:
-                state.clear()
-                state.update(previous)
-                return
-        atomic_write(path, state)
-
+    """Refuse legacy unqualified retained-state publication."""
+    raise RuntimeError("QA retained job publication is held")
 
 
 def log_event(action: str, message: str, **fields: object) -> None:
@@ -155,41 +259,46 @@ def rotate_log() -> None:
     os.chmod(LOG_FILE, 0o600)
 
 
+def _scan_jobs() -> list[dict]:
+    """Acquire all retained records within a shared cooperative budget."""
+    deadline = time.monotonic() + JOB_SCAN_SECONDS
+    rows = []
+    remaining = MAX_JOB_SCAN_BYTES
+    try:
+        with _job_directory() as fd:
+            if fd is None:
+                return []
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    if (len(rows) >= MAX_JOB_ENTRIES
+                            or time.monotonic() >= deadline
+                            or not entry.name.endswith(".json")
+                            or not JOB_RE.fullmatch(entry.name[:-5])):
+                        raise ValueError("Invalid or excessive QA entries")
+                    row, snapshot, size = _read_job_entry(
+                        fd, entry.name[:-5], min(MAX_JOB_BYTES, remaining))
+                    rows.append((row, snapshot, entry.name))
+                    remaining -= size
+            for _, snapshot, name in rows:
+                if time.monotonic() >= deadline:
+                    raise ValueError("QA scan deadline exceeded")
+                _same_entry(fd, name, snapshot)
+        if time.monotonic() >= deadline:
+            raise ValueError("QA scan deadline exceeded")
+    except (OSError, ValueError, RecursionError, TypeError):
+        raise RuntimeError("QA retained state unavailable or invalid") from None
+    rows.sort(key=lambda item: (item[1][-2], item[2]), reverse=True)
+    return [row for row, _, _ in rows]
+
+
 def job_rows() -> list[Path]:
-    """Return retained job files from newest to oldest."""
-    if not JOB_ROOT.is_dir():
-        return []
-    return sorted(
-        JOB_ROOT.glob("*.json"), key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
+    """Return paths for a complete validated retained observation."""
+    return [job_path(row["job"]) for row in _scan_jobs()]
 
 
 def prune_jobs() -> None:
-    """Retain only recent terminal job records while preserving active state."""
-    import qa_admission
-    admission = qa_admission.retained()
-    campaign = admission.get("campaign") if admission and not admission.get("retired") else None
-    pinned = {entry["job"] for entry in admission.get("jobs", {}).values()} if campaign else set()
-    now_ts = time.time()
-    for index, path in enumerate(job_rows()):
-        try:
-            row = json.loads(path.read_text())
-            stale = now_ts - path.stat().st_mtime > MAX_JOB_AGE
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(row, dict):
-            continue
-        if row.get("automation") or row.get("request_id") or row.get("status") in ACTIVE_STATES or campaign and row.get("campaign_id") == campaign or path.stem in pinned:
-            pinned.add(path.stem)
-            continue
-        if index >= MAX_JOBS or stale:
-            path.unlink(missing_ok=True)
-            progress_path(path.stem).unlink(missing_ok=True)
-    if PROGRESS_ROOT.is_dir():
-        for path in PROGRESS_ROOT.glob("*.json"):
-            if path.stem not in pinned and now_ts - path.stat().st_mtime > MAX_JOB_AGE:
-                path.unlink(missing_ok=True)
+    """Preserve historical evidence pending qualified retention authority."""
+    return None
 
 
 def boot_id() -> str:
@@ -277,58 +386,34 @@ def stale_reason(state: dict) -> str:
 
 
 def close_stale_job(state: dict, reason: str) -> dict:
-    """Close an orphaned/reused/expired worker and stop owned processes."""
-    terminate_job_processes(state)
-    update = {
-        "ok": False, "status": "error", "phase": "worker-lost",
-        "progress": 100, "error": reason, "completed_utc": now(),
-    }
-    if state.get("kind", QUALIFICATION_KIND) == QUALIFICATION_KIND:
-        update["qualification_status"] = "error"
-    state.update(update)
-    persist_job(state)
-    progress_path(str(state["job"])).unlink(missing_ok=True)
-    log_event("job.stale", reason, job=state["job"])
-    return state
+    """Refuse automatic process termination and historical state repair."""
+    raise RuntimeError("QA stale job repair is held")
 
 
 def active_job() -> dict | None:
-    """Return the newest active qualification job and repair stale records."""
+    """Return an observed active qualification job without repair."""
     return active_kind(QUALIFICATION_KIND)
 
 
 def active_archive_job() -> dict | None:
-    """Return the newest active cluster-archive job."""
+    """Return an observed active archive job without repair."""
     return active_kind(ARCHIVE_KIND)
 
 
 def active_kind(kind: str, repair: bool = True) -> dict | None:
-    """Return one active job kind after repairing stale process state."""
-    for path in job_rows():
-        try:
-            row = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            continue
-        if row.get("kind", QUALIFICATION_KIND) != kind:
-            continue
-        if row.get("status") not in ACTIVE_STATES:
-            continue
-        reason = stale_reason(row)
-        if reason:
-            if repair:
-                close_stale_job(row, reason)
-                continue
-            row = dict(row, stale_reason=reason)
-            # An orphan is still active until maintenance proves it stopped.
-        return row
+    """Never omit an active record or repair it during observation."""
+    if kind not in (QUALIFICATION_KIND, ARCHIVE_KIND):
+        raise ValueError("Invalid QA job kind")
+    for row in _scan_jobs():
+        if (row.get("kind", QUALIFICATION_KIND) == kind
+                and row["status"] in ACTIVE_STATES):
+            return dict(row, lifecycle_verified=False)
     return None
 
 
 def refresh_job(job: str) -> dict:
-    """Return one job after repairing stale active process identity."""
-    state = read_job(job)
-    reason = stale_reason(state)
-    return dict(state, stale_reason=reason) if reason else state
+    """Report retained metadata without claiming worker liveness."""
+    return dict(read_job(job), lifecycle_verified=False)
 
 
 def initial_state(job: str, campaign: str, advance: bool, browser: bool, note: str) -> dict:
@@ -377,30 +462,8 @@ def register_worker(state: dict, proc: subprocess.Popen) -> dict:
 
 
 def reset_campaign(confirmation: str) -> dict:
-    """Archive the workspace without deleting jobs/evidence; refuse active workers."""
-    with job_lock():
-        removal_check_unlocked = active_kind(QUALIFICATION_KIND, repair=False) or active_kind(ARCHIVE_KIND, repair=False)
-        if removal_check_unlocked:
-            raise RuntimeError('Active QA job prevents campaign reset')
-        previous = latest()
-        campaign = previous.get('campaign_id', '')
-        if not campaign or confirmation != 'RESET '+campaign:
-            raise ValueError('Type RESET followed by the retained campaign ID')
-        archive = STATE_ROOT / 'archived-workspaces' / (campaign+'-'+uuid.uuid4().hex)
-        if WORKSPACE.exists():
-            with (WORKSPACE / '.runner.lock').open('a+') as handle:
-                try:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError as exc:
-                    raise RuntimeError('Qualification workspace is still in use') from exc
-                archive.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                WORKSPACE.rename(archive)
-        for path in JOB_ROOT.glob('*.json'):
-            state = json.loads(path.read_text())
-            if state.get('campaign_id') == campaign:
-                state['campaign_reset'] = True
-                atomic_write(path, state)
-        return {'ok': True, 'campaign_id': campaign, 'archived_workspace': str(archive), 'evidence_retained': True}
+    """Refuse unqualified legacy campaign reset before I/O."""
+    raise RuntimeError("QA campaign reset is held")
 
 
 def automation_tools():
@@ -584,60 +647,20 @@ def worker(job: str) -> dict:
 
 
 def finish_job(state: dict, rc: int, bundle: dict) -> dict:
-    """Persist one terminal job record."""
-    qstatus = "delegated" if state.get("role") == "observer" else ("pass" if rc == 0 else ("pending" if rc == 2 else "error"))
-    state.update({
-        "ok": rc in (0, 2) and bool(bundle.get("ok")),
-        "status": "done" if rc in (0, 2) else "error",
-        "phase": "complete",
-        "progress": 100,
-        "qualification_status": qstatus,
-        "next": state.get("qualification", {}).get("next"),
-        "support_bundle": bundle,
-        "completed_utc": now(),
-    })
-    persist_job(state)
-    progress_path(str(state["job"])).unlink(missing_ok=True)
-    log_event(
-        "job.complete",
-        "Qualification job reached terminal state",
-        job=state["job"],
-        qualification_status=qstatus,
-        exit_code=rc,
-        bundle=bundle.get("file") or "",
-    )
-    return state
+    """Refuse unqualified legacy terminal publication before I/O."""
+    raise RuntimeError("QA terminal publication is held")
 
 
 def cancel(job: str) -> dict:
-    """Cancel one active detached job without risking an unrelated reused PID."""
-    with job_lock():
-        state = read_job(job)
-        if state.get("status") not in ACTIVE_STATES:
-            return state
-        terminate_job_processes(state)
-        state.update({
-            "ok": True,
-            "status": "cancelled",
-            "phase": "cancelled",
-            "progress": 100,
-            "completed_utc": now(),
-        })
-        persist_job(state)
-        progress_path(job).unlink(missing_ok=True)
-    log_event("job.cancel", "Qualification job cancelled", job=job)
-    return state
+    """Refuse unqualified legacy cancellation before I/O."""
+    raise RuntimeError("QA cancellation is held")
 
 
 def latest() -> dict:
-    """Return the newest retained qualification job state."""
-    for path in job_rows():
-        try:
-            row = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError):
-            continue
+    """Return the latest validated record or stable observed absence."""
+    for row in _scan_jobs():
         if row.get("kind", QUALIFICATION_KIND) == QUALIFICATION_KIND:
-            return row
+            return dict(row, lifecycle_verified=False)
     return {"ok": False, "error": "no qualification job has been run"}
 
 
@@ -1065,12 +1088,9 @@ def archive_worker(job: str) -> dict:
 
 
 def maintenance() -> dict:
-    """Close stale jobs under the lock; called by the timer or an explicit command."""
-    with job_lock():
-        active_kind(QUALIFICATION_KIND)
-        active_kind(ARCHIVE_KIND)
-        prune_jobs()
-    return {"ok": True}
+    """Validate retained metadata without locks, process signals or cleanup."""
+    _scan_jobs()
+    return {"ok": True, "repair_held": True, "retention_held": True}
 
 
 def removal_check() -> dict:
