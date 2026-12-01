@@ -73,3 +73,34 @@ and conservative cancellation evidence. A real collector requires independently
 reviewed per-source projection, consent, ACL and contained execution; do not
 reuse the legacy collector or silently migrate historical archives. No H3C
 runtime change or host operation was performed.
+
+## H3C/H3D offline lifecycle contract
+
+`tools/support_job_contract.py` accepts bounded (4 KiB) canonical ASCII JSON
+job and cancel snapshots and separate metadata claims. The exact pinned job,
+generation, node and caller constrain every observation. Worker PID, boot ID
+and start ticks, revision increments and terminal transition rules are checked.
+Reservation evidence requires explicit absence in the same claimed directory
+and identical publication/readback snapshots. A claim transition corroborates
+retained/current and candidate/readback bytes and metadata; it is not a CAS.
+The cancellation model requires explicit absence, matching marker publication
+and readback, and repeated job corroboration after marker readback. Polling
+projects only a held state and withholds it when observations change or cancel
+intent is present or ambiguous. A present marker is not proof of cancellation.
+The model deliberately rejects historical and unsupported caller formats. It
+does not authenticate observations, enforce real admission or latch evidence
+across independent calls, establish time/ACL/worker liveness, or guarantee
+absence of races between observations. No file I/O or subprocess execution.
+The dormant collector and all public mutation/download gates remain unchanged.
+
+## H3E initial composition review
+
+`review_transition()` and `review_poll()` validate a claimed completed job
+and digest syntax, while `support_archive_contract.review()` validates supplied
+archive bytes and `support_retention_contract.review_retained()` validates
+separate generation and file identity claims. No composed contract currently
+binds the completed job digest to those exact archive bytes and retention
+observations. Next: compose the contracts with repeated job and cancellation
+observations and a redacted held integrity projection. Do not infer actual
+archive ownership, consent, durability or download authority. H3E is initial
+interface review only; no runtime implementation or live qualification.

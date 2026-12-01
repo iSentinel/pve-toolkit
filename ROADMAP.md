@@ -73,7 +73,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-H3A (offline slice): bounded summary-only gzip/USTAR codec, exact canonical manifest, pinned archive SHA-256, three fixed structured sections and no extraction or authority.
 - [x] Stage 96B-H3B (offline slice): compare pinned generation/name/digest and two supplied private regular-file identity claims; all outcomes held, no historical discovery or cleanup.
 - [x] Grouped regression against H3A/H3B: 783 Python tests across 98 files, 541 subtests, 99 JavaScript tests; targeted rerun after style cleanup 17 tests / 57 subtests; runtime trees unchanged.
-- [ ] Stage 96B-H3C: bounded support job lifecycle and cancellation contract. Initial review identifies unbounded state reads, non-create-only publication, missing retained claim, and unconditional cancellation marker removal.
+- [x] Stage 96B-H3C (offline slice): bounded canonical job records, pinned caller/node/generation/job and worker incarnation, create-only reservation evidence, retained claim and sequential held transitions.
+- [x] Stage 96B-H3D (offline slice): model create-only cancellation intent with final job corroboration and project held polling state; changed or missing marker evidence remains unknown.
+- [x] Grouped regression against H3C/H3D: 800 Python tests across 99 files, 600 subtests, 99 JavaScript tests; affected common group rerun after final cancellation corroboration and style fixes. Runtime trees unchanged.
+- [ ] Stage 96B-H3E: bind completed job digest to the summary archive and retention evidence, with repeated job/cancellation observations. Initial interface review only; no actual collection, persistence or download authority.
 - [ ] Stage 96B-H3: narrow support archive manifest, allowlisted summaries, aggregate bounds, retention ownership and no automatic historical cleanup. Initial source review completed; see docs/SUPPORT_ARCHIVE_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.

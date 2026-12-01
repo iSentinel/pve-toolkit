@@ -1,20 +1,24 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-H3A/H3B
+# PVE Toolkit 0.1.0 — private Stage 96B-H3C/H3D
 
-Base `cb36ed2`; previous archive and bundle SHA-256 and Git fsck PASS.
-H3A: strict bounded summary-only gzip/USTAR contract, canonical JSON manifest,
-three fixed sections, exact external digest and member hashes. H3B: compare
-explicit generation/name/digest and two supplied private regular-file identity
-claims. No filesystem collection, extraction, publication, transfer, download,
-retention or deletion. No live ownership or authenticity claim. Legacy support
-CLI and installation/publication stay HOLD.
+Base `5f780aa`; previous archive and bundle SHA-256 and Git fsck PASS.
+H3C: bounded canonical support job records, exact pinned job/generation/node/
+caller and worker incarnation, explicit absence and create-only reservation
+claims, retained snapshots and sequential held transitions. H3D: create-only
+cancel intent claims, repeated final job corroboration, marker drift refusal
+and projected polling. These are in-memory models, not actual persistence,
+worker or native ACL qualification. No collection, replay, publication, cleanup
+or cancellation confirmation authority. Existing runtime support CLI stays HOLD.
 
-Full grouped regression: 783 Python tests / 541 subtests across 98 files;
-99 JavaScript tests. Targeted support tests 17 / 57, repeated after minor style
-cleanup. Structural audit and git diff --check PASS. Runtime trees unchanged;
+Grouped regression: 800 Python tests / 600 subtests across 99 files; 99 JS.
+Affected common group rerun after the final cancellation corroboration and
+style fixes (106 tests / 119 subtests); targeted support 34 / 116 before style
+only fixes. One initial container transport error was retried successfully.
+Source structural audit and git diff --check PASS. Runtime trees unchanged;
 package build/refusal evidence remains historical. No host or GitHub mutation.
 
-H3C initial source review: job state uses unbounded reads and unconditional
-replacement, no retained worker claim and unconditional cancellation removal.
-Next: bounded exact job/caller/node/generation model and held cancellation;
-actual collection consent, ACL, containment, provenance, live hardware and
-rights qualification remain open. See docs/SUPPORT_ARCHIVE_REVIEW.md.
+H3E initial interface review: completed job claims carry an archive digest,
+but the job, archive codec and retention contracts are not yet composed.
+Next: bind exact completed job and generation to verified summary bytes and
+retention claims, repeat cancellation and job observations, and project only
+held integrity evidence. No actual collection or download. Live consent, ACL,
+containment, filesystem durability, provenance and rights remain open.
