@@ -185,3 +185,36 @@ independently. `run_runner()` still writes unrestricted temporary streams;
 `runner_result()` still reads the report using mtime and stdout fallback.
 `sync_runner_progress()` and compatibility metadata acquisition need independent
 bounded identity checks. No runner acquisition or support mutation was executed.
+
+
+## I2E/I2F — bounded native acquisition and explicit legacy refusal
+
+The shared arbitrary command dispatcher in qa_support/qa_admission is removed.
+Four exact GET paths accept fixed parameter shapes, an absolute pvesh executable,
+a maximum eight-second subdeadline, a four MiB stdout budget, and strict JSON.
+Errors are generic. Node inventory uses the same strict visible census parser
+as readiness. The internal configured key in cluster_node_state is retained
+for compatibility but is not proof of full membership. Archive readiness never
+claims admission and exposes configured_nodes as null. Native mutation bridge,
+legacy support bundle and consolidated archive creation refuse before I/O.
+Direct legacy worker/runner and archive-worker entry points refuse rather than
+replaying jobs. Legacy report/progress acquisition refuses without reading,
+waiting, deleting or persisting. The replaced implementation remains in Git
+history. Existing callers must handle refusal; this deliberately does not
+provide a functional replacement runner. The native Perl bridge itself and
+other legacy maintenance helpers have not been qualified or rewritten.
+Synthetic responses and existing direct-child tests only; no live API, remote
+ACL, full membership, quorum, detached descendant containment or authenticity
+claim. The timeout is a cooperative capture budget, not a hard end-to-end bound.
+
+## I2G — retained metadata (initial review)
+
+`read_job()` uses pathname is_file/read_text without bounds or stable file
+identity. `active_kind()` and `latest()` independently decode unbounded files;
+malformed records can be skipped, masking unknown state. `job_rows()` scans and
+sorts the entire directory using path-based stat. `prune_jobs()` and stale
+repair can mutate or remove historical job/progress records on weak evidence.
+Next: bounded directory and file acquisition, strict identity/schema, repeat
+observations, fail closed for missing/invalid records, and independent review
+of explicit generation-bound retention authority. No historical cleanup or
+live job acquisition was executed in this stage.

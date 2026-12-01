@@ -1,20 +1,20 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I2C/I2D
+# PVE Toolkit 0.1.0 — private Stage 96B-I2E/I2F
 
-Base `c82ff1b`; archive and bundle SHA-256, Git fsck PASS.
-I2C: installed QA readiness uses fixed six-package dpkg-query scope, 16 KiB
-output cap, five-second per-call deadline and complete strict rows. Missing
-or nonzero responses are unknown; pending triggers are not Ready. Visible
-non-template VMs are counted but disposable eligibility remains unknown.
-I2D: strict visible cluster node identities and explicit status, repeated
-census within the 45-second checklist budget; no full membership or quorum
-claim. Synthetic responses/direct children only; no native calls.
+Base `fd46ed5`; archive and bundle SHA-256, Git fsck PASS.
+I2E: replace generic QA support/admission command dispatch with exact four
+native GET route/argument shapes, bounded strict JSON and strict visible node
+census. Legacy native mutation bridge and archive creation are held before I/O.
+I2F: refuse legacy runner result/progress acquisition and runner/worker entry
+points before file or process I/O; do not reinterpret unbound evidence or
+rewrite retained jobs. No actual runner qualification.
 
-Full grouped regression: 868 Python tests / 759 subtests across 107 files;
+Full grouped regression: 881 Python tests / 796 subtests across 108 files;
 99 JavaScript tests. Six reproducible DEBs, 287 payload files, zero collisions,
 six disposable refusal probes; matching hashes in all reports. Only QA DEB
-changed. Structural audit PASS. No host or GitHub mutation.
+changed. Structural audit PASS. No native calls, host or GitHub mutation.
 
-Next I2E: separate qa_support read-only native acquisition from held support
-archive mutations and qualify actual runner output/report identity and
-containment. See `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. Live and release
-remain HOLD.
+Next I2G: bounded retained job acquisition/enumeration and ownership-aware
+cleanup review. Existing job file reads and pruning remain unqualified; no
+historical cleanup authorization. Actual invocation/containment, native ACL
+and full membership remain open. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
+Live and release remain HOLD.

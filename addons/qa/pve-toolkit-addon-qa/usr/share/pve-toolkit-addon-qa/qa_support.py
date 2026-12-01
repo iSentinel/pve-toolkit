@@ -15,7 +15,6 @@ import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 
@@ -27,7 +26,6 @@ PROGRESS_ROOT = STATE_ROOT / "progress"
 WORKSPACE = STATE_ROOT / "workspace"
 LOCK_FILE = STATE_ROOT / ".job.lock"
 RUNNER = Path("/usr/sbin/pve-toolkit-final-qualification")
-SUPPORT = Path("/usr/sbin/pve-toolkit-support")
 QUALIFICATION_ROOT = Path("/usr/share/pve-toolkit-addon-qa/qualification")
 MANIFEST_ROOT = QUALIFICATION_ROOT / "manifests"
 LOG_FILE = STATE_ROOT / "qualification.log"
@@ -133,17 +131,6 @@ def persist_job(state: dict) -> None:
                 return
         atomic_write(path, state)
 
-
-def run_json(command: list[str], timeout: int = 300) -> tuple[int, dict, str]:
-    """Execute a bounded command expected to emit one JSON object."""
-    result = subprocess.run(
-        command, text=True, capture_output=True, check=False, timeout=timeout,
-    )
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        data = {}
-    return result.returncode, data, (result.stderr or "").strip()
 
 
 def log_event(action: str, message: str, **fields: object) -> None:
@@ -516,12 +503,8 @@ def start(campaign: str, advance: bool, browser_confirmed: bool, browser_note: s
 
 
 def support_bundle(node: str) -> dict:
-    """Create one normal Suite node support bundle after a qualification pass."""
-    rc, data, err = run_json([str(SUPPORT), "bundle", "--node", node], timeout=180)
-    if rc == 0 and data.get("ok"):
-        return data
-    message = data.get("error") or err or f"support bundle exit {rc}"
-    return {"ok": False, "error": message}
+    """Refuse the unqualified legacy support collection before any I/O."""
+    return {"ok": False, "error": "QA support archive collection is held"}
 
 
 def progress_path(job: str) -> Path:
@@ -571,20 +554,8 @@ def runner_command(state: dict) -> list[str]:
 
 
 def sync_runner_progress(state: dict) -> None:
-    """Copy bounded runner progress into the server-owned job state."""
-    path = progress_path(str(state["job"]))
-    try:
-        row = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return
-    try:
-        progress = max(2, min(95, int(row.get("progress") or 0)))
-    except (TypeError, ValueError):
-        return
-    phase = str(row.get("phase") or "qualification")[:64]
-    detail = str(row.get("detail") or "")[:256]
-    state.update({"phase": phase, "progress": progress, "progress_detail": detail})
-    persist_job(state)
+    """Reject unbound progress rather than modify a retained job from it."""
+    raise RuntimeError("QA runner progress acquisition is held")
 
 
 def bind_runner(state: dict, proc: subprocess.Popen) -> None:
@@ -596,96 +567,21 @@ def bind_runner(state: dict, proc: subprocess.Popen) -> None:
     persist_job(state)
 
 
-def runner_result(proc: subprocess.Popen, out, err, report_after: float = 0) -> tuple[int, dict, str]:
-    """Return bounded JSON/stdout result after the runner exits."""
-    proc.wait()
-    out.seek(0); err.seek(0)
-    stderr = err.read()[-8192:]
-    try:
-        report_path = WORKSPACE / "final-qualification-report.json"
-        if report_path.stat().st_mtime < report_after:
-            raise OSError("qualification report belongs to an earlier invocation")
-        report = json.loads(report_path.read_text())
-    except (OSError, json.JSONDecodeError):
-        out.seek(0)
-        try:
-            report = json.loads(out.read())
-        except json.JSONDecodeError:
-            report = {"ok": False, "error": "qualification report is missing or invalid"}
-    rc = int(proc.returncode or 0)
-    if not isinstance(report, dict):
-        report = {"ok": False, "error": "qualification report is not an object"}
-        rc = 1
-    if rc == 0 and (report.get("complete") is not True or report.get("live_pass") is not True):
-        rc = 1
-        stderr += "\nRunner exited successfully without a fresh completed live-PASS report"
-    return rc, report, stderr.strip()
+def runner_result(proc: subprocess.Popen, out, err,
+                  report_after: float = 0) -> tuple[int, dict, str]:
+    """Reject legacy unbound reports without reading or waiting on inputs."""
+    return 1, {}, "QA runner result acquisition is held"
 
 
 def run_runner(state: dict) -> tuple[int, dict, str]:
-    """Run the final qualifier while mirroring progress with a hard timeout."""
-    progress_path(str(state["job"])).unlink(missing_ok=True)
-    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as out, \
-            tempfile.TemporaryFile(mode="w+", encoding="utf-8") as err:
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        report_after = time.time()
-        proc = subprocess.Popen(
-            runner_command(state), stdout=out, stderr=err, text=True, env=env,
-            start_new_session=True, close_fds=True,
-        )
-        runner_identity = {"runner_" + key: value for key, value in worker_identity(proc.pid).items()}
-        deadline = time.monotonic() + MAX_JOB_RUNTIME - 60
-        try:
-            bind_runner(state, proc)
-            while proc.poll() is None and time.monotonic() < deadline:
-                sync_runner_progress(state)
-                if state.get("status") in TERMINAL_STATES:
-                    return 1, {}, "qualification job was cancelled or closed"
-                time.sleep(0.75)
-            if proc.poll() is None:
-                return 1, {}, "qualification runner exceeded the job runtime limit"
-            sync_runner_progress(state)
-            return runner_result(proc, out, err, report_after)
-        finally:
-            if proc.poll() is None:
-                terminate_process_group(runner_identity, "runner_")
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    if process_matches(runner_identity, "runner_"):
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait(timeout=5)
-
+    """Refuse unqualified runner execution before any process or file I/O."""
+    return 1, {}, "QA runner execution is held"
 
 
 def worker(job: str) -> dict:
-    """Run qualification, collect support evidence, and persist terminal state."""
-    with job_lock():
-        state = read_job(job)
-        if int(state.get("pid") or 0) != os.getpid() or not process_matches(state):
-            raise RuntimeError("qualification worker identity does not match job state")
-        state.update({
-            "status": "running", "phase": "qualification", "progress": 4,
-            "started_utc": now(),
-        })
-        persist_job(state)
-    if state.get("role") == "observer":
-        state.update({"qualification_status": "delegated", "qualification_state": "delegated",
-                      "qualification_exit": None, "qualification": {}, "next": None})
-        return finish_job(state, 0, support_bundle(socket.gethostname().split(".")[0]))
-    try:
-        rc, report, err = run_runner(state)
-    except Exception as exc:  # noqa: BLE001 - job boundary must retain failure.
-        rc, report, err = 1, {}, str(exc)
-    qstatus = "pass" if rc == 0 else ("pending" if rc == 2 else "error")
-    state.update({
-        "qualification_exit": rc, "qualification": report,
-        "qualification_status": qstatus, "qualification_stderr": err[-8192:],
-        "phase": "support-bundle", "progress": 97,
-    })
-    persist_job(state)
-    bundle = support_bundle(socket.gethostname().split(".")[0]) if rc == 0 else {"ok": True, "skipped": "full support archive is collected only after PASS"}
-    return finish_job(state, rc, bundle)
+    """Keep legacy worker invocation held without rewriting retained jobs."""
+    raise RuntimeError("QA worker execution is held")
+
 
 def finish_job(state: dict, rc: int, bundle: dict) -> dict:
     """Persist one terminal job record."""
@@ -889,31 +785,64 @@ def require_compatible() -> dict:
     return meta
 
 
-def pvesh_json(path: str, params: list[str] | None = None) -> object:
-    """Read one PVE API path as JSON through the local authenticated CLI."""
-    command = ["pvesh", "get", path, "--output-format", "json"]
-    command.extend(params or [])
-    rc, data, err = run_json(command, timeout=20)
-    if rc != 0:
-        raise RuntimeError(err or f"pvesh failed for {path}")
-    return data
+def _native_route(path: str, params: list[str] | None) -> type:
+    """Admit exact GET routes and parameter shapes, never arbitrary argv."""
+    if type(path) is not str or (params is not None and (
+            type(params) is not list or any(type(arg) is not str
+                                           for arg in params))):
+        raise ValueError("QA native observation route refused")
+    args = params if params is not None else []
+    if path == "/cluster/resources" and args == ["--type", "node"]:
+        return list
+    if path == "/cluster/status" and not args:
+        return list
+    match = re.fullmatch(
+        r"/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/scan/"
+        r"(pve-toolkit-qa-status|pve-toolkit-qa-run-status)", path)
+    if match:
+        if match[1] == "pve-toolkit-qa-status" and not args:
+            return dict
+        if (match[1] == "pve-toolkit-qa-run-status" and len(args) == 2
+                and args[0] == "--job" and JOB_RE.fullmatch(args[1])):
+            return dict
+    raise ValueError("QA native observation route refused")
+
+
+def pvesh_json(path: str, params: list[str] | None = None,
+               *, timeout: float = 8) -> dict | list:
+    """Acquire one bounded GET; remote provenance and ACL remain unverified."""
+    import qa_readiness
+
+    expected = _native_route(path, params)
+    if type(timeout) not in (int, float) or not 0 < timeout <= 20:
+        raise ValueError("Invalid QA native observation timeout")
+    deadline = time.monotonic() + min(timeout, 8)
+    command = ["/usr/bin/pvesh", "get", path, "--output-format", "json",
+               *(params or [])]
+    try:
+        raw = qa_readiness._capture_probe(command, deadline,
+                                          qa_readiness.MAX_OUTPUT)
+        data = qa_readiness.decode_observation(raw)
+        if type(data) is not expected:
+            raise ValueError("Unexpected native response shape")
+        qa_readiness._remaining(deadline)
+        return data
+    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
+        raise RuntimeError("QA native observation unavailable or invalid") from None
 
 
 def cluster_node_state() -> dict:
-    """Return configured and online cluster nodes from one PVE snapshot."""
-    data = pvesh_json("/cluster/resources", ["--type", "node"])
-    if not isinstance(data, list):
-        raise RuntimeError("cluster node inventory returned invalid JSON")
-    configured = sorted({
-        str(row.get("node") or "") for row in data if isinstance(row, dict)
-    })
-    online = sorted({
-        str(row.get("node") or "") for row in data if isinstance(row, dict)
-        and str(row.get("status") or "") == "online"
-    })
-    if not configured or any(not NODE_RE.fullmatch(node) for node in configured):
-        raise RuntimeError("cluster node inventory is empty or invalid")
-    return {"configured": configured, "online": online}
+    """Return strict visible node sets, not authenticated full membership."""
+    import qa_readiness
+
+    try:
+        rows = pvesh_json("/cluster/resources", ["--type", "node"])
+        nodes = qa_readiness.cluster_snapshot(rows)
+    except (ValueError, RuntimeError):
+        raise RuntimeError("QA visible node inventory unavailable or invalid") from None
+    return {"configured": sorted(nodes),
+            "online": sorted(node for node, status in nodes.items()
+                             if status == "online")}
 
 
 def online_cluster_nodes() -> list[str]:
@@ -925,16 +854,14 @@ def online_cluster_nodes() -> list[str]:
 
 
 def archive_readiness() -> dict:
-    """Return whether a consolidated archive is safe to build now."""
+    """Project visible nodes without granting archive admission."""
     state = cluster_node_state()
     missing = sorted(set(state["configured"]) - set(state["online"]))
-    return {
-        "ready": not missing,
-        "configured_nodes": state["configured"],
-        "online_nodes": state["online"],
-        "missing_nodes": missing,
-        "reason": "" if not missing else "cluster archive deferred until all cluster nodes are online",
-    }
+    return {"ready": False, "configured_nodes": None,
+            "visible_nodes": state["configured"],
+            "online_nodes": state["online"], "missing_nodes": missing,
+            "cluster_visibility_verified": False,
+            "reason": "QA support archive admission is held"}
 
 
 def require_quorum(nodes: list[str]) -> None:
@@ -948,11 +875,18 @@ def require_quorum(nodes: list[str]) -> None:
         raise RuntimeError("cluster is not quorate; refusing qualification archive")
 
 
-def node_api(node: str, endpoint: str, params: list[str] | None = None) -> dict:
-    """Read one QA endpoint from a node without trusting browser-supplied evidence."""
-    data = pvesh_json(f"/nodes/{node}/scan/{endpoint}", params)
-    if not isinstance(data, dict):
-        raise RuntimeError(f"{node}: QA endpoint returned invalid JSON")
+def node_api(node: str, endpoint: str, params: list[str] | None = None,
+             *, timeout: float = 8) -> dict:
+    """Read one exact QA endpoint, rejecting malformed locators before I/O."""
+    if (type(node) is not str or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", node)
+            or endpoint not in ("pve-toolkit-qa-status",
+                                "pve-toolkit-qa-run-status")):
+        raise ValueError("QA native observation route refused")
+    data = pvesh_json(f"/nodes/{node}/scan/{endpoint}", params,
+                      timeout=timeout)
+    if type(data) is not dict or data.get("ok") is False:
+        raise RuntimeError("QA native observation unavailable or invalid")
     return data
 
 
@@ -1060,48 +994,9 @@ def write_cluster_summary(members: list[dict], meta: dict) -> Path:
 
 
 def build_cluster_archive(members_json: str) -> dict:
-    """Verify cluster evidence server-side, then consolidate support archives."""
-    readiness = archive_readiness()
-    if not readiness["ready"]:
-        return {"ok": True, "deferred": True, **readiness}
-    meta = require_compatible()
-    try:
-        requested = json.loads(members_json)
-    except json.JSONDecodeError as exc:
-        raise ValueError("invalid QA cluster member JSON") from exc
-    members = verify_cluster_members(requested, meta)
-    summary_path = write_cluster_summary(members, meta)
-    coordinator = socket.gethostname().split(".")[0]
-    fresh = support_bundle(coordinator)
-    fresh_file = str(fresh.get("file") or "")
-    if not fresh.get("ok") or not BUNDLE_RE.fullmatch(fresh_file):
-        raise RuntimeError("unable to create coordinator support bundle with QA summary")
-    support_members = []
-    for row in members:
-        filename = str(row["file"])
-        if row["node"] == coordinator and fresh.get("ok"):
-            filename = fresh_file
-        support_members.append({"node": row["node"], "file": filename})
-    command = [
-        str(SUPPORT), "cluster-bundle", "--members-json",
-        json.dumps(support_members, separators=(",", ":")),
-    ]
-    readiness = archive_readiness()
-    if not readiness["ready"]:
-        return {"ok": True, "deferred": True, **readiness}
-    rc, data, err = run_json(command, timeout=360)
-    if rc == 0 and data.get("ok"):
-        data.update({
-            "qa_summary": str(summary_path),
-            "campaign_id": members[0]["campaign_id"],
-            "members_sha256": members_sha256(members),
-        })
-        return data
-    message = data.get("error") or err or f"cluster bundle exit {rc}"
-    if "all cluster nodes must be online" in message:
-        current = archive_readiness()
-        return {"ok": True, "deferred": True, **current}
-    return {"ok": False, "error": message}
+    """Refuse legacy archive collection before any summary or archive write."""
+    return {"ok": False, "error": "QA support archive collection is held"}
+
 
 def launch_archive_worker(job: str) -> subprocess.Popen:
     """Launch one detached cluster-archive worker."""
@@ -1165,29 +1060,8 @@ def archive_request_status(request_id):
 
 
 def archive_worker(job: str) -> dict:
-    """Run server-verified cluster consolidation outside the HTTP request."""
-    with job_lock():
-        state = read_job(job)
-        if state.get("kind") != ARCHIVE_KIND or int(state.get("pid") or 0) != os.getpid() or not process_matches(state):
-            raise RuntimeError("cluster archive worker identity does not match job state")
-        state.update({"status": "running", "phase": "consolidating", "progress": 10})
-        persist_job(state)
-    try:
-        result = build_cluster_archive(str(state.get("members_json") or ""))
-        if not result.get("ok"):
-            raise RuntimeError(str(result.get("error") or "cluster archive failed"))
-        state.update(result)
-        if result.get("deferred"):
-            state.update({"ok": True, "status": "deferred", "phase": "waiting-cluster-online", "progress": 100})
-        else:
-            state.update({"ok": True, "status": "done", "phase": "complete", "progress": 100})
-    except Exception as exc:  # noqa: BLE001 - detached job must become terminal.
-        state.update({"ok": False, "status": "error", "phase": "failed", "progress": 100, "error": str(exc)})
-    state.pop("members_json", None)
-    state["completed_utc"] = now()
-    persist_job(state)
-    log_event("archive.complete", "Cluster archive job reached terminal state", job=job, status=state["status"])
-    return state
+    """Refuse legacy archive workers without modifying retained jobs."""
+    raise RuntimeError("QA archive worker execution is held")
 
 
 def maintenance() -> dict:

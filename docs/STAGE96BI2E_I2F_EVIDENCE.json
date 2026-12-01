@@ -1,0 +1,70 @@
+{
+  "stage": "96B-I2E/I2F",
+  "base": "fd46ed5",
+  "python_tests": 881,
+  "python_subtests": 796,
+  "python_files": 108,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "name": "SAN/Storage/RDMA/native capture",
+      "tests": 159,
+      "subtests": 45
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6
+    },
+    {
+      "name": "Core/common A",
+      "tests": 134,
+      "subtests": 117
+    },
+    {
+      "name": "Core/common B",
+      "tests": 153,
+      "subtests": 312
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "javascript_tests": 99,
+  "new_tests": 13,
+  "new_subtests": 37,
+  "targeted_qa_hold_tests": 108,
+  "targeted_qa_hold_subtests": 178,
+  "structural_source_audit": true,
+  "package_build_repeated": true,
+  "dpkg_refusal_repeated": true,
+  "packages_reproducible": 6,
+  "payload_files": 287,
+  "payload_collisions": 0,
+  "matching_package_hashes": true,
+  "changed_packages": [
+    "pve-toolkit-addon-qa"
+  ],
+  "native_probes_executed": false,
+  "native_mutation_bridge_held": true,
+  "legacy_runner_and_workers_held": true,
+  "native_runner_qualified": false,
+  "containment_verified": false,
+  "cluster_visibility_verified": false,
+  "host_mutation": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "next_stage": "96B-I2G retained metadata initial review"
+}

@@ -103,6 +103,12 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Grouped regression against I2C/I2D: 868 Python tests across 107 files, 759 subtests, 99 JavaScript tests; six reproducible DEBs and six disposable refusal probes, only QA package changed.
 - [ ] Stage 96B-I2E: separate read-only qa_support native acquisition from held support archive mutations; qualify runner output/report identity, bounded progress files and containment. Initial source review only.
 
+- [x] Stage 96B-I2E (offline tested runtime slice): exact four GET routes and parameter shapes, bounded strict JSON capture, strict visible node census; remove generic QA support/admission command dispatch, explicitly hold native mutation bridge and legacy archive collection before I/O.
+- [x] Stage 96B-I2F (runtime refusal slice): refuse unbound runner result/progress and direct legacy worker/runner invocations before I/O; preserve retained state. This is not replacement runner qualification.
+- [x] Grouped regression against I2E/I2F: 881 Python tests across 108 files, 796 subtests, 99 JavaScript tests; six reproducible DEBs and six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2G: bound retained QA job file acquisition and enumeration, reject unstable or malformed entries, distinguish unavailable state from absence, review historical cleanup ownership. Initial source review completed. No automatic cleanup authorization.
+- [ ] Stage 96B-I2E/I2F follow-up: qualify native response provenance, full membership/quorum, actual runner capture/progress/invocation binding and containment on isolated lab; keep mutation bridge and worker execution held.
+
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
 - [ ] Native PVE 9.3 isolated-lab ACL, task, hardware, browser/theme, crash/recovery, install/update/remove and compatibility acceptance. Offline regression does not substitute for these.

@@ -113,20 +113,27 @@ def _finite_number(value: str) -> float:
     return number
 
 
+def decode_observation(raw: bytes) -> dict | list:
+    """Decode bounded native JSON without accepting ambiguous fields."""
+    if type(raw) is not bytes or len(raw) > MAX_OUTPUT:
+        raise ValueError('Invalid preparation probe bytes')
+    data = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_keys,
+                      parse_constant=_finite_number,
+                      parse_float=_finite_number)
+    if type(data) not in (dict, list):
+        raise ValueError('Invalid preparation probe shape')
+    if type(data) is list and len(data) > 4096:
+        raise ValueError('Preparation probe row limit exceeded')
+    return data
+
+
 def probe(argv: list[str], deadline: float) -> dict | list:
     """Run one allowlisted observation with a bounded, redacted result."""
     if not _allowed_probe(argv):
         raise ValueError('Preparation probe command refused')
     deadline = min(deadline, time.monotonic() + 8)
     try:
-        raw = _capture_probe(argv, deadline, MAX_OUTPUT)
-        data = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_keys,
-                          parse_constant=_finite_number,
-                          parse_float=_finite_number)
-        if type(data) not in (dict, list):
-            raise ValueError('Invalid preparation probe shape')
-        if type(data) is list and len(data) > 4096:
-            raise ValueError('Preparation probe row limit exceeded')
+        data = decode_observation(_capture_probe(argv, deadline, MAX_OUTPUT))
         _remaining(deadline)
         return data
     except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):

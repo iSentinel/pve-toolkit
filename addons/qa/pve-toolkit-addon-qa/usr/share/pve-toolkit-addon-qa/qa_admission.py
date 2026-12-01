@@ -11,7 +11,6 @@ sys.path.insert(0, '/usr/share/pve-toolkit')
 from maintenance_state import read, write
 
 RECORD = Path('/etc/pve/priv/pve-toolkit/qa-admission/current.json')
-BRIDGE = '/usr/share/pve-toolkit/cluster_bridge.pl'
 TOKEN = re.compile(r'[a-f0-9]{32}\Z')
 
 
@@ -26,14 +25,11 @@ def retained():
 
 
 def api(q, node, endpoint, deadline, params=None):
+    """Acquire one exact read-only QA observation within the shared budget."""
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise RuntimeError('Cluster admission probe budget exhausted; refresh without retrying launch')
-    rc, data, error = q.run_json(['/usr/bin/pvesh', 'get', f'/nodes/{node}/scan/{endpoint}',
-                                '--output-format', 'json', *(params or [])], timeout=min(8, remaining))
-    if rc or not isinstance(data, dict) or (endpoint == 'pve-toolkit-qa-status' and data.get('ok') is False):
-        raise RuntimeError(f'{node}: admission query failed: {error or data.get("error", "invalid response")}')
-    return data
+        raise RuntimeError('Cluster admission probe budget exhausted')
+    return q.node_api(node, endpoint, params, timeout=min(8, remaining))
 
 
 def inspect(q):
@@ -240,11 +236,8 @@ def reset(q, confirmation):
 
 
 def bridge(q, action, *args):
-    """Fixed native lock helper. Timeout is unknown, never an automatic retry."""
-    rc, data, error = q.run_json(['/usr/bin/perl', BRIDGE, action, *args], timeout=55)
-    if rc or not isinstance(data, dict) or data.get('ok') is False:
-        raise RuntimeError(error or data.get('error') or 'Admission outcome unknown; refresh retained cluster state')
-    return data
+    """Keep the unqualified native mutation bridge held before any I/O."""
+    raise RuntimeError('QA native mutation bridge is held')
 
 
 def removal_guard(q):
