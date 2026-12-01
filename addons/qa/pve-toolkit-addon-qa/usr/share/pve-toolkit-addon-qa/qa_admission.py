@@ -3,24 +3,105 @@ from __future__ import annotations
 from pathlib import Path
 import re
 import socket
-import sys
 import time
 
-sys.path.insert(0, '/usr/share/pve-toolkit')
-from maintenance_state import read
+from qa_observation import stable_read
+from qa_readiness import decode_observation
 
 RECORD = Path('/etc/pve/priv/pve-toolkit/qa-admission/current.json')
 TOKEN = re.compile(r'[a-f0-9]{32}\Z')
+NODE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z')
+PROVENANCE = ('suite_version', 'flavor', 'package_version', 'core_version',
+              'manifest_sha256', 'runner_sha256', 'qualification_payload_sha256')
 
 
-def retained():
-    """Passive shared state, never infer completion from elapsed time."""
-    if not RECORD.exists() and not RECORD.is_symlink():
-        return {}
-    data = read(RECORD)
-    if not isinstance(data, dict) or data.get('format') != 1 or not TOKEN.fullmatch(str(data.get('campaign', ''))):
-        raise ValueError('Invalid shared QA admission receipt; inspect it before starting')
-    return data
+def _token(value: object) -> bool:
+    """Require an exact string ID, without coercion."""
+    return type(value) is str and bool(TOKEN.fullmatch(value))
+
+
+def _receipt_scope(data: dict) -> list:
+    """Validate legacy membership and reset claims without trusting them."""
+    nodes = data.get('nodes')
+    if (type(data.get('format')) is not int or data['format'] != 1
+            or not _token(data.get('campaign')) or not _token(data.get('round'))
+            or type(nodes) is not list or not 1 <= len(nodes) <= 32
+            or any(type(n) is not str or not NODE.fullmatch(n) for n in nodes)
+            or nodes != sorted(set(nodes)) or data.get('coordinator') != nodes[0]):
+        raise ValueError('Invalid shared QA receipt scope')
+    reset = data.get('reset_nodes')
+    if (type(reset) is not list or any(type(n) is not str or n not in nodes for n in reset)
+            or len(reset) != len(set(reset))
+            or any(type(data.get(key, False)) is not bool
+                   for key in ('advance', 'retired', 'reset_started'))
+            or (reset and not data.get('reset_started'))
+            or (data.get('retired') and set(reset) != set(nodes))):
+        raise ValueError('Invalid shared QA reset claims')
+    return nodes
+
+
+def _receipt_jobs(data: dict, nodes: list) -> dict:
+    """Project only exact job IDs and known reservation phases."""
+    jobs = data.get('jobs')
+    if type(jobs) is not dict or not set(jobs) <= set(nodes):
+        raise ValueError('Invalid shared QA job claims')
+    result = {}
+    for node, row in jobs.items():
+        if (type(row) is not dict or not _token(row.get('job'))
+                or row.get('phase') not in ('RESERVED', 'PARTIAL_OR_UNKNOWN', 'ACCEPTED')):
+            raise ValueError('Invalid shared QA job claim')
+        result[node] = {'job': row['job'], 'phase': row['phase']}
+    if len({row['job'] for row in result.values()}) != len(result):
+        raise ValueError('Duplicate shared QA job claim')
+    return result
+
+
+def _receipt_projection(data: dict) -> dict:
+    """Return only validated legacy fields needed for passive status."""
+    if type(data) is not dict:
+        raise ValueError('Invalid shared QA receipt')
+    nodes = _receipt_scope(data)
+    jobs = _receipt_jobs(data, nodes)
+    meta = data.get('compatibility')
+    if (type(meta) is not dict or set(meta) != set(PROVENANCE)
+            or any(type(v) is not str or not re.fullmatch(
+                r'[A-Za-z0-9.+:~_-]{1,128}', v) for v in meta.values())
+            or any(not re.fullmatch(r'[a-f0-9]{64}', meta[key])
+                   for key in PROVENANCE if key.endswith('sha256'))):
+        raise ValueError('Invalid shared QA provenance claims')
+    result = {key: data[key] for key in ('format', 'campaign', 'round',
+              'nodes', 'coordinator', 'reset_nodes')}
+    result.update({key: data.get(key, False) for key in
+                   ('advance', 'retired', 'reset_started')})
+    result.update(jobs=jobs, compatibility=meta, lifecycle_verified=False)
+    if data.get('automation') is not None:
+        options = data['automation']
+        if type(options) is not dict or not _token(options.get('policy_id')):
+            raise ValueError('Invalid shared QA policy claim')
+        result['automation'] = {'policy_id': options['policy_id']}
+    return result
+
+
+def retained() -> dict:
+    """Observe bounded legacy shared metadata, never establish authority."""
+    try:
+        # Fresh installations may have no admission directory yet.
+        try:
+            first = stable_read(RECORD, 1024 * 1024)
+        except FileNotFoundError:
+            try:
+                RECORD.parent.lstat()
+            except FileNotFoundError:
+                return {}
+            raise ValueError('Shared QA receipt namespace changed') from None
+        if first[0] is None:
+            return {}
+        result = _receipt_projection(decode_observation(first[0]))
+        if stable_read(RECORD, 1024 * 1024) != first:
+            raise ValueError('Shared QA receipt changed')
+        return result
+    except (OSError, ValueError, TypeError, RecursionError):
+        raise RuntimeError('Shared QA receipt unavailable or invalid') from None
 
 
 def api(q, node, endpoint, deadline, params=None):

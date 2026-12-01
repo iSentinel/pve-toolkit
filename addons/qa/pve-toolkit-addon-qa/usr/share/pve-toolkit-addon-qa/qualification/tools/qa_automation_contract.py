@@ -169,15 +169,29 @@ def typed_next(row, *, campaign="", round_id="", scope=None):
 
 
 def capabilities(q):
-    meta=q.compatibility();topology=q.cluster_node_state()
+    """Project one local status observation without admitting automation."""
+    state = q.status()
+    meta = state['compatibility']
+    topology = q.cluster_node_state()
     def summary(value):
-        return {k:value.get(k) for k in ("job","campaign_id","admission_round","kind","status","phase")} if value else None
-    quorum=True
-    try:q.require_quorum(topology["configured"])
-    except (RuntimeError,ValueError):quorum=False
-    return {"schema":SCHEMA,"ok":True,"feature_version":1,"platform":meta.get("flavor"),"provenance":{k:meta.get(k) for k in PROVENANCE},
-            "compatibility":meta,"admission":__import__("qa_admission").retained(),"active":summary(q.active_kind(q.QUALIFICATION_KIND,repair=False)),"archive_active":summary(q.active_kind(q.ARCHIVE_KIND,repair=False)),"configured_cohort":topology["configured"],"online":topology["online"],"readiness":bool(meta.get("ok") and quorum and topology["configured"]==topology["online"]),"qualification_pass":False,
-            "operations":sorted(OPERATIONS),"phases":list(PHASES),"limits":{"nodes":32,"disposable_vms":16,"max_rounds":256},
-            "reason_code":"QUORUM_REQUIRED" if not quorum else "READY_FOR_POLICY" if meta.get("ok") else "MATCHING_RUNTIME_REQUIRED","next_action":"configure-explicit-lab-policy",
-            "physical_providers":{name:{"supported":False,"reason_code":"CERTIFIED_EXTERNAL_PROVIDER_REQUIRED"} for name in sorted(PHYSICAL)},
-            "cvc_interlock":{"supported":False,"reason_code":"SHARED_EXTERNAL_LEDGER_REQUIRED"},"publication":{"supported":False,"reason_code":"SEPARATE_AUTHORIZATION_REQUIRED"}}
+        return {k: value.get(k) for k in ("job", "campaign_id", "admission_round",
+                "kind", "status", "phase")} if value else None
+    quorum = True
+    try:
+        q.require_quorum(topology["configured"])
+    except (RuntimeError, ValueError):
+        quorum = False
+    return {"schema": SCHEMA, "ok": True, "feature_version": 1,
+            "platform": meta.get("flavor"), "provenance": {k: meta.get(k) for k in PROVENANCE},
+            "compatibility": meta, "admission": state['admission'],
+            "active": summary(state['active']), "archive_active": summary(state['archive_active']),
+            "configured_cohort": topology["configured"], "online": topology["online"],
+            "readiness": False, "qualification_pass": False, "execution_held": True,
+            "operations": sorted(OPERATIONS), "phases": list(PHASES),
+            "limits": {"nodes": 32, "disposable_vms": 16, "max_rounds": 256},
+            "reason_code": "QUORUM_REQUIRED" if not quorum else "QA_EXECUTION_HELD",
+            "next_action": "review-held-qualification",
+            "physical_providers": {name: {"supported": False, "reason_code":
+                "CERTIFIED_EXTERNAL_PROVIDER_REQUIRED"} for name in sorted(PHYSICAL)},
+            "cvc_interlock": {"supported": False, "reason_code": "SHARED_EXTERNAL_LEDGER_REQUIRED"},
+            "publication": {"supported": False, "reason_code": "SEPARATE_AUTHORIZATION_REQUIRED"}}

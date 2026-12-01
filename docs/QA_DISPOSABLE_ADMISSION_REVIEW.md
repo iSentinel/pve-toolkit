@@ -296,3 +296,46 @@ manifest reads and payload traversal/hashing. Automation capabilities performs
 independent active scans. Review these as separate bounded observation contracts;
 no provenance, receipt authenticity, quorum, lifecycle or cleanup authority is
 established here.
+
+
+## I2K — bounded shared and compatibility observations
+
+The installed QA reader now performs bounded regular-file acquisition through
+an opened parent directory, compares two byte reads and metadata, and rechecks
+the receipt after schema projection. The projection uses legacy format-1 fields
+from the historical writer; it drops unknown fields and automation details
+other than the policy ID. Invalid scopes, phases, hashes, duplicate JSON keys,
+and contradictory reset claims fail closed. Missing parent/leaf is only an
+observed absence, not admission authority. pmxcfs inode, ownership, read and
+permission behavior is not qualified; no native filesystem was accessed.
+The helper does not pin every ancestor or provide atomic comparison against
+external writers. Local archive receipt/job evidence is corroborated against
+request and membership-digest claims with retained identity checks; replay
+and lifecycle authority remain held. The membership digest is not independent
+proof of the requested resources.
+
+Compatibility uses fixed bounded manager/package commands (16 KiB, five
+seconds), strict installed state and versions, bounded strict manifest reads,
+and a bounded tree measurement (512 entries, 16 MiB, two-second cooperative
+budget). The digest format remains names plus NUL plus bytes; bytecode is
+excluded. Nonregular, empty, changed or excessive files can cause conservative
+refusal. The tree observation is not an atomic snapshot or authenticated
+package provenance. Manifest decoded claims are rechecked against hashed bytes.
+Automation capabilities uses one status observation, with separate topology
+and quorum observations, and explicitly holds readiness and execution.
+
+The new helper increases package payload files from 287 to 288; collision and
+historical namespace comparison test expectations were updated. No fresh
+host namespace observation was made. Native ACL, live upstream provenance,
+containment and lifecycle HOLD remain open.
+
+## I2L — standalone recovery helper boundary (initial review)
+
+`qualification/tools/qa_recover_reservation.py` can directly create a terminal
+legacy job record after one unbounded shared receipt read and a path-based,
+unbounded /proc scan. Its `--inside-lock` path does not prove lock ownership;
+the Perl wrapper calls the native lock and launches it. Neither tool inherits
+the new runtime lifecycle refusals. Review explicit refusal before I/O in
+both entry points, and separately inventory remaining independent tools.
+No recovery, lock acquisition, process inventory or production mutation was
+performed in this stage.

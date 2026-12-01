@@ -115,6 +115,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-I2J (runtime refusal slice): refuse direct legacy launch, reservation, registration, shared admission start/reset, archive admission, process signalling, writable locks and unqualified publication/log rotation. No replacement runner or cleanup authorization.
 - [x] Grouped regression against I2I/I2J: 895 Python tests across 110 files, 828 subtests, 99 JavaScript tests; six reproducible DEBs, 287 payload files, six disposable refusal probes, only QA package changed.
 - [ ] Stage 96B-I2K: shared receipt and compatibility acquisition; initial source review completed. Qualify stable receipt/schema and pmxcfs semantics, archive request identity, bounded package/manager/manifest/payload observations and coherent automation capability projection.
+- [x] Stage 96B-I2K (offline runtime slice): bounded stable shared receipt projection, archive request/job claim corroboration, bounded package/manager/manifest/payload observation and single local status for automation. No pmxcfs authenticity or atomicity.
+- [x] Grouped regression against I2K: 904 Python tests across 111 files, 841 subtests, 99 JavaScript tests; six reproducible DEBs, 288 payload files, six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2L: standalone QA recovery helper boundary; initial review completed. Refuse unqualified direct reservation publication and native Perl wrapper, then audit other independently callable maintenance tools.
 - [ ] Stage 96B-I2E/I2F follow-up: qualify native response provenance, full membership/quorum, actual runner capture/progress/invocation binding and containment on isolated lab; keep mutation bridge and worker execution held.
 
 ## Qualification and delivery

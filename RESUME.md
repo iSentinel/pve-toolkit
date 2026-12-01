@@ -1,20 +1,19 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I2I/I2J
+# PVE Toolkit 0.1.0 — private Stage 96B-I2K
 
-Base `43b666e`; archive and bundle SHA-256 and Git fsck PASS. Restored from
-bundle because the previous folder held only partial documentation.
-I2I: one complete local job scan feeds active/archive/latest and claim counts;
-local and cluster removal refuse before I/O. I2J: direct legacy start/reset,
-reservation, worker launch/registration, archive admission, signalling, writable
-locks and publication/log helpers refuse before I/O. No functional replacement.
+Base `8fc4d31`; prior archive and bundle SHA-256 and Git fsck PASS.
+I2K: bounded stable shared receipt acquisition with legacy schema projection,
+archive request/job claim corroboration, bounded package/manager/manifest/tree
+observations, and one local status projection for automation capabilities.
+All lifecycle and provenance authority remains held. pmxcfs semantics were not
+qualified; observations used disposable local files and mocked commands.
 
-Full grouped regression: 895 Python tests / 828 subtests across 110 files;
-99 JavaScript tests. Six reproducible DEBs, 287 payload files, zero collisions,
+Full grouped regression: 904 Python tests / 841 subtests across 111 files;
+99 JavaScript tests. Six reproducible DEBs, 288 payload files, zero collisions,
 six disposable refusal probes; matching hashes in all reports. Only QA DEB
-changed. Structural audit PASS. No native calls, host or GitHub mutation.
+changed. Structural audit PASS. No native calls or host/GitHub mutation.
 
-Next I2K: shared receipt/pmxcfs semantics, archive request polling, bounded
-compatibility metadata and payload provenance, automation capability status.
-Initial source review completed. Local observation is not atomic with shared
-admission or compatibility. Actual receipt authenticity, invocation/containment,
-native ACL, quorum and full membership remain open. See
-`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. Live and release remain HOLD.
+Next I2L: direct standalone reservation recovery helper and Perl wrapper;
+initial review completed. Do not run the old recovery paths. Actual receipt
+authenticity, invocation/containment, native ACL, quorum, pmxcfs and full
+membership remain open. See `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`.
+Live and release remain HOLD.

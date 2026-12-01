@@ -500,97 +500,162 @@ def latest() -> dict:
     return _latest_qualification(_scan_jobs())
 
 
+MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
+MAX_PAYLOAD_ENTRIES = 512
+MAX_MANIFEST_BYTES = 64 * 1024
+
+
 def sha256(path: Path) -> str:
-    """Return a file SHA-256, or an empty string when unavailable."""
+    """Measure bounded local bytes; never imply package authenticity."""
+    from qa_observation import stable_read
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
+        raw, _, _ = stable_read(path, MAX_PAYLOAD_BYTES)
+        return hashlib.sha256(raw).hexdigest() if raw is not None else ""
+    except (OSError, ValueError):
         return ""
 
 
-def payload_files(root: Path) -> list[Path]:
-    """Return immutable qualification files while excluding runtime bytecode."""
-    rows = []
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(root)
-        if "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
-            continue
-        rows.append(path)
-    return sorted(rows)
+def _payload_census(root: Path, deadline: float) -> tuple:
+    """Bound traversal, refuse links/special files and retain directory metadata."""
+    pending, files, directories = [root], [], {}
+    count = 0
+    while pending:
+        if time.monotonic() >= deadline:
+            raise ValueError("Qualification traversal deadline exceeded")
+        directory = pending.pop()
+        info = directory.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("Invalid qualification directory")
+        directories[directory] = _metadata(info)
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                count += 1
+                if count > MAX_PAYLOAD_ENTRIES or time.monotonic() >= deadline:
+                    raise ValueError("Qualification traversal limit exceeded")
+                path = Path(entry.path)
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    if path.name != "__pycache__":
+                        pending.append(path)
+                elif stat.S_ISREG(info.st_mode):
+                    if path.suffix not in {".pyc", ".pyo"}:
+                        files.append((path, _metadata(info)))
+                else:
+                    raise ValueError("Invalid qualification payload entry")
+    return sorted(files), directories
 
 
 def tree_sha256(root: Path) -> str:
-    """Hash immutable qualification payload names and bytes deterministically."""
-    if not root.is_dir():
-        return ""
+    """Measure a bounded, repeated local census with the legacy digest format."""
+    from qa_observation import stable_read
+    deadline = time.monotonic() + 2
     digest = hashlib.sha256()
+    remaining = MAX_PAYLOAD_BYTES
     try:
-        for path in payload_files(root):
+        files, directories = _payload_census(root, deadline)
+        if not files:
+            return ""
+        for path, expected in files:
+            if time.monotonic() >= deadline:
+                return ""
+            raw, observed, _ = stable_read(path, remaining)
+            if raw is None or observed != expected:
+                return ""
+            remaining -= len(raw)
             digest.update(path.relative_to(root).as_posix().encode())
             digest.update(b"\0")
-            with path.open("rb") as handle:
-                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                    digest.update(chunk)
-    except OSError:
+            digest.update(raw)
+        if (_payload_census(root, deadline) != (files, directories)
+                or time.monotonic() >= deadline):
+            return ""
+    except (OSError, ValueError):
         return ""
     return digest.hexdigest()
 
 
-def package_version(package: str) -> str:
-    """Return one installed Debian package version."""
-    try:
-        result = subprocess.run(
-            ["dpkg-query", "-W", "-f=${Version}", package],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
+def _metadata_command(argv: list[str]) -> str:
+    """Admit only exact local manager and two package queries."""
+    import qa_readiness
+    allowed = [["/usr/bin/pveversion"]] + [
+        ["/usr/bin/dpkg-query", "-W", "-f=${Status}\t${Version}", package]
+        for package in (CORE_PACKAGE, QA_PACKAGE)]
+    if argv not in allowed:
         return ""
-    return result.stdout.strip() if result.returncode == 0 else ""
+    try:
+        return qa_readiness._capture_probe(
+            argv, time.monotonic() + 5, 16384).decode('ascii').strip()
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ""
+
+
+def package_version(package: str) -> str:
+    """Observe an installed package version, rejecting partial dpkg states."""
+    import qa_readiness
+    if package not in (CORE_PACKAGE, QA_PACKAGE):
+        return ""
+    value = _metadata_command(["/usr/bin/dpkg-query", "-W",
+                               "-f=${Status}\t${Version}", package])
+    status, separator, version = value.partition("\t")
+    if (separator and status == "install ok installed"
+            and re.fullmatch(qa_readiness.VERSION_PATTERN, version)):
+        return version
+    return ""
 
 
 def pve_major() -> int:
-    """Return the local Proxmox major version, or zero when undetectable."""
-    try:
-        result = subprocess.run(
-            ["pveversion"], text=True, capture_output=True, check=False, timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return 0
-    match = re.search(r"pve-manager/([0-9]+)", result.stdout)
-    return int(match.group(1)) if result.returncode == 0 and match else 0
+    """Observe a single native manager version line with bounded output."""
+    raw = _metadata_command(["/usr/bin/pveversion"])
+    match = re.fullmatch(r"pve-manager/([0-9]{1,2})\.[^\r\n]{1,512}", raw)
+    return int(match.group(1)) if match else 0
 
 
 def local_manifest() -> tuple[str, Path, dict]:
-    """Load the exact embedded flavor manifest for this Proxmox host."""
-    major = pve_major()
-    flavor = "pve9" if major == 9 else ""
-    if not flavor:
+    """Load a bounded embedded PVE9 manifest; no provenance authority."""
+    from qa_observation import stable_read
+    from qa_readiness import decode_observation
+    if pve_major() != 9:
         raise RuntimeError("unable to determine supported Proxmox major")
-    path = MANIFEST_ROOT / f"{flavor}.json"
-    data = json.loads(path.read_text())
-    return flavor, path, data
+    path = MANIFEST_ROOT / "pve9.json"
+    raw, _, _ = stable_read(path, MAX_MANIFEST_BYTES)
+    data = decode_observation(raw)
+    if type(data) is not dict:
+        raise ValueError("Invalid QA manifest")
+    return "pve9", path, data
+
+
+def _manifest_sha256(path: Path, manifest: dict) -> str:
+    """Corroborate decoded manifest with the bytes being hashed."""
+    from qa_observation import stable_read
+    from qa_readiness import decode_observation
+    try:
+        raw, _, _ = stable_read(path, MAX_MANIFEST_BYTES)
+        if decode_observation(raw) != manifest:
+            return ""
+        return hashlib.sha256(raw).hexdigest()
+    except (OSError, ValueError, TypeError, RecursionError):
+        return ""
 
 
 def required_core_version(manifest: dict) -> str:
     """Return the Core Debian version embedded in one flavor manifest."""
-    filename = str(manifest.get("core_package") or "")
-    parts = filename.split("_", 2)
-    return parts[1] if len(parts) == 3 else ""
+    filename = manifest.get("core_package")
+    if type(filename) is not str:
+        return ""
+    match = re.fullmatch(r"pve-toolkit-core_([0-9][A-Za-z0-9.+:~\-]{0,127})_all\.deb", filename)
+    return match.group(1) if match else ""
 
 
 def version_ge(installed: str, required: str) -> bool:
     """Compare Debian versions using dpkg semantics."""
-    if not installed or not required:
+    from qa_readiness import VERSION_PATTERN
+    if not all(type(v) is str and re.fullmatch(VERSION_PATTERN, v)
+               for v in (installed, required)):
         return False
     try:
         result = subprocess.run(
-            ["dpkg", "--compare-versions", installed, "ge", required],
-            check=False,
+            ["/usr/bin/dpkg", "--compare-versions", installed, "ge", required],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, check=False,
             timeout=5,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -602,14 +667,17 @@ def compatibility() -> dict:
     """Return qualification package/runtime provenance and compatibility state."""
     try:
         flavor, manifest_path, manifest = local_manifest()
-    except (OSError, RuntimeError, json.JSONDecodeError) as exc:
-        return {"ok": False, "errors": [str(exc)]}
+    except (OSError, RuntimeError, ValueError, TypeError, RecursionError):
+        return {"ok": False, "provenance_verified": False,
+                "errors": ["QA manifest unavailable or invalid"]}
     core = package_version(CORE_PACKAGE)
     required = required_core_version(manifest)
     package = package_version(QA_PACKAGE)
     runner = QUALIFICATION_ROOT / "tools/pve_toolkit_suite_final_qualification.py"
-    suite = str(manifest.get("suite_version") or "")
-    manifest_hash = sha256(manifest_path)
+    suite = manifest.get("suite_version")
+    if type(suite) is not str or not re.fullmatch(r"[0-9][A-Za-z0-9.+:~\-]{0,127}", suite):
+        suite = ""
+    manifest_hash = _manifest_sha256(manifest_path, manifest)
     runner_hash = sha256(runner)
     payload_hash = tree_sha256(QUALIFICATION_ROOT)
     errors = ["QA migration incomplete: native SAN and PVE 9 contracts not qualified"]
@@ -623,6 +691,7 @@ def compatibility() -> dict:
         errors.append("embedded qualification payload integrity could not be measured")
     return {
         "ok": not errors,
+        "provenance_verified": False,
         "suite_version": suite,
         "flavor": flavor,
         "package_version": package,
@@ -858,12 +927,42 @@ def start_cluster_archive(members_json: str, request_id: str = "", actor: str = 
     raise RuntimeError("QA archive admission is held")
 
 
-def archive_request_status(request_id):
-    if not JOB_RE.fullmatch(request_id):raise ValueError("Invalid archive request ID")
-    receipt=automation_tools().secure_json(STATE_ROOT/"archive-requests"/(request_id+".json"))
-    job=read_job(receipt["job"])
-    if receipt.get("request_id")!=request_id or job.get("request_id")!=request_id or job.get("kind")!=ARCHIVE_KIND:raise ValueError("Unknown retained archive outcome")
-    return {"ok":True,"request_id":request_id,"job":job}
+def archive_request_status(request_id: str) -> dict:
+    """Corroborate a legacy archive request without authorizing replay."""
+    from qa_observation import stable_read
+    from qa_readiness import decode_observation
+    if type(request_id) is not str or not JOB_RE.fullmatch(request_id):
+        raise ValueError("Invalid archive request ID")
+    path = STATE_ROOT / "archive-requests" / (request_id + ".json")
+    try:
+        first = stable_read(path, 16384)
+        identity = first[1]
+        if (identity is None or identity[3] != os.geteuid()
+                or identity[5] != 1 or identity[2] & 0o022):
+            raise ValueError("Untrusted archive request file")
+        receipt = decode_observation(first[0])
+        if (type(receipt) is not dict or set(receipt) != {
+                "request_id", "job", "members_sha256", "phase"}
+                or receipt["request_id"] != request_id
+                or type(receipt["job"]) is not str
+                or not JOB_RE.fullmatch(receipt["job"])
+                or receipt["phase"] != "RESERVED"
+                or type(receipt["members_sha256"]) is not str
+                or not HASH_RE.fullmatch(receipt["members_sha256"])):
+            raise ValueError("Invalid archive request")
+        with _job_directory() as fd:
+            if fd is None:
+                raise ValueError("Missing archive job")
+            job, identity, _ = _read_job_entry(fd, receipt["job"], MAX_JOB_BYTES)
+            if (job.get("request_id") != request_id or job.get("kind") != ARCHIVE_KIND
+                    or job.get("request_members_sha256") != receipt["members_sha256"]
+                    or stable_read(path, 16384) != first):
+                raise ValueError("Archive request changed")
+            _same_entry(fd, receipt["job"] + ".json", identity)
+    except (OSError, ValueError, TypeError, RecursionError):
+        raise RuntimeError("QA archive request unavailable or invalid") from None
+    return {"ok": True, "request_id": request_id,
+            "job": dict(job, lifecycle_verified=False), "replay_held": True}
 
 
 def archive_worker(job: str) -> dict:
