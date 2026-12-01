@@ -21,8 +21,8 @@
       "package": "pve-toolkit-storage",
       "files": 9,
       "conffiles": 0,
-      "sha256": "300eab4fae97edf0a568b1cdad5c76e2e2b7164a1bfb16312ec5aa0b7abb2b20",
-      "bytes": 9960
+      "sha256": "bc3326139b15ed6a991f29e9dafdf39d333ffa550bb68ae513ad04b5471883da",
+      "bytes": 10468
     },
     {
       "package": "pve-toolkit-timesync",

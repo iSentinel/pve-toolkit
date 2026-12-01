@@ -86,3 +86,49 @@ choosing field allowlists; preserve useful diagnostics while preventing
 accidental disclosure. Add aggregate deadline and explicit advisory flags,
 with malformed/unknown fields handled conservatively. No G3 implementation
 or fresh native verification in this checkpoint.
+
+## G3 installed-source review and offline implementation
+
+Gateway read-only inspection on the existing PVE 9.3.1 host confirmed
+libpve-storage-perl 9.1.26 and declarations in PVE/API2/SAN/Node.pm,
+NVMeOF.pm, ISCSI.pm and Multipath.pm. Native SAN read checks node Sys.Audit
+or Datastore.Allocate on /storage; multipath WWID index requires Sys.Audit
+on /. Native host/initiator identity fields are optional; the NVMe status
+may include an error string. No actual inventory GET or non-root test was
+executed in this slice.
+
+The administrative CLI now emits `pve-toolkit/native-san-summary/2` instead
+of raw responses. List shape, required text fields, selected bounded integer
+metrics, known enums, nested device/path shape and selected duplicate keys
+are checked. Free-form transport/controller states become unknown if not
+allowlisted. Identifiers, portals, nested raw fields and native errors are
+not output. Optional unprojected fields are discarded rather than claiming
+full validation of all native schema properties. Status reports capability
+only; this is not a host identity readiness check. Existing raw CLI consumers
+must adapt to the explicit summary schema. Common 45-second acceptance budget
+and 15-second per-GET cap refuse new requests and late completion; cleanup
+may extend wall time. No atomic cluster snapshot or write authority.
+
+## G4 Storage UI offline slice
+
+Native Storage inventory now validates minimum required SAN row fields,
+selected enums, controller/device counts and duplicate LUN path/controller/
+WWID identities before displaying counts. Optional host identity fields no
+longer prevent displaying supported status. The UI remains a count-oriented
+projection, not a full native schema validator. It does not implement the CLI
+aggregate deadline; parallel GETs retain individual 15-second timeouts and
+generation checks. Existing native navigation remains unchanged. Seven new
+Python tests and two new JS tests; grouped 726 tests / 418 subtests and 99 JS.
+All six DEBs reproducible; only Storage changed.
+
+## G5 initial source review — selected device/path qualification
+
+`native_device_observation.py` independently obtains local disks and SAN rows;
+`find_row` validates exact paths and duplicates, but matching path labels do
+not establish backing-device identity or stability between observations.
+`san_path_consistency` only compares reported counts, not individual path
+identity or live ANA/checker state. Positive cached usage hints remain
+advisory, and absence can be ACL-dependent. Review corroboration of selected
+identity and membership/path state before making stronger diagnostics. Preserve
+all non-authority flags and use synthetic fixtures before isolated live tests.
+No G5 implementation or live qualification yet.

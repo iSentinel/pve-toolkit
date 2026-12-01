@@ -97,3 +97,95 @@ class NativeSanTests(unittest.TestCase):
     @patch('tools.native_san.capture_json', side_effect=subprocess.TimeoutExpired([], 15))
     def test_timeout(self, run):
         self.assertEqual(read_section('pve', 'luns')['state'], 'unavailable')
+
+    @patch('tools.native_san.capture_json')
+    def test_redacted_lun(self, run):
+        run.return_value = [{'devpath': '/dev/private', 'wwid': 'secret-wwid',
+                             'usage': 'unused', 'multipath': 'native',
+                             'size': 4096, 'state': 'optimal', 'paths-total': 2,
+                             'paths-active': 1, 'serial': 'secret-serial',
+                             'path-list': [{'device': 'private', 'state': 'live',
+                                            'address': 'secret-portal'}],
+                             'extra': {'password': 'secret'}}]
+        result = read_section('pve', 'luns')
+        self.assertEqual(result['data'], [{'size': 4096, 'paths-total': 2,
+                         'paths-active': 1, 'usage': 'unused', 'multipath': 'native',
+                         'state': 'optimal', 'path-count': 1}])
+        self.assertNotIn('secret', json.dumps(result))
+
+    @patch('tools.native_san.capture_json')
+    def test_malformed_lun(self, run):
+        base = {'devpath': '/dev/sda', 'wwid': 'private', 'usage': 'unused',
+                'multipath': 'none'}
+        for change in ({'wwid': ''}, {'usage': 'private'}, {'size': True},
+                       {'size': -1}, {'size': 2**64}, {'paths-total': 1, 'paths-active': 2},
+                       {'path-list': [{'device': 'private'}]}, {'transport': 2}):
+            with self.subTest(change=change):
+                run.return_value = [base | change]
+                self.assertIsNone(read_section('pve', 'luns')['data'])
+
+    @patch('tools.native_san.capture_json')
+    def test_controllers(self, run):
+        row = {'controller': 'nvme1', 'subsysnqn': 'private', 'portal': '',
+               'transport': 'tcp', 'state': 'live', 'namespaces': 2}
+        run.return_value = [row, row | {'controller': 'nvme2', 'state': 'secret'}]
+        self.assertEqual(read_section('pve', 'nvmeof')['data'], [
+            {'transport': 'tcp', 'state': 'live', 'namespaces': 2},
+            {'transport': 'tcp', 'state': 'unknown', 'namespaces': 2}])
+        for invalid in ([row, row], [row | {'controller': 'secret'}],
+                        [row | {'namespaces': '2'}]):
+            with self.subTest(invalid=invalid):
+                run.return_value = invalid
+                self.assertIsNone(read_section('pve', 'nvmeof')['data'])
+
+    @patch('tools.native_san.capture_json')
+    def test_iscsi_devices(self, run):
+        row = {'target': 'private', 'portal': 'private', 'state': 'logged-in',
+               'devices': [{'devpath': '/dev/private', 'lun': 0}], 'session-id': 1}
+        run.return_value = [row]
+        self.assertEqual(read_section('pve', 'iscsi')['data'],
+                         [{'state': 'logged-in', 'device-count': 1}])
+        for change in ({'devices': None}, {'devices': [{'devpath': 'private', 'lun': True}]},
+                       {'session-id': -1}, {'state': 'private'}):
+            with self.subTest(change=change):
+                run.return_value = [row | change]
+                self.assertIsNone(read_section('pve', 'iscsi')['data'])
+
+    @patch('tools.native_san.capture_json')
+    def test_multipath(self, run):
+        run.return_value = [{'wwid': 'private', 'alias': 'private'}]
+        self.assertEqual(read_section('pve', 'multipath')['data'], [{'configured': True}])
+        run.return_value *= 2
+        self.assertIsNone(read_section('pve', 'multipath')['data'])
+
+    @patch('tools.native_san.capture_json')
+    def test_optional_status_fields_and_redaction(self, run):
+        for section, fields in [('nvme_status', {'error': 'private'}),
+                                ('iscsi_status', {'initiator-alias': 'private'})]:
+            with self.subTest(section=section):
+                run.return_value = {'supported': 0, **fields}
+                self.assertEqual(read_section('pve', section)['data'], {'supported': False})
+                run.return_value = {'supported': 1}
+                self.assertEqual(read_section('pve', section)['data'], {'supported': True})
+                run.return_value.update({key: 1 for key in fields})
+                self.assertIsNone(read_section('pve', section)['data'])
+
+    @patch('tools.native_san.time.monotonic')
+    @patch('tools.native_san.capture_json')
+    def test_shared_budget(self, run, clock):
+        now = [0.0]
+        clock.side_effect = lambda: now[0]
+
+        def response(command, *, timeout):
+            now[0] += 14 if timeout == 15 else timeout + 1
+            return {'supported': 1} if command[2].endswith('/status') else []
+
+        run.side_effect = response
+        report = inventory('pve')
+        self.assertEqual([c.kwargs['timeout'] for c in run.call_args_list], [15, 15, 15, 3])
+        self.assertFalse(report['complete'])
+        self.assertIsNone(report['sections']['iscsi']['data'])
+        self.assertIsNone(report['sections']['multipath']['data'])
+        for key in ('ownership_verified', 'identity_verified',
+                    'exclusive_access_verified', 'apply_allowed'):
+            self.assertIs(report[key], False)

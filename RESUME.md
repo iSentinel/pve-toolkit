@@ -1,18 +1,21 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-G2
+# PVE Toolkit 0.1.0 — private Stage 96B-G3/G4
 
-Base `4a351cc`; archive and bundle SHA-256, Git fsck PASS. Recovered from bundle.
-Configured storage observation now corroborates full selected config privately
-and cluster census after bounded fan-out. Common 45-second acceptance budget,
-15-second per-GET cap, 32 nodes and four workers. Late or inconsistent responses
-withhold completeness. Installed CLI mirror synchronized. No raw config, hash,
-compatibility or apply authority is emitted. Endpoint comparison only.
+Base `13e824c`; archive and bundle SHA-256, Git fsck PASS. Restored from bundle.
+G3: inspected installed PVE 9.3.1 / libpve-storage-perl 9.1.26 SAN, NVMeOF,
+iSCSI and Multipath API declarations via read-only Gateway. Native SAN CLI
+summary schema v2 validates required fields and selected metrics, projects
+allowlisted states/counts, strips identifiers and arbitrary strings, and uses
+one 45-second acceptance budget. Optional host identity is not required for
+capability status. G4: Storage UI checks minimum SAN row shape, duplicate
+identities and optional status fields, without retaining raw SAN fields.
 
-Targeted: 68 tests / 19 subtests; full grouped: 719 Python tests / 401 subtests
-across 93 files, 97 JS tests. Six reproducible DEBs, 287 payload files, zero
-collisions, six disposable refusal probes. Three package digest reports agree;
+Targeted: 78 tests / 31 subtests and 21 UI tests; full grouped: 726 Python
+across 93 files / 418 subtests, 99 JS. Six reproducible DEBs, 287 payload files,
+zero collisions, six disposable refusal probes. Three digest reports agree;
 only Storage changed. Structural audit PASS; external rights audit not repeated.
 
-G3 initial source review started: raw native SAN section data and aggregate
-inventory age need review; see docs/SAN_OBSERVATION_REVIEW.md. No G3 code yet.
-Native ACL, path and multi-node qualification remain open. No native GET,
-production changes, installation, publication, replay or live qualification.
+G5 initial review: selected device observation uses independent local/SAN reads;
+path count states do not establish per-path identity or uninterrupted topology.
+See docs/SAN_OBSERVATION_REVIEW.md. No G5 implementation yet. No native inventory
+GET, live non-root ACL/hardware qualification, production mutation, installation
+or publication. All release gates remain held.

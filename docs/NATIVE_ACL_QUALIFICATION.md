@@ -13,8 +13,9 @@ Read-only Gateway inspection on 2026-11-28 confirmed the declarations and filter
 | /nodes/{node}/san/iscsi/{status,target} | Same SAN read permission. |
 | /nodes/{node}/san/nvmeof/{status,controller} | Same SAN read permission. |
 | SAN used-by-guest | VM.Audit on the specific VM; guest ID removed otherwise, process evidence may remain. |
+| /cluster/multipath/wwid | Sys.Audit on /. |
 
-Source files: PVE/API2/SAN/Node.pm, Disks.pm, Plugins/Storage/Plugin.pm, Storage/Config.pm, Storage/Status.pm, ISCSI.pm and NVMeOF.pm under /usr/share/perl5. Multipath ACL not reviewed in detail in this stage.
+Source files: PVE/API2/SAN/Node.pm, Disks.pm, Plugins/Storage/Plugin.pm, Storage/Config.pm, Storage/Status.pm, ISCSI.pm and NVMeOF.pm under /usr/share/perl5. Stage 96B-G3 read-only installed-source inspection additionally confirmed the multipath WWID index declaration in PVE/API2/Multipath.pm. Non-root live acceptance remains pending.
 
 ## Isolated lab acceptance matrix (not executed)
 

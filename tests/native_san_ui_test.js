@@ -75,7 +75,8 @@ test('late response cannot overwrite newer refresh', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
     panel.refreshSan();
-    respond(requests[9], [{}, {}]);
+    respond(requests[9], [{devpath: '/dev/a', wwid: 'a', usage: 'unused', multipath: 'none'},
+        {devpath: '/dev/b', wwid: 'b', usage: 'unused', multipath: 'none'}]);
     respond(requests[0], []);
     assert.equal(rows.get('luns').value, '2');
 });
@@ -251,4 +252,30 @@ test('grouped UI encodes every data column and disables grouping menu', () => {
     assert.match(code, /enableGroupingMenu: false/);
     assert.match(code, /groupHeaderTpl: '\{name:htmlEncode\}'/);
     assert.equal((code.match(/renderer: Ext.String.htmlEncode/g) || []).length, 4);
+});
+
+
+test('native optional identity is not required for availability', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[2], {supported: 1, error: 'private-error'});
+    respond(requests[4], {supported: 0});
+    assert.equal(rows.get('nvme_status').value, 'Available');
+    assert.equal(rows.get('iscsi_status').value, 'Not available');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private-error'));
+});
+
+test('malformed and duplicate native rows withhold observed count', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], [{}]);
+    const controller = {controller: 'nvme1', subsysnqn: 'private', portal: '',
+        transport: 'tcp', state: 'live', namespaces: 2};
+    respond(requests[1], [controller, controller]);
+    respond(requests[3], [{target: 'private', portal: 'private', state: 'logged-in',
+        devices: [{devpath: '/dev/a', lun: true}]}]);
+    respond(requests[5], [{wwid: 'private'}, {wwid: 'private'}]);
+    for (const id of ['luns', 'nvmeof', 'iscsi', 'multipath']) {
+        assert.equal(rows.get(id).state, 'Unavailable');
+    }
 });

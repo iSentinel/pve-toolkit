@@ -53,7 +53,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Repeat grouped regression against G1: 710 Python tests, 395 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes. Offline only.
 - [x] Stage 96B-G2 (offline slice): corroborate full selected configured-storage observation and membership with common 45-second acceptance budget; preserve redaction and synchronize installed CLI.
 - [x] Repeat grouped regression against G2: 719 Python tests, 401 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes.
-- [ ] Stage 96B-G3: audit native SAN section response schemas and raw-field exposure, bound aggregate inventory age and preserve explicit non-authority. Initial source review in docs/SAN_OBSERVATION_REVIEW.md.
+- [x] Stage 96B-G3 (offline plus installed-source review): validate required native SAN row fields and projected metrics, redact identities/raw fields, support optional host identity and bound aggregate observation age to 45 seconds. No live nonempty inventory qualification.
+- [x] Stage 96B-G4 (offline slice): align native SAN inventory UI minimum row validation, optional status fields and duplicate identity handling; preserve read-only routes and redaction.
+- [x] Repeat grouped regression against G3/G4: 726 Python tests, 418 subtests, 99 JavaScript tests; six reproducible packages and six disposable refusal probes.
+- [ ] Stage 96B-G5: qualify selected native device/path observations, including agreement of observed labels/identity, per-path state, partial ACL and changed topology. Initial source review in docs/SAN_OBSERVATION_REVIEW.md.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.

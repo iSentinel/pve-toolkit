@@ -16,9 +16,9 @@
             return [
                 ['luns', gettext('SAN LUNs'), base + 'luns'],
                 ['nvmeof', gettext('NVMe-oF controllers'), base + 'nvmeof/controller'],
-                ['nvme_status', gettext('NVMe-oF availability'), base + 'nvmeof/status', ['host-id', 'host-nqn']],
+                ['nvme_status', gettext('NVMe-oF availability'), base + 'nvmeof/status', ['host-id', 'host-nqn', 'error']],
                 ['iscsi', gettext('iSCSI targets'), base + 'iscsi/target'],
-                ['iscsi_status', gettext('iSCSI availability'), base + 'iscsi/status', ['initiator-name']],
+                ['iscsi_status', gettext('iSCSI availability'), base + 'iscsi/status', ['initiator-name', 'initiator-alias']],
                 ['multipath', gettext('Multipath entries'), '/cluster/multipath/wwid'],
                 ['plugins', gettext('Plugins reported by API node'), '/plugins/storage/plugin'],
                 ['storage_config', gettext('Visible storage configurations'), '/storage'],
@@ -46,16 +46,55 @@
             return entries.length ? [...new Set(entries)].sort().join(', ') : '—';
         },
 
+        // Validate the minimum native row identity and state, never retain it.
+        validSanRows: function (section, data) {
+            const fields = {
+                luns: ['devpath', 'wwid', 'usage', 'multipath'],
+                nvmeof: ['controller', 'subsysnqn', 'transport', 'portal', 'state'],
+                iscsi: ['target', 'portal', 'state'],
+                multipath: ['wwid'],
+            }[section];
+            if (!fields) { return true; }
+            const identity = {luns: 'devpath', nvmeof: 'controller', multipath: 'wwid'}[section];
+            const seen = new Set();
+            const validCount = value => Number.isSafeInteger(value) && value >= 0;
+            const validText = (item, key) => typeof item[key] === 'string' &&
+                (key === 'portal' || item[key].length > 0);
+            return data.every(item => {
+                if (!fields.every(key => validText(item, key))) { return false; }
+                if (identity) {
+                    if (seen.has(item[identity])) { return false; }
+                    seen.add(item[identity]);
+                }
+                if (section === 'luns') {
+                    return ['unused', 'lvm', 'other'].includes(item.usage) &&
+                        ['none', 'pending', 'storage', 'manual', 'unmanaged', 'native'].includes(item.multipath) &&
+                        (item.state === undefined || ['optimal', 'degraded', 'failed'].includes(item.state));
+                }
+                if (section === 'nvmeof') {
+                    return /^nvme[0-9]+$/.test(item.controller) && validCount(item.namespaces);
+                }
+                if (section === 'iscsi') {
+                    return ['logged-in', 'recovering', 'failed', 'not-connected', 'unknown'].includes(item.state) &&
+                        Array.isArray(item.devices) && item.devices.length <= 4096 &&
+                        item.devices.every(device => device && typeof device === 'object' &&
+                            !Array.isArray(device) && validText(device, 'devpath') && validCount(device.lun));
+                }
+                return true;
+            });
+        },
+
         summarize: function (route, data) {
             if (route[3]) {
-                const valid = data && !Array.isArray(data) &&
+                const valid = data && typeof data === 'object' && !Array.isArray(data) &&
                     [0, 1, false, true].includes(data.supported) &&
-                    route[3].every(key => typeof data[key] === 'string');
+                    route[3].every(key => !(key in data) || typeof data[key] === 'string');
                 if (!valid) { return null; }
                 return data.supported ? gettext('Available') : gettext('Not available');
             }
             if (!Array.isArray(data) || data.length > 4096 || !data.every(row => row &&
-                typeof row === 'object' && !Array.isArray(row))) { return null; }
+                typeof row === 'object' && !Array.isArray(row)) ||
+                !this.validSanRows(route[0], data)) { return null; }
             return String(data.length);
         },
 

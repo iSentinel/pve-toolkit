@@ -1,0 +1,63 @@
+{
+  "stage": "96B-G3/G4",
+  "base": "13e824c",
+  "python_tests": 726,
+  "python_subtests": 418,
+  "python_files": 93,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "tests": 287,
+      "subtests": 111
+    },
+    {
+      "tests": 184,
+      "subtests": 236
+    },
+    {
+      "tests": 94,
+      "subtests": 6
+    },
+    {
+      "tests": 86,
+      "subtests": 50
+    },
+    {
+      "tests": 68,
+      "subtests": 10
+    },
+    {
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "targeted_tests": 78,
+  "targeted_subtests": 31,
+  "javascript_tests": 99,
+  "targeted_javascript_tests": 21,
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "package_digests_match": true,
+  "changed_packages": [
+    "pve-toolkit-storage"
+  ],
+  "structural_source_audit": true,
+  "native_source_review": {
+    "pve-manager": "9.3.1",
+    "libpve-storage-perl": "9.1.26",
+    "files": [
+      "PVE/API2/SAN/Node.pm",
+      "PVE/API2/NVMeOF.pm",
+      "PVE/API2/ISCSI.pm",
+      "PVE/API2/Multipath.pm"
+    ],
+    "live_native_get_executed": false,
+    "non_root_acl_tested": false
+  },
+  "external_rights_audit": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}
