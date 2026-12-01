@@ -1,19 +1,17 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I1C/I1D
+# PVE Toolkit 0.1.0 — private Stage 96B-I2A/I2B
 
-Base `8fde0b6`; archive and bundle SHA-256 and Git fsck PASS.
-I1C: exact bounded per-node job/provenance claims tied to pinned I1B terminal
-receipt, typed worker, repeated bytes, prewrite refusal distinct from worker
-terminal outcome. I1D: first single-node reset step only, exact before/after
-receipt and separately pinned repeated workspace/archive claims. All held;
-no real job, workspace, resource, worker, provenance or cleanup authentication.
+Base `933c668`; archive and bundle SHA-256, Git fsck PASS.
+I2A: installed QA read-only JSON readiness probe uses a fixed five-command
+allowlist, 4 MiB byte cap, eight-second per-call deadline, strict JSON and
+redacted errors. Synthetic direct children only; no native probes or cgroup
+qualification. I2B: development-only exact runner invocation, output and
+report/exit claims bound to I1C; all authority flags remain false.
 
-Grouped regression: 840 Python tests / 699 subtests across 104 files; 99 JS.
-An overlapping preliminary common group was excluded from the totals and
-replaced with disjoint common groups. Structural audit and diff check PASS.
-Runtime package trees unchanged; no new DEB build or dpkg refusal probes.
-No live QA, host or GitHub mutation.
+Full grouped regression: 856 Python tests / 727 subtests across 106 files;
+99 JavaScript tests. Six reproducible DEBs, 287 payload files, zero collisions,
+six disposable dpkg refusal probes; matching hashes in all reports. Only QA
+package changed. Structural audit PASS. No host or GitHub mutation.
 
-Next I2: initial source review of `qa_readiness.probe`, `qa_support.run_json`,
-`runner_result` and `run_runner` found post-buffer limits, unbounded report
-reads and weak invocation binding. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
-Subsequent reset transitions and native/live/release gates remain HOLD.
+Next I2C: review remaining dpkg-query text capture, disposable readiness labels,
+and actual held runner acquisition and report freshness. See
+`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. Live and release gates remain HOLD.

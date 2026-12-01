@@ -95,6 +95,11 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Stage 96B-I1D: qualify subsequent reset steps, partial writes, recovery and actual workspace/job ownership on isolated lab; no automatic replay.
 - [ ] Stage 96B-I2: initial source review of bounded native probes and runner report freshness/identity; see docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
 
+- [x] Stage 96B-I2A: bound installed read-only QA JSON readiness probe with exact command allowlist, byte/row/time budgets, strict JSON and generic errors; synthetic direct children only.
+- [x] Stage 96B-I2B (offline slice): bind pinned runner invocation/report and repeated exit/output claims to I1C terminal evidence; no actual runner authentication or execution.
+- [x] Grouped regression against I2A/I2B: 856 Python tests across 106 files, 727 subtests, 99 JavaScript tests; six reproducible DEBs and six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2C: remaining dpkg-query text capture, readiness eligibility labels, actual runner output/report acquisition and containment. Initial source review only.
+
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
 - [ ] Native PVE 9.3 isolated-lab ACL, task, hardware, browser/theme, crash/recovery, install/update/remove and compatibility acceptance. Offline regression does not substitute for these.

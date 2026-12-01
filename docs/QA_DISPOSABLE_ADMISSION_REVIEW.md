@@ -113,3 +113,37 @@ replay, release or deletion is allowed.
 Next: review a bounded read-only probe and exact runner result contract tied
 to candidate, invocation, worker and retained output, with strict schema and
 redacted diagnostics. Keep native campaign execution and cleanup held.
+
+## I2A/I2B — bounded checklist capture and held runner claims
+
+I2A changes the installed QA readiness JSON probe only. Five fixed read-only
+operations are allowlisted. Stdout is read with a 4 MiB byte cap (one extra
+byte detects overflow), a maximum eight-second per-call budget within the
+checklist deadline, 4096 top-level rows, strict UTF-8/JSON, duplicate-key and
+nonfinite-number rejection. Stderr is discarded and probe errors are generic.
+Synthetic direct children demonstrate overflow, timeout and nonzero refusal.
+Failure cleanup signals an unreaped direct child's session group and attempts
+bounded reap; detached descendants, trusted binaries, native replies and
+actual containment are not qualified. This is not an end-to-end hard deadline.
+The remaining checklist fields may still expose arbitrary native values.
+
+I2B adds a development-only runner result review. A separately pinned canonical
+invocation names the exact I1C terminal job, candidate, provenance, worker and
+runner incarnation. A pinned summary report and repeated exit claims must
+match supplied bounded stdout/stderr bytes (4 MiB each), exact digests, lengths,
+exit code and explicit capture completeness. The report and exit records are
+limited to 4 KiB. Contradictions, incomplete capture, drift and adverse results
+remain held. No live process, file, time, signature or output provenance is
+authenticated; the old runner is unchanged and all authority flags remain false.
+
+## I2C — remaining native metadata and runner acquisition (initial review)
+
+`qa_readiness.inspect_local()` still uses a separate `dpkg-query` text subprocess
+with post-buffer parsing and unconstrained output. Its package matrix derives
+names from the manifest; output records are not checked for duplicate package
+names or malformed rows. Non-template VMs are still marked Ready without
+establishing disposable ownership. `qa_support.run_json()` and `run_runner()`
+retain unbounded stream/file acquisition, and `runner_result()` still accepts
+mtime and a stdout fallback rather than a pinned invocation. Address metadata
+capture and readiness labels first; actual runner acquisition requires a
+qualified containment and durable file-identity design. No campaign execution.

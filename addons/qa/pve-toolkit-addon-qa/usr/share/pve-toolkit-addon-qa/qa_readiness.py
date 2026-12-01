@@ -2,7 +2,11 @@
 from datetime import datetime, timezone
 import importlib.util
 import json
+import math
+import os
 import re
+import selectors
+import signal
 import shutil
 import socket
 import subprocess
@@ -11,20 +15,115 @@ import time
 MAX_OUTPUT = 4 * 1024 * 1024
 
 
-def probe(argv, deadline):
+def _remaining(deadline: float) -> float:
+    """Return the remaining monotonic acceptance budget."""
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise RuntimeError('Preparation probe budget exhausted; recheck this node')
-    result = subprocess.run(argv, capture_output=True, text=True, check=False,
-                            timeout=min(8, remaining))
-    if len(result.stdout) > MAX_OUTPUT or len(result.stderr) > MAX_OUTPUT:
-        raise RuntimeError('Preparation probe output exceeds limit')
-    if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout or f'exit {result.returncode}')[:600])
-    data = json.loads(result.stdout)
-    if not isinstance(data, (dict, list)):
-        raise ValueError('Preparation probe returned invalid JSON')
-    return data
+        raise TimeoutError('Preparation probe deadline exceeded')
+    return remaining
+
+
+def _allowed_probe(argv: list[str]) -> bool:
+    """Admit only the five fixed read-only checklist operations."""
+    if type(argv) is not list or not all(type(arg) is str for arg in argv):
+        return False
+    if argv in (['pve-toolkit-sriovctl', 'status'],
+                ['pve-toolkit-sriovctl', 'preflight'],
+                ['pvesh', 'get', '/cluster/resources', '--type', 'node',
+                 '--output-format', 'json']):
+        return True
+    return (len(argv) == 5 and argv[:2] == ['pvesh', 'get']
+            and argv[3:] == ['--output-format', 'json']
+            and bool(re.fullmatch(r'/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}'
+                                  r'/(?:qemu|san/luns)', argv[2])))
+
+
+def _read_probe(stream, deadline: float, limit: int) -> bytes:
+    """Read at most limit + 1 bytes before rejecting excess output."""
+    data = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(stream, selectors.EVENT_READ)
+        while True:
+            if not selector.select(_remaining(deadline)):
+                raise TimeoutError('Preparation probe deadline exceeded')
+            chunk = os.read(stream.fileno(), min(65536, limit - len(data) + 1))
+            if not chunk:
+                return bytes(data)
+            data.extend(chunk)
+            if len(data) > limit:
+                raise ValueError('Preparation probe output exceeds limit')
+
+
+def _stop_probe(proc: subprocess.Popen) -> None:
+    """Stop the command group and reap its direct child, not a cgroup."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait(timeout=2)
+
+
+def _capture_probe(argv: list[str], deadline: float, limit: int) -> bytes:
+    """Capture bounded stdout; discard stderr and never expose child errors."""
+    if type(limit) is not int or not 0 < limit <= MAX_OUTPUT:
+        raise ValueError('Invalid preparation probe limit')
+    _remaining(deadline)
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            start_new_session=True, close_fds=True,
+                            env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin',
+                                 'LC_ALL': 'C'})
+    try:
+        raw = _read_probe(proc.stdout, deadline, limit)
+        if proc.wait(timeout=_remaining(deadline)):
+            raise ValueError('Preparation probe command failed')
+        _remaining(deadline)
+        return raw
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        # Do not signal a group after the direct child has already been reaped.
+        if proc.returncode is None:
+            _stop_probe(proc)
+        raise
+    finally:
+        proc.stdout.close()
+
+
+def _unique_keys(pairs: list) -> dict:
+    """Reject duplicate JSON fields at all nesting levels."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate preparation probe field')
+        result[key] = value
+    return result
+
+
+def _finite_number(value: str) -> float:
+    """Reject nonfinite values, including overflowing exponents."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('Nonfinite preparation probe number')
+    return number
+
+
+def probe(argv: list[str], deadline: float) -> dict | list:
+    """Run one allowlisted observation with a bounded, redacted result."""
+    if not _allowed_probe(argv):
+        raise ValueError('Preparation probe command refused')
+    deadline = min(deadline, time.monotonic() + 8)
+    try:
+        raw = _capture_probe(argv, deadline, MAX_OUTPUT)
+        data = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_keys,
+                          parse_constant=_finite_number,
+                          parse_float=_finite_number)
+        if type(data) not in (dict, list):
+            raise ValueError('Invalid preparation probe shape')
+        if type(data) is list and len(data) > 4096:
+            raise ValueError('Preparation probe row limit exceeded')
+        _remaining(deadline)
+        return data
+    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
+        raise RuntimeError('Preparation probe unavailable or invalid') from None
 
 
 def observe_san(node: str, deadline: float) -> dict:
