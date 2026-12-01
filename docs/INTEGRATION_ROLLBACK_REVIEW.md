@@ -32,3 +32,38 @@ package authenticity, filesystem identity, external writer exclusion, rollback
 crash durability and native lifecycle only on a separately authorized lab.
 Retain evidence on unknown outcome. Do not introduce a host mutation path or
 claim installation readiness from the model.
+
+## Stage 96B-H1A/H1B — completed offline slices
+
+`tools/integration_rollback_contract.py` accepts a canonical bounded manifest
+(16 KiB), exactly four known anchor paths in fixed order, and exactly the
+corresponding numbered backup names. A separately supplied manifest SHA-256
+and each original/candidate digest must match supplied bytes. Two regular-file
+identity claims are compared including bytes, inode, device, directory
+identity, mode, owner and timestamps. Per-anchor results are original-match-held,
+candidate-match-held, foreign-held, changed-held or unknown-held. The model
+returns no replacement bytes and no apply, rollback or cleanup authority.
+The caller supplies all observations; their authenticity, cross-anchor inode
+aliasing, actual filesystem traversal safety, freshness, stable backup identity
+and exclusive writer access are not established. There is no host I/O.
+
+`tools/integration_marker_review.py` separately checks a restricted UI bootstrap
+line shape, a unique literal bootstrap reference, one standalone ordered marker
+pair and the exact candidate bytes produced by a single reviewed insertion.
+All three byte inputs must match separately supplied SHA-256 claims. Drift,
+foreign text, duplicate/nested markers and unsupported line shapes are refused.
+This is a syntactic byte model, not an HTML parser, source authentication or
+proof of ownership. Perl adapters and real anchor acceptance remain held.
+The existing dormant runtime implementation and public CLI admission are
+unchanged. No real PVE file has been patched or read by these models.
+
+## Stage 96B-H2 — initial provenance review
+
+Re-read `docs/CORE_INTEGRATION_QUALIFICATION.md`: the 2026-11-28 host observation
+corroborated installed files with cached DEB members and local APT index hashes.
+That evidence is historical and does not prove an independently authenticated
+pristine package. The next offline contract must bind the trusted repository
+identity, verified release/index evidence, exact package/version/architecture,
+DEB SHA-256 and unique regular member path; local dpkg ownership or a matching
+cache hash alone cannot authorize patching. No fresh package or signature
+verification was performed in H1A/H1B. Maintain HOLD on all integration paths.

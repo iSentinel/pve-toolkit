@@ -63,6 +63,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Stage 96B-G6: qualify native ACL and partial observations. Installed PVE 9.3.1 source review confirms distinct local/SAN permission checks and VM.Audit-dependent guest ID redaction. No non-root test or actual SAN GET executed. See docs/SAN_OBSERVATION_REVIEW.md.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.
 - [ ] Stage 96B-H1: review held Core integration rollback; validate exact path allowlist, original and candidate byte identities, stable file observations and reject foreign changes. Initial source review only; see docs/INTEGRATION_ROLLBACK_REVIEW.md.
+- [x] Stage 96B-H1A (offline slice): exact four-anchor bounded canonical rollback manifest, pinned digest and supplied backup/candidate byte checks, repeated file identity claims, held classifications only.
+- [x] Stage 96B-H1B (offline slice): restricted exact UI insertion review, unique bootstrap reference and ordered marker pair; reject drift without granting ownership or mutation.
+- [x] Repeat full grouped regression against H1A/H1B: 757 Python tests across 95 files, 466 subtests, 99 JavaScript tests; runtime trees unchanged, historical package evidence not rerun.
+- [ ] Stage 96B-H2: bind authenticated pristine package provenance and exact regular anchor member to a separately trusted release/index and package digest. Historical APT cache observation is not fresh authenticity evidence. Initial review only.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.
