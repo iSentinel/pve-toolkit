@@ -15,7 +15,7 @@ class SanUsageEvidenceTests(unittest.TestCase):
     """Verify field projection, redaction, and conservative preflight."""
 
     def report(self, **extra):
-        with patch.object(native, 'read_rows', side_effect=[[], [{**BASE, **extra}]]):
+        with patch.object(native, 'read_rows', side_effect=[[], [{**BASE, **extra}]] * 2):
             return preflight.preflight('pve01', PATH, 'lvm')
 
     def test_reported_storage_process_guest(self):
@@ -44,6 +44,7 @@ class SanUsageEvidenceTests(unittest.TestCase):
     def test_active_greater_than_total(self):
         result = self.report(**{'paths-active': 3})
         self.assertEqual(result['observation']['san']['path_count_state'], 'inconsistent')
+        self.assertFalse(result['observation']['complete'])
         self.assertIn('san_path_count_adverse', result['reported_risk_indicators'])
 
     def test_expected_more_than_active(self):
@@ -77,3 +78,15 @@ class SanUsageEvidenceTests(unittest.TestCase):
                                 'paths-expected': None})
         self.assertEqual(result['observation']['san']['path_count_state'], 'no_active_paths')
         self.assertIn('san_path_count_adverse', result['reported_risk_indicators'])
+
+    def test_adverse_ana_even_when_counts_match(self):
+        result = self.report(**{'path-list': [
+            {'device': 'nvme1', 'state': 'live', 'ana-state': 'optimized'},
+            {'device': 'nvme2', 'state': 'live', 'ana-state': 'inaccessible'}]})
+        self.assertIn('san_path_list_adverse', result['reported_risk_indicators'])
+        self.assertFalse(result['apply_allowed'])
+
+    def test_missing_list_is_unknown(self):
+        result = self.report()
+        self.assertEqual(result['observation']['san']['path_observation']['state'], 'unknown')
+        self.assertFalse(result['apply_allowed'])

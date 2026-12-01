@@ -39,6 +39,11 @@ def indicators(observation: dict) -> list[str]:
     if san['state'] == 'observed' and san.get('path_count_state') in (
             'inconsistent', 'below_expected', 'not_all_active', 'no_active_paths'):
         reasons.append('san_path_count_adverse')
+    paths = san.get('path_observation', {})
+    if paths.get('state') in ('invalid_response', 'count_mismatch') or paths.get('adverse', 0):
+        reasons.append('san_path_list_adverse')
+    if observation.get('reported_size_agreement') == 'mismatch':
+        reasons.append('reported_device_size_mismatch')
     return reasons
 
 

@@ -132,3 +132,41 @@ advisory, and absence can be ACL-dependent. Review corroboration of selected
 identity and membership/path state before making stronger diagnostics. Preserve
 all non-authority flags and use synthetic fixtures before isolated live tests.
 No G5 implementation or live qualification yet.
+
+
+## G5 offline selected-device corroboration
+
+The selected-device diagnostic now performs initial and final local/SAN GETs
+within a common 45-second monotonic acceptance budget. Each GET receives at
+most 15 seconds; process cleanup may extend wall time. Compare the selected
+row and sorted local child records using canonical JSON privately. Changes,
+missing/invalid observations and positive reported size disagreement prevent
+`complete`. Selected SAN path-list members are bounded, require distinct
+valid labels, and project counts of known active/adverse/unknown path states,
+including explicit checker and ANA state. Duplicate/malformed path labels,
+list length disagreement and contradictory aggregate counts withhold
+completeness. Preflight reports adverse path-list evidence and size mismatch.
+No path labels, raw API strings or private identity fields enter the report.
+
+This is conservative endpoint corroboration, not an atomic snapshot. The
+selected record may include volatile fields; list ordering changes may also
+withhold completeness. An absent optional path list stays unknown; a complete
+observation can contain adverse health, unknown identity or partial optional
+metadata. The report describes the first observations, with final stability
+flags; it is not a comprehensive union of every intervening adverse event.
+Equal sizes and stable labels do not prove backing identity. No device is
+opened, and all ownership/signature/access/apply flags remain false.
+
+## G6 initial native ACL source review
+
+Read-only Gateway inspection of PVE Manager 9.3.1 (`PVE/API2/Disks.pm`,
+`PVE/API2/SAN/Node.pm`) confirmed local disks/list accepts Sys.Audit on / or
+/nodes/{node}, while SAN luns accepts node Sys.Audit or Datastore.Allocate on
+/storage. SAN luns explicitly removes used-by-guest without VM.Audit on that
+guest. Absence of consumer fields is therefore not clearance. The bounded CLI
+currently treats unavailable/invalid commands generically, and a successful
+GET does not establish authorization scope or completeness of visibility.
+Next qualification: characterize permitted/denied and partially redacted
+responses with dedicated non-root/token identities on an authorized isolated
+lab. No real inventory GET, user/token creation, ACL edits or hardware actions
+were executed. Preserve native ACL ownership and all HOLD gates.

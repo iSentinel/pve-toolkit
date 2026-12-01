@@ -34,7 +34,7 @@ class NativeDeviceObservationTests(unittest.TestCase):
         read.assert_not_called()
 
     @patch.object(device, 'read_rows', side_effect=[[LOCAL, {
-        'devpath': PATH + 'p1', 'parent': PATH, 'type': 'partition'}], []])
+        'devpath': PATH + 'p1', 'parent': PATH, 'type': 'partition'}], []] * 2)
     def test_local_partition_observation(self, read):
         report = device.observe('pve01', PATH)
         self.assertTrue(report['complete'])
@@ -45,7 +45,7 @@ class NativeDeviceObservationTests(unittest.TestCase):
         self.assertEqual(report['san']['state'], 'not_observed')
         self.assertNotIn('private', json.dumps(report))
 
-    @patch.object(device, 'read_rows', side_effect=[[], [SAN]])
+    @patch.object(device, 'read_rows', side_effect=[[], [SAN]] * 2)
     def test_cached_san_unused_never_authorizes(self, read):
         report = device.observe('pve01', PATH)
         self.assertEqual(report['san']['cached_usage'], 'unused')
@@ -54,13 +54,13 @@ class NativeDeviceObservationTests(unittest.TestCase):
                     'ownership_verified', 'exclusive_access_verified', 'live_preflight_verified'):
             self.assertIs(report[key], False)
 
-    @patch.object(device, 'read_rows', side_effect=[[LOCAL], [SAN]])
+    @patch.object(device, 'read_rows', side_effect=[[LOCAL], [SAN]] * 2)
     def test_overlap_is_explicit(self, read):
         report = device.observe('pve01', PATH)
         self.assertTrue(report['overlap'])
         self.assertFalse(report['identity_verified'])
 
-    @patch.object(device, 'read_rows', side_effect=[None, [SAN]])
+    @patch.object(device, 'read_rows', side_effect=[None, [SAN]] * 2)
     def test_partial_independent_observation(self, read):
         report = device.observe('pve01', PATH)
         self.assertFalse(report['complete'])
@@ -68,7 +68,7 @@ class NativeDeviceObservationTests(unittest.TestCase):
         self.assertEqual(report['local']['state'], 'unavailable')
         self.assertEqual(report['san']['state'], 'observed')
 
-    @patch.object(device, 'read_rows', side_effect=[[], []])
+    @patch.object(device, 'read_rows', side_effect=[[], []] * 2)
     def test_empty_not_observed(self, read):
         report = device.observe('pve01', PATH)
         self.assertTrue(report['complete'])
@@ -100,3 +100,78 @@ class NativeDeviceObservationTests(unittest.TestCase):
         self.assertEqual(device.read_rows('pve01', 'san'), [])
         self.assertEqual(run.call_args.args[0], device.command_for('pve01', 'san'))
         self.assertEqual(run.call_args.kwargs['timeout'], 15)
+
+    def test_changed_reference_wwid_is_held(self):
+        with patch.object(device, 'read_rows', side_effect=[
+                [], [{**SAN, 'wwid': 'private-before'}],
+                [], [{**SAN, 'wwid': 'private-after'}]]):
+            report = device.observe('pve01', PATH)
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['stability']['san'], 'changed')
+        self.assertNotIn('private-', json.dumps(report))
+
+    def test_changed_children_are_held(self):
+        with patch.object(device, 'read_rows', side_effect=[
+                [LOCAL], [], [LOCAL, {'devpath': PATH + 'p1', 'parent': PATH}], []]):
+            report = device.observe('pve01', PATH)
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['stability']['local'], 'changed')
+
+    def test_final_read_unavailable_is_held(self):
+        with patch.object(device, 'read_rows', side_effect=[[LOCAL], [SAN], None, [SAN]]):
+            report = device.observe('pve01', PATH)
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['stability']['local'], 'unavailable')
+
+    def test_overlap_capacity_disagreement(self):
+        with patch.object(device, 'read_rows', side_effect=[
+                [{**LOCAL, 'size': 4096}], [{**SAN, 'size': 8192}]] * 2):
+            report = device.observe('pve01', PATH)
+        self.assertEqual(report['reported_size_agreement'], 'mismatch')
+        self.assertFalse(report['complete'])
+        self.assertFalse(report['identity_verified'])
+
+    def test_deadline_skips_remaining_requests(self):
+        now = [10.0]
+
+        def expire(*args, **kwargs):
+            now[0] += 46
+            return [LOCAL]
+
+        with patch.object(device.time, 'monotonic', side_effect=lambda: now[0]), \
+                patch.object(device, 'read_rows', side_effect=expire) as read:
+            report = device.observe('pve01', PATH)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(read.call_args.kwargs['timeout'], 15)
+        self.assertTrue(report['deadline_exceeded'])
+        self.assertFalse(report['complete'])
+
+    def test_path_states_are_redacted(self):
+        paths = [{'device': 'nvme83', 'state': 'live', 'ana-state': 'optimized'},
+                 {'device': 'nvme84', 'state': 'live', 'ana-state': 'inaccessible'},
+                 {'device': 'nvme85', 'state': 'private-unknown'}]
+        report = device.path_observation({'path-list': paths}, 3)
+        self.assertEqual(report, {'state': 'observed', 'listed': 3,
+                                 'reported_active': 1, 'adverse': 1, 'unknown': 1})
+        self.assertNotIn('nvme8', json.dumps(report))
+        self.assertNotIn('private', json.dumps(report))
+
+    def test_invalid_path_lists(self):
+        entry = {'device': '/dev/sda', 'state': 'active'}
+        for paths in ([entry, entry], [None], [dict(entry, state=True)],
+                      [dict(entry, **{'ana-state': []})], [dict(entry, device='/etc/passwd')]):
+            with self.subTest(paths=paths):
+                self.assertEqual(device.path_observation({'path-list': paths}, 2),
+                                 {'state': 'invalid_response'})
+        self.assertEqual(device.path_observation({'path-list': [entry]}, 2)['state'],
+                         'count_mismatch')
+
+    def test_path_change_with_same_counts_is_held(self):
+        before = {**SAN, 'path-list': [{'device': 'nvme1', 'state': 'live'},
+                                       {'device': 'nvme2', 'state': 'live'}]}
+        after = {**before, 'path-list': [before['path-list'][0],
+                                       {'device': 'nvme3', 'state': 'live'}]}
+        with patch.object(device, 'read_rows', side_effect=[[], [before], [], [after]]):
+            report = device.observe('pve01', PATH)
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['stability']['san'], 'changed')

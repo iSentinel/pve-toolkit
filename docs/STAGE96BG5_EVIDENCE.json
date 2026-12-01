@@ -1,0 +1,60 @@
+{
+  "stage": "96B-G5",
+  "base": "239e31c",
+  "python_tests": 736,
+  "python_subtests": 423,
+  "python_files": 93,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "tests": 150,
+      "subtests": 42
+    },
+    {
+      "tests": 221,
+      "subtests": 130
+    },
+    {
+      "tests": 113,
+      "subtests": 181
+    },
+    {
+      "tests": 94,
+      "subtests": 6
+    },
+    {
+      "tests": 70,
+      "subtests": 49
+    },
+    {
+      "tests": 81,
+      "subtests": 10
+    },
+    {
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "targeted_tests": 150,
+  "targeted_subtests": 42,
+  "javascript_tests": 99,
+  "initial_fixture_failures": 7,
+  "structural_source_audit": true,
+  "runtime_trees_unchanged": true,
+  "package_build_repeated": false,
+  "dpkg_refusal_repeated": false,
+  "previous_package_evidence": "docs/STAGE96BG3_G4_EVIDENCE.json",
+  "native_acl_source_review": {
+    "pve-manager": "9.3.1",
+    "files": [
+      "PVE/API2/Disks.pm",
+      "PVE/API2/SAN/Node.pm"
+    ],
+    "live_inventory_get_executed": false,
+    "non_root_acl_tested": false
+  },
+  "external_rights_audit": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

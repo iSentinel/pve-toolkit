@@ -15,9 +15,9 @@ class StoragePreflightTests(unittest.TestCase):
     """No test issues an actual PVE command or opens a device."""
 
     def report(self, local, san):
-        with patch.object(preflight.native, 'read_rows', side_effect=[local, san]) as read:
+        with patch.object(preflight.native, 'read_rows', side_effect=[local, san] * 2) as read:
             result = preflight.preflight(NODE, PATH, 'lvm')
-            self.assertEqual(read.call_count, 2)
+            self.assertEqual(read.call_count, 4)
             return result
 
     def assert_blocked(self, result):
