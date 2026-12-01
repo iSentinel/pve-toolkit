@@ -266,3 +266,14 @@ def review_poll(pins: dict, initial: Any, final: Any,
     result = _report('observation-match-held')
     result['reported_state'] = row['state']
     return result
+
+
+def completed_digest(pins: dict, worker: dict, snapshot: Any) -> str:
+    """Return a validated completion digest for internal evidence composition."""
+    if not _pins(pins) or not _worker(worker):
+        raise ValueError('invalid pinned identity')
+    row = _record(snapshot, pins)
+    if (row['state'] != 'completed' or row['revision'] < 2
+            or row['worker'] != worker):
+        raise ValueError('not a pinned completion')
+    return row['archive_sha256']

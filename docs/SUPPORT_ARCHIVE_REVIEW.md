@@ -104,3 +104,23 @@ observations. Next: compose the contracts with repeated job and cancellation
 observations and a redacted held integrity projection. Do not infer actual
 archive ownership, consent, durability or download authority. H3E is initial
 interface review only; no runtime implementation or live qualification.
+
+## H3E offline composition
+
+`tools/support_evidence_contract.py` composes the held job, archive and
+retention contracts. It requires an externally pinned job scope and worker
+incarnation, a completed revision of at least two, three identical supplied
+job snapshots, and consistent explicit cancellation absence in the claimed
+job directory. Both named archive observations must match the job generation
+and digest-derived filename; their contents and private regular-file identity
+claims must match and pass the summary archive codec. An archive claiming the
+same device/inode as the job record is rejected. A marker observed at either
+end cannot produce a successful composition; marker appearance/disappearance
+is unknown. The result projects only a classification and false authority
+flags, never raw identities, digests or archive contents.
+
+This is consistency of supplied claims, not proof of a complete transition
+history, real worker liveness, freshness, actual filesystem ownership, durable
+publication, or ACL. The model does not independently authenticate the caller,
+observe intermediate races, or establish that data came from an approved
+collector. No actual collection, download, replay, cleanup or host mutation.

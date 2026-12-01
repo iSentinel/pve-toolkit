@@ -76,11 +76,13 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-H3C (offline slice): bounded canonical job records, pinned caller/node/generation/job and worker incarnation, create-only reservation evidence, retained claim and sequential held transitions.
 - [x] Stage 96B-H3D (offline slice): model create-only cancellation intent with final job corroboration and project held polling state; changed or missing marker evidence remains unknown.
 - [x] Grouped regression against H3C/H3D: 800 Python tests across 99 files, 600 subtests, 99 JavaScript tests; affected common group rerun after final cancellation corroboration and style fixes. Runtime trees unchanged.
-- [ ] Stage 96B-H3E: bind completed job digest to the summary archive and retention evidence, with repeated job/cancellation observations. Initial interface review only; no actual collection, persistence or download authority.
+- [x] Stage 96B-H3E (offline slice): compose pinned completed job and worker, repeated job/cancel snapshots and two named generation/digest-bound archive observations; validate summary codec and retention identity; reject aliasing; no actual collection, persistence or download authority.
+- [x] Grouped regression against H3E: 808 Python tests across 100 files, 625 subtests, 99 JavaScript tests; affected common group rerun after style cleanup; runtime trees unchanged.
 - [ ] Stage 96B-H3: narrow support archive manifest, allowlisted summaries, aggregate bounds, retention ownership and no automatic historical cleanup. Initial source review completed; see docs/SUPPORT_ARCHIVE_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.
+- [ ] Stage 96B-I1: initial QA disposable-resource admission review completed; define exact pinned resource/approval and bounded retained receipt models, separate inventory from authorization, corroborate topology. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
 
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
