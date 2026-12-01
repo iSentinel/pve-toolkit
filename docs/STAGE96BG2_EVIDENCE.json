@@ -1,0 +1,51 @@
+{
+  "stage": "96B-G2",
+  "base": "4a351cc",
+  "python_tests": 719,
+  "python_subtests": 401,
+  "python_files": 93,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "tests": 287,
+      "subtests": 94
+    },
+    {
+      "tests": 184,
+      "subtests": 236
+    },
+    {
+      "tests": 94,
+      "subtests": 6
+    },
+    {
+      "tests": 97,
+      "subtests": 53
+    },
+    {
+      "tests": 50,
+      "subtests": 7
+    },
+    {
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "targeted_tests": 68,
+  "targeted_subtests": 19,
+  "javascript_tests": 97,
+  "reproducible_debs": 6,
+  "dpkg_refusal_probes": 6,
+  "payload_files": 287,
+  "file_collisions": 0,
+  "package_digests_match": true,
+  "changed_packages": [
+    "pve-toolkit-storage"
+  ],
+  "structural_source_audit": true,
+  "native_get_executed": false,
+  "external_rights_audit": false,
+  "production_modified": false,
+  "installation_qualified": false,
+  "publication_allowed": false
+}

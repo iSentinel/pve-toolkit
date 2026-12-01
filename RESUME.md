@@ -1,25 +1,18 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-G1
+# PVE Toolkit 0.1.0 — private Stage 96B-G2
 
-Base `d0771f4`; archive/bundle SHA-256 and Git fsck PASS. Existing working tree
-was clean. SAN identity observation now uses a common 45-second monotonic
-acceptance budget, four concurrent workers, at most 32 nodes, and GET timeout
-of at most 15 seconds or the remaining budget. No queued GET after expiry.
-Recheck membership and selected path/WWID/size/reported link after fan-out;
-withhold completeness on drift, unavailable recheck or expiry. No identity,
-ownership, exclusive access or apply authority. This is endpoint comparison,
-not atomic freshness or a hard subprocess cleanup deadline.
+Base `4a351cc`; archive and bundle SHA-256, Git fsck PASS. Recovered from bundle.
+Configured storage observation now corroborates full selected config privately
+and cluster census after bounded fan-out. Common 45-second acceptance budget,
+15-second per-GET cap, 32 nodes and four workers. Late or inconsistent responses
+withhold completeness. Installed CLI mirror synchronized. No raw config, hash,
+compatibility or apply authority is emitted. Endpoint comparison only.
 
-Targeted SAN regression: 72 tests / 13 subtests. Full grouped regression:
-710 Python tests / 395 subtests, 93 files; 97 JavaScript tests. One initial
-group failed because the installed storage CLI mirrors the shared tool;
-synchronized exact payload and reran the group (109 tests / 45 subtests PASS).
-Six reproducible DEBs, 287 payload files, no collisions, six disposable dpkg
-refusal probes. Three digest reports agree; only Storage changed. Structural
-source audit PASS; external rights audit not repeated.
+Targeted: 68 tests / 19 subtests; full grouped: 719 Python tests / 401 subtests
+across 93 files, 97 JS tests. Six reproducible DEBs, 287 payload files, zero
+collisions, six disposable refusal probes. Three package digest reports agree;
+only Storage changed. Structural audit PASS; external rights audit not repeated.
 
-Next G2 started with source review: configured storage observation reads its
-selected storage configuration and membership only once and has no aggregate
-budget. See `docs/SAN_OBSERVATION_REVIEW.md`. No G2 runtime edit yet. Native
-SAN ACL/schema, actual path and storage ownership qualification remain open.
-No live native GET, device access, installation, publication, production
-changes, replay or live qualification.
+G3 initial source review started: raw native SAN section data and aggregate
+inventory age need review; see docs/SAN_OBSERVATION_REVIEW.md. No G3 code yet.
+Native ACL, path and multi-node qualification remain open. No native GET,
+production changes, installation, publication, replay or live qualification.

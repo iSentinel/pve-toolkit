@@ -58,3 +58,31 @@ selected configuration and census without disclosing raw fields, preserve
 unavailable versus inconsistent results, apply common remaining-budget dispatch,
 update mirrored CLI and test the installed payload. Native ACL, schema and
 actual backend/path qualification remain open. No G2 runtime change yet.
+
+## G2 offline implementation
+
+The installed configured-storage CLI now mirrors the source exactly. Initial
+and final selected configuration are compared privately as sorted JSON with
+exact value types; no raw configuration, hashes or native errors are emitted.
+The census is compared order-independently after the fan-out. Changed membership
+or configuration withholds completeness; missing selected configuration and
+unavailable responses remain partial rather than proving absence. Common
+45-second acceptance budget, at most 15 seconds per GET, 32 nodes and four
+workers; no new GET after deadline. Late responses are refused. Endpoint
+agreement does not establish uninterrupted stability, hidden ACL-filtered
+fields, backend identity or write authority. Subprocess cleanup can extend
+wall time. Nine new tests; targeted 68 tests / 19 subtests; full grouped
+719 tests / 401 subtests and 97 JS. All six DEBs reproducible; only Storage
+changed. No native GET, production change or live qualification.
+
+## G3 initial review — raw native SAN inventory
+
+`tools/native_san.py` currently returns full native data for six sections,
+including host NQN, initiator name and potentially backend identifiers or
+additional response fields. List sections validate only the top-level shape.
+Six sequential 15-second requests lack a shared observation budget. Review
+actual native schemas and ACL in an authorized read-only environment before
+choosing field allowlists; preserve useful diagnostics while preventing
+accidental disclosure. Add aggregate deadline and explicit advisory flags,
+with malformed/unknown fields handled conservatively. No G3 implementation
+or fresh native verification in this checkpoint.

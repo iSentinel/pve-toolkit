@@ -27,8 +27,8 @@
       "not_installed": true,
       "unpacked_files": 0,
       "guard_verified": true,
-      "sha256": "2615601f2680318b7c1f2fc37a7e14849328e063a2374a130fe31a9938b10275",
-      "bytes": 9284
+      "sha256": "300eab4fae97edf0a568b1cdad5c76e2e2b7164a1bfb16312ec5aa0b7abb2b20",
+      "bytes": 9960
     },
     {
       "package": "pve-toolkit-timesync",

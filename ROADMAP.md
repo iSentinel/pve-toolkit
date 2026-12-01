@@ -51,7 +51,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Qualify Performance listener and process containment, durable cancellation, startup recovery, resource limits and explicit retention. Do not execute a measurement without qualified admission.
 - [x] Stage 96B-G1 (offline slice): corroborate membership and selected SAN reference path, WWID, size and reported link after bounded fan-out; cap observations at 32 nodes, four concurrent GETs and a common 45-second acceptance budget. No write authority.
 - [x] Repeat grouped regression against G1: 710 Python tests, 395 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes. Offline only.
-- [ ] Stage 96B-G2: corroborate configured-storage observation (installed `pve-toolkit-storage-observe`), including selected configuration and membership, with aggregate deadline and redaction. Initial review in docs/SAN_OBSERVATION_REVIEW.md.
+- [x] Stage 96B-G2 (offline slice): corroborate full selected configured-storage observation and membership with common 45-second acceptance budget; preserve redaction and synchronize installed CLI.
+- [x] Repeat grouped regression against G2: 719 Python tests, 401 subtests, 97 JavaScript tests; six reproducible packages and six disposable refusal probes.
+- [ ] Stage 96B-G3: audit native SAN section response schemas and raw-field exposure, bound aggregate inventory age and preserve explicit non-authority. Initial source review in docs/SAN_OBSERVATION_REVIEW.md.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.

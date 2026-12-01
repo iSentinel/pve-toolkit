@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import subprocess
+import time
 
 if __package__:
     from .pve_toolkit_native_capture import capture_json, MAX_ROWS
@@ -15,6 +16,8 @@ from typing import Any
 IDENTITY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z')
 NODE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,62}\Z')
 MAX_NODES = 32
+OBSERVATION_BUDGET = 45
+REQUEST_BUDGET = 15
 
 
 def read_list(route: str, *, timeout: float = 15) -> list[dict] | None:
@@ -47,9 +50,13 @@ def select_unique(rows: list[dict] | None, key: str, value: str) -> tuple[str, d
     return 'observed', matches[0]
 
 
-def node_status(node: str, storage: str, expected_type: str) -> dict[str, Any]:
+def node_status(node: str, storage: str, expected_type: str,
+                deadline: float) -> dict[str, Any]:
     """Project node status only; do not infer backend registration or safety."""
-    state, row = select_unique(read_list(f'/nodes/{node}/storage'), 'storage', storage)
+    state, row = select_unique(read_bounded(f'/nodes/{node}/storage', deadline),
+                               'storage', storage)
+    if not request_budget(deadline):
+        state = 'deadline_exceeded'
     output = {'node': node, 'state': state}
     if state != 'observed':
         return output
@@ -78,37 +85,109 @@ def validate_nodes(nodes: list[dict] | None) -> dict[str, str] | None:
     return mapping
 
 
-def collect_node(node: str, status: str, storage: str, expected_type: str) -> dict:
-    """Avoid contacting an offline or unknown node."""
+def request_budget(deadline: float) -> float:
+    """Return remaining bounded GET budget; zero prevents dispatch."""
+    return max(0, min(REQUEST_BUDGET, deadline - time.monotonic()))
+
+
+def read_bounded(route: str, deadline: float) -> list[dict] | None:
+    """Read only within the common observation budget."""
+    budget = request_budget(deadline)
+    return read_list(route, timeout=budget) if budget else None
+
+
+def config_snapshot(config: dict) -> str | None:
+    """Compare exact JSON value types and fields privately, never emit them."""
+    try:
+        return json.dumps(config, sort_keys=True, separators=(',', ':'),
+                          ensure_ascii=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+def collect_node(node: str, status: str, storage: str, expected_type: str,
+                 deadline: float) -> dict:
+    """Avoid contacting an offline or unknown node or dispatching late GETs."""
     if status != 'online':
         return {'node': node, 'state': f'node_{status}'}
-    return node_status(node, storage, expected_type)
+    return node_status(node, storage, expected_type, deadline)
+
+
+def collect_nodes(nodes: dict[str, str], storage: str, kind: str,
+                  deadline: float) -> list[dict]:
+    """Limit concurrency and share the deadline with queued work."""
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(collect_node, name, nodes[name], storage,
+                                   kind, deadline) for name in sorted(nodes)]
+        return [future.result() for future in futures]
+
+
+def corroborate(storage: str, snapshot: str, nodes: dict[str, str],
+                deadline: float) -> str:
+    """Compare census and full selected config, without disclosing fields."""
+    final_nodes = validate_nodes(read_bounded('/nodes', deadline))
+    if not request_budget(deadline):
+        return 'deadline_exceeded'
+    if final_nodes is None:
+        return 'membership_unavailable'
+    if final_nodes != nodes:
+        return 'membership_changed'
+    state, config = select_unique(read_bounded('/storage', deadline),
+                                  'storage', storage)
+    if not request_budget(deadline):
+        return 'deadline_exceeded'
+    if state == 'not_observed':
+        return 'configuration_not_observed'
+    if state != 'observed':
+        return 'configuration_unavailable'
+    final = config_snapshot(config)
+    if final is None:
+        return 'configuration_unavailable'
+    if final != snapshot:
+        return 'configuration_changed'
+    return 'corroborated'
 
 
 def observe(storage: str) -> dict[str, Any]:
     """Collect bounded cluster observations without authorizing any action."""
     if not isinstance(storage, str) or not IDENTITY.fullmatch(storage):
         raise ValueError('invalid storage ID')
+    deadline = time.monotonic() + OBSERVATION_BUDGET
     report = {'storage': storage, 'state': 'unavailable', 'nodes': [],
-              'complete': False, 'compatibility_verified': False,
-              'apply_allowed': False}
-    state, config = select_unique(read_list('/storage'), 'storage', storage)
+              'complete': False, 'stability': 'not_corroborated',
+              'compatibility_verified': False, 'apply_allowed': False}
+    state, config = select_unique(read_bounded('/storage', deadline),
+                                  'storage', storage)
     report['state'] = state
+    if not request_budget(deadline):
+        report['state'] = report['stability'] = 'deadline_exceeded'
+        return report
     if state != 'observed':
         return report
-    kind = config.get('type')
-    if not isinstance(kind, str) or not IDENTITY.fullmatch(kind):
+    kind, snapshot = config.get('type'), config_snapshot(config)
+    if not isinstance(kind, str) or not IDENTITY.fullmatch(kind) or snapshot is None:
         report['state'] = 'invalid_response'
         return report
     report['type'] = kind
-    nodes = validate_nodes(read_list('/nodes'))
+    nodes = validate_nodes(read_bounded('/nodes', deadline))
+    if not request_budget(deadline):
+        report['state'] = report['stability'] = 'deadline_exceeded'
+        return report
     if nodes is None:
         report['state'] = 'node_inventory_unavailable'
         return report
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        futures = [executor.submit(collect_node, name, nodes[name], storage, kind)
-                   for name in sorted(nodes)]
-        report['nodes'] = [future.result() for future in futures]
+    report['nodes'] = collect_nodes(nodes, storage, kind, deadline)
+    return finalize(report, corroborate(storage, snapshot, nodes, deadline))
+
+
+def finalize(report: dict, stability: str) -> dict:
+    """Withhold completeness unless endpoint corroboration succeeded."""
+    report['stability'] = stability
+    if stability != 'corroborated':
+        report['state'] = ('deadline_exceeded' if stability == 'deadline_exceeded'
+                           else 'inconsistent' if stability.endswith('_changed')
+                           else 'partial')
+        return report
     report['complete'] = all(row['state'] in ('active', 'inactive', 'disabled')
                              for row in report['nodes'])
     report['state'] = 'observed' if report['complete'] else 'partial'
