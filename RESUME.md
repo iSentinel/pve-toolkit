@@ -1,21 +1,22 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-H3E
+# PVE Toolkit 0.1.0 — private Stage 96B-I1A/I1B
 
-Base `86b90f4`; archive and bundle SHA-256 and Git fsck PASS.
-H3E: compose exact pinned completed job and worker incarnation with three
-job observations, two explicit cancellation observations and two named
-archive observations. Bind generation/name/digest, validate the summary codec
-and retention identity, reject job/archive inode aliasing, project only held
-classification and false authority flags. No actual collection or download.
+Base `5e0617c`; previous archive and bundle SHA-256 and Git fsck PASS.
+I1A: bounded canonical pinned lab/campaign/round/candidate resource scope,
+exact VM/storage/LUN/PF/VF locators and identity digests, separate approval
+claim with supplied time and repeated explicit disposable resource claims.
+I1B: exact scoped generation and receipt digest, unique per-node job
+claims, reset/retirement guard and repeated topology/quorum claims.
+All decisions held; no actual resource, owner, signature, clock, file or
+native job authentication. No runtime changes or operation authority.
 
-Grouped regression: 808 Python tests / 625 subtests across 100 files; 99 JS.
-Targeted support: 42 tests / 141 subtests. Affected common group rerun after
-style cleanup: 114 tests / 144 subtests. Structural source audit and git diff
---check PASS. Runtime trees unchanged; package evidence remains historical.
-No host or GitHub mutation. Claims do not authenticate source, ownership,
-freshness, persistence, actual ACL or complete lifecycle history.
+Grouped regression: 824 Python tests / 669 subtests across 102 files; 99 JS.
+Final common B rerun: 130 tests / 188 subtests after missing-job reset guard
+and style cleanup. Source scope audit and git diff --check PASS. Runtime
+package evidence remains historical, not rerun. No host/GitHub mutation.
 
-Next Stage 96B-I1: initial source review of QA admission/readiness. Retained
-receipt schema, membership/quorum corroboration, exact disposable resource
-ownership and approval, and bounded probes need separate qualification.
-See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md. No real QA operations; no runtime
-change yet. Other native/live gates and release remain HOLD.
+Next Stage 96B-I1C: initial source review of `qa_support.read_job`,
+`reserve_start`, `validate_provenance`, `reset_campaign` and admission
+terminal checks. Need exact per-node job, worker and provenance claims;
+prewrite refusal is not proof of execution or release. See
+`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. All native/live gates and release
+remain HOLD.

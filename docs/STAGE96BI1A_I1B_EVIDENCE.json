@@ -1,0 +1,60 @@
+{
+  "stage": "96B-I1A/I1B",
+  "base": "5e0617c",
+  "python_tests": 824,
+  "python_subtests": 669,
+  "python_files": 102,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "name": "SAN/Storage/RDMA",
+      "tests": 149,
+      "subtests": 40
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6
+    },
+    {
+      "name": "Core/common A",
+      "tests": 110,
+      "subtests": 119
+    },
+    {
+      "name": "Core/common B final rerun",
+      "tests": 130,
+      "subtests": 188
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "javascript_tests": 99,
+  "new_tests": 16,
+  "new_subtests": 44,
+  "structural_source_audit": true,
+  "runtime_trees_unchanged": true,
+  "package_build_repeated": false,
+  "dpkg_refusal_repeated": false,
+  "previous_package_evidence": "docs/STAGE96BG3_G4_EVIDENCE.json",
+  "synthetic_scope_receipt_contract_tested": true,
+  "owner_approval_authenticated": false,
+  "live_resources_authenticated": false,
+  "live_receipt_authenticated": false,
+  "host_mutation": false,
+  "publication_allowed": false,
+  "next_stage": "96B-I1C initial source review only"
+}

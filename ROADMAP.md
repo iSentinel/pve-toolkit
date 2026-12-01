@@ -84,6 +84,11 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.
 - [ ] Stage 96B-I1: initial QA disposable-resource admission review completed; define exact pinned resource/approval and bounded retained receipt models, separate inventory from authorization, corroborate topology. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
 
+- [x] Stage 96B-I1A (offline slice): bounded canonical disposable-resource scope, pinned lab/campaign/round/candidate, exact typed locators and identity digests, separate pinned approval claim and repeated resource claims; no live ownership or authority.
+- [x] Stage 96B-I1B (offline slice): exact pinned receipt and generation, unique per-node jobs, conservative reset/retirement and repeated native census claims; no actual receipt or quorum authentication.
+- [x] Grouped regression against I1A/I1B: 824 Python tests across 102 files, 669 subtests, 99 JavaScript tests; affected common group rerun after final reset guard and style fixes. Runtime trees unchanged.
+- [ ] Stage 96B-I1C: initial source review of individual QA job evidence, prewrite refusal, exact provenance, worker and partial reset; see docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
+
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
 - [ ] Native PVE 9.3 isolated-lab ACL, task, hardware, browser/theme, crash/recovery, install/update/remove and compatibility acceptance. Offline regression does not substitute for these.
