@@ -75,3 +75,41 @@ Both contracts are development-only, with all operation flags false.
 Next: model exact per-node job/provenance/worker claims bound to I1A/I1B,
 including prewrite refusal versus genuine terminal evidence and repeat
 observations. Keep all execution, reset, removal and publication held.
+
+## I1C/I1D — held job and first reset evidence
+
+`tools/qa_job_evidence_contract.py` corroborates a terminal I1B receipt with
+separately pinned canonical provenance and exact per-node job bytes. The
+scope, generation, candidate and provenance digest must agree, as must the
+job/node pair and a typed worker incarnation for genuine terminal claims.
+A prewrite refusal is distinguished from terminal worker claims; adverse or
+unknown outcomes and incomplete cleanup claims are not successful evidence.
+All records are synthetic observations. The 4 KiB job limit, repeated bytes
+and external digest comparisons do not authenticate native jobs, workers,
+files, packages or resource release. Nonterminal receipts remain held before
+individual job review.
+
+`tools/qa_reset_evidence_contract.py` models only a first single-node reset
+step after matching successful terminal claims. Both receipts must match the
+same scope, generation and jobs, with exactly one revision increment and one
+reset node. Two observations of separately pinned workspace/archive digest
+claims and explicit source absence, archive presence, worker absence and job
+marker must agree. Later reset steps, adverse/unknown jobs, missing workspace,
+partial writes and crash recovery remain unqualified. This is intentionally
+conservative; no filesystem or native authority is established. No reset,
+replay, release or deletion is allowed.
+
+## I2 — bounded native probe and runner result (initial source review)
+
+- `qa_readiness.probe()` limits stdout/stderr only after `subprocess.run()`
+  buffers both streams; text length is not a byte budget. It also propagates
+  arbitrary native error text. The existing deadline is cooperative.
+- `qa_support.run_json()` likewise buffers unbounded output, accepts broad
+  JSON and passes raw stderr. `runner_result()` reads the full output and
+  report; mtime alone does not bind the report to the current invocation.
+- `run_runner()` writes unbounded temporary output and uses process groups;
+  detached descendants and report replacement remain unqualified.
+
+Next: review a bounded read-only probe and exact runner result contract tied
+to candidate, invocation, worker and retained output, with strict schema and
+redacted diagnostics. Keep native campaign execution and cleanup held.

@@ -89,6 +89,12 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Grouped regression against I1A/I1B: 824 Python tests across 102 files, 669 subtests, 99 JavaScript tests; affected common group rerun after final reset guard and style fixes. Runtime trees unchanged.
 - [ ] Stage 96B-I1C: initial source review of individual QA job evidence, prewrite refusal, exact provenance, worker and partial reset; see docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
 
+- [x] Stage 96B-I1C (offline slice): reconcile terminal receipt with independently pinned provenance and exact repeated per-node job claims; distinguish prewrite refusal and adverse/unknown worker outcome. No actual job authentication.
+- [x] Stage 96B-I1D (offline slice): review first single-node reset transition against exact before/after receipts and repeated pinned workspace/archive claims; no reset or release authority.
+- [x] Grouped regression against I1C/I1D: 840 Python tests across 104 files, 699 subtests, 99 JavaScript tests; runtime trees unchanged.
+- [ ] Stage 96B-I1D: qualify subsequent reset steps, partial writes, recovery and actual workspace/job ownership on isolated lab; no automatic replay.
+- [ ] Stage 96B-I2: initial source review of bounded native probes and runner report freshness/identity; see docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
+
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
 - [ ] Native PVE 9.3 isolated-lab ACL, task, hardware, browser/theme, crash/recovery, install/update/remove and compatibility acceptance. Offline regression does not substitute for these.

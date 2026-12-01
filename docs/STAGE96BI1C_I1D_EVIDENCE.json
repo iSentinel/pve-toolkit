@@ -1,0 +1,61 @@
+{
+  "stage": "96B-I1C/I1D",
+  "base": "8fde0b6",
+  "python_tests": 840,
+  "python_subtests": 699,
+  "python_files": 104,
+  "full_grouped_python_regression": true,
+  "groups": [
+    {
+      "name": "SAN/Storage/RDMA",
+      "tests": 149,
+      "subtests": 40
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6
+    },
+    {
+      "name": "Core/common A",
+      "tests": 117,
+      "subtests": 119
+    },
+    {
+      "name": "Core/common B",
+      "tests": 139,
+      "subtests": 218
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5
+    }
+  ],
+  "javascript_tests": 99,
+  "new_tests": 16,
+  "new_subtests": 30,
+  "targeted_qa_tests": 67,
+  "targeted_qa_subtests": 81,
+  "structural_source_audit": true,
+  "runtime_trees_unchanged": true,
+  "package_build_repeated": false,
+  "dpkg_refusal_repeated": false,
+  "preliminary_overlapping_group_excluded": true,
+  "synthetic_claims_only": true,
+  "live_job_authenticated": false,
+  "live_reset_verified": false,
+  "host_mutation": false,
+  "publication_allowed": false,
+  "next_stage": "96B-I2 initial source review only"
+}

@@ -1,22 +1,19 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I1A/I1B
+# PVE Toolkit 0.1.0 — private Stage 96B-I1C/I1D
 
-Base `5e0617c`; previous archive and bundle SHA-256 and Git fsck PASS.
-I1A: bounded canonical pinned lab/campaign/round/candidate resource scope,
-exact VM/storage/LUN/PF/VF locators and identity digests, separate approval
-claim with supplied time and repeated explicit disposable resource claims.
-I1B: exact scoped generation and receipt digest, unique per-node job
-claims, reset/retirement guard and repeated topology/quorum claims.
-All decisions held; no actual resource, owner, signature, clock, file or
-native job authentication. No runtime changes or operation authority.
+Base `8fde0b6`; archive and bundle SHA-256 and Git fsck PASS.
+I1C: exact bounded per-node job/provenance claims tied to pinned I1B terminal
+receipt, typed worker, repeated bytes, prewrite refusal distinct from worker
+terminal outcome. I1D: first single-node reset step only, exact before/after
+receipt and separately pinned repeated workspace/archive claims. All held;
+no real job, workspace, resource, worker, provenance or cleanup authentication.
 
-Grouped regression: 824 Python tests / 669 subtests across 102 files; 99 JS.
-Final common B rerun: 130 tests / 188 subtests after missing-job reset guard
-and style cleanup. Source scope audit and git diff --check PASS. Runtime
-package evidence remains historical, not rerun. No host/GitHub mutation.
+Grouped regression: 840 Python tests / 699 subtests across 104 files; 99 JS.
+An overlapping preliminary common group was excluded from the totals and
+replaced with disjoint common groups. Structural audit and diff check PASS.
+Runtime package trees unchanged; no new DEB build or dpkg refusal probes.
+No live QA, host or GitHub mutation.
 
-Next Stage 96B-I1C: initial source review of `qa_support.read_job`,
-`reserve_start`, `validate_provenance`, `reset_campaign` and admission
-terminal checks. Need exact per-node job, worker and provenance claims;
-prewrite refusal is not proof of execution or release. See
-`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. All native/live gates and release
-remain HOLD.
+Next I2: initial source review of `qa_readiness.probe`, `qa_support.run_json`,
+`runner_result` and `run_runner` found post-buffer limits, unbounded report
+reads and weak invocation binding. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
+Subsequent reset transitions and native/live/release gates remain HOLD.
