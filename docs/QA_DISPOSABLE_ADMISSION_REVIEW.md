@@ -147,3 +147,41 @@ retain unbounded stream/file acquisition, and `runner_result()` still accepts
 mtime and a stdout fallback rather than a pinned invocation. Address metadata
 capture and readiness labels first; actual runner acquisition requires a
 qualified containment and durable file-identity design. No campaign execution.
+
+
+## I2C/I2D — bounded package and visible topology metadata
+
+The installed readiness checklist now accepts exactly the six PVE Toolkit
+package names from its embedded manifest and rejects duplicate/malformed
+package declarations. A fixed dpkg-query invocation uses the existing bounded
+capture with a 16 KiB limit and five-second subdeadline. Exact complete rows
+are required; nonzero exit or missing records are unknown rather than partial
+success. Only install/hold, ok, installed with exact version is Ready; pending
+triggers are not ready. Package status does not establish package authenticity.
+
+VM inventory is counted only after validating unique numeric VM IDs and binary
+template flags. `non_template_vms` is a visible count; `vm_candidates` is null
+and `disposable_vms_verified` is false. No guest ownership or suitability is
+inferred. Consumers of the old candidate count must adapt to the null value.
+
+Node inventory now uses explicit `status`, consistent with the existing
+qa_support consumer, rejects duplicate identities and conflicting optional
+`online` flags, and repeats the census after other checklist observations.
+A stable visible census reports `visible_nodes` and `online_nodes` but never
+asserts full membership (`configured_nodes` null, visibility false). Even all
+visible nodes online do not establish readiness; a stable offline observation
+blocks. Missing, invalid or changed census is Unknown. Tests use synthetic
+rows and disposable direct children, not native PVE calls. Repeated observations
+cannot establish continuous stability, ACL completeness or quorum. The existing
+cooperative deadline does not establish containment of detached descendants.
+
+## I2E — native acquisition and runner boundary (initial review)
+
+`qa_support.run_json()` is shared by read-only `pvesh_json()` and the `bundle`
+and `cluster-bundle` support mutations. Separate exact read-only route admission
+from held mutation dispatch before replacing that generic subprocess capture.
+Review `/cluster/resources`, `/cluster/status` and `/nodes/{node}/scan/{endpoint}`
+independently. `run_runner()` still writes unrestricted temporary streams;
+`runner_result()` still reads the report using mtime and stdout fallback.
+`sync_runner_progress()` and compatibility metadata acquisition need independent
+bounded identity checks. No runner acquisition or support mutation was executed.

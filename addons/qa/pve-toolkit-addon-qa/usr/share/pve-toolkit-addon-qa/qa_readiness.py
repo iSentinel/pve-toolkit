@@ -13,6 +13,13 @@ import subprocess
 import time
 
 MAX_OUTPUT = 4 * 1024 * 1024
+PACKAGE_OUTPUT = 16 * 1024
+PACKAGE_NAMES = frozenset({
+    'pve-toolkit-core', 'pve-toolkit-addon-qa', 'pve-toolkit-storage',
+    'pve-toolkit-sriov', 'pve-toolkit-timesync', 'pve-toolkit-vnvme',
+})
+PACKAGE_FORMAT = '-f=${binary:Package}\t${Status}\t${Version}\n'
+VERSION_PATTERN = r'[0-9][A-Za-z0-9.+:~\-]{0,127}'
 
 
 def _remaining(deadline: float) -> float:
@@ -142,6 +149,147 @@ def observe_san(node: str, deadline: float) -> dict:
             'reason': 'Native SAN rows observed; identity/path semantics unqualified'}
 
 
+def package_matrix(manifest: dict) -> dict[str, str]:
+    """Require the exact six package names and bounded Debian versions."""
+    if type(manifest) is not dict or type(manifest.get('modules')) is not dict:
+        raise ValueError('Invalid package matrix')
+    modules = manifest['modules']
+    if len(modules) != 4 or any(type(row) is not dict for row in modules.values()):
+        raise ValueError('Invalid package matrix')
+    files = [manifest.get('core_package'), manifest.get('qa_package')]
+    files.extend(row.get('file') for row in modules.values())
+    wanted = {}
+    for filename in files:
+        if type(filename) is not str or len(filename) > 256:
+            raise ValueError('Invalid package filename')
+        parts = filename.split('_')
+        if (len(parts) != 3 or parts[0] not in PACKAGE_NAMES
+                or parts[0] in wanted or parts[2] != 'all.deb'
+                or not re.fullmatch(VERSION_PATTERN, parts[1])):
+            raise ValueError('Invalid package filename')
+        wanted[parts[0]] = parts[1]
+    if (wanted.keys() != PACKAGE_NAMES
+            or not files[0].startswith('pve-toolkit-core_')
+            or not files[1].startswith('pve-toolkit-addon-qa_')
+            or any(row.get('package') != row['file'].split('_')[0]
+                   for row in modules.values())):
+        raise ValueError('Invalid package matrix')
+    return wanted
+
+
+def parse_packages(raw: bytes, wanted: dict[str, str]) -> dict:
+    """Reject unexpected, incomplete, duplicate or malformed package rows."""
+    if len(raw) > PACKAGE_OUTPUT or not raw.endswith(b'\n'):
+        raise ValueError('Invalid package inventory')
+    installed = {}
+    for line in raw.decode('ascii').split('\n')[:-1]:
+        parts = line.split('\t')
+        if len(parts) != 3:
+            raise ValueError('Invalid package row')
+        name, status, version = parts
+        if (name not in wanted or name in installed
+                or not re.fullmatch(
+                    r'(?:unknown|install|hold|deinstall|purge) '
+                    r'(?:ok|reinstreq) (?:not-installed|config-files|'
+                    r'half-installed|unpacked|half-configured|'
+                    r'triggers-awaited|triggers-pending|installed)', status)
+                or (version and not re.fullmatch(VERSION_PATTERN, version))
+                or (not version and not status.endswith(' not-installed'))):
+            raise ValueError('Invalid package row')
+        installed[name] = (status, version)
+    if installed.keys() != wanted.keys():
+        raise ValueError('Incomplete package inventory')
+    return installed
+
+
+def observe_packages(wanted: dict[str, str], deadline: float) -> dict:
+    """Capture only the fixed package query, with no partial success."""
+    if wanted.keys() != PACKAGE_NAMES:
+        raise ValueError('Invalid package scope')
+    deadline = min(deadline, time.monotonic() + 5)
+    try:
+        raw = _capture_probe(['dpkg-query', '-W', PACKAGE_FORMAT,
+                              *sorted(PACKAGE_NAMES)], deadline, PACKAGE_OUTPUT)
+        result = parse_packages(raw, wanted)
+        _remaining(deadline)
+        return result
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        raise RuntimeError('Package inventory unavailable or invalid') from None
+
+
+def non_template_count(rows: list) -> int:
+    """Count visible VM rows without deriving disposable ownership."""
+    if type(rows) is not list or len(rows) > 4096:
+        raise ValueError('Invalid VM inventory')
+    seen = set()
+    count = 0
+    for row in rows:
+        if type(row) is not dict:
+            raise ValueError('Invalid VM row')
+        vmid, template = row.get('vmid'), row.get('template', 0)
+        if (type(vmid) is not int or not 100 <= vmid <= 999999999
+                or vmid in seen or type(template) not in (int, bool)
+                or template not in (0, 1)):
+            raise ValueError('Invalid VM row')
+        seen.add(vmid)
+        count += not template
+    return count
+
+
+def cluster_snapshot(rows: list) -> dict[str, str]:
+    """Validate visible native node identities and explicit status values."""
+    if type(rows) is not list or not 1 <= len(rows) <= 32:
+        raise ValueError('Invalid visible cluster inventory')
+    nodes = {}
+    for row in rows:
+        if type(row) is not dict:
+            raise ValueError('Invalid visible node row')
+        node, status = row.get('node'), row.get('status')
+        if (type(node) is not str or not re.fullmatch(
+                r'[A-Za-z0-9][A-Za-z0-9-]{0,62}', node)
+                or node in nodes or type(status) is not str
+                or status not in ('online', 'offline', 'unknown')):
+            raise ValueError('Invalid visible node row')
+        if 'online' in row:
+            flag = row['online']
+            if (type(flag) not in (bool, int) or flag not in (0, 1)
+                    or status == 'unknown' or bool(flag) != (status == 'online')):
+                raise ValueError('Conflicting node status')
+        nodes[node] = status
+    return nodes
+
+
+def observe_cluster(deadline: float) -> dict[str, str]:
+    """Read one bounded census; visible nodes are not a membership proof."""
+    return cluster_snapshot(probe([
+        'pvesh', 'get', '/cluster/resources', '--type', 'node',
+        '--output-format', 'json'], deadline))
+
+
+def report_cluster(initial, deadline: float, observed: dict, add) -> None:
+    """Corroborate visible census after other checklist queries."""
+    observed.update(configured_nodes=None, online_nodes=None,
+                    cluster_visibility_verified=False)
+    try:
+        final = observe_cluster(deadline)
+        if initial is None or initial != final:
+            raise ValueError('Visible node census changed')
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        add('Cluster', 'Visible cluster nodes', 'Unknown',
+            'Node census unavailable, invalid or changed',
+            'Restore node API access and recheck', 'runtime')
+        return
+    online = sum(status == 'online' for status in final.values())
+    observed.update(visible_nodes=len(final), online_nodes=online)
+    add('Cluster', 'Visible cluster nodes',
+        'Action required' if 'offline' in final.values() else 'Unknown',
+        f'{online}/{len(final)} visible nodes online; membership unverified',
+        'Verify full cluster membership, quorum and ACL visibility', 'runtime')
+    add('Topology', 'Three-node scenarios', 'Unknown',
+        f'{len(final)} visible nodes; isolated topology not verified',
+        'Verify a separate three-node lab before qualification')
+
+
 def inspect_local(meta, manifest):
     """Return runtime blockers and stage-specific lab requirements, not live PASS."""
     deadline = time.monotonic() + 45
@@ -156,35 +304,21 @@ def inspect_local(meta, manifest):
         'Ready' if meta.get('ok') else 'Action required',
         '; '.join(meta.get('errors') or []) or 'Exact runtime matrix verified',
         'Recheck after installing matching Suite and optional QA on every node', 'runtime')
-    files = [manifest.get('core_package', ''), manifest.get('qa_package', '')] + [m.get('file', '') for m in manifest.get('modules', {}).values()]
-    wanted = {}
-    for filename in files:
-        parts = filename.rsplit('_', 2)
-        if len(parts) == 3 and re.fullmatch(r'[a-z0-9][a-z0-9+.-]*', parts[0]):
-            wanted[parts[0]] = parts[1]
-    if not manifest.get('qa_package'):
-        add('Packages', 'Matching optional QA package', 'Unknown', 'QA package declaration is missing', 'Reinstall matching QA archive', 'runtime')
-    if not wanted:
-        add('Packages', 'Suite modules', 'Unknown', 'Embedded package matrix is missing', 'Reinstall matching QA archive', 'runtime')
-    else:
-        try:
-            result = subprocess.run(['dpkg-query', '-W', '-f=${binary:Package}\t${Status}\t${Version}\n', *sorted(wanted)],
-                                    capture_output=True, text=True, check=False, timeout=5)
-            if result.returncode not in (0, 1):
-                raise RuntimeError('Package inventory failed')
-            installed = {}
-            for line in result.stdout.splitlines():
-                parts = line.split('\t')
-                if len(parts) == 3:
-                    installed[parts[0].split(':')[0]] = parts[1:]
-            for package, version in wanted.items():
-                state, current = installed.get(package, ('not installed', ''))
-                usable = state in {f'{selection} ok {status}' for selection in ('install', 'hold') for status in ('installed', 'triggers-pending', 'triggers-awaited')}
-                add('Packages', package, 'Ready' if usable and current == version else 'Action required',
-                    f'{state}; installed {current or "none"}; required {version}',
-                    'Install the matching Suite archive; inspect configure failure before retrying', 'runtime')
-        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            add('Packages', 'Suite modules', 'Unknown', exc, 'Restore dpkg-query availability and recheck', 'runtime')
+    try:
+        wanted = package_matrix(manifest)
+        installed = observe_packages(wanted, deadline)
+        for package, version in sorted(wanted.items()):
+            state, current = installed[package]
+            usable = state in {f'{selection} ok installed'
+                               for selection in ('install', 'hold')}
+            add('Packages', package,
+                'Ready' if usable and current == version else 'Action required',
+                f'{state}; installed {current or "none"}; required {version}',
+                'Inspect package state and version before retrying', 'runtime')
+    except (RuntimeError, ValueError):
+        add('Packages', 'Suite modules', 'Unknown',
+            'Package matrix or inventory unavailable or invalid',
+            'Restore matching package metadata and recheck', 'runtime')
     for command, package, scope in (
         ('pvesh', 'pve-manager', 'runtime'), ('qm', 'qemu-server', 'stage'),
         ('ssh', 'openssh-client', 'runtime'), ('tar', 'tar', 'runtime'),
@@ -202,18 +336,9 @@ def inspect_local(meta, manifest):
             'Python module available' if present else 'Python module missing','Install '+package,'runtime')
     observed = {}
     try:
-        rows = probe(['pvesh', 'get', '/cluster/resources', '--type', 'node', '--output-format', 'json'], deadline)
-        if not isinstance(rows, list) or not rows or any(not isinstance(r, dict) or not r.get('node') for r in rows):
-            raise ValueError('Invalid configured node inventory')
-        observed['configured_nodes'] = len(rows)
-        observed['online_nodes'] = sum(bool(r.get('online')) for r in rows)
-        add('Cluster', 'Reachable configured nodes', 'Ready' if observed['online_nodes'] == len(rows) else 'Action required',
-            f'{observed["online_nodes"]}/{len(rows)} online', 'Restore offline nodes before healthy-baseline checks', 'runtime')
-        add('Topology', 'Three-node scenarios', 'Ready' if len(rows) >= 3 else 'Not applicable',
-            f'{len(rows)} configured nodes; scenarios requiring three nodes cannot run on two',
-            'Use a separate three-node lab for these scenarios; adaptive QA retains unsupported coverage explicitly')
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        add('Cluster', 'Reachable configured nodes', 'Unknown', exc, 'Restore node API access and recheck', 'runtime')
+        initial_cluster = observe_cluster(deadline)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        initial_cluster = None
     sriov = dict(ok=False, qualifiable=False, error='Local SR-IOV inventory unavailable')
     if shutil.which('pve-toolkit-sriovctl'):
         try:
@@ -245,15 +370,20 @@ def inspect_local(meta, manifest):
             add('SR-IOV', 'Local preflight', 'Unknown', exc, 'Inspect local pve-toolkit-sriovctl status/preflight and recheck')
     try:
         vms = probe(['pvesh', 'get', f'/nodes/{node}/qemu', '--output-format', 'json'], deadline)
-        if not isinstance(vms, list) or any(not isinstance(r, dict) for r in vms):
-            raise ValueError('Invalid VM inventory')
-        candidates = [r for r in vms if not r.get('template')]
-        observed['vm_candidates'] = len(candidates)
-        add('VM', 'Disposable test VM candidates', 'Ready' if candidates else 'Action required',
-            f'{len(candidates)} non-template VM(s); inventory does not prove guest-agent or test suitability',
-            'Install qemu-guest-agent inside disposable test VMs, enable the agent option and prepare required devices; select only authorized lab VMs')
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        add('VM', 'Disposable test VM candidates', 'Unknown', exc, 'Restore node VM inventory API and recheck')
+        count = non_template_count(vms)
+        observed['non_template_vms'] = count
+        observed['vm_candidates'] = None
+        observed['disposable_vms_verified'] = False
+        add('VM', 'Disposable test VM candidates',
+            'Unknown' if count else 'Action required',
+            f'{count} non-template VM(s) observed; disposable ownership unverified',
+            'Verify isolated lab ownership and guest-agent access before selection')
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        observed['vm_candidates'] = None
+        observed['disposable_vms_verified'] = False
+        add('VM', 'Disposable test VM candidates', 'Unknown',
+            'VM inventory unavailable or invalid',
+            'Restore node VM inventory API and recheck')
     storage = observe_san(node, deadline)
     observed['native_san'] = storage
     add('Storage', 'Remote LUNs and paths', 'Unknown', storage['reason'],
@@ -264,6 +394,7 @@ def inspect_local(meta, manifest):
     add('Lab', 'SSH / guest agent / fault control', 'Unknown',
         'This passive checklist does not authenticate SSH, execute guest commands or inject faults',
         'Use directed SSH Trust checks; verify guest-agent access and external power/network/path controls before the corresponding stages')
+    report_cluster(initial_cluster, deadline, observed, add)
     unknown = any(c['state'] == 'Unknown' for c in checks)
     blocked = any(c['state'] == 'Action required' for c in checks)
     runtime_ready = not any(c['scope'] == 'runtime' and c['state'] != 'Ready' for c in checks)
