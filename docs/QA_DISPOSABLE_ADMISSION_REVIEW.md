@@ -364,3 +364,35 @@ publication wrapper still reads CI environment and trusts a supplied ready
 manifest, although the underlying uploader now refuses. Review direct
 refusal and separate bounded observation contracts before any activation.
 No native authority, action dispatch or publication was executed.
+
+## I2N — direct qualification dispatcher and authority refusal
+
+The direct dispatcher refuses before action parsing, baseline history access,
+subprocess dispatch or mutation. Automatic baseline classification is false.
+The direct qualification runner, release-only runner and seal/promotion
+entry points refuse before policy or workspace acquisition. The publication
+manifest is an explicitly held empty projection, not an artifact identity;
+the wrapper refuses before CI credentials or artifact access, even for an
+empty supplied ready manifest. Previously it could report published with no
+uploads. Python native authority and the Perl CLI refuse before native scope
+parsing and RPC; help remains available. Selected policy context may now fail
+closed rather than report verified authority. No replacement ACL or runner
+has been qualified. Tests exercised local Perl and mocked direct helper I/O.
+
+## I2O — independent evidence workspace paths (initial review)
+
+The standalone fragment reader in `live_rc_evidence_fragment.py` performs
+unbounded tar member enumeration and decompression, accepts old PVE8 scope,
+and does not prove uniqueness of payload names or reject every unexpected
+member. Export hashes files and rereads them without stable identity checks.
+Import may write an earlier file before a later conflict and follows parent
+paths without an authenticated directory scope. Standalone campaign prepare,
+seal, evidence archive building and promotion are independent of the held
+final dispatcher. Promotion still attempts both PVE8 and PVE9 manifests;
+its metadata reader has unbounded tar acquisition. These are source-review
+findings, not executed native acceptance. Review the public entry points,
+separate passive inspection from writes, require bounded canonical records,
+exact candidate and generation, safe destination identity and no partial
+publication; retain historical archives without replay. Do not extend the
+old format or authorize mutation. Reuse the H3 archive and I1/I2 evidence
+contracts where applicable rather than inventing additional release gates.

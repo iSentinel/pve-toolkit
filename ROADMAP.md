@@ -122,6 +122,9 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-I2M (runtime refusal slice): standalone GitLab upload helper and CLI refuse before artifact, credential or network access; no publication authority.
 - [x] Grouped regression against I2L/I2M: 910 Python tests across 112 files, 848 subtests, 99 JavaScript tests; six reproducible DEBs, 288 payload files, six disposable refusal probes, only QA package changed.
 - [ ] Stage 96B-I2N: qualification dispatcher and native authority boundary; initial source review completed. Audit direct internal-action command dispatch, unbounded capture, baseline history writes, standalone authority and publication manifest paths; keep admission held.
+- [x] Stage 96B-I2N (runtime refusal slice): hold direct dispatcher, automatic baseline selection, direct runner and finalization, standalone native authority and publication wrapper; return explicitly held manifest without artifact acquisition. No replacement native ACL or runner.
+- [x] Grouped regression against I2N: 917 Python tests across 113 files, 858 subtests, 99 JavaScript tests; six reproducible DEBs, 288 payload files, six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2O: standalone evidence/workspace mutation and archive acquisition; initial source review completed. Review fragment import/export, campaign prepare/seal, bundle and promotion; scope PVE9 only, bounded acquisition, exact identity and no partial publication. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
 - [ ] Stage 96B-I2E/I2F follow-up: qualify native response provenance, full membership/quorum, actual runner capture/progress/invocation binding and containment on isolated lab; keep mutation bridge and worker execution held.
 
 ## Qualification and delivery

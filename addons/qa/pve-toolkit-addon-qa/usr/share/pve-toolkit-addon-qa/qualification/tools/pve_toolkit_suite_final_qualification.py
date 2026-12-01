@@ -21,7 +21,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from qa_automation_contract import read_policy, digest as automation_digest, typed_next
 from qa_browser_evidence import verify_signed
 
-INTERNAL_ACTION_TIMEOUT = 15 * 60  # Full evidence actions can contain many bounded probes.
 KIT_ROOT = Path(__file__).resolve().parents[1]
 def suite_version() -> str:
     """Return the Suite version embedded in the qualification manifests."""
@@ -513,12 +512,8 @@ def internal_action_command(next_row: dict[str, Any]) -> str | None:
 
 
 def auto_safe_action(next_row: dict[str, Any]) -> bool:
-    """Return whether one host/guest baseline is safe to capture automatically."""
-    if next_row.get("campaign") != "modules":
-        return False
-    command = internal_action_command(next_row) or ""
-    safe_tools = ("live_sriov_qualification.py", "live_timesync_qualification.py")
-    return "--phase baseline" in command and any(name in command for name in safe_tools)
+    """Do not classify legacy actions as automatically executable."""
+    return False
 
 
 def advance_safe_baselines(args: argparse.Namespace, platforms: tuple[str, ...],
@@ -554,41 +549,8 @@ def pending_lifecycle_capture(argv: list[str], result: subprocess.CompletedProce
 
 
 def execute_internal_action(next_row: dict[str, Any]) -> dict[str, Any]:
-    """Execute exactly one read-only/session evidence action without using a shell."""
-    command = internal_action_command(next_row)
-    if not command:
-        raise ValueError("next action requires configuration or a physical lab change before capture")
-    argv = shlex.split(command)
-    allowed = {"python3", "pve-toolkit-qualification-session",
-               "pve-toolkit-qualification-matrix", "pve-toolkit-vnvme-qualify"}
-    if not argv or Path(argv[0]).name not in allowed:
-        raise ValueError(f"refusing unsupported internal action: {command}")
-    if Path(argv[0]).name == "python3" and len(argv) > 1 and argv[1].startswith("tools/"):
-        argv[1] = str(KIT_ROOT / argv[1])
-    sriov_baseline = any(Path(value).name == "live_sriov_qualification.py" for value in argv) and "baseline" in argv
-    if sriov_baseline and "--output" in argv:
-        path = Path(argv[argv.index("--output") + 1])
-        if path.is_file():
-            history = path.parent / "baseline-history"
-            history.mkdir(exist_ok=True)
-            archive = history / (path.stem + "-" + hashlib.sha256(path.read_bytes()).hexdigest() + ".json")
-            if not archive.exists():
-                archive.write_bytes(path.read_bytes())
-    result = subprocess.run(argv, text=True, capture_output=True, check=False, timeout=INTERNAL_ACTION_TIMEOUT)
-    if result.returncode != 0:
-        if sriov_baseline:
-            try:
-                diagnostic = json.loads(result.stdout)
-            except (ValueError, TypeError):
-                diagnostic = {}
-            if diagnostic.get("phase") == "baseline" and diagnostic.get("ok") is False and diagnostic.get("preflight", {}).get("ready") is False:
-                return {"pending": True, "argv": argv, "report": diagnostic}
-        pending = pending_lifecycle_capture(argv, result)
-        if pending:
-            return pending
-        detail = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
-        raise RuntimeError(f"evidence action failed: {detail}")
-    return {"ok": True, "argv": argv, "output": result.stdout.strip()}
+    """Refuse legacy dispatch before interpreting an action or performing I/O."""
+    raise PermissionError("QA action dispatch is held pending qualification")
 
 
 def readiness_recommendation(args: argparse.Namespace, section: str) -> str:
@@ -730,53 +692,20 @@ def authorization_binding_errors(args: argparse.Namespace, digest: str) -> list[
 def publication_manifest(args: argparse.Namespace, paths: dict[str, Path],
                          workspace: dict[str, Any], readiness: dict[str, Any],
                          defects: dict[str, Any]) -> dict[str, Any]:
-    """Build a fail-closed manifest for the exact files eligible for publication."""
-    blockers = list(readiness.get("blockers") or [])
-    records, missing = [], []
-    for path in sorted({item.resolve() for item in args.release_artifact}, key=str):
-        if path.is_file():
-            records.append(artifact_record(path))
-        else:
-            missing.append(str(path))
-    if not records:
-        blockers.append("release artifacts were not supplied with --release-artifact")
-    if missing:
-        blockers.append("release artifacts are missing: " + ", ".join(missing))
-    names = [row["name"] for row in records]
-    if len(names) != len(set(names)):
-        blockers.append("release artifacts contain duplicate basenames")
-    digest = artifact_set_sha256(records)
-    blockers.extend(signature_binding_errors(args, records))
-    blockers.extend(authorization_binding_errors(args, digest))
-    if not defects.get("ok"):
-        blockers.append("field defect gate is blocked")
-    evidence = artifact_record(paths["evidence"]) if paths["evidence"].is_file() else None
+    """Return a held manifest without reading artifacts or historical claims."""
     return {
         "schema": 1, "kind": "pve-toolkit-release-publication-manifest",
-        "suite_version": str(workspace["suite_version"]), "ready": not blockers,
-        "published": False, "blockers": blockers, "evidence": evidence,
-        "artifact_set_sha256": digest, "release_artifacts": records,
+        "suite_version": SUITE_VERSION, "ready": False, "published": False,
+        "blockers": ["Release publication is held pending qualification"],
+        "evidence": None, "artifact_set_sha256": None, "release_artifacts": [],
     }
 
 
 def gitlab_publish(args: argparse.Namespace, manifest: dict[str, Any]) -> dict[str, Any]:
-    """Publish only an authorized, exact manifest when explicitly requested."""
+    """Refuse publication before reading the manifest or CI credentials."""
     if not args.publish_gitlab:
         return {"requested": False, "published": False}
-    if not manifest.get("ready"):
-        raise ValueError("GitLab publication requested while publication manifest is blocked")
-    api = os.environ.get("CI_API_V4_URL")
-    project = os.environ.get("CI_PROJECT_ID")
-    token = os.environ.get("CI_JOB_TOKEN")
-    if not api or not project or not token:
-        raise ValueError("GitLab publication requires CI_API_V4_URL, CI_PROJECT_ID, and CI_JOB_TOKEN")
-    version = str(manifest["suite_version"])
-    uploaded = []
-    for row in manifest.get("release_artifacts") or []:
-        path = Path(str(row["path"]))
-        load_sibling("publish_gitlab_package.py", "pve_toolkit_final_publish").upload(path, api, project, token, args.gitlab_package, version)
-        uploaded.append(path.name)
-    return {"requested": True, "published": True, "uploaded": uploaded}
+    raise PermissionError("GitLab publication is held pending qualification")
 
 
 def blocked_readiness(reason: str) -> dict[str, Any]:
@@ -785,32 +714,8 @@ def blocked_readiness(reason: str) -> dict[str, Any]:
 
 
 def seal_and_promote(args: argparse.Namespace, workspace: dict[str, Any]) -> dict[str, Any]:
-    """Seal evidence, gate defects, promote, and prepare publication after live PASS."""
-    require_current_workspace(args, workspace)
-    paths = artifact_paths(args, str(workspace["suite_version"]))
-    sealed = CAMPAIGN.seal(args.root, paths["evidence"], True)
-    defects = field_defect_gate(args.root)
-    if defects.get("ok"):
-        promoted = PROMOTION.promotion(args.root, paths["evidence"])
-        PREFLIGHT.atomic_write(paths["promotion"], json.dumps(promoted, indent=2, sort_keys=True) + "\n")
-        PREFLIGHT.atomic_write(paths["promotion_md"], PROMOTION.markdown(promoted))
-        readiness = readiness_report(args, paths["promotion"])
-    else:
-        promoted = {"status": "blocked-by-field-defects"}
-        readiness = blocked_readiness("unresolved or invalid field-defect records remain")
-    PREFLIGHT.atomic_write(paths["readiness"], json.dumps(readiness, indent=2, sort_keys=True) + "\n")
-    publication = publication_manifest(args, paths, workspace, readiness, defects)
-    publish = gitlab_publish(args, publication)
-    publication["published"] = bool(publish.get("published"))
-    publication["publish_result"] = publish
-    PREFLIGHT.atomic_write(paths["publication"], json.dumps(publication, indent=2, sort_keys=True) + "\n")
-    return {
-        "sealed": sealed, "defect_gate": defects, "promotion": promoted,
-        "readiness": readiness, "publication": publication,
-        "release_ready": bool(readiness.get("ready")),
-        "external_pending": list(publication.get("blockers") or []),
-        "artifacts": {key: str(value) for key, value in paths.items()},
-    }
+    """Refuse unqualified sealing and promotion before state I/O."""
+    raise PermissionError("QA evidence promotion is held")
 
 
 def readiness_report(args: argparse.Namespace, promotion: Path) -> dict[str, Any]:
@@ -1057,28 +962,8 @@ def finish_report(args: argparse.Namespace, workspace: dict[str, Any],
 
 
 def run_release_only(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
-    """Finalize an already completed live campaign without repeating hardware actions."""
-    workspace = WORKSPACE.load_workspace(args.root)
-    require_current_workspace(args, workspace)
-    acceptance = CAMPAIGN.ACCEPTANCE.acceptance(args.root)
-    if not acceptance.get("ok"):
-        report = {
-            "schema": 2, "kind": "pve-toolkit-final-qualification",
-            "suite_version": workspace.get("suite_version"), "complete": False,
-            "live_pass": False, "release_ready": False,
-            "roadmap_stages": roadmap_stage_state(False),
-            "next": {"operator_instruction": "complete real-hardware qualification first"},
-        }
-        return report, 2
-    finalization = seal_and_promote(args, workspace)
-    report = {
-        "schema": 2, "kind": "pve-toolkit-final-qualification",
-        "suite_version": workspace.get("suite_version"), "complete": True,
-        "live_pass": True, "release_ready": bool(finalization.get("release_ready")),
-        "finalization": finalization,
-        "roadmap_stages": roadmap_stage_state(True, finalization),
-    }
-    return report, 0
+    """Refuse direct release finalization before reading historical evidence."""
+    raise PermissionError("QA release finalization is held")
 
 
 def advance_requested_action(args: argparse.Namespace, platforms: tuple[str, ...],
@@ -1124,53 +1009,8 @@ def automation_guard(args):
 
 
 def run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
-    """Execute every safe qualification check and return one unified verdict."""
-    if getattr(args,"qa_lab_policy",""):
-        policy=read_policy(args.qa_lab_policy,actor=args.qa_actor)
-        if automation_digest(policy)!=args.qa_policy_sha256 or policy["provenance"]["suite_version"]!=SUITE_VERSION:raise ValueError("Automation policy/build changed")
-        if args.auto_select_vms or args.publish_gitlab or args.release_only:raise ValueError("Unattended selection/publication is not authorized")
-        expected=[str(v)+":"+policy["resources"]["timesync_modes"][str(v)] for v in policy["resources"]["timesync_vmids"]]
-        if args.timesync_vm!=expected or str(args.virtual_nvme_vmid or "")!=str(policy["resources"]["virtual_nvme_vmid"] or ""):raise ValueError("Runner VM selection outside approved policy")
-        args._qa_policy=policy
-        from qa_lab_resources import validate_resources, require_authority
-        require_authority(policy,args.qa_actor,subprocess.run)
-        def query(route,params=None):
-            result=subprocess.run(["/usr/bin/pvesh","get",route,"--output-format","json",*(params or [])],capture_output=True,text=True,timeout=8,check=True)
-            return json.loads(result.stdout)
-        validate_resources(query,policy)
-        if args.browser_evidence:args._browser_verification=verify_signed(args.browser_evidence,policy,kind="browser",campaign=args.qa_campaign,round_id=args.qa_round,admitted_at=args.browser_admitted_at or None)
-        if args.qa_operation=='capture-prepared':
-            verify_signed(args.prepared_evidence,policy,kind='prepared',campaign=args.qa_campaign,round_id=args.qa_prior_round,action_id=args.qa_action_id,admitted_at=args.prepared_admitted_at or None)
-        automation_guard(args)
-    os.environ["PVE_TOOLKIT_QA_MODE"] = args.qualification_mode
-    workspace, actions = ensure_workspace(args)
-    progress_update(args, "workspace", 5)
-    automation_guard(args)
-    progress_update(args, "native-storage", 15)
-    ensure_native_storage(args, actions)
-    capture_native_storage_local(args, actions)
-    progress_update(args, "sriov", 26)
-    configure_local_sriov(args, workspace, actions)
-    progress_update(args, "cluster-readiness", 36)
-    capture_cluster_readiness(args, actions)
-    progress_update(args, "evidence-import", 44)
-    import_fragments(args, actions)
-    aggregate_native_storage(args, actions)
-    automation_guard(args)
-    progress_update(args, "module-config", 54)
-    configure_local_modules(args, actions)
-    workspace = WORKSPACE.load_workspace(args.root)
-    progress_update(args, "campaign-prepare", 64)
-    platforms = prepare_campaign(args, actions)
-    state = acceptance_state(args, platforms)
-    automation_guard(args)
-    progress_update(args, "safe-baselines", 74)
-    state = advance_safe_baselines(args, platforms, actions, state)
-    state = advance_requested_action(args, platforms, actions, state)
-    progress_update(args, "evidence-fragment", 88)
-    fragment = export_local_fragment(args, actions)
-    report = report_payload(args, workspace, actions, state, fragment)
-    return finish_report(args, workspace, report)
+    """Refuse direct qualification execution before policy or workspace access."""
+    raise PermissionError("QA qualification execution is held")
 
 
 def main() -> int:
