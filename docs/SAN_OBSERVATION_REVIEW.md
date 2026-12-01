@@ -170,3 +170,23 @@ Next qualification: characterize permitted/denied and partially redacted
 responses with dedicated non-root/token identities on an authorized isolated
 lab. No real inventory GET, user/token creation, ACL edits or hardware actions
 were executed. Preserve native ACL ownership and all HOLD gates.
+
+
+## G6A offline partial visibility and adverse-evidence retention
+
+Expose initial and final endpoint states separately. `not_observed` means only
+that a selected label did not occur in a structurally accepted response;
+`unavailable` does not distinguish ACL refusal, execution failure or timeout.
+All absence, ACL and full inventory visibility claims remain false. The guest
+usage visibility flag is ACL-dependent and unverified even when a guest hint
+is present. A successful native GET does not prove entitlement or completeness.
+
+The initial and final selected local/SAN projections remain redacted. Preserve
+adverse usage, partition and path indicators from either sample; compare
+reported capacities at both samples. The aggregate device-observed and overlap
+flags now reflect either sample, and the advisory kind is unknown if both
+sources reported the label at any observation. No negative usage evidence is
+converted to clearance. Endpoint corroboration remains non-atomic, and an
+intervening event can still go unobserved. No live non-root or token testing.
+Five new offline tests, four new subtests; grouped 741 tests / 427 subtests,
+99 JS. No runtime package changes; previous build/refusal evidence not rerun.

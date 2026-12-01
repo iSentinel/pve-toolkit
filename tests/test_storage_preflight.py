@@ -91,3 +91,48 @@ class StoragePreflightTests(unittest.TestCase):
         self.assertFalse(evidence.native_workflow_available)
         self.assertEqual(request.nodes, (NODE,))
         self.assertFalse(request.shared)
+
+    def test_final_adverse_evidence_is_preserved(self):
+        final = {**SAN, 'used-by-guest': 765432, 'used-by-process': 'private-pid',
+                 'state': 'degraded'}
+        with patch.object(preflight.native, 'read_rows', side_effect=[
+                [], [SAN], [{**LOCAL, 'gpt': 1}], [final]]):
+            result = preflight.preflight(NODE, PATH, 'lvm')
+        self.assert_blocked(result)
+        self.assertFalse(result['observation']['complete'])
+        for reason in ('usage_reported', 'partition_or_gpt_reported',
+                       'san_path_health_not_optimal_or_unknown', 'overlapping_device_labels'):
+            self.assertIn(reason, result['reported_risk_indicators'])
+        self.assertNotIn('765432', json.dumps(result))
+        self.assertNotIn('private-pid', json.dumps(result))
+        evidence = preflight.advisory_evidence(NODE, PATH, result['observation'])
+        self.assertIs(evidence.in_use, True)
+        self.assertIs(evidence.has_signatures, True)
+        self.assertEqual(evidence.kind, 'unknown')
+
+    def test_redaction_on_final_read_does_not_erase_usage(self):
+        with patch.object(preflight.native, 'read_rows', side_effect=[
+                [], [{**SAN, 'used-by-guest': 765432}], [], [SAN]]):
+            result = preflight.preflight(NODE, PATH, 'lvm')
+        self.assert_blocked(result)
+        self.assertIn('usage_reported', result['reported_risk_indicators'])
+        self.assertEqual(result['observation']['final_san']['usage_hints']['used-by-guest'],
+                         'unknown')
+        self.assertNotIn('765432', json.dumps(result))
+
+    def test_final_only_device_not_reported_absent(self):
+        with patch.object(preflight.native, 'read_rows', side_effect=[
+                [], [], [LOCAL], []]):
+            result = preflight.preflight(NODE, PATH, 'lvm')
+        self.assert_blocked(result)
+        self.assertTrue(result['observation']['device_observed'])
+        self.assertNotIn('device_label_not_observed', result['reported_risk_indicators'])
+        self.assertIn('native_observation_incomplete', result['reported_risk_indicators'])
+
+    def test_final_capacity_mismatch_is_adverse(self):
+        with patch.object(preflight.native, 'read_rows', side_effect=[
+                [{**LOCAL, 'size': 4096}], [{**SAN, 'size': 4096}],
+                [{**LOCAL, 'size': 4096}], [{**SAN, 'size': 8192}]]):
+            result = preflight.preflight(NODE, PATH, 'lvm')
+        self.assert_blocked(result)
+        self.assertIn('reported_device_size_mismatch', result['reported_risk_indicators'])

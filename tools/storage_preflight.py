@@ -14,16 +14,9 @@ else:
 STORAGE_TYPES = ('lvm', 'lvmthin', 'ext4', 'xfs', 'zfs')
 
 
-def indicators(observation: dict) -> list[str]:
-    """Collect reasons for caution, never assert a device is safe."""
-    local, san = observation['local'], observation['san']
+def endpoint_indicators(local: dict, san: dict) -> list[str]:
+    """Project adverse evidence from one observation, never infer clearance."""
     reasons = []
-    if not observation['complete']:
-        reasons.append('native_observation_incomplete')
-    if not observation['device_observed']:
-        reasons.append('device_label_not_observed')
-    if observation['overlap']:
-        reasons.append('overlapping_device_labels')
     hints = san.get('usage_hints', {})
     if (local.get('usage') == 'in_use_reported' or local.get('mounted') is True
             or san.get('cached_usage') in ('lvm', 'other')
@@ -42,16 +35,37 @@ def indicators(observation: dict) -> list[str]:
     paths = san.get('path_observation', {})
     if paths.get('state') in ('invalid_response', 'count_mismatch') or paths.get('adverse', 0):
         reasons.append('san_path_list_adverse')
-    if observation.get('reported_size_agreement') == 'mismatch':
-        reasons.append('reported_device_size_mismatch')
     return reasons
+
+
+def indicators(observation: dict) -> list[str]:
+    """Preserve adverse evidence from either endpoint observation."""
+    local, san = observation['local'], observation['san']
+    final_local = observation.get('final_local', local)
+    final_san = observation.get('final_san', san)
+    reasons = []
+    if not observation['complete']:
+        reasons.append('native_observation_incomplete')
+    if not observation['device_observed'] and not any(
+            row['state'] == 'observed' for row in (final_local, final_san)):
+        reasons.append('device_label_not_observed')
+    if observation['overlap'] or final_local['state'] == final_san['state'] == 'observed':
+        reasons.append('overlapping_device_labels')
+    reasons.extend(endpoint_indicators(local, san))
+    reasons.extend(endpoint_indicators(final_local, final_san))
+    if 'mismatch' in (observation.get('reported_size_agreement'),
+                      observation.get('final_reported_size_agreement')):
+        reasons.append('reported_device_size_mismatch')
+    return list(dict.fromkeys(reasons))
 
 
 def advisory_evidence(node: str, path: str, observation: dict) -> planner.DeviceEvidence:
     """Convert only adverse indicators; absence never becomes clear evidence."""
     reasons = indicators(observation)
-    local = observation['local']['state'] == 'observed'
-    san = observation['san']['state'] == 'observed'
+    local = any(row['state'] == 'observed' for row in (
+        observation['local'], observation.get('final_local', observation['local'])))
+    san = any(row['state'] == 'observed' for row in (
+        observation['san'], observation.get('final_san', observation['san'])))
     kind = 'local' if local and not san else 'san' if san and not local else 'unknown'
     return planner.DeviceEvidence(
         identity=path, kind=kind, visible_nodes=(node,) if local or san else (),

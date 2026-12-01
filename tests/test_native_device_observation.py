@@ -175,3 +175,22 @@ class NativeDeviceObservationTests(unittest.TestCase):
             report = device.observe('pve01', PATH)
         self.assertFalse(report['complete'])
         self.assertEqual(report['stability']['san'], 'changed')
+
+    def test_visibility_does_not_assert_absence_or_acl(self):
+        for local, san, initial, expected in (
+                (None, [SAN], 'unavailable', 'observed'),
+                ([], [], 'not_observed', 'not_observed'),
+                ([LOCAL], [SAN], 'observed', 'observed'),
+                ([LOCAL, LOCAL], [], 'invalid_response', 'not_observed')):
+            with self.subTest(initial=initial, expected=expected), patch.object(
+                    device, 'read_rows', side_effect=[local, san] * 2):
+                report = device.observe('pve01', PATH)
+                visibility = report['visibility']
+                self.assertFalse(visibility['acl_verified'])
+                self.assertFalse(visibility['inventory_visibility_verified'])
+                self.assertEqual(visibility['guest_usage_visibility'],
+                                 'acl_dependent_unverified')
+                for section, state in (('local', initial), ('san', expected)):
+                    self.assertEqual(visibility['endpoints'][section], {
+                        'initial': state, 'final': state, 'absence_verified': False})
+                self.assertFalse(report['apply_allowed'])

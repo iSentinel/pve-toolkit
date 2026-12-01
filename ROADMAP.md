@@ -58,8 +58,11 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Repeat grouped regression against G3/G4: 726 Python tests, 418 subtests, 99 JavaScript tests; six reproducible packages and six disposable refusal probes.
 - [x] Stage 96B-G5 (offline slice): corroborate selected local/SAN records and local children within a shared 45-second budget; compare reported positive capacities, classify redacted per-path/checker/ANA evidence, reject duplicate path labels and inconsistent counts. Preserve every non-authority flag.
 - [x] Repeat grouped regression against G5: 736 Python tests, 423 subtests, 99 JavaScript tests. Runtime trees unchanged; package build/refusal evidence carried from G3/G4, not rerun.
+- [x] Stage 96B-G6A (offline slice): expose endpoint visibility without inferring absence or ACL clearance; preserve positive/adverse usage, partition, capacity and path evidence from initial and final projections. Five new tests and four subtests.
+- [x] Repeat grouped regression against G6A: 741 Python tests, 427 subtests, 99 JavaScript tests. Runtime trees unchanged; package evidence remains historical.
 - [ ] Stage 96B-G6: qualify native ACL and partial observations. Installed PVE 9.3.1 source review confirms distinct local/SAN permission checks and VM.Audit-dependent guest ID redaction. No non-root test or actual SAN GET executed. See docs/SAN_OBSERVATION_REVIEW.md.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.
+- [ ] Stage 96B-H1: review held Core integration rollback; validate exact path allowlist, original and candidate byte identities, stable file observations and reject foreign changes. Initial source review only; see docs/INTEGRATION_ROLLBACK_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.

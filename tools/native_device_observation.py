@@ -240,6 +240,19 @@ def size_agreement(local: list[dict] | None, san: list[dict] | None, path: str) 
     return 'matching_report' if sizes[0] == sizes[1] else 'mismatch'
 
 
+def visibility_report(first: dict, final: dict, path: str) -> dict:
+    """Describe response scope without inferring ACL or actual absence."""
+    result = {}
+    for section in ('local', 'san'):
+        initial, _ = find_row(first[section], path)
+        repeated, _ = find_row(final[section], path)
+        result[section] = {'initial': initial, 'final': repeated,
+                           'absence_verified': False}
+    return {'endpoints': result, 'acl_verified': False,
+            'inventory_visibility_verified': False,
+            'guest_usage_visibility': 'acl_dependent_unverified'}
+
+
 def observe(node: str, path: str) -> dict:
     """Corroborate independent endpoint observations; grant no authority."""
     if not isinstance(node, str) or not NODE.fullmatch(node) or not valid_device(path):
@@ -257,12 +270,20 @@ def observe(node: str, path: str) -> dict:
     complete = (not expired and set(stability.values()) == {'corroborated'}
                 and size != 'mismatch' and san.get('path_count_state') != 'inconsistent'
                 and paths not in ('invalid_response', 'count_mismatch'))
-    states = {local['state'], san['state']}
+    final_local = local_observation(final['local'], path)
+    final_san = san_observation(final['san'], path)
+    states = {row['state'] for row in (local, san, final_local, final_san)}
+    overlap = any(a['state'] == b['state'] == 'observed'
+                  for a, b in ((local, san), (final_local, final_san)))
     return {'node': node, 'observed_at_utc': datetime.now(timezone.utc).isoformat(),
             'complete': complete, 'device_observed': 'observed' in states,
-            'overlap': local['state'] == san['state'] == 'observed',
+            'overlap': overlap,
             'stability': stability, 'deadline_exceeded': expired,
-            'reported_size_agreement': size, 'local': local, 'san': san,
+            'reported_size_agreement': size,
+            'final_reported_size_agreement': size_agreement(final['local'], final['san'], path),
+            'local': local, 'san': san,
+            'final_local': final_local, 'final_san': final_san,
+            'visibility': visibility_report(first, final, path),
             'identity_verified': False, 'signatures_clear_verified': False,
             'ownership_verified': False, 'exclusive_access_verified': False,
             'live_preflight_verified': False, 'apply_allowed': False}
