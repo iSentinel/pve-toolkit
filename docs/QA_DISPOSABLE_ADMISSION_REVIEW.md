@@ -257,3 +257,42 @@ receipt and reset evidence. Review a single coherent status projection and a
 strict refusal boundary for unqualified removal. The package lifecycle HOLD
 remains in force; no actual removal, upgrade, purge or workspace cleanup was
 executed. Legacy direct launch and helper paths remain separately unqualified.
+
+## I2I/I2J — aggregate observation and direct mutation refusal
+
+The installed QA status now projects active qualification, active archive and
+latest qualification from one validated, ordered local retained scan. It keeps
+legacy representative fields but also exposes record count, per-kind active
+claim counts and a multiple-active-claims indicator; all lifecycle claims are
+unverified and removal remains held even for an empty or terminal census.
+Compatibility and shared admission are separate observations, not an atomic
+cluster snapshot. A malformed local scan still fails the entire request.
+
+Both local removal-check and cluster removal_guard refuse unconditionally before
+reading shared receipts, probing the network, creating locks or accessing a
+workspace. This agrees with the pre-existing package lifecycle HOLD. No package
+upgrade/removal is qualified by this change.
+
+I2J replaces the remaining direct QA support launch/reservation/registration,
+archive admission, runner binding, process signalling, writable lock, generic
+publication, cluster summary publication and legacy log write/rotation bodies
+with explicit refusal before I/O. Direct shared admission start/reset also
+refuse before probes or writes, independently of compatibility and the held
+native bridge. These are intentionally disabled legacy helpers, not functional
+replacements. Existing logs and retained state are not modified. Other tools
+and native adapters are not certified by this slice. Tests used mocked I/O and
+existing disposable retained-state fixtures; no native or production jobs ran.
+
+## I2K — shared receipt and compatibility acquisition (initial review)
+
+The shared receipt reader uses a bounded but path-based maintenance-state read,
+with no stable file identity or strict duplicate-key rejection. Its existing
+format/campaign checks are not a complete receipt schema. pmxcfs permission and
+inode semantics need their own qualification; do not copy local 0700/0600 rules
+without verifying the native filesystem contract. Archive request polling also
+reads a separate legacy receipt without a unified stable observation. The
+compatibility path still uses unbounded package/manager command capture,
+manifest reads and payload traversal/hashing. Automation capabilities performs
+independent active scans. Review these as separate bounded observation contracts;
+no provenance, receipt authenticity, quorum, lifecycle or cleanup authority is
+established here.

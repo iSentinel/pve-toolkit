@@ -1,20 +1,20 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I2G/I2H
+# PVE Toolkit 0.1.0 — private Stage 96B-I2I/I2J
 
-Base `6fa82ab`; archive and bundle SHA-256, Git fsck PASS. Restored from
-bundle because the prior working directory was incomplete.
-I2G: bounded installed QA retained reads and scans, strict critical schema,
-private descriptors and repeated metadata/namespace checks. No partial scan
-or unverified PID can authorize lifecycle changes. I2H: hold persistence,
-stale repair, cancellation, terminal publication and reset; pruning is a
-no-op and maintenance is read-only. No functional replacement runner.
+Base `43b666e`; archive and bundle SHA-256 and Git fsck PASS. Restored from
+bundle because the previous folder held only partial documentation.
+I2I: one complete local job scan feeds active/archive/latest and claim counts;
+local and cluster removal refuse before I/O. I2J: direct legacy start/reset,
+reservation, worker launch/registration, archive admission, signalling, writable
+locks and publication/log helpers refuse before I/O. No functional replacement.
 
-Full grouped regression: 889 Python tests / 810 subtests across 109 files;
+Full grouped regression: 895 Python tests / 828 subtests across 110 files;
 99 JavaScript tests. Six reproducible DEBs, 287 payload files, zero collisions,
 six disposable refusal probes; matching hashes in all reports. Only QA DEB
 changed. Structural audit PASS. No native calls, host or GitHub mutation.
 
-Next I2I: single coherent status scan and explicit held removal guard; current
-removal path opens writable locks and trusts terminal claims. No historical
-cleanup authorization. Actual job authenticity, invocation/containment,
-native ACL, quorum, and full membership remain open. See
+Next I2K: shared receipt/pmxcfs semantics, archive request polling, bounded
+compatibility metadata and payload provenance, automation capability status.
+Initial source review completed. Local observation is not atomic with shared
+admission or compatibility. Actual receipt authenticity, invocation/containment,
+native ACL, quorum and full membership remain open. See
 `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. Live and release remain HOLD.

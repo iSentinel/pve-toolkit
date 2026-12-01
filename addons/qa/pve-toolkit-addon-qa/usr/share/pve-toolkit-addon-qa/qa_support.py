@@ -5,19 +5,16 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import signal
 import socket
 import stat
 import subprocess
 import sys
 import time
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -39,7 +36,6 @@ MAX_JOB_ENTRIES = 128
 JOB_SCAN_SECONDS = 2
 MAX_JOB_RUNTIME = 2 * 60 * 60
 START_GRACE = 30
-LOCK_DEPTH = 0
 ACTIVE_STATES = {"queued", "running", "starting"}
 TERMINAL_STATES = {"done", "error", "cancelled", "deferred"}
 ARCHIVE_KIND = "cluster-archive"
@@ -61,47 +57,13 @@ def now() -> str:
 
 
 def atomic_write(path: Path, data: dict) -> None:
-    """Atomically persist one private JSON state file."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    with temp.open("w", encoding="utf-8") as handle:
-        handle.write(json.dumps(data, indent=2, sort_keys=True) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.chmod(temp, 0o600)
-    os.replace(temp, path)
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(directory)
-    finally:
-        os.close(directory)
+    """Refuse unqualified legacy publication before file I/O."""
+    raise RuntimeError("QA legacy publication is held")
 
 
-@contextmanager
 def job_lock():
-    """Serialize qualification job lifecycle changes on this node."""
-    global LOCK_DEPTH
-    if LOCK_DEPTH:
-        yield
-        return
-    STATE_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with LOCK_FILE.open("a+", encoding="utf-8") as handle:
-        os.chmod(LOCK_FILE, 0o600)
-        deadline = time.monotonic() + 8
-        while True:
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise RuntimeError("QA state is busy; retry the request") from None
-                time.sleep(0.05)
-        LOCK_DEPTH += 1
-        try:
-            yield
-        finally:
-            LOCK_DEPTH -= 1
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    """Refuse unqualified legacy writable lock acquisition."""
+    raise RuntimeError("QA writable job lock is held")
 
 
 def job_path(job: str) -> Path:
@@ -238,25 +200,13 @@ def persist_job(state: dict) -> None:
 
 
 def log_event(action: str, message: str, **fields: object) -> None:
-    """Append one bounded JSONL qualification event."""
-    STATE_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-    event = {"timestamp": now(), "action": action, "message": message, **fields}
-    try:
-        with LOG_FILE.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(event, sort_keys=True) + "\n")
-        os.chmod(LOG_FILE, 0o600)
-        rotate_log()
-    except OSError:
-        pass
+    """Refuse unqualified legacy log publication."""
+    raise RuntimeError("QA legacy log publication is held")
 
 
 def rotate_log() -> None:
-    """Bound the package-owned JSONL log without external rotation state."""
-    if not LOG_FILE.is_file() or LOG_FILE.stat().st_size <= 2 * 1024 * 1024:
-        return
-    data = LOG_FILE.read_bytes()[-1024 * 1024:]
-    LOG_FILE.write_bytes(data.partition(b"\n")[2])
-    os.chmod(LOG_FILE, 0o600)
+    """Preserve existing logs until retention authority is qualified."""
+    raise RuntimeError("QA legacy log rotation is held")
 
 
 def _scan_jobs() -> list[dict]:
@@ -339,28 +289,13 @@ def process_matches(state: dict, prefix: str = "") -> bool:
 
 
 def terminate_process_group(state: dict, prefix: str = "") -> bool:
-    """Terminate only a process group whose immutable identity still matches."""
-    if not process_matches(state, prefix):
-        return False
-    try:
-        os.killpg(int(state[f"{prefix}pid"]), signal.SIGTERM)
-    except OSError:
-        return False
-    deadline = time.monotonic() + 3
-    while process_matches(state, prefix) and time.monotonic() < deadline:
-        time.sleep(0.05)
-    if process_matches(state, prefix):
-        try:
-            os.killpg(int(state[f"{prefix}pid"]), signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    return True
+    """Refuse unqualified process-group signalling."""
+    raise RuntimeError("QA process signalling is held")
 
 
 def terminate_job_processes(state: dict) -> None:
-    """Terminate the qualification runner first, then its detached controller."""
-    terminate_process_group(state, "runner_")
-    terminate_process_group(state)
+    """Refuse unqualified termination before process observation."""
+    raise RuntimeError("QA process signalling is held")
 
 def job_age(state: dict) -> float:
     """Return seconds since the job started or was created."""
@@ -401,14 +336,10 @@ def active_archive_job() -> dict | None:
 
 
 def active_kind(kind: str, repair: bool = True) -> dict | None:
-    """Never omit an active record or repair it during observation."""
+    """Return the first observed active claim without repair."""
     if kind not in (QUALIFICATION_KIND, ARCHIVE_KIND):
         raise ValueError("Invalid QA job kind")
-    for row in _scan_jobs():
-        if (row.get("kind", QUALIFICATION_KIND) == kind
-                and row["status"] in ACTIVE_STATES):
-            return dict(row, lifecycle_verified=False)
-    return None
+    return _first_active(_scan_jobs(), kind)
 
 
 def refresh_job(job: str) -> dict:
@@ -434,31 +365,13 @@ def initial_state(job: str, campaign: str, advance: bool, browser: bool, note: s
 
 
 def launch_worker(job: str) -> subprocess.Popen:
-    """Launch the package-owned detached worker process."""
-    command = [sys.executable, __file__, "worker", "--job", job]
-    return subprocess.Popen(
-        command,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        close_fds=True,
-    )
+    """Refuse detached legacy worker launch before process I/O."""
+    raise RuntimeError("QA worker launch is held")
 
 
 def register_worker(state: dict, proc: subprocess.Popen) -> dict:
-    """Bind one new job to an immutable Linux process identity."""
-    identity = worker_identity(proc.pid)
-    if not identity["pid_start_ticks"] or not identity["boot_id"]:
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except OSError:
-            pass
-        raise RuntimeError("unable to record detached job worker identity")
-    state.update(identity)
-    state.update({"status": "running", "phase": "starting", "progress": 2})
-    persist_job(state)
-    return state
+    """Refuse unqualified worker registration without modifying inputs."""
+    raise RuntimeError("QA worker registration is held")
 
 
 def reset_campaign(confirmation: str) -> dict:
@@ -486,83 +399,13 @@ def automation_authorize(policy_id,actor):
 
 
 def reserve_start(job,campaign,admission_round,meta,coordinator,automation=None):
-    """Pessimistic terminal receipt before authorization/probes, never a worker intent."""
-    if not JOB_RE.fullmatch(job):raise ValueError("Invalid reservation")
-    with job_lock():
-        JOB_ROOT.mkdir(parents=True,exist_ok=True,mode=0o700)
-        if active_job() or job_path(job).exists():raise RuntimeError("Existing worker/reservation blocks launch")
-        state=initial_state(job,campaign,False,False,"")
-        state.update(status="error",phase="prewrite-refused",progress=100,prewrite_refused=True,
-                     admission_round=admission_round,compatibility=meta,coordinator=coordinator,
-                     role="coordinator" if socket.gethostname().split(".")[0]==coordinator else "observer",
-                     error="Launch did not reach worker spawn; inspect retained refusal and reset campaign")
-        if automation:state["automation"]=automation
-        persist_job(state)
+    """Refuse unqualified reservation before any writable lock."""
+    raise RuntimeError("QA launch reservation is held")
 
 
 def start(campaign: str, advance: bool, browser_confirmed: bool, browser_note: str, *, job_id: str = "", admission_round: str = "", lab_policy: str = "", browser_evidence: str = "", actor: str = "root@pam", prepared_evidence: str = "") -> dict:
-    """Start one serialized qualification job and reject duplicate active runs."""
-    meta = require_compatible()
-    context=automation_authorize(lab_policy,actor) if lab_policy else None
-    if browser_evidence and not context:raise ValueError("Browser evidence requires an approved lab policy")
-    coordinator = coordinator_node()
-    local = socket.gethostname().split(".")[0]
-    role = "coordinator" if local == coordinator else "observer"
-    if role == "observer" and advance:
-        raise ValueError("observer cannot advance the qualification state machine")
-    campaign = campaign or uuid.uuid4().hex
-    if not CAMPAIGN_RE.fullmatch(campaign):
-        raise ValueError("invalid campaign id")
-    with job_lock():
-        JOB_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-        prune_jobs()
-        active = active_job()
-        if active:
-            raise RuntimeError(f"qualification job already active: {active.get('job')}")
-        previous = latest()
-        if previous.get("campaign_reset"):
-            previous = {}
-        if previous.get("campaign_id") and previous["campaign_id"] != campaign:
-            raise RuntimeError("A retained campaign owns this workspace; continue it or explicitly archive/reset the workspace first")
-        if advance and not previous.get("campaign_id"):
-            raise RuntimeError("No retained campaign to continue")
-        job = job_id or uuid.uuid4().hex
-        if not JOB_RE.fullmatch(job):raise ValueError("Invalid reserved job")
-        if job_path(job).exists():
-            reserved=read_job(job)
-            if reserved.get("prewrite_refused") is not True or reserved.get("campaign_id")!=campaign or reserved.get("admission_round")!=admission_round:
-                raise ValueError("Invalid or already retained reserved job")
-        state = initial_state(job, campaign, advance, browser_confirmed, browser_note)
-        if admission_round:
-            state["admission_round"] = admission_round
-        state.update({"compatibility": meta, "role": role, "coordinator": coordinator})
-        if context:
-            import qa_admission
-            admitted=qa_admission.retained()
-            if admitted.get('campaign')!=campaign or admitted.get('round')!=admission_round or not admitted.get('control'):raise ValueError("Node-side automation admission is missing")
-            state['automation_control']=admitted['control']
-            state["automation"]={"policy_id":lab_policy,"policy_sha256":context["policy_sha256"],"actor":actor,"browser_evidence":browser_evidence,"prepared_evidence":prepared_evidence,"observed_resources":context["observed_resources"]}
-            if browser_evidence:
-                from qa_browser_evidence import verify_signed
-                state["automation"]["browser_verification"]=verify_signed(browser_evidence,context["policy"],kind="browser",campaign=campaign,round_id=admission_round)
-        persist_job(state)
-        try:
-            state = register_worker(state, launch_worker(job))
-        except Exception as exc:
-            close_stale_job(state, f"unable to launch qualification worker: {exc}")
-            raise
-    log_event(
-        "job.start",
-        "Qualification job started",
-        job=job,
-        advance=bool(advance),
-        browser_confirmed=bool(browser_confirmed),
-        pid=state["pid"],
-        automation_actor=actor if context else "root@pam",
-        lab_policy=lab_policy,
-        campaign_id=campaign,
-    )
-    return state
+    """Refuse unqualified direct launch before any probe or write."""
+    raise RuntimeError("QA direct launch is held")
 
 
 def support_bundle(node: str) -> dict:
@@ -622,12 +465,8 @@ def sync_runner_progress(state: dict) -> None:
 
 
 def bind_runner(state: dict, proc: subprocess.Popen) -> None:
-    """Record immutable identity for the nested final qualification runner."""
-    identity = worker_identity(proc.pid)
-    state["runner_pid"] = identity["pid"]
-    state["runner_pid_start_ticks"] = identity["pid_start_ticks"]
-    state["runner_boot_id"] = identity["boot_id"]
-    persist_job(state)
+    """Refuse unqualified runner binding without modifying inputs."""
+    raise RuntimeError("QA runner binding is held")
 
 
 def runner_result(proc: subprocess.Popen, out, err,
@@ -658,10 +497,7 @@ def cancel(job: str) -> dict:
 
 def latest() -> dict:
     """Return the latest validated record or stable observed absence."""
-    for row in _scan_jobs():
-        if row.get("kind", QUALIFICATION_KIND) == QUALIFICATION_KIND:
-            return dict(row, lifecycle_verified=False)
-    return {"ok": False, "error": "no qualification job has been run"}
+    return _latest_qualification(_scan_jobs())
 
 
 def sha256(path: Path) -> str:
@@ -1003,17 +839,8 @@ def members_sha256(members: list[dict]) -> str:
 
 
 def write_cluster_summary(members: list[dict], meta: dict) -> Path:
-    """Persist coordinator-side server-verified qualification provenance."""
-    summary = {
-        "schema": 2, "kind": "pve-toolkit-pve-qa-cluster-summary",
-        "created_utc": now(), "coordinator": socket.gethostname().split(".")[0],
-        "campaign_id": members[0]["campaign_id"],
-        "members_sha256": members_sha256(members),
-        "compatibility": meta, "members": members,
-    }
-    path = STATE_ROOT / "cluster-qualification-last.json"
-    atomic_write(path, summary)
-    return path
+    """Refuse unqualified cluster summary publication."""
+    raise RuntimeError("QA cluster summary publication is held")
 
 
 def build_cluster_archive(members_json: str) -> dict:
@@ -1022,56 +849,13 @@ def build_cluster_archive(members_json: str) -> dict:
 
 
 def launch_archive_worker(job: str) -> subprocess.Popen:
-    """Launch one detached cluster-archive worker."""
-    command = [sys.executable, __file__, "cluster-archive-worker", "--job", job]
-    return subprocess.Popen(
-        command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
-    )
+    """Refuse detached legacy archive worker launch."""
+    raise RuntimeError("QA archive worker launch is held")
 
 
 def start_cluster_archive(members_json: str, request_id: str = "", actor: str = "root@pam") -> dict:
-    """Queue cluster consolidation, or defer it while a node is offline."""
-    if request_id and not JOB_RE.fullmatch(request_id):raise ValueError("Invalid archive request ID")
-    meta=require_compatible()
-    coordinator = coordinator_node()
-    if socket.gethostname().split(".")[0] != coordinator:
-        raise RuntimeError(f"cluster archive must be started on coordinator {coordinator}")
-    readiness = archive_readiness()
-    if not readiness["ready"]:
-        log_event("archive.defer", readiness["reason"], missing=readiness["missing_nodes"])
-        return {"ok": True, "status": "deferred", "deferred": True, **readiness}
-    requested = json.loads(members_json)
-    if not isinstance(requested, list) or not requested:
-        raise ValueError("QA cluster members must be a non-empty list")
-    with job_lock():
-        JOB_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-        prune_jobs()
-        fingerprint=hashlib.sha256(json.dumps(requested,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-        receipt=STATE_ROOT/"archive-requests"/(request_id+".json") if request_id else None
-        if receipt:
-            if not JOB_RE.fullmatch(request_id):raise ValueError("Invalid archive request ID")
-            if receipt.exists():
-                previous=automation_tools().secure_json(receipt)
-                if previous.get("members_sha256")!=fingerprint:raise ValueError("Archive request scope changed")
-                result=read_job(previous["job"])
-                if result.get("kind")!=ARCHIVE_KIND or result.get("request_id")!=request_id:raise ValueError("Archive request outcome unknown; never replay")
-                return result
-        active = active_archive_job()
-        if active:
-            raise RuntimeError(f"cluster archive job already active: {active.get('job')}")
-        job = uuid.uuid4().hex
-        state = {
-            "ok": True, "kind": ARCHIVE_KIND, "job": job, "status": "queued",
-            "phase": "queued", "progress": 0, "created_utc": now(),
-            "members_json": members_json,
-            "request_id":request_id,"request_members_sha256":fingerprint,"compatibility":meta,"actor":actor,
-        }
-        if receipt:atomic_write(receipt,{"request_id":request_id,"job":job,"members_sha256":fingerprint,"phase":"RESERVED"})
-        persist_job(state)
-        state = register_worker(state, launch_archive_worker(job))
-    log_event("archive.start", "Cluster archive job started", job=job)
-    return state
+    """Refuse unqualified archive admission before any probe or write."""
+    raise RuntimeError("QA archive admission is held")
 
 
 def archive_request_status(request_id):
@@ -1094,20 +878,8 @@ def maintenance() -> dict:
 
 
 def removal_check() -> dict:
-    """Fail closed on active jobs, orphan runners or a locked workspace."""
-    import qa_admission
-    qa_admission.removal_guard(sys.modules[__name__])
-    maintenance()
-    with job_lock():
-        if active_kind(QUALIFICATION_KIND, False) or active_kind(ARCHIVE_KIND, False):
-            raise RuntimeError("QA jobs are active; cancel and wait before upgrade/removal")
-        if WORKSPACE.exists():
-            with (WORKSPACE / ".runner.lock").open("a+") as handle:
-                try:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError as exc:
-                    raise RuntimeError("Qualification workspace is still in use") from exc
-    return {"ok": True}
+    """Refuse unqualified removal without opening locks or retained files."""
+    raise RuntimeError("QA package removal and upgrade are held")
 
 
 def coordinator_node() -> str:
@@ -1115,14 +887,48 @@ def coordinator_node() -> str:
     return cluster_node_state()["configured"][0]
 
 
+def _first_active(rows: list[dict], kind: str) -> dict | None:
+    """Select a representative active claim from one ordered observation."""
+    for row in rows:
+        if (row.get("kind", QUALIFICATION_KIND) == kind
+                and row["status"] in ACTIVE_STATES):
+            return dict(row, lifecycle_verified=False)
+    return None
+
+
+def _latest_qualification(rows: list[dict]) -> dict:
+    """Project the newest observed qualification claim, not authenticated state."""
+    for row in rows:
+        if row.get("kind", QUALIFICATION_KIND) == QUALIFICATION_KIND:
+            return dict(row, lifecycle_verified=False)
+    return {"ok": False, "error": "no qualification job has been run",
+            "lifecycle_verified": False}
+
+
+def _project_job_status(rows: list[dict]) -> dict:
+    """Derive all local fields from the same validated retained census."""
+    counts = {QUALIFICATION_KIND: 0, ARCHIVE_KIND: 0}
+    for row in rows:
+        if row["status"] in ACTIVE_STATES:
+            counts[row.get("kind", QUALIFICATION_KIND)] += 1
+    return {
+        "active": _first_active(rows, QUALIFICATION_KIND),
+        "archive_active": _first_active(rows, ARCHIVE_KIND),
+        "latest": _latest_qualification(rows),
+        "retained_job_count": len(rows),
+        "active_claim_counts": counts,
+        "multiple_active_claims": sum(counts.values()) > 1,
+        "lifecycle_verified": False,
+        "removal_held": True,
+    }
+
+
 def status() -> dict:
-    """Return bounded module availability, compatibility, and latest job state."""
-    current = active_kind(QUALIFICATION_KIND, repair=False)
-    archive_current = active_kind(ARCHIVE_KIND, repair=False)
-    newest = latest()
+    """Project one validated local job observation; do not infer release authority."""
     meta = compatibility()
     import qa_admission
     admission = qa_admission.retained()
+    rows = _scan_jobs()
     return {
         "admission": admission,
         "ok": True,
@@ -1130,9 +936,7 @@ def status() -> dict:
         "package": QA_PACKAGE,
         "version": meta.get("package_version") or "unknown",
         "compatibility": meta,
-        "active": current,
-        "archive_active": archive_current,
-        "latest": newest,
+        **_project_job_status(rows),
     }
 
 
@@ -1196,7 +1000,7 @@ def parser() -> argparse.ArgumentParser:
     authorizep=sub.add_parser("automation-authorize",help="Validate exact policy/actor and disposable resources without mutations")
     authorizep.add_argument("--policy",required=True);authorizep.add_argument("--actor",required=True)
     sub.add_parser("maintenance", help="Repair stale jobs with identity checks")
-    sub.add_parser("removal-check", help="Refuse removal while the workspace is in use")
+    sub.add_parser("removal-check", help="Refuse unqualified package removal or upgrade")
     reset = sub.add_parser('reset-campaign', help='Archive an inactive campaign and retain its evidence')
     reset.add_argument('--confirmation', required=True)
     return root

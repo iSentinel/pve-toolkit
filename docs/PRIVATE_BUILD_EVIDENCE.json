@@ -32,8 +32,8 @@
     },
     {
       "package": "pve-toolkit-addon-qa",
-      "sha256": "92dcbedb724fda5ec40f37da08aad081ed26b2f83c1c1cbef63dd63cae75ac13",
-      "bytes": 88880,
+      "sha256": "5f32c1309f8e952da7aef524e5e2cc654ae6b4e5d1b9cc0c13f95f7cafaefc17",
+      "bytes": 85548,
       "reproducible": true
     }
   ],
