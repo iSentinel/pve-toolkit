@@ -70,6 +70,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-H2B (offline slice): verify same DEB control identity, restricted bounded ar/tar layout and unique regular pinned anchor member; real synthetic dpkg-deb xz/gzip fixtures; no extraction or authority.
 - [x] Repeat full grouped regression against H2A/H2B: 768 Python tests across 96 files, 491 subtests, 99 JavaScript tests; runtime trees unchanged.
 - [ ] Stage 96B-H2: independently qualify actual upstream key/time trust, InRelease, index acquisition, installed anchor identity and repository/package format compatibility. Historical APT cache and synthetic signatures are not live provenance evidence.
+- [x] Stage 96B-H3A (offline slice): bounded summary-only gzip/USTAR codec, exact canonical manifest, pinned archive SHA-256, three fixed structured sections and no extraction or authority.
+- [x] Stage 96B-H3B (offline slice): compare pinned generation/name/digest and two supplied private regular-file identity claims; all outcomes held, no historical discovery or cleanup.
+- [x] Grouped regression against H3A/H3B: 783 Python tests across 98 files, 541 subtests, 99 JavaScript tests; targeted rerun after style cleanup 17 tests / 57 subtests; runtime trees unchanged.
+- [ ] Stage 96B-H3C: bounded support job lifecycle and cancellation contract. Initial review identifies unbounded state reads, non-create-only publication, missing retained claim, and unconditional cancellation marker removal.
 - [ ] Stage 96B-H3: narrow support archive manifest, allowlisted summaries, aggregate bounds, retention ownership and no automatic historical cleanup. Initial source review completed; see docs/SUPPORT_ARCHIVE_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.

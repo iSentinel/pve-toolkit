@@ -36,3 +36,40 @@ collection authority. Review actual collection, consent, per-source redaction,
 node identity, ACL, retention and containment separately on an authorized lab.
 The existing runtime support CLI stays HOLD. No host command, support archive
 collection, historical-file deletion or live qualification was performed here.
+
+## H3A/H3B offline contract
+
+`tools/support_archive_contract.py` defines a deliberately incompatible
+summary-only v1 format: a canonical manifest and three fixed JSON summaries
+(inventory counts, module states and held/adverse/unknown check states). Each
+member is limited to 4 KiB; compressed and decoded bytes to 32 KiB each. The
+codec accepts a single gzip member with fixed Linux header, no optional metadata,
+and exact regular-file USTAR headers and padding. It checks a supplied archive
+SHA-256 and recomputes the manifest. No archive extraction or file I/O occurs.
+The builder uses supplied synthetic values only. General gzip/tar formats and
+historical support bundles are intentionally unsupported. The format constrains
+fields, not the authenticity or sensitivity of supplied aggregate counts, and is
+not a proof against covert encoding in compressed data.
+
+`tools/support_retention_contract.py` compares explicitly pinned generation,
+filename and SHA-256 against two supplied root-owned 0600 regular-file metadata
+claims. Matching bytes and identity return `match-held`; malformed, changed,
+foreign and invalid evidence stays held. There is no discovery, deletion,
+collection, publication, download or transfer authority. Observations are
+supplied claims, not live filesystem readback; no CAS, durable retention receipt,
+trusted clock, ACL or ownership authentication has been qualified.
+
+## H3C initial worker lifecycle review
+
+Dormant `_write_job()` uses a predictable temporary pathname and unconditional
+replacement; `bundle_job_status()` accepts arbitrary dictionaries from an
+unbounded pathname read. `_active_job()` may rewrite historical state while
+scanning, `start_bundle_job()` does not reserve under an admission lock, and
+`run_bundle_worker()` does not corroborate a retained claim before terminal
+publication. `cancel_bundle_job()` writes by pathname and worker `finally`
+unconditionally unlinks the cancellation marker. Next: design a bounded exact
+job/caller/node/generation contract, create-only reservation, retained identity
+and conservative cancellation evidence. A real collector requires independently
+reviewed per-source projection, consent, ACL and contained execution; do not
+reuse the legacy collector or silently migrate historical archives. No H3C
+runtime change or host operation was performed.
