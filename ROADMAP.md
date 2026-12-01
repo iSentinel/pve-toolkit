@@ -66,7 +66,11 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-H1A (offline slice): exact four-anchor bounded canonical rollback manifest, pinned digest and supplied backup/candidate byte checks, repeated file identity claims, held classifications only.
 - [x] Stage 96B-H1B (offline slice): restricted exact UI insertion review, unique bootstrap reference and ordered marker pair; reject drift without granting ownership or mutation.
 - [x] Repeat full grouped regression against H1A/H1B: 757 Python tests across 95 files, 466 subtests, 99 JavaScript tests; runtime trees unchanged, historical package evidence not rerun.
-- [ ] Stage 96B-H2: bind authenticated pristine package provenance and exact regular anchor member to a separately trusted release/index and package digest. Historical APT cache observation is not fresh authenticity evidence. Initial review only.
+- [x] Stage 96B-H2A (offline slice): verify a detached Release signature using pinned keyring and signing fingerprint, explicit repository/time scope, signed index digest and exact package digest; no independent trust or live authenticity claim.
+- [x] Stage 96B-H2B (offline slice): verify same DEB control identity, restricted bounded ar/tar layout and unique regular pinned anchor member; real synthetic dpkg-deb xz/gzip fixtures; no extraction or authority.
+- [x] Repeat full grouped regression against H2A/H2B: 768 Python tests across 96 files, 491 subtests, 99 JavaScript tests; runtime trees unchanged.
+- [ ] Stage 96B-H2: independently qualify actual upstream key/time trust, InRelease, index acquisition, installed anchor identity and repository/package format compatibility. Historical APT cache and synthetic signatures are not live provenance evidence.
+- [ ] Stage 96B-H3: narrow support archive manifest, allowlisted summaries, aggregate bounds, retention ownership and no automatic historical cleanup. Initial source review completed; see docs/SUPPORT_ARCHIVE_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.

@@ -67,3 +67,38 @@ identity, verified release/index evidence, exact package/version/architecture,
 DEB SHA-256 and unique regular member path; local dpkg ownership or a matching
 cache hash alone cannot authorize patching. No fresh package or signature
 verification was performed in H1A/H1B. Maintain HOLD on all integration paths.
+
+## Stage 96B-H2A/H2B — offline signed package and exact member chain
+
+`tools/integration_package_provenance.py` verifies a detached Release signature
+with gpgv (10-second subprocess timeout) against a supplied keyring whose bytes
+match an externally supplied SHA-256 pin and one exact signing fingerprint.
+It requires an explicit timezone-aware observation time, an explicit Valid-Until
+field, a Release at most seven days old, matching repository identity and
+component/architecture, and the signed SHA-256 and size of the uncompressed
+Packages index. Deb822 duplicate fields, duplicate checksum paths and duplicate
+matching package identities are rejected. The selected exact owner, version and
+architecture must match the supplied DEB bytes and a restricted pool pathname.
+This verifies a chain under supplied trust/time assumptions, not the independent
+origin of those trust assumptions. GnuPG is a development-only dependency; the
+subprocess timeout is not a separate descendant containment or output cap proof.
+
+`tools/integration_package_member.py` verifies the same DEB bytes, restricted
+three-member Debian ar layout, control package identity, and a unique regular
+anchor member against a separately supplied SHA-256. Uncompressed, xz and gzip
+archives are supported; unsupported compression is refused. Limits: 64 MiB DEB,
+128 MiB decompressed data tar, 1 MiB control tar, 32 MiB selected member and
+50,000 tar entries. No archive entry is extracted to disk. Duplicate paths,
+non-directory explicit ancestors, non-regular selected members, trailing tar
+payloads and invalid paths are refused. `review_chain()` runs both stages on the
+same supplied DEB. It does not return replacement bytes or grant integration,
+rollback or publication authority.
+
+The test fixture uses disposable Ed25519 GPG keys and both synthetic ar/tar
+archives and actual dpkg-deb xz/gzip builds. It is not an official PVE package.
+Live H2 remains open: InRelease clear-signed metadata, actual pinned upstream
+key identity, independent clock and freshness evidence, repositories without
+Valid-Until, compressed-index acquisition, actual installed version and anchor
+readback, unsupported archive formats and foreign writer exclusion. No remote
+package, keyring, host anchor or APT metadata was accessed in this session.
+Runtime trees and admission remain unchanged. No package installation or repair.
