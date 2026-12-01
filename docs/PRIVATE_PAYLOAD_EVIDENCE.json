@@ -42,8 +42,8 @@
       "package": "pve-toolkit-addon-qa",
       "files": 48,
       "conffiles": 0,
-      "sha256": "c27f807647c51521c0754f24451fe15300ae51e6e7954b90f178ec168cd5e759",
-      "bytes": 87488
+      "sha256": "3620bace6172b001fbd6159ba57dd2756849939b530c08d9fd7f32a0fa8c6d03",
+      "bytes": 86240
     }
   ],
   "installation_qualified": false,

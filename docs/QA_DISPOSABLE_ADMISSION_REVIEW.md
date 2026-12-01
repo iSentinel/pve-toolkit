@@ -339,3 +339,28 @@ the new runtime lifecycle refusals. Review explicit refusal before I/O in
 both entry points, and separately inventory remaining independent tools.
 No recovery, lock acquisition, process inventory or production mutation was
 performed in this stage.
+
+
+## I2L/I2M — standalone recovery and publication refusal
+
+The packaged Python recovery function and CLI now refuse without reading
+receipts, scanning processes or writing records. The Perl wrapper has no
+PVE imports, native locking or child launch. Both preserve help; the Python
+CLI preserves legacy arguments, including the hidden inside-lock flag, but
+that flag conveys no authority. The GitLab upload function and CLI also
+refuse before reading artifacts or CI credentials or accessing the network.
+This additional slice closes a direct publication bypass; it does not
+qualify any replacement recovery or release workflow. Tests used local
+CLI processes and mocked I/O. No historical records or live systems changed.
+
+## I2N — qualification dispatcher and authority (initial review)
+
+The direct execute_internal_action helper trusts an executable basename,
+not the exact executable and argument scope. It performs baseline-history
+writes and unbounded subprocess capture. The separate require_authority
+helper uses unbounded captured stdout/stderr and native authority claims;
+its Perl adapter is not qualified for live ACL. The higher-level GitLab
+publication wrapper still reads CI environment and trusts a supplied ready
+manifest, although the underlying uploader now refuses. Review direct
+refusal and separate bounded observation contracts before any activation.
+No native authority, action dispatch or publication was executed.

@@ -1,19 +1,17 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I2K
+# PVE Toolkit 0.1.0 — private Stage 96B-I2L/I2M
 
-Base `8fc4d31`; prior archive and bundle SHA-256 and Git fsck PASS.
-I2K: bounded stable shared receipt acquisition with legacy schema projection,
-archive request/job claim corroboration, bounded package/manager/manifest/tree
-observations, and one local status projection for automation capabilities.
-All lifecycle and provenance authority remains held. pmxcfs semantics were not
-qualified; observations used disposable local files and mocked commands.
+Base `708fa3e`; prior archive and bundle SHA-256 and Git fsck PASS.
+Standalone Python/Perl recovery and GitLab upload refuse before state I/O,
+native locks, process execution, artifact/credential reads and network access.
+No functional replacement recovery or release publication is qualified.
 
-Full grouped regression: 904 Python tests / 841 subtests across 111 files;
+Full grouped regression: 910 Python tests / 848 subtests across 112 files;
 99 JavaScript tests. Six reproducible DEBs, 288 payload files, zero collisions,
 six disposable refusal probes; matching hashes in all reports. Only QA DEB
-changed. Structural audit PASS. No native calls or host/GitHub mutation.
+changed. Structural audit PASS. No native or host/GitHub/GitLab mutation.
 
-Next I2L: direct standalone reservation recovery helper and Perl wrapper;
-initial review completed. Do not run the old recovery paths. Actual receipt
-authenticity, invocation/containment, native ACL, quorum, pmxcfs and full
-membership remain open. See `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`.
+Next I2N: direct qualification dispatcher, standalone authority and related
+manifest boundaries. Initial source review completed; no execution performed.
+See `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. Native ACL, provenance, pmxcfs,
+containment, real runner and replacement lifecycle remain unqualified.
 Live and release remain HOLD.

@@ -118,6 +118,10 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-I2K (offline runtime slice): bounded stable shared receipt projection, archive request/job claim corroboration, bounded package/manager/manifest/payload observation and single local status for automation. No pmxcfs authenticity or atomicity.
 - [x] Grouped regression against I2K: 904 Python tests across 111 files, 841 subtests, 99 JavaScript tests; six reproducible DEBs, 288 payload files, six disposable refusal probes, only QA package changed.
 - [ ] Stage 96B-I2L: standalone QA recovery helper boundary; initial review completed. Refuse unqualified direct reservation publication and native Perl wrapper, then audit other independently callable maintenance tools.
+- [x] Stage 96B-I2L (runtime refusal slice): standalone Python and Perl reservation recovery refuse before native locks, process inventory and state I/O; preserve help and legacy argument shape. No replacement recovery qualification.
+- [x] Stage 96B-I2M (runtime refusal slice): standalone GitLab upload helper and CLI refuse before artifact, credential or network access; no publication authority.
+- [x] Grouped regression against I2L/I2M: 910 Python tests across 112 files, 848 subtests, 99 JavaScript tests; six reproducible DEBs, 288 payload files, six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2N: qualification dispatcher and native authority boundary; initial source review completed. Audit direct internal-action command dispatch, unbounded capture, baseline history writes, standalone authority and publication manifest paths; keep admission held.
 - [ ] Stage 96B-I2E/I2F follow-up: qualify native response provenance, full membership/quorum, actual runner capture/progress/invocation binding and containment on isolated lab; keep mutation bridge and worker execution held.
 
 ## Qualification and delivery
