@@ -845,3 +845,52 @@ Debian13 lab and exact candidate only:
 I3A is started but not qualified. The current local environment cannot satisfy
 step 1. A replacement executable, native delegation and all live workload
 operations remain HOLD; no remote host was accessed for this checkpoint.
+
+## I3A/B — local synthetic runner capture and direct-child identity
+
+The previous environment gate was repeated: cgroup2 mount is read-only,
+visible membership is root, controls are visible, exit 2. Delegation,
+containment, measurement and release are not verified. No cgroup mutation.
+The development-only `tools/qa_synthetic_runner.py` exercises eight constant
+non-forking Python fixtures with no arbitrary argv, native PVE command,
+network, device access or workspace persistence. It is not installed in DEB.
+Both pipes are multiplexed, read in bounded chunks, and hashed incrementally.
+Each stream accepts at most 4 MiB (one excess byte detects overflow). The
+fixed known fixture expectations are checked independently against sizes,
+digests and exit status. Raw output is never returned. Incomplete capture
+reports null digests, not a digest of the partial stream. Timeout after both
+EOFs is distinguished from pipe timeout. Cancellation is a deterministic
+fixture trigger on the first received bytes, not a durable user request.
+The direct child is killed if needed and reaped with a separate two-second
+wait; unreaped state cannot pass. Repeated CLI observations covered normal,
+nonzero, exact dual limit, stdout overflow, stderr overflow, pipe timeout,
+exit timeout and synthetic cancellation, all eight passed.
+
+The fixed interpreter waits on stdin before fixture code. Bounded proc stat
+and boot ID records corroborate worker and direct-child PID/start ticks and
+parent relationship twice before the release byte. A changed identity,
+malformed record or unavailable process refuses release. These local reads
+are not atomic and do not authenticate the executable, interpreter startup,
+process namespace, candidate or any external worker. The cooperative 0.5/5s
+fixture deadline and separate reap timeout are not hard end-to-end bounds;
+process creation and kernel I/O may block. This harness deliberately never
+creates descendants, so detached descendants and inherited pipe holders are
+not tested. Do not enable real QA commands with this mechanism.
+
+## I3C — initial result composition
+
+The real fixed normal fixture output lengths and digests match the existing
+I2B `_output` contract. A test combines those measured stream claims with
+synthetic retained job/invocation/exit records and `live_pass=false`; I2B
+returns `runner-adverse-held` with native and resource-release flags false.
+This is an initial compatibility test, not real invocation provenance or
+publication. Native lab gate, signed candidate, scoped durable job, report
+readback and cancellation remain outstanding. No installed runner is changed.
+
+The next native slice requires an independently authorized disposable lab
+with writable delegated cgroup v2, bounded resource scope, exact candidate
+pin, a fixed synthetic executable and a verified clean starting scope. Test
+normal exit, overflow, timeout, cancellation, detached descendant and pipe
+inheritance, then verify scope emptiness and cleanup before considering any
+native QA probes. Do not use a production root cgroup or a lab allocated to a
+different project. No remote host was accessed in this checkpoint.
