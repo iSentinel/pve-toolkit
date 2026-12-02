@@ -89,7 +89,7 @@
                 autoEl: {tag: 'div', 'aria-live': 'polite'},
                 html: S.statusHtml(
                     'info',
-                    tr('Ready to run the complete Suite qualification on every online cluster node.')
+                    tr('QA execution is held. Refresh to observe retained claims.')
                 )
             });
             me.store = Ext.create('Ext.data.Store', {
@@ -100,26 +100,26 @@
                 flex: 1,
                 minHeight: 260,
                 store: me.store,
-                viewConfig: {emptyText: tr('No qualification jobs available. Refresh campaign status before running checks.'), deferEmptyText: false, enableTextSelection: true},
+                viewConfig: {emptyText: tr('No retained job claims available. Refresh read-only status.'), deferEmptyText: false, enableTextSelection: true},
                 columns: [
                     {text: tr('Node'), dataIndex: 'node', flex: 1, minWidth: 130, renderer: cell},
-                    {text: tr('Job'), dataIndex: 'status', width: 95, renderer: function(v, meta) {var label=state(v || 'unknown');cell(label,meta);return S.badge(v === 'done' ? 'success' : (v === 'error' ? 'critical' : 'info'),label);}},
-                    {text: tr('Qualification'), dataIndex: 'qualification_status', width: 125, renderer: function(v, meta) {var label=v==='delegated'?tr('Observer evidence'):(v==='pending'?tr('Evidence required'):state(v || 'unknown'));cell(label,meta);return S.badge(v === 'pass' ? 'success' : (v === 'error' ? 'critical' : 'warning'),label);}},
-                    {text: tr('Progress'), dataIndex: 'progress', width: 85, renderer: function(v) {return Math.round(S.number(v || 0))+'%';}},
-                    {text: tr('Next qualification action'), dataIndex: 'next', flex: 2, minWidth: 180, renderer: cell}
+                    {text: tr('Job claim'), dataIndex: 'status', width: 95, renderer: function(v, meta) {var label=state(v || 'unknown');cell(label,meta);return S.badge('warning',label);}},
+                    {text: tr('Qualification claim'), dataIndex: 'qualification_status', width: 125, renderer: function(v, meta) {var label=v==='delegated'?tr('Observer evidence'):(v==='pending'?tr('Evidence required'):state(v || 'unknown'));cell(label,meta);return S.badge('warning',label);}},
+                    {text: tr('Reported progress'), dataIndex: 'progress', width: 85, renderer: function(v) {return typeof v === 'number' && Number.isFinite(v) ? Math.round(v)+'%' : tr('Unknown');}},
+                    {text: tr('Admission'), dataIndex: 'next', flex: 2, minWidth: 180, renderer: cell}
                 ],
                 listeners: {selectionchange: function(model, rows) {me.renderDetails(rows[0]);}, rowdblclick: function() {me.details.expand();}}
             });
             me.details = Ext.create('Ext.panel.Panel', {
                 title: tr('Selected node details'), height: 170, minHeight: 100,
                 collapsible: true, scrollable: true, bodyPadding: 8,
-                html: S.escape(tr('Select a node to inspect topology, blockers and support evidence.'))
+                html: S.escape(tr('Select a node to inspect retained diagnostic claims.'))
             });
         },
 
         createActions: function () {
             var me = this;
-            me.refreshBtn = Ext.create('Ext.button.Button', {text: tr('Refresh campaign'), iconCls:'fa fa-refresh', handler:function(){if(!me.starting&&!me.resetting){me.restoreCampaign();me.refreshLatest();}}});
+            me.refreshBtn = Ext.create('Ext.button.Button', {text: tr('Refresh campaign'), iconCls:'fa fa-refresh', handler:function(){if(!me.starting&&!me.resetting){me.restoreCampaign();}}});
             me.runBtn = Ext.create('Ext.button.Button', {
                 text: tr('Run full qualification'), iconCls: 'fa fa-play', disabled:true,
                 handler: function () { Ext.Msg.confirm(tr('Qualification'), tr('Run checks for this campaign?'), function(a) { if (a === 'yes' && S.alive(me)) { me.start(false); } }); }
@@ -152,10 +152,7 @@
             if (picker) { Ext.apply(field, {queryMode: 'local', editable: true, valueField: 'reference', displayField: 'reference',
                 store: {fields: ['reference', 'label'], data: []}, listConfig: {itemTpl: '{label:htmlEncode}'}}); }
             var result = Ext.create(picker ? 'Ext.form.field.ComboBox' : 'Ext.form.field.Text', field);
-            result.on('change', function () {
-                me.contextSerial = (me.contextSerial || 0) + 1;
-                if (me.contextSummary) { me.contextSummary.setValue(tr('Context changed. Reload the read-only preview.')); }
-            });
+            result.on('change', function () { me.invalidateContext(); });
             return result;
         },
 
@@ -170,14 +167,14 @@
             me.contextStore = Ext.create('Ext.data.Store', {fields: ['name', 'value']});
             me.automationContext = Ext.create('Ext.window.Window', {title: tr('QA automation context'), closeAction: 'hide', modal: true,
                 width: Math.min(760, Ext.getBody().getViewSize().width - 60), maxHeight: Ext.getBody().getViewSize().height - 60,
-                scrollable: true, bodyPadding: 12, layout: 'anchor', listeners: {hide: function () { me.contextSerial = (me.contextSerial || 0) + 1; me.automationContext.setLoading(false); }}, items: me.automationFields.concat([
+                scrollable: true, bodyPadding: 12, layout: 'anchor', listeners: {hide: function () { me.invalidateContext(); }}, items: me.automationFields.concat([
                     {xtype: 'displayfield', value: tr('Signed evidence must match the approved policy, build, campaign and round. Schema presence is not browser test evidence.')},
                     me.contextSummary, {xtype: 'grid', anchor: '100%', height: 170, store: me.contextStore,
                         viewConfig: {deferEmptyText: false, emptyText: S.escape(tr('No context preview available.'))},
                         columns: [{text: tr('Object'), dataIndex: 'name', width: 180, renderer: cell}, {text: tr('Details'), dataIndex: 'value', flex: 1, renderer: cell}]},
                     {xtype: 'displayfield', value: tr('Diagnostic references only. QA execution is held.')}]),
                 buttons: [{text: tr('Reload policy and evidence preview'), handler: function () { me.loadContext(); }},
-                    {text: tr('Close'), handler: function () { me.contextSerial = (me.contextSerial || 0) + 1; me.automationContext.setLoading(false); me.automationContext.hide(); }}]});
+                    {text: tr('Close'), handler: function () { me.automationContext.hide(); }}]});
             me.tbar.items.splice(1, 0, {text: tr('QA automation context'), iconCls: 'fa fa-cog', handler: function () { me.automationContext.show(); }});
         },
 
@@ -189,35 +186,76 @@
             return params;
         },
 
+        invalidateContext: function () {
+            this.contextSerial = (this.contextSerial || 0) + 1;
+            if (this.contextStore) { this.contextStore.removeAll(); }
+            if (this.contextSummary) { this.contextSummary.setValue(tr('Context changed. Reload the read-only preview.')); }
+            if (this.automationContext) { this.automationContext.setLoading(false); }
+        },
+
+        contextProjection: function (data, node, params) {
+            // Only diagnostic claims from the held API contract are displayed.
+            if (!data || data.ok !== true || data.node !== node || data.read_only !== true ||
+                data.launch_authorized !== false || data.authority_verified !== false ||
+                data.evidence_verified !== false || data.publication_allowed !== false ||
+                data.catalog_complete_verified !== false || data.bounded_catalog !== 64 ||
+                !['observed-held','unavailable'].includes(data.catalog_state) ||
+                typeof data.signature_bytes_match !== 'boolean' ||
+                !Array.isArray(data.policies) || data.policies.length > 64 ||
+                !Array.isArray(data.references) || data.references.length > 64) { return null; }
+            var policyIds = new Set(), referenceIds = new Set(), policies = [], references = [];
+            for (var p of data.policies) {
+                if (!p || typeof p.id !== 'string' || !/^[a-f0-9]{32}$/.test(p.id) ||
+                    p.authority_verified !== false || policyIds.has(p.id)) { return null; }
+                policyIds.add(p.id); policies.push({reference:p.id,label:p.id+' · '+tr('Not verified')});
+            }
+            for (var r of data.references) {
+                if (!r || typeof r.reference !== 'string' || !/^[a-f0-9]{64}$/.test(r.reference) ||
+                    r.verified !== false || referenceIds.has(r.reference)) { return null; }
+                referenceIds.add(r.reference); references.push({reference:r.reference,label:r.reference+' · '+tr('Not verified')});
+            }
+            if (data.catalog_state === 'unavailable' && (policies.length || references.length || data.signature_bytes_match)) { return null; }
+            params = params || {};
+            if (data.signature_bytes_match && (!params.policy || !params.evidence || !params.campaign || !params.round ||
+                data.policy_id !== params.policy || !policyIds.has(params.policy) || !referenceIds.has(params.evidence))) { return null; }
+            return {policies:policies,references:references,signature_bytes_match:data.signature_bytes_match,
+                catalog_state:data.catalog_state};
+        },
+
         loadContext: function () {
             var me = this, node = me.coordinatorNode || me.nodename || (window.Proxmox && Proxmox.NodeName);
-            var params = me.contextValues(), serial = (me.contextSerial || 0) + 1;
-            me.contextSerial = serial; me.contextStore.removeAll();
-            if (!node || me.automationFields.some(function (f) { return !f.isValid(); })) { me.contextSummary.setValue(tr('Select the coordinator and valid context references first.')); return; }
-            me.automationContext.setLoading(tr('Loading authority and evidence preview...'));
-            function current() { return S.alive(me) && serial === me.contextSerial && me.automationContext.isVisible(); }
-            function failed() { if (S.alive(me)) { me.automationContext.setLoading(false); } if (current()) { me.contextSummary.setValue(tr('Context preview unavailable. No authority or evidence was accepted.')); } }
-            S.api(node, 'pve-toolkit-qa-context', 'GET', params, function (data) {
-                if (!current()) { if (S.alive(me)) { me.automationContext.setLoading(false); } return; }
+            me.invalidateContext();
+            me.policyField.store.removeAll(); me.browserEvidenceField.store.removeAll();
+            var params = me.contextValues(), serial = ++me.contextSerial;
+            if (!node || me.automationFields.some(function(f){return !f.isValid();})) {
+                me.contextSummary.setValue(tr('Select the coordinator and valid context references first.')); return;
+            }
+            me.automationContext.setLoading(tr('Loading diagnostic evidence preview...'));
+            function current(){return S.alive(me) && serial === me.contextSerial && me.automationContext.isVisible();}
+            function failed(){
+                if (!current()) { return; }
                 me.automationContext.setLoading(false);
-                if (data.ok !== true || data.node !== node || data.read_only !== true || data.launch_authorized !== false || data.authority_verified !== false || data.evidence_verified !== false || !Array.isArray(data.policies) || !Array.isArray(data.references)) { failed(); return; }
-                me.policyField.store.loadData(data.policies.filter(function (r) { return r && /^[a-f0-9]{32}$/.test(r.id); }).map(function (r) { return {reference: r.id, label: r.id + ' · ' + (r.nodes || []).join(', ')}; }));
-                me.browserEvidenceField.store.loadData(data.references.filter(function (r) { return r && /^[a-f0-9]{64}$/.test(r.reference); }).map(function (r) { return {reference: r.reference, label: r.reference + ' · ' + tr('Not verified')}; }));
-                me.renderContext(data);
-            }, failed, true, 60000);
+                me.contextSummary.setValue(tr('Context preview unavailable. No authority or evidence was accepted.'));
+            }
+            S.api(node,'pve-toolkit-qa-context','GET',params,function(data){
+                if (!current()) { return; }
+                var projected = me.contextProjection(data,node,params);
+                if (!projected) { failed(); return; }
+                me.automationContext.setLoading(false);
+                me.policyField.store.loadData(projected.policies);
+                me.browserEvidenceField.store.loadData(projected.references);
+                if (current()) { me.renderContext(projected); }
+            },failed,60000);
         },
 
         renderContext: function (data) {
-            var rows = [], me = this, labels = {observe: tr('Observe only'), 'capture-evidence': tr('Capture evidence'), 'capture-prepared': tr('Capture prepared state')};
-            [[tr('Actor'), data.actor], [tr('Nodes'), (data.nodes || []).join(', ')], [tr('VM IDs'), (data.vmids || []).join(', ')],
-                [tr('Storage'), (data.storages || []).join(', ')], [tr('Allowed operations'), (data.allowed_operations || []).map(function (v) { return labels[v] || v; }).join(', ')],
-                [tr('Expires'), data.expires_at ? new Date(data.expires_at * 1000).toISOString() : ''],
-                [tr('Authority'), tr('Not verified')],
-                [tr('Signature and artifact bytes'), data.signature_bytes_match === true ? tr('Match (supplied policy only)') : tr('Not verified')],
-                [tr('Catalog completeness'), tr('Not verified')], [tr('Execution'), tr('HOLD')]].forEach(function (row) { rows.push({name: row[0], value: row[1] || '-'}); });
-            if (data.evidence_error) { rows.push({name: tr('Reason'), value: tr(data.evidence_error)}); }
-            me.contextStore.loadData(rows);
-            me.contextSummary.setValue(S.escape(tr('Read-only held preview; up to 64 catalog entries. Signature agreement is not authority.')));
+            var rows = [{name:tr('Authority'),value:tr('Not verified')},
+                {name:tr('Signature and artifact bytes'),value:data.signature_bytes_match === true ?
+                    tr('Match (supplied policy only)') : tr('Not verified')},
+                {name:tr('Catalog completeness'),value:tr('Not verified')},
+                {name:tr('Execution'),value:tr('HOLD')}];
+            this.contextStore.loadData(rows);
+            this.contextSummary.setValue(S.escape(tr('Read-only held preview; up to 64 catalog entries. Signature agreement is not authority.')));
         },
 
         initComponent: function () {
@@ -225,7 +263,7 @@
             me.initializeState(); me.createResults(); me.createActions(); me.createAutomationContext();
             me.items = [me.summary, me.grid, me.details];
             me.listeners = {
-                afterrender: function () { me.restoreCampaign(); me.refreshLatest(); },
+                afterrender: function () { me.restoreCampaign(); },
                 beforedestroy: function () {
                     if(me.automationContext&&!me.automationContext.destroyed)me.automationContext.destroy();
                     me.generation += 1;
@@ -243,8 +281,8 @@
         renderDetails: function(row) {
             var me=this;
             if(!me.details){return;}
-            if(!row){me.details.update(S.escape(tr('Select a node to inspect topology, blockers and support evidence.')));return;}
-            var labels=[[tr('Node'),'node'],[tr('Scope'),'scope'],[tr('Phase'),'phase'],[tr('Next qualification action'),'next'],[tr('Required topology'),'required'],[tr('Observed'),'observed'],[tr('Blocker'),'blocker'],[tr('Support bundle'),'bundle']];
+            if(!row){me.details.update(S.escape(tr('Select a node to inspect retained diagnostic claims.')));return;}
+            var labels=[[tr('Node'),'node'],[tr('Scope'),'scope'],[tr('Phase'),'phase'],[tr('Admission'),'next'],[tr('Reported job ID'),'observed'],[tr('Blocker'),'blocker']];
             me.details.update('<dl>'+labels.map(function(pair){return '<dt><b>'+S.escape(tr(pair[0]))+'</b></dt><dd style="margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">'+S.escape(row.get(pair[1])||tr('Not available'))+'</dd>';}).join('')+'</dl>');
         },
 
@@ -253,383 +291,123 @@
             return;
         },
 
-        nextText: function (data) {
-            var next = data && data.next || {}, text = next.operator_instruction || next.section || '';
-            if (next.action_class === 'external-controller-required') {
-                return tr('Standalone controller')+': '+text;
+        observedNodes: function (states, nodes) {
+            // Visible inventory is not proof of complete cluster membership.
+            if (!states || !Array.isArray(nodes) || !nodes.length || nodes.length > 32) { return null; }
+            var names = new Set();
+            for (var row of nodes) {
+                if (!row || typeof row.node !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(row.node) ||
+                    names.has(row.node) || !Object.prototype.hasOwnProperty.call(states, row.node) ||
+                    !states[row.node] || typeof states[row.node].online !== 'boolean') { return null; }
+                names.add(row.node);
             }
-            if (next.action_class === 'capture-ready') { return tr('Ready')+': '+text; }
-            if (next.action_class === 'unsupported-topology') { return tr('Topology')+': '+text; }
-            return text;
+            return Array.from(names).sort();
         },
 
-        standaloneCard: function () {
-            var jobs = this.jobs || {}, names = Object.keys(jobs).sort(), card = '';
-            Ext.Array.each(names, function (node) {
-                var next = jobs[node] && jobs[node].qualification && jobs[node].qualification.next || {};
-                if (card || next.action_class !== 'external-controller-required') { return; }
-                card = '<div class="pvetk-suite-bundle-card"><b>' + S.escape(tr('Standalone lifecycle:')) + '</b> ' +
-                    S.escape(next.operator_instruction || '') + '<br><code>' +
-                    S.escape(next.standalone_command || '') + '</code><br>' +
-                    '' + S.escape(tr('After preparing the requested cluster state:')) + '<br><code>' +
-                    S.escape(next.standalone_advance_command || '') + '</code></div>';
-            });
-            return card;
-        },
-
-        compatibilityText: function () {
-            var c = this.compatibility;
-            var scope='<div class="pvetk-suite-bundle-card">'+S.escape(fmt('Scope: cluster; coordinator {0}; campaign {1}',[this.coordinatorNode || '?',this.campaignId || tr('New')]))+'</div>';
-            if (!c) { return scope; }
-            return scope+'<div class="pvetk-suite-bundle-card"><b>' + S.escape(tr('Qualification runtime:')) + '</b> Suite ' +
-                S.escape(c.suite_version || '?') + ' / QA ' + S.escape(c.package_version || '?') +
-                ' / Core ' + S.escape(c.core_version || '?') + ' / payload ' +
-                S.escape(String(c.qualification_payload_sha256 || '').slice(0, 16)) + '</div>';
+        recoverableJob: function (data, node) {
+            // Keep a narrow, typed projection. Never restore action instructions.
+            if (!data || data.ok !== true || data.lifecycle_verified !== false ||
+                data.removal_held !== true || data.multiple_active_claims !== false) { return null; }
+            var job = data.active || data.latest;
+            if (!job || job.lifecycle_verified !== false || job.campaign_reset ||
+                (job.node !== undefined && job.node !== node) ||
+                (job.kind !== undefined && job.kind !== 'qualification') ||
+                typeof job.job !== 'string' || !/^[a-f0-9]{32}$/.test(job.job) ||
+                typeof job.campaign_id !== 'string' || !/^[a-f0-9]{32}$/.test(job.campaign_id) ||
+                !['queued','starting','running','done','error','cancelled','deferred'].includes(job.status) ||
+                (data.active && !['queued','starting','running'].includes(job.status))) { return null; }
+            var q = ['pass','error','pending','delegated','unknown'].includes(job.qualification_status) ?
+                job.qualification_status : 'unknown';
+            var progress = typeof job.progress === 'number' && Number.isFinite(job.progress) &&
+                job.progress >= 0 && job.progress <= 100 ? job.progress : null;
+            return {job:job.job,campaign_id:job.campaign_id,status:job.status,
+                qualification_status:q,progress:progress,lifecycle_verified:false};
         },
 
         renderJobs: function () {
-            var me = this, rows = [], names = Array.from(new Set(Object.keys(me.jobs).concat(Object.keys(me.unavailableNodes||{})))).sort();
-            if(!S.alive(me)){return;}
-            var selected=me.grid.getSelectionModel().getSelection()[0],selectedNode=selected&&selected.get('node');
-            var coordinatorJob = me.jobs[me.coordinatorNode] || {};
-            var next = coordinatorJob.qualification && coordinatorJob.qualification.next || {};
-            var capability = next.capability || {};
-            var observed = capability.observed || {};
-            var requirement = capability.required || next.case || {};
-            var progress = coordinatorJob.qualification && coordinatorJob.qualification.progress || {};
-            var matrix = progress.fault_matrix && progress.fault_matrix[coordinatorJob.qualification.local_platform] || {};
-            var active = 0, pending = 0, unsupported = 0, ready = 0, failed = 0, passed = 0, unknown=0, uncertain=0;
-            Ext.Array.each(names, function (node) {
-                var job = me.jobs[node] || {status:'unavailable',error:tr('Offline / temporarily unavailable')}, bundle = job.support_bundle || {};
-                var qstatus = job.qualification_status || '';
-                if(job.poll_error||job.status==='unknown'||job.status==='unavailable'){uncertain+=1;}
-                if(job.poll_error||!qstatus||qstatus==='unknown'||job.status==='unknown'||job.status==='unavailable'){unknown+=1;}
-                if (['queued', 'running', 'starting'].indexOf(job.status) >= 0) { active += 1; }
-                if (qstatus === 'pending') {
-                    var jobNext = job.qualification && job.qualification.next || {};
-                    if (node === me.coordinatorNode || !me.coordinatorNode) {
-                        if (jobNext.action_class === 'capture-ready') { ready += 1; }
-                        else if (jobNext.action_class === 'unsupported-topology') { unsupported += 1; }
-                        else { pending += 1; }
-                    }
-                }
-                if (qstatus === 'error' || job.status === 'error') { failed += 1; }
-                if (qstatus === 'pass' && (node === me.coordinatorNode || !me.coordinatorNode)) { passed += 1; }
-                var phase = job.phase || '';
-                if (job.poll_error) {
-                    phase = (phase ? phase + ' / ' : '') + fmt('Status retry {0}: {1}',[job.poll_failures || 1,job.poll_error]);
-                }
-                rows.push({
-                    node: node,
-                    status: job.poll_error?'unknown':(job.status || 'unknown'),
-                    scope: fmt('Cluster campaign {0}; coordinator {1}; node {2}',[me.campaignId || job.campaign_id || '?',me.coordinatorNode || '?',node]),
-                    qualification_status: job.poll_error?'unknown':qstatus,
-                    progress: job.progress || 0,
-                    phase: phase,
-                    next: job.cancel_error || job.poll_error || job.error || (job.qualification && job.qualification.error) || (qstatus === 'error' && job.qualification_stderr) ||
-                        ((me.coordinatorNode && node !== me.coordinatorNode) ?
-                        fmt('Observer evidence only; follows coordinator {0}',[me.coordinatorNode]) : me.nextText(job.qualification)),
-                    required: node === me.coordinatorNode && requirement.paths ?
-                        fmt('{0} nodes / {1} LUNs / exactly {2} paths',[requirement.nodes,requirement.luns,requirement.paths]) : '',
-                    observed: node === me.coordinatorNode && observed.available ?
-                        fmt('{0} nodes / {1} LUNs / paths {2}',[observed.online_nodes,observed.total_luns,(observed.path_counts || []).join(', ')]) : '',
-                    blocker: node === me.coordinatorNode && capability.status === 'CAPABILITY_UNKNOWN' ?
-                        tr('Healthy baseline unavailable') :
-                        (node === me.coordinatorNode && next.action_class === 'unsupported-topology' ?
-                            tr('Insufficient topology') : (node === me.coordinatorNode && next.action_class === 'operator-required' ? tr('Operator fault required') : '')),
-                    bundle: bundle.file || ''
-                });
+            var me = this;
+            if (!S.alive(me)) { return; }
+            var selected = me.grid.getSelectionModel().getSelection()[0];
+            var rows = Object.keys(me.jobs).sort().map(function(node) {
+                var job = me.jobs[node];
+                return {node:node,status:job.status || 'unknown',
+                    qualification_status:job.qualification_status || 'unknown',
+                    progress:job.progress === undefined ? null : job.progress,
+                    scope:job.campaign_id || tr('Unavailable'),
+                    next:tr('HOLD — no execution authorized'),
+                    phase:tr('Historical claim only'),
+                    observed:job.job || tr('Unavailable'),
+                    blocker:tr('Lifecycle and native authority not verified')};
             });
             me.store.loadData(rows, false);
-            var selectedRow=me.store.findRecord('node',selectedNode,0,false,true,true);
-            if(selectedRow){me.grid.getSelectionModel().select(selectedRow);}else{me.renderDetails(null);}
-            var kind = failed ? 'critical' : (active ? 'info' : ((pending || unsupported) ? 'warning' : (ready ? 'info' : 'success')));
-            var msg = failed ? (active ? tr('Qualification failed; support evidence is still being collected.') :
-                    fmt('{0} node(s) reported an error.',[failed])) :
-                (active ? fmt('Qualification is running on {0} node(s).',[active]) :
-                    (unsupported ? tr('Required topology is not available; see Required topology, Observed, and Blocker below.') :
-                    (pending ? fmt('{0} node(s) require an operator action before qualification can continue.',[pending]) :
-                        (ready ? fmt('{0} node(s) have verified topology and are ready to capture; click Continue qualification.',[ready]) :
-                            fmt('{0} node(s) passed this qualification step.',[passed])))));
-            if(!failed&&!active&&unknown){kind='warning';msg=fmt('Partial / unknown: {0} node(s) have unavailable status or incomplete evidence.',[unknown]);}
-            if(uncertain&&active){kind='warning';msg=fmt('Status is unavailable on {0} node(s); {1} job(s) were last reported active. Retry status before starting or archiving a campaign.',[uncertain,active]);}
-            if(!names.length){kind='info';msg=tr('No qualification jobs available. Refresh campaign status before running checks.');}
-            var archive = me.lastArchive ?
-                '<div class="pvetk-suite-bundle-card"><b>' + S.escape(tr('Cluster archive:')) + '</b> ' +
-                S.escape(me.lastArchive.file || '') + ' (' + S.formatBytes(me.lastArchive.size || 0) + ')</div>' : '';
-            var counts = matrix.cases_total ? '<div class="pvetk-suite-bundle-card"><b>' + S.escape(tr('Cases covered:')) + '</b> ' +
-                (matrix.cases_covered === undefined ? matrix.cases_completed : matrix.cases_covered) +
-                '/' + matrix.cases_total + ' &nbsp; <b>' + S.escape(tr('Applicable steps:')) + '</b> ' +
-                matrix.steps_completed + '/' + (matrix.steps_applicable_total === undefined ?
-                    matrix.steps_total : matrix.steps_applicable_total) + ' &nbsp; <b>' + S.escape(tr('Passed:')) + '</b> ' +
-                matrix.cases_passed + ' &nbsp; <b>' + S.escape(tr('N/A:')) + '</b> ' + matrix.cases_not_applicable +
-                (matrix.cases_not_applicable ? '<br>'+S.escape(tr('Adaptive coverage: N/A cases are not PASS and do not satisfy strict release acceptance.')) : '') +
-                '</div>' : '';
-            var rejected = (capability.rejected_luns || []).map(function (row) {
-                return S.escape(row.id + ': ' + row.reason);
-            }).join('<br>');
-            if (rejected) { counts += '<div class="pvetk-suite-bundle-card"><b>' + S.escape(tr('Baseline LUNs incompatible with case:')) + '</b><br>' + rejected + '</div>'; }
-            me.summary.update(S.statusHtml('warning', tr('QA execution and archive download are held. Retained claims are not verified.')) + S.statusHtml('info', msg) + counts + me.compatibilityText() +
-                me.standaloneCard() + archive);
-            me.cancelBtn.setDisabled(true);
-            var incompatible=me.compatibilityProblem(me.compatibility), caps=Ext.state.Manager.get('GuiCap')||{}, modify=!!(caps.nodes&&caps.nodes['Sys.Modify']), retained=coordinatorJob.compatibility||{}, campaignProblem=me.campaignId&&me.compareCompatibility(me.compatibility||{},retained), workspaceMismatch=coordinatorJob.qualification&&coordinatorJob.qualification.code==='workspace_provenance_mismatch';
-            Ext.Object.each(me.nodeCompatibility||{},function(node,meta){var problem=me.compatibilityProblem(meta);if(problem){incompatible += (incompatible?'; ':'')+node+': '+problem;}});
-            me.runBtn.setDisabled(true);
-            me.continueBtn.setDisabled(true);
-            if(workspaceMismatch){incompatible += (incompatible?'; ':'')+tr('Saved campaign matrix differs. Use New campaign to archive it explicitly; evidence is retained.');}
-            if(campaignProblem){incompatible += (incompatible?'; ':'')+tr('Retained campaign belongs to another payload. Use New campaign to archive it explicitly; evidence is retained.');}
-            if(me.automationFields)me.automationFields.forEach(function(field){field.setReadOnly(active || me.starting || me.resetting || !modify);});
-            me.cancelBtn.setDisabled(true);me.refreshBtn.setDisabled(me.starting||me.resetting);me.newBtn.setDisabled(true);
-            if(incompatible){me.summary.update(S.statusHtml('warning',tr('QA execution and archive download are held.'))+S.statusHtml('warning',fmt('QA update required: {0}',[incompatible]))+me.compatibilityText()+archive);}
+            var selectedRow = selected && me.store.findRecord('node',selected.get('node'),0,false,true,true);
+            if (selectedRow) { me.grid.getSelectionModel().select(selectedRow); } else { me.renderDetails(null); }
+            var message = me.observationMessage || tr('Retained status unavailable. Refresh the read-only observation.');
+            me.summary.update(S.statusHtml('warning',tr('QA execution and archive download are held. Retained claims are not verified.')) +
+                S.statusHtml('info',message));
+            [me.runBtn,me.continueBtn,me.cancelBtn,me.newBtn,me.downloadBtn].forEach(function(btn){btn.setDisabled(true);});
         },
 
-        compatibilityProblem: function (meta) {
-            if (!meta || !meta.ok) {
-                return (meta && (meta.errors || [meta.error]) || []).filter(Boolean).join('; ') || tr('qualification runtime is incompatible');
-            }
-            var required = [
-                'suite_version', 'flavor', 'package_version', 'core_version',
-                'manifest_sha256', 'runner_sha256', 'qualification_payload_sha256'
-            ];
-            for (var i = 0; i < required.length; i += 1) {
-                if (!meta[required[i]]) { return fmt('Missing compatibility field: {0}',[required[i]]); }
-            }
-            return '';
-        },
-
-        compareCompatibility: function (reference, current) {
-            var fields = [
-                'suite_version', 'flavor', 'package_version', 'core_version',
-                'manifest_sha256', 'runner_sha256', 'qualification_payload_sha256'
-            ];
-            for (var i = 0; i < fields.length; i += 1) {
-                if (String(reference[fields[i]] || '') !== String(current[fields[i]] || '')) {
-                    return fmt('{0} differs across cluster nodes',[fields[i]]);
-                }
-            }
-            return '';
-        },
-
-        preflight: function (done, fail) {
-            var me = this,generation=me.generation;
-            S.loadClusterNodeStates(function (states, nodes) {
-                if(!me.current(generation)){return;}
-                var online = Ext.Array.filter(nodes || [], function (row) {
-                    return states[row.node] && states[row.node].online;
-                });
-                me.unavailableNodes={};Ext.Array.each(nodes||[],function(row){if(!states[row.node]||!states[row.node].online){me.unavailableNodes[row.node]=true;}});
-                me.coordinatorNode = me.coordinatorFromNodes(nodes || []);
-                if (!me.coordinatorNode || !states[me.coordinatorNode] || !states[me.coordinatorNode].online) {
-                    Ext.Msg.alert(tr('Full Qualification'), S.escape(fmt('Qualification coordinator is offline; restore {0} before continuing.',[me.coordinatorNode || tr('Coordinator node')])));
-                    if (fail) { fail(tr('Qualification coordinator is offline.')); }
-                    return;
-                }
-                if (online.length !== (nodes || []).length) {
-                    if (fail) { fail(tr('All configured cluster nodes must be online before QA admission.')); }
-                    return;
-                }
-                if (!online.length) {
-                    Ext.Msg.alert(tr('Full Qualification'), tr('No online cluster nodes are available.'));
-                    if (fail) { fail(tr('No online cluster nodes are available.')); }
-                    return;
-                }
-                S.mapLimit(online, function (row, next) {
-                    if(!me.current(generation)){next({node:row.node,ok:false,error:tr('View changed; request was not sent.')});return;}
-                    S.api(row.node, 'pve-toolkit-qa-status', 'GET', {}, function (data) {
-                        var meta = data && data.compatibility || {};
-                        var problem = me.compatibilityProblem(meta);
-                        next({ node: row.node, ok: !problem, error: problem, compatibility: meta });
-                    }, function (response) {
-                        next({
-                            node: row.node,
-                            ok: false,
-                            error: S.apiErrorMessage(response,tr('QA/support module unavailable'))
-                        });
-                    });
-                }, function (results) {
-                    if(!me.current(generation)){return;}
-                    var errors = [], reference = null;
-                    me.nodeCompatibility = {};
-                    Ext.Array.each(results, function (row) {
-                        if (!row.ok) {
-                            errors.push(row.node + ': ' + row.error);
-                            return;
-                        }
-                        me.nodeCompatibility[row.node] = row.compatibility;
-                        if (!reference) {
-                            reference = row.compatibility;
-                            return;
-                        }
-                        var mismatch = me.compareCompatibility(reference, row.compatibility);
-                        if (mismatch) { errors.push(row.node + ': ' + mismatch); }
-                    });
-                    if (errors.length) {
-                        Ext.Msg.alert(
-                            tr('Full Qualification'),
-                            tr('Install the same compatible pve-toolkit-addon-qa payload on every online cluster node first.<br><br>') +
-                            S.escape(errors.join('\n'))
-                        );
-                        if (fail) { fail(errors.join('; ')); }
-                        return;
-                    }
-                    me.compatibility = reference;
-                    done(online);
-                });
-            }, function (response) {
-                if(!me.current(generation)){return;}
-                var reason = S.apiErrorMessage(response,tr('Unable to list cluster nodes'));
-                Ext.Msg.alert(tr('Full Qualification'), S.escape(reason));
-                if (fail) { fail(reason); }
+        applyRecoveredCampaign: function (names, rows) {
+            var me = this, jobs = Object.create(null), seen = new Set(), campaigns = new Set();
+            names.forEach(function(node){jobs[node] = {status:'unknown'};});
+            rows.forEach(function(row){
+                if (!row || !Object.prototype.hasOwnProperty.call(jobs,row.node)) { return; }
+                if (seen.has(row.node)) { jobs[row.node] = {status:'unknown'}; return; }
+                seen.add(row.node);
+                var job = me.recoverableJob(row.data,row.node);
+                if (job) { jobs[row.node] = job; }
             });
-        },
-
-
-        coordinatorFromNodes: function (nodes) {
-            var names = Ext.Array.map(nodes || [], function (row) { return row.node; }).filter(Boolean);
-            names.sort();
-            return names[0] || null;
-        },
-
-        newCampaignId: function () {
-            var bytes = new Uint8Array(16), out = '', i;
-            if (window.crypto && window.crypto.getRandomValues) {
-                window.crypto.getRandomValues(bytes);
-            } else {
-                for (i = 0; i < bytes.length; i += 1) { bytes[i] = Math.floor(Math.random() * 256); }
-            }
-            for (i = 0; i < bytes.length; i += 1) { out += ('0' + bytes[i].toString(16)).slice(-2); }
-            return out;
-        },
-
-        recoverableJob: function (data) {
-            var job = data && (data.active || data.latest) || null;
-            if (!job || !job.job || !job.campaign_id || job.campaign_reset) { return null; }
-            if (data.active) { return job; }
-            return job; // Retained failed/cancelled campaigns remain explicitly archivable.
+            Object.keys(jobs).forEach(function(node){if(jobs[node].campaign_id){campaigns.add(jobs[node].campaign_id);}});
+            me.jobs = jobs;
+            me.campaignId = null;
+            me.recoveryComplete = false;
+            me.observationMessage = campaigns.size > 1 ? tr('Conflicting historical campaign claims. No campaign selected.') :
+                tr('Visible node observations only; no complete membership, freshness or qualification verified.');
+            me.renderJobs();
+            return false;
         },
 
         restoreCampaign: function (done) {
-            var me = this,generation=me.generation,restore=++me.restoreGeneration;
-            var current=function(){return me.current(generation)&&restore===me.restoreGeneration;};
-            me.admissionPartial=false;me.admissionRound=null;
-            me.recoveryComplete = false;me.runBtn.setDisabled(true);me.continueBtn.setDisabled(true);
-            S.loadClusterNodeStates(function (states, nodes) {
-                if(!current()){return;}
-                var online = Ext.Array.filter(nodes || [], function (row) {
-                    return states[row.node] && states[row.node].online;
-                });
-                me.unavailableNodes={};Ext.Array.each(nodes||[],function(row){if(!states[row.node]||!states[row.node].online){me.unavailableNodes[row.node]=true;}});
-                me.coordinatorNode = me.coordinatorFromNodes(nodes || []);
-                if (!me.coordinatorNode || !states[me.coordinatorNode] || !states[me.coordinatorNode].online) {
-                    me.recoveryComplete = false;me.compatibility=null;me.renderJobs();
-                    me.summary.update(S.statusHtml('warning',tr('Qualification coordinator is offline.')));
-                    if (done) { done(false); }
-                    return;
-                }
-                S.mapLimit(online, function (row, next) {
-                    if(!current()){next({node:row.node,data:{}});return;}
-                    S.api(row.node, 'pve-toolkit-qa-status', 'GET', {}, function (data) {
-                        if(!current()){next();return;}
-                        data = data || {};
-                        var admission=data.admission||{}, entry=(admission.jobs||{})[row.node];
-                        if(admission.campaign&&!admission.retired){
-                            if(admission.reset_started){
-                                me.campaignId=admission.campaign;me.recoveryComplete=false;
-                                (admission.reset_nodes||[]).forEach(function(node){me.resetAcknowledged[node]=admission.campaign;});
-                            }
-                            me.admissionRound=admission.round;me.admissionAdvance=!!admission.advance;
-                            if(admission.automation && !me.policyField.getValue())me.policyField.setValue(admission.automation.policy_id || '');
-                            if(admission.automation && (admission.nodes||[]).some(function(n){return !(admission.jobs||{})[n];})){
-                                me.automationCampaignField.setValue(admission.campaign);me.automationRoundField.setValue(admission.round);me.browserEvidenceField.setValue(admission.automation.browser_evidence || '');
-                            }
-                            me.admissionPartial=(admission.nodes||[]).some(function(node){return !(admission.jobs||{})[node];});
-                            if(entry&&!admission.reset_started){
-                                S.api(row.node,'pve-toolkit-qa-run-status','GET',{job:entry.job},function(job){
-                                    if(!current()){next();return;}
-                                    if(job&&job.job===entry.job&&job.campaign_id===admission.campaign&&job.admission_round===admission.round){data.active=null;data.latest=job;}
-                                    else {data.active=null;data.latest={job:entry.job,campaign_id:admission.campaign,status:'unknown',qualification_status:'unknown',error:tr('Reserved QA launch outcome is unknown; refresh evidence without replaying.'),compatibility:data.compatibility};}
-                                    next({node:row.node,data:data});
-                                },function(){if(!current()){next();return;}data.active=null;data.latest={job:entry.job,campaign_id:admission.campaign,status:'unknown',qualification_status:'unknown',error:tr('Reserved QA launch outcome is unknown; refresh evidence without replaying.'),compatibility:data.compatibility};next({node:row.node,data:data});});
-                                return;
-                            }
-                            if(admission.reset_started){
-                                data.active=null;data.latest=Ext.apply({},data.latest||{});
-                                if((admission.reset_nodes||[]).indexOf(row.node)>=0){data.latest={campaign_id:admission.campaign,campaign_reset:true};}
-                                else if(!data.latest.campaign_id){data.latest={job:'unstarted',campaign_id:admission.campaign,status:'deferred',qualification_status:'pending',admission_unstarted:true,compatibility:data.compatibility};}
-                                next({node:row.node,data:data});return;
-                            }
-                            data.active=null;data.latest={job:'unstarted',campaign_id:admission.campaign,status:'deferred',qualification_status:'pending',admission_unstarted:true,compatibility:data.compatibility,error:tr('This node was not started in the admitted round. Continue resumes only unstarted nodes.')};
-                        }
-                        next({node: row.node, data: data});
-                    }, function (r) { next({node:row.node,data:{compatibility:{ok:false,errors:[S.apiErrorMessage(r,tr('QA/support module unavailable'))]}}}); });
-                }, function (rows) {
-                    if(!current()){return;}
-                    me.recoveryComplete = true;
-                    var restored = me.applyRecoveredCampaign(online, rows);
-                    if (done) { done(restored); }
-                });
-            }, function (r) {
-                if(!current()){return;}
-                me.recoveryComplete = false;me.compatibility=null;me.renderJobs();
-                me.summary.update(S.statusHtml('warning',S.apiErrorMessage(r,tr('Unable to list cluster nodes'))));
-                me.recoveryComplete = false;
-                if (done) { done(false); }
-            });
-        },
-
-        applyRecoveredCampaign: function (online, rows) {
-            var me = this, jobs = {}, meta = {}, active = false, pending = false, coordinatorJob = null;
-            Ext.Array.each(rows, function (row) {
-                var job = me.recoverableJob(row.data), c = row.data.compatibility || {};
-                meta[row.node] = c;
-                if (row.node === me.coordinatorNode) { coordinatorJob = job; }
-            });
-            if (!coordinatorJob) {
-                // A partial reset can archive the coordinator before another node
-                // succeeds. Recover the remaining campaign without run admission.
-                var retained=rows.map(function(row){return {node:row.node,job:me.recoverableJob(row.data)};}).filter(function(row){return !!row.job;});
-                var ids=Array.from(new Set(retained.map(function(row){return row.job.campaign_id;})));
-                me.compatibility=meta[me.coordinatorNode]||null;me.nodeCompatibility=meta;
-                if(ids.length){
-                    me.recoveryComplete=false;me.jobs={};me.campaignId=ids.length===1?ids[0]:null;
-                    retained.forEach(function(row){me.jobs[row.node]=Ext.apply({node:row.node},row.job);if(['queued','running','starting'].indexOf(row.job.status)>=0){active=true;}});
-                    rows.forEach(function(row){
-                        var old=row.data.active||row.data.latest||{};
-                        if(me.campaignId&&old.campaign_reset&&old.campaign_id===me.campaignId){me.resetAcknowledged[row.node]=me.campaignId;}
-                        if(!me.jobs[row.node]){me.jobs[row.node]={node:row.node,status:me.resetAcknowledged[row.node]===me.campaignId&&me.campaignId?'archived':'unknown',qualification_status:'unknown',compatibility:meta[row.node],error:ids.length===1?(me.resetAcknowledged[row.node]===me.campaignId?tr('Coordinator workspace is already archived; finish cleanup on remaining nodes.'):fmt('Retained campaign evidence unavailable on {0}',[row.node])):tr('Conflicting retained campaign IDs. Resolve each node campaign before starting new qualification.')};}
-                    });
-                    me.renderJobs();if(active){me.poll(++me.generation);}return active;
-                }
-                // Freshly verified absence can admit a new run; a missing response
-                // cannot silently revive a previously selected campaign.
-                if(!me.campaignId){me.jobs={};}else{me.recoveryComplete=false;if(me.jobs[me.coordinatorNode]){me.jobs[me.coordinatorNode]=Ext.apply(Ext.apply({},me.jobs[me.coordinatorNode]),{status:'unknown',qualification_status:'unknown',error:fmt('Retained campaign evidence unavailable on {0}',[me.coordinatorNode])});}}
-                Ext.Array.each(rows,function(row){if(!me.jobs[row.node]){me.jobs[row.node]={node:row.node,status:'unknown',error:me.compatibilityProblem(meta[row.node])};}});
-                me.renderJobs();return false;
+            var me = this, generation = ++me.generation;
+            var current = function(){return me.current(generation);};
+            window.clearTimeout(me.pollTimer);
+            me.invalidateContext();
+            me.jobs = Object.create(null); me.campaignId = null; me.coordinatorNode = null;
+            me.recoveryComplete = false; me.lastArchive = null;
+            me.observationMessage = tr('Loading read-only retained claims...'); me.renderJobs();
+            function fail(){
+                if (!current()) { return; }
+                ++me.generation; window.clearTimeout(me.pollTimer);
+                me.jobs = Object.create(null); me.coordinatorNode = null;
+                me.invalidateContext();
+                me.observationMessage = tr('Retained status unavailable. Refresh the read-only observation.');
+                me.renderJobs(); if (done) { done(false); }
             }
-            me.campaignId = coordinatorJob.campaign_id;
-            Ext.Array.each(rows, function (row) {
-                var job = me.recoverableJob(row.data);
-                if (!job || job.campaign_id !== me.campaignId) {jobs[row.node]={node:row.node,status:'unknown',error:fmt('Retained campaign evidence unavailable on {0}',[row.node])};return;}
-                jobs[row.node] = Ext.apply({node: row.node}, job);
-                if(job.status==='unknown'){me.recoveryComplete=false;}
-                if (['queued', 'running', 'starting'].indexOf(job.status) >= 0) { active = true; }
-                if (row.node === me.coordinatorNode && job.qualification_status === 'pending') { pending = true; }
-            });
-            if (!jobs[me.coordinatorNode]) { return false; }
-            me.jobs = jobs; me.nodeCompatibility = meta;
-            me.compatibility = meta[me.coordinatorNode] || null;
-            me.renderJobs();
-            if (active) { me.poll(++me.generation); }
-            return active || pending || coordinatorJob.qualification_status === 'pass';
-        },
-
-        pollDelay: function () {
-            var me = this, maxFailures = 0;
-            Ext.Object.each(me.pollFailures, function (node, count) {
-                maxFailures = Math.max(maxFailures, Number(count || 0));
-            });
-            if (!maxFailures) { return 1500; }
-            return Math.min(15000, 1500 * Math.pow(2, Math.min(maxFailures, 4)));
+            me.pollTimer = window.setTimeout(fail,45000);
+            S.loadClusterNodeStates(function(states,nodes){
+                if (!current()) { return; }
+                var names = me.observedNodes(states,nodes);
+                if (!names) { fail(); return; }
+                me.coordinatorNode = names[0];
+                S.mapLimit(names,function(node,next){
+                    if (!current() || !states[node].online) { next({node:node}); return; }
+                    S.api(node,'pve-toolkit-qa-status','GET',{},function(data){
+                        next({node:node,data:data});
+                    },function(){next({node:node});},8000);
+                },function(rows){
+                    if (!current()) { return; }
+                    window.clearTimeout(me.pollTimer);
+                    me.applyRecoveredCampaign(names,rows);
+                    me.pollTimer = window.setTimeout(function(){
+                        if (!current()) { return; }
+                        ++me.generation; me.jobs = Object.create(null);
+                        me.observationMessage = tr('Retained observation expired. Refresh read-only status.');
+                        me.renderJobs();
+                    },60000);
+                    if (done) { done(false); }
+                },current);
+            },fail,true);
         },
 
         start: function (advance) {
@@ -637,77 +415,9 @@
             return;
         },
 
-        validJobStatus: function (data, job) {
-            return !!data && Ext.isObject(data) && data.job === job.job &&
-                data.campaign_id === this.campaignId &&
-                (!data.kind || data.kind === 'qualification') &&
-                ['queued','starting','running','done','error','cancelled','deferred'].indexOf(data.status) >= 0 &&
-                typeof data.progress === 'number' && isFinite(data.progress) && data.progress >= 0 && data.progress <= 100;
-        },
-
-        poll: function (generation) {
-            var me = this;
-            var names = Object.keys(me.jobs).filter(function (node) {
-                return !me.jobs[node].admission_unstarted && me.jobs[node].job && ['queued', 'running', 'starting'].indexOf(me.jobs[node].status) >= 0;
-            });
-            if (!me.current(generation)) { return; }
-            if (!names.length) {
-                me.renderJobs();
-                me.finishCluster();
-                return;
-            }
-            S.mapLimit(names, function (node, next) {
-                if(!me.current(generation)){next();return;}
-                var job = me.jobs[node];
-                S.api(node, 'pve-toolkit-qa-run-status', 'GET', { job: job.job }, function (data) {
-                    if(!me.current(generation)){next();return;}
-                    if (!me.validJobStatus(data, job)) {
-                        me.pollFailures[node] = Number(me.pollFailures[node] || 0) + 1;
-                        job.poll_failures = me.pollFailures[node];
-                        job.poll_error = tr('Invalid job status for this node or campaign. Retained evidence was kept; refresh campaign status.');
-                        next();
-                        return;
-                    }
-                    me.pollFailures[node] = 0;
-                    me.jobs[node] = Ext.apply({ node: node, cancel_error:job.cancel_error }, data);
-                    next();
-                }, function (response) {
-                    if(!me.current(generation)){next();return;}
-                    me.pollFailures[node] = Number(me.pollFailures[node] || 0) + 1;
-                    job.poll_failures = me.pollFailures[node];
-                    job.poll_error = S.apiErrorMessage(response,tr('Transient status request failed'));
-                    next();
-                });
-            }, function () {
-                if(!me.current(generation)){return;}
-                me.renderJobs();
-                me.pollTimer = window.setTimeout(function () { me.poll(generation); }, me.pollDelay());
-            });
-        },
-
-        memberEvidence: function (node) {
-            var job = this.jobs[node] || {};
-            var bundle = job.support_bundle || {};
-            var meta = this.nodeCompatibility[node] || job.compatibility || {};
-            if (!bundle.ok || !bundle.file) { return null; }
-            return {
-                node: node,
-                file: bundle.file,
-                job: job.job || '',
-                campaign_id: job.campaign_id || this.campaignId || '',
-                job_status: job.status || '',
-                qualification_status: job.qualification_status || '',
-                qualification_exit: job.qualification_exit,
-                phase: job.phase || '',
-                completed_utc: job.completed_utc || '',
-                suite_version: meta.suite_version || '',
-                flavor: meta.flavor || '',
-                qa_package_version: meta.package_version || '',
-                core_version: meta.core_version || '',
-                manifest_sha256: meta.manifest_sha256 || '',
-                runner_sha256: meta.runner_sha256 || '',
-                qualification_payload_sha256: meta.qualification_payload_sha256 || ''
-            };
+        poll: function () {
+            // Historical claims never schedule further requests automatically.
+            return;
         },
 
         finishCluster: function () {
@@ -726,13 +436,8 @@
         },
 
         refreshLatest: function () {
-            var me = this,generation=me.generation,request=++me.archiveGeneration;
-            S.api(me.coordinatorNode || me.nodename, 'pve-toolkit-support-bundle-last', 'GET', {}, function (data) {
-                if (me.current(generation) && request===me.archiveGeneration && data && data.file && String(data.file).indexOf('cluster-support') >= 0) {
-                    me.lastArchive = data;
-                    me.renderJobs();
-                }
-            }, function () {});
+            // Legacy archive metadata cannot authorize a download or prove identity.
+            this.lastArchive = null;
         },
 
         downloadLast: function () {

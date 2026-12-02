@@ -1,26 +1,24 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I2U / I2V first slice
+# PVE Toolkit 0.1.0 — private Stage 96B-I2V follow-up / I2W
 
-Base `22e0cd98c7386b20e825681f393e85b5cca2728e`; input SHA-256 and Git fsck
-PASS. Direct automation controller, storage, native and HTTP transport
-helpers now refuse before effects. Diagnostic context no longer calls the
-held authority helper or requires a positive runtime compatibility verdict;
-it projects bounded local catalog claims and signature/byte agreement with
-all authority, evidence verification, execution and publication flags false.
-UI execution, reset, cancellation, automatic archive collection and download
-entry points held; read-only context and status remain available for review.
-No replacement controller or native browser qualification.
+Base `916934a94a636ee4eaa22d513c858a083a4b9415`; archive and bundle
+SHA-256 and Git fsck PASS. Retained QA UI now displays narrow historical
+claims only, does not restore selected campaign/action inputs, does not
+poll automatically or query legacy archive metadata, and expires a manual
+observation. Diagnostic context validates the held envelope and bounded
+unique reference catalogs, fixes the API timeout argument and rejects late
+callbacks. No native ACL, policy trust, freshness or lifecycle authority.
 
-Grouped regression: 972 Python tests / 1102 subtests in 120 files;
-101 JavaScript tests. Targeted 37 tests / 51 subtests; 2 new JS tests.
-Six reproducible DEBs, 288 payload files, zero collisions, six disposable
-refusal probes; hashes match across three reports, only QA changed.
-Structural source audit PASS, external rights unverified. See
-`docs/STAGE96BI2U_I2V_EVIDENCE.json`.
+Grouped regression: 972 Python tests / 1102 subtests across 120 files;
+107 JavaScript tests (8 focused, 6 new). Six reproducible DEBs, 288 payload
+files, zero collisions and six disposable refusal probes; three reports
+agree on hashes, only QA changed. Structural audit PASS, external rights
+unverified. See `docs/STAGE96BI2V_I2W_EVIDENCE.json`.
 
-Next I2V follow-up: retained job and archive claim projection, stale
-responses, history labels and native read-only UI qualification. Catalog
-observations are not atomic snapshots and cannot establish completeness;
-invalid or unrelated entries can be skipped. The local catalog budget is
-cooperative, not a hard filesystem deadline. Native pmxcfs, ACL, containment,
-replacement runner, lifecycle, installation, removal and publication HOLD.
-No production or remote changes.
+Next I2X: prerequisite preview bounded projection, exact response schema,
+observation timestamps and expiry. Initial source review completed; no
+I2X runtime changes yet. Current UI tests use isolated mocks, not real
+ExtJS/PVE. Browser timers are cooperative, not hard transport deadlines;
+request callbacks can outlive expiry but must not update the current view.
+No proof of complete cluster membership, authenticated policy or native
+state. Replacement runner, pmxcfs, ACL, containment, installation/removal
+and publication remain HOLD. No production or remote changes.

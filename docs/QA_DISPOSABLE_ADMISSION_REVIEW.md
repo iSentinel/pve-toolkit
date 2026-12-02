@@ -668,3 +668,51 @@ compose separate native GET observations, and `refreshLatest` still reads
 legacy archive metadata. Their completeness, identity, freshness and
 presentation as unverified claims need qualification. No live API calls or
 browser actions were made in this stage.
+
+## I2V follow-up — held retained-status projection
+
+The former renderer interpreted unverified counters as qualification PASS,
+rendered raw numeric claims into HTML and displayed historical standalone
+commands. Recovery could overwrite selected campaign and policy inputs,
+combine unrelated per-node receipts, auto-poll and query legacy archives.
+The replacement restricts visible inventory to 32 unique named nodes,
+requires the held local status envelope, projects only bounded IDs,
+allowlisted job and qualification statuses and finite percentage claims,
+and always displays held admission. No raw instruction, fault counter,
+archive filename, automatic selection, continuation or polling is used.
+Unknown and duplicate observations do not authorize any action. Generation
+checks invalidate old callbacks; the collection timer is 45 seconds, each
+node GET requests an eight-second timeout, and the display expires after
+60 seconds. These are browser controls, not a hard network deadline or
+proof of server-side freshness. The snapshot is not an atomic cluster
+census. Legacy records outside the new schema are shown as unknown.
+
+## I2W — diagnostic context preview
+
+The prior context GET passed an extra boolean in the timeout position,
+and stale callbacks could clear a newer request's loading indicator.
+The replacement uses the actual API argument order and a 60-second
+requested timeout. Input changes and status refresh invalidate the
+context. The response must match the requested node and held API flags;
+policy and evidence reference lists are limited to 64 each, with unique
+exact hexadecimal IDs and explicitly unverified entries. A signature
+match must be consistent with the requested selected policy/reference
+and the supplied lists; it remains a claim under the supplied policy,
+not authenticated native authority. Raw catalog metadata is not displayed.
+Mock tests cover context response validation, stale callbacks, retained
+job projection, census conflicts, refresh and display expiry. No native
+ExtJS browser or PVE API test was performed.
+
+## I2X — initial prerequisite preview review
+
+`QAPrerequisites.reload()` currently passes the visible node array to the
+shared scheduler without an explicit count or uniqueness bound. It only
+checks that `checks` is an array and the returned node matches, then
+copies arbitrary row fields and displays compatibility errors and action
+strings. Timestamp validation and a whole-observation completion budget
+are absent. The existing freshness task can change the summary while a
+late response subsequently replaces it. Next: reuse the bounded node
+and context projection patterns, validate the actual `qa_readiness`
+check schema, separate diagnostic readiness from verified authority,
+and invalidate stale results. Initial review only; no native calls or
+changes to prerequisite runtime in this stage.
