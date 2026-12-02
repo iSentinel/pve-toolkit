@@ -1,0 +1,118 @@
+{
+  "stage": "96B-I2Z",
+  "base_commit": "618e853c170a74b3384ef8f47d445040407b4353",
+  "python_tests": 985,
+  "python_subtests": 1117,
+  "python_files": 121,
+  "python_groups": [
+    {
+      "name": "SAN/Storage/RDMA/Capture",
+      "tests": 159,
+      "subtests": 45,
+      "files": 14
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130,
+      "files": 26
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181,
+      "files": 16
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6,
+      "files": 11
+    },
+    {
+      "name": "Common A",
+      "tests": 84,
+      "subtests": 114,
+      "files": 13
+    },
+    {
+      "name": "Common B",
+      "tests": 83,
+      "subtests": 78,
+      "files": 13
+    },
+    {
+      "name": "Common C",
+      "tests": 117,
+      "subtests": 319,
+      "files": 13
+    },
+    {
+      "name": "Common D",
+      "tests": 100,
+      "subtests": 239,
+      "files": 13
+    },
+    {
+      "name": "Common E",
+      "tests": 7,
+      "subtests": 0,
+      "files": 1
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5,
+      "files": 1
+    }
+  ],
+  "javascript_tests": 117,
+  "targeted_python_tests": 49,
+  "targeted_python_subtests": 78,
+  "targeted_javascript_tests": 22,
+  "new_python_tests": 10,
+  "new_javascript_tests": 6,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "packages_reproducible": 6,
+  "payload_files": 288,
+  "payload_collisions": 0,
+  "dpkg_refusal_probes": 6,
+  "matching_package_hashes": true,
+  "package_hashes": {
+    "pve-toolkit-core": "ef85bf31821f84816f67ff8b6612b2d57ce77a49b94c6debe19f4b81ca287204",
+    "pve-toolkit-sriov": "5a20b9b42479efcc993f55195227ae1d331a2bc4fce75a2b46fd92b6831e9df1",
+    "pve-toolkit-storage": "bc3326139b15ed6a991f29e9dafdf39d333ffa550bb68ae513ad04b5471883da",
+    "pve-toolkit-timesync": "0bc18fb85537fe65e192f5e877fb2adb351aa0e64d71f5ab78ba8279a2e5e0c9",
+    "pve-toolkit-vnvme": "7682db7c0baa45b71551dc7cb37c092980ccd6b1a2a15ec056e48b8859f42a29",
+    "pve-toolkit-addon-qa": "a9d2affdf88fc440b31f42069870ee32e04e316d4c6f152918e8e05c8d67ab70"
+  },
+  "changed_packages": [
+    "pve-toolkit-addon-qa",
+    "pve-toolkit-core"
+  ],
+  "native_probes_executed": false,
+  "native_browser_verified": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "next_stage": "I3A replacement QA runner qualification: initial environment gate",
+  "cgroup_observation": {
+    "containment_verified": false,
+    "controls": {
+      "cgroup.events": true,
+      "cgroup.kill": true,
+      "cgroup.procs": true
+    },
+    "delegation_verified": false,
+    "measurement_allowed": false,
+    "membership": "visible-root",
+    "mount": "read-only",
+    "release_allowed": false,
+    "schema": "pve-toolkit/cgroup-containment-observation/1"
+  },
+  "cgroup_observation_exit": 2,
+  "notes": [
+    "Common E rerun separately after grouped tool timeout; only completed disjoint runs counted.",
+    "Core and QA changes rebuilt; no remote or native PVE changes."
+  ]
+}

@@ -370,23 +370,28 @@ def observe_sriov(deadline: float, add) -> dict:
     return report
 
 
-def inspect_local(meta, manifest):
-    """Return runtime blockers and stage-specific lab requirements, not live PASS."""
-    deadline = time.monotonic() + 45
-    checks = []
-    node = socket.gethostname().split('.')[0]
+def compatibility_preview(meta: dict) -> dict:
+    """Project only held, predefined compatibility observations for the UI."""
+    matched = type(meta) is dict and meta.get('observation_matched') is True
+    errors = ['QA migration incomplete: native qualification unverified']
+    if not matched:
+        errors.append('QA compatibility observation unavailable or changed')
+    elif (type(meta.get('errors')) is list and
+          'Suite package state or version mismatch' in meta['errors']):
+        errors.append('Suite package state or version mismatch')
+    return dict(ok=False, provenance_verified=False,
+                observation_matched=matched, errors=errors)
 
-    def add(category, requirement, state, reason, action, scope='stage'):
-        checks.append(dict(category=category, requirement=requirement, state=state,
-                           reason=str(reason)[:1600], action=action, scope=scope))
 
-    add('Runtime', 'Matching Suite / Core / QA payload',
-        'Ready' if meta.get('ok') else 'Action required',
-        '; '.join(meta.get('errors') or []) or 'Exact runtime matrix verified',
-        'Recheck after installing matching Suite and optional QA on every node', 'runtime')
+def _package_checks(manifest: dict, installed: dict | None,
+                    deadline: float, add) -> None:
+    """Use the supplied package view or one standalone bounded observation."""
     try:
         wanted = package_matrix(manifest)
-        installed = observe_packages(wanted, deadline)
+        if installed is None:
+            installed = observe_packages(wanted, deadline)
+        if installed.keys() != wanted.keys():
+            raise ValueError("Package observation unavailable")
         for package, version in sorted(wanted.items()):
             state, current = installed[package]
             usable = state in {f'{selection} ok installed'
@@ -395,10 +400,14 @@ def inspect_local(meta, manifest):
                 'Ready' if usable and current == version else 'Action required',
                 f'{state}; installed {current or "none"}; required {version}',
                 'Inspect package state and version before retrying', 'runtime')
-    except (RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError):
         add('Packages', 'Suite modules', 'Unknown',
             'Package matrix or inventory unavailable or invalid',
             'Restore matching package metadata and recheck', 'runtime')
+
+
+def _tool_checks(deadline: float, add) -> None:
+    """Observe local tool availability without executing tools."""
     for command, package, scope in (
         ('pvesh', 'pve-manager', 'runtime'), ('qm', 'qemu-server', 'stage'),
         ('ssh', 'openssh-client', 'runtime'), ('tar', 'tar', 'runtime'),
@@ -406,20 +415,22 @@ def inspect_local(meta, manifest):
         ('ip', 'iproute2', 'stage'), ('iperf3', 'iperf3', 'performance'),
         ('ib_write_bw', 'perftest', 'performance'), ('ib_send_lat', 'perftest', 'performance'),
         ('chronyc', 'chrony', 'stage'), ('pve-toolkit-sriovctl', 'pve-toolkit-sriov', 'stage')):
+        _remaining(deadline)
         present = bool(shutil.which(command))
         add('Tools', command, 'Ready' if present else 'Action required',
             'Command available' if present else 'Command missing', f'Install/check {package}, then recheck', scope)
     for module,package in (("loguru","python3-loguru"),("cryptography","python3-cryptography")):
-        try:present=importlib.util.find_spec(module) is not None
-        except (ImportError,ValueError):present=False
+        _remaining(deadline)
+        try:
+            present = importlib.util.find_spec(module) is not None
+        except (ImportError, ValueError):
+            present = False
         add('Tools',package,'Ready' if present else 'Action required',
             'Python module available' if present else 'Python module missing','Install '+package,'runtime')
-    observed = {}
-    try:
-        initial_cluster = observe_cluster(deadline)
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
-        initial_cluster = None
-    sriov = observe_sriov(deadline, add)
+
+
+def _observe_vm(node: str, deadline: float, observed: dict, add) -> None:
+    """Count visible non-template VM claims without admitting any VM."""
     try:
         vms = probe(['pvesh', 'get', f'/nodes/{node}/qemu', '--output-format', 'json'], deadline)
         count = non_template_count(vms)
@@ -436,6 +447,17 @@ def inspect_local(meta, manifest):
         add('VM', 'Disposable test VM candidates', 'Unknown',
             'VM inventory unavailable or invalid',
             'Restore node VM inventory API and recheck')
+
+
+def _observe_stages(node: str, deadline: float, add) -> tuple[dict, dict]:
+    """Observe lab claims around a repeated visible cluster census."""
+    observed = {}
+    try:
+        initial_cluster = observe_cluster(deadline)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        initial_cluster = None
+    sriov = observe_sriov(deadline, add)
+    _observe_vm(node, deadline, observed, add)
     storage = observe_san(node, deadline)
     observed['native_san'] = storage
     add('Storage', 'Remote LUNs and paths', 'Unknown', storage['reason'],
@@ -447,6 +469,30 @@ def inspect_local(meta, manifest):
         'This passive checklist does not authenticate SSH, execute guest commands or inject faults',
         'Use directed SSH Trust checks; verify guest-agent access and external power/network/path controls before the corresponding stages')
     report_cluster(initial_cluster, deadline, observed, add)
+    return observed, sriov
+
+
+def inspect_local(meta: dict, manifest: dict, *,
+                  deadline: float | None = None, installed: dict | None = None) -> dict:
+    """Return runtime blockers and lab requirements, never a live PASS."""
+    if deadline is None:
+        deadline = time.monotonic() + 45
+    _remaining(deadline)
+    checks = []
+    node = socket.gethostname().split('.')[0]
+    meta = compatibility_preview(meta)
+
+    def add(category, requirement, state, reason, action, scope='stage'):
+        checks.append(dict(category=category, requirement=requirement, state=state,
+                           reason=str(reason)[:1600], action=action, scope=scope))
+
+    add('Runtime', 'Matching Suite / Core / QA payload',
+        'Action required', '; '.join(meta['errors']),
+        'Recheck matching Suite and optional QA on every node', 'runtime')
+    _package_checks(manifest, installed, deadline, add)
+    _tool_checks(deadline, add)
+    observed, sriov = _observe_stages(node, deadline, add)
+    _remaining(deadline)
     unknown = any(c['state'] == 'Unknown' for c in checks)
     blocked = any(c['state'] == 'Action required' for c in checks)
     runtime_ready = not any(c['scope'] == 'runtime' and c['state'] != 'Ready' for c in checks)

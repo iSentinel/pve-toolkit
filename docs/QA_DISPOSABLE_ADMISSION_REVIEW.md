@@ -758,3 +758,90 @@ cannot prove the completeness or fidelity of the original census. Review
 a shared deadline and manifest identity, passive redacted compatibility
 projection and explicit unknown census semantics, with regression across
 other consumers. Initial review only; no I2Z runtime modifications.
+
+## I2Z — shared compatibility budget and node census
+
+The prerequisite CLI now starts a single 45-second cooperative monotonic
+budget before compatibility acquisition. The PVE9 manifest is decoded from
+bounded bytes, validated against the exact six-package matrix and retained
+with file and parent metadata. Two exact six-package observations surround
+bounded payload measurement; the runner bytes and metadata are corroborated
+around the tree census. The final manifest observation must match the first
+including identity, not just its parsed content. The checklist consumes that
+same package view instead of issuing a third query. A missing, changed or
+unavailable component withholds the aggregate, including package details,
+rather than mixing observations. Exact Debian version strings and installed
+or held-installed states are required for a matching package claim; this is
+intentionally conservative. The compatibility preview exposes only held
+flags and fixed diagnostic messages. Direct checklist calls cannot elevate
+unverified compatibility to runtime ready. Late checklist results are refused.
+The previously long checklist function is divided into small typed helpers.
+
+The Core shared JavaScript census now distinguishes a reported unknown status
+from offline, retains unknown nodes with online=false, uses a null-prototype
+map, rejects invalid, contradictory or duplicate node rows, and invalidates
+cached positive state on an invalid response or API error. The dedicated node
+query refuses foreign resource types; a full mixed resource view continues to
+skip non-node resource rows. Limits are 256 visible nodes and 16,384 input
+resource rows for shared Core, while the existing QA projection keeps its
+32-node limit. Coalesced waiters receive one matching state/row pair; deferred
+cache delivery rechecks the two-second TTL and observation identity. Missing
+node state is not positive. The generated Core asset contains the exact
+updated source. No live membership, ACL, quorum, or atomic cluster snapshot
+is established. The mixed-resource view is not a complete census; concurrent
+writers and future native resource shapes remain unqualified. Large clusters
+and legacy manifests may be refused by the new conservative limits. All
+filesystem and browser budgets are cooperative, not hard deadlines. Native
+manager major is observed but its exact build is not pinned; package and
+payload authenticity are not proven. A partial package installation or an
+unavailable payload may now withhold otherwise useful package diagnostics.
+
+Ten new Python tests cover exact budget reuse, matching and changed package
+observations, same-byte manifest/runner replacement, expired and late calls,
+no third query, and redacted preview. Six new isolated JavaScript tests cover
+unknown and invalid census, limits, mixed versus dedicated queries, failed
+waiters, coherent delivery and expired/invalidated cache. No native PVE
+browser or workload was exercised.
+
+## I3A — replacement QA runner qualification: initial environment gate
+
+The existing I2B runner result contract binds pinned job bytes, candidate,
+provenance and runner incarnation to bounded stream/report/exit claims, but
+it does not acquire or authenticate the real process. The installed worker,
+runner and historical publication paths remain explicitly held. Reuse the
+existing contracts rather than add another parallel acceptance model.
+
+Executed the existing read-only `tools/cgroup_containment_observation.py`
+against the disposable local development container. The cgroup v2 mount is
+read-only, visible membership is root, and cgroup.procs/events/kill files are
+visible. The tool returned exit 2 with delegation_verified=false,
+containment_verified=false, measurement_allowed=false and release_allowed=false.
+This is a blocker, not evidence of native containment. No cgroup, VM, network,
+process tree or PVE resource was created or changed during this observation.
+
+Next qualification sequence, on a separately authorized isolated PVE9.3 /
+Debian13 lab and exact candidate only:
+
+1. Pin a disposable lab scope, candidate artifact digests, campaign, explicit
+   owner approval and known native process/ACL identities. Confirm writable
+   delegated child scope without touching the host root scope.
+2. Exercise a fixed synthetic executable before any real QA command. Establish
+   create-only invocation identity and bind worker/runner PID, boot ID and
+   start ticks. Start contained, capture both streams with independent 4 MiB
+   limits and an explicit monotonic deadline; retain no raw output in status.
+3. Verify normal exit, nonzero exit, overflow, timeout and cancellation. Include
+   a detached descendant and an inherited pipe holder. Check no escape or
+   lingering descendant, direct-child reap and final scope emptiness using
+   native evidence. Failure or unavailable observation stays unknown/held;
+   never use process-group success as proof of cgroup containment.
+4. Reconcile bounded report and progress bytes against the exact invocation and
+   terminal job, corroborate retained readback and cancellation observations.
+   Test partial publication and lost worker; do not infer cleanup or replay.
+5. Only after the synthetic lab gate passes, independently authorize bounded
+   native read-only probes and then individually admitted disposable resources.
+   Reconcile pmxcfs/quorum, ACL, candidate provenance and hardware observation
+   before any real QA scenario or lifecycle test.
+
+I3A is started but not qualified. The current local environment cannot satisfy
+step 1. A replacement executable, native delegation and all live workload
+operations remain HOLD; no remote host was accessed for this checkpoint.

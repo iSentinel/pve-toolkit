@@ -11,10 +11,13 @@ const generated = fs.readFileSync(path.join(share, 'pve-manager/js/pve-toolkit.j
 function fixture() {
     const classes = {};
     const window = {};
+    const deferred = [];
     const Ext = {define: (name, definition) => { classes[name] = definition; },
+        Array: {each: (rows, callback) => rows.forEach(callback)},
+        defer: callback => deferred.push(callback),
         String: {htmlEncode: value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}};
     vm.runInNewContext(core, {window, Ext, gettext: value => value});
-    return {S: window.PVEToolkit, classes};
+    return {S: window.PVEToolkit, classes, deferred};
 }
 function snapshot(overrides = {}) {
     return {state: 'Partial', nodes: [{}, {}], observedNodes: 1, cpu: 25, ram: 40, storage: 50, ...overrides};
@@ -52,4 +55,88 @@ test('generated Core asset contains exact tested workspace source', () => {
     assert.equal(typeof classes['PVEToolkit.Overview'].renderPage, 'function');
     assert.match(core, /grid\('overviewModules', 'Capabilities'/);
     assert.match(core, /grid\('overviewAlerts', 'Observations'/);
+});
+
+test('shared node census retains unknown separately from offline', () => {
+    const {S} = fixture();
+    const observed = S.setClusterNodeStates([
+        {node:'node1',type:'node',status:'online'},
+        {node:'node2',type:'node',status:'offline',online:0},
+        {node:'node3',type:'node',status:'unknown'},
+        {node:'node4',type:'node',status:'unexpected'}], true);
+    assert.equal(observed.node1.online,true);
+    assert.equal(observed.node2.status,'offline');
+    for (const node of ['node3','node4']) {
+        assert.equal(observed[node].status,'unknown');
+        assert.equal(observed[node].online,false);
+    }
+    assert.equal(S.clusterNodeRows.length,4);
+    assert.equal(S.nodeOnline('missing'),false);
+});
+
+test('shared census rejects malformed, duplicate, conflicting and oversized rows', () => {
+    const {S} = fixture(), row = {node:'node1',status:'online',type:'node'};
+    for (const bad of [null,[],[row,null],[row,row],[{...row,node:'../node'}],
+        [{...row,online:0}],[{...row,online:'1'}],[{...row,status:'unknown',online:false}],
+        [{...row,type:'qemu'}],Array.from({length:257},(_,i)=>({...row,node:'n'+i}))]) {
+        assert.ok(S.setClusterNodeStates([row],true));
+        assert.equal(S.setClusterNodeStates(bad,true),null);
+        assert.equal(S.clusterNodeRows.length,0);
+        assert.equal(S.clusterNodeStatesAt,0);
+        assert.equal(S.nodeOnline('node1'),false);
+    }
+});
+
+test('mixed resource snapshots keep node rows but dedicated census refuses foreign types', () => {
+    const {S} = fixture();
+    const nodes = [{node:'node1',type:'node',status:'online'},
+        {node:'node1',type:'qemu',vmid:100}];
+    assert.ok(S.setClusterNodeStates(nodes,false));
+    assert.equal(S.clusterNodeRows.length,1);
+    assert.equal(S.setClusterNodeStates(nodes,true),null);
+});
+
+test('invalid native census fails all waiters and removes old positive states', () => {
+    const {S} = fixture(), row={node:'node1',type:'node',status:'online'};
+    S.setClusterNodeStates([row],true);
+    let request, failed=0, success=0;
+    S.clusterApi=(path,ok,fail)=>{request={path,ok,fail};};
+    S.loadClusterNodeStates(()=>success++,()=>failed++,true);
+    S.loadClusterNodeStates(()=>success++,()=>failed++,true);
+    assert.equal(request.path,'/cluster/resources?type=node');
+    request.ok([row,row]);
+    assert.equal(success,0);
+    assert.equal(failed,2);
+    assert.equal(S.clusterNodeStatesAt,0);
+    assert.equal(S.nodeOnline('node1'),false);
+    S.setClusterNodeStates([row],true);
+    S.loadClusterNodeStates(()=>success++,()=>failed++,true);
+    request.fail({error:'unavailable'});
+    assert.equal(failed,3);
+    assert.equal(S.clusterNodeRows.length,0);
+});
+
+test('deferred cached result cannot become valid after census invalidation', () => {
+    const {S,deferred} = fixture();
+    S.setClusterNodeStates([{node:'node1',status:'online'}],true);
+    let succeeded=0, failed=0;
+    S.loadClusterNodeStates(()=>succeeded++,()=>failed++,false);
+    S.rejectClusterNodeStates();
+    deferred[0]();
+    assert.equal(succeeded,0);
+    assert.equal(failed,1);
+});
+
+test('coalesced waiters receive the same validated state and rows', () => {
+    const {S} = fixture();
+    let request, second;
+    S.clusterApi=(path,ok)=>{request=ok;};
+    S.loadClusterNodeStates(()=>S.setClusterNodeStates([{node:'newer',status:'online'}],true),
+        ()=>assert.fail('unexpected failure'),true);
+    S.loadClusterNodeStates((states,rows)=>{second={states,rows};},
+        ()=>assert.fail('unexpected failure'),true);
+    request([{node:'node1',status:'online'}]);
+    assert.equal(second.states.node1.status,'online');
+    assert.equal(second.rows[0].node,'node1');
+    assert.equal(S.clusterNodeRows[0].node,'newer');
 });

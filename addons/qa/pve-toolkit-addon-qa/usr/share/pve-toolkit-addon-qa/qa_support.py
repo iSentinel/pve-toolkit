@@ -545,10 +545,11 @@ def _payload_census(root: Path, deadline: float) -> tuple:
     return sorted(files), directories
 
 
-def tree_sha256(root: Path) -> str:
+def tree_sha256(root: Path, deadline: float | None = None) -> str:
     """Measure a bounded, repeated local census with the legacy digest format."""
     from qa_observation import stable_read
-    deadline = time.monotonic() + 2
+    local_deadline = time.monotonic() + 2
+    deadline = local_deadline if deadline is None else min(deadline, local_deadline)
     digest = hashlib.sha256()
     remaining = MAX_PAYLOAD_BYTES
     try:
@@ -573,7 +574,7 @@ def tree_sha256(root: Path) -> str:
     return digest.hexdigest()
 
 
-def _metadata_command(argv: list[str]) -> str:
+def _metadata_command(argv: list[str], deadline: float | None = None) -> str:
     """Admit only exact local manager and two package queries."""
     import qa_readiness
     allowed = [["/usr/bin/pveversion"]] + [
@@ -582,8 +583,11 @@ def _metadata_command(argv: list[str]) -> str:
     if argv not in allowed:
         return ""
     try:
-        return qa_readiness._capture_probe(
-            argv, time.monotonic() + 5, 16384).decode('ascii').strip()
+        local_deadline = time.monotonic() + 5
+        deadline = local_deadline if deadline is None else min(deadline, local_deadline)
+        raw = qa_readiness._capture_probe(argv, deadline, 16384)
+        qa_readiness._remaining(deadline)
+        return raw.decode('ascii').strip()
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return ""
 
@@ -602,38 +606,33 @@ def package_version(package: str) -> str:
     return ""
 
 
-def pve_major() -> int:
+def pve_major(deadline: float | None = None) -> int:
     """Observe a single native manager version line with bounded output."""
-    raw = _metadata_command(["/usr/bin/pveversion"])
+    raw = _metadata_command(["/usr/bin/pveversion"], deadline)
     match = re.fullmatch(r"pve-manager/([0-9]{1,2})\.[^\r\n]{1,512}", raw)
     return int(match.group(1)) if match else 0
 
 
-def local_manifest() -> tuple[str, Path, dict]:
-    """Load a bounded embedded PVE9 manifest; no provenance authority."""
+def _manifest_observation(deadline: float) -> tuple:
+    """Return exact manifest bytes, identity and parsed matrix under one budget."""
     from qa_observation import stable_read
-    from qa_readiness import decode_observation
-    if pve_major() != 9:
+    from qa_readiness import _remaining, decode_observation, package_matrix
+    _remaining(deadline)
+    if pve_major(deadline) != 9:
         raise RuntimeError("unable to determine supported Proxmox major")
     path = MANIFEST_ROOT / "pve9.json"
-    raw, _, _ = stable_read(path, MAX_MANIFEST_BYTES)
-    data = decode_observation(raw)
-    if type(data) is not dict:
-        raise ValueError("Invalid QA manifest")
+    _remaining(deadline)
+    snapshot = stable_read(path, MAX_MANIFEST_BYTES)
+    data = decode_observation(snapshot[0])
+    package_matrix(data)
+    _remaining(deadline)
+    return path, data, snapshot
+
+
+def local_manifest() -> tuple[str, Path, dict]:
+    """Load a bounded embedded PVE9 manifest; no provenance authority."""
+    path, data, _ = _manifest_observation(time.monotonic() + 5)
     return "pve9", path, data
-
-
-def _manifest_sha256(path: Path, manifest: dict) -> str:
-    """Corroborate decoded manifest with the bytes being hashed."""
-    from qa_observation import stable_read
-    from qa_readiness import decode_observation
-    try:
-        raw, _, _ = stable_read(path, MAX_MANIFEST_BYTES)
-        if decode_observation(raw) != manifest:
-            return ""
-        return hashlib.sha256(raw).hexdigest()
-    except (OSError, ValueError, TypeError, RecursionError):
-        return ""
 
 
 def required_core_version(manifest: dict) -> str:
@@ -663,45 +662,63 @@ def version_ge(installed: str, required: str) -> bool:
     return result.returncode == 0
 
 
-def compatibility() -> dict:
-    """Return qualification package/runtime provenance and compatibility state."""
-    try:
-        flavor, manifest_path, manifest = local_manifest()
-    except (OSError, RuntimeError, ValueError, TypeError, RecursionError):
-        return {"ok": False, "provenance_verified": False,
-                "errors": ["QA manifest unavailable or invalid"]}
-    core = package_version(CORE_PACKAGE)
-    required = required_core_version(manifest)
-    package = package_version(QA_PACKAGE)
+def _matching_payload(deadline: float) -> tuple[str, str]:
+    """Corroborate the runner observation around the bounded payload census."""
+    from qa_observation import stable_read
+    from qa_readiness import _remaining
     runner = QUALIFICATION_ROOT / "tools/pve_toolkit_suite_final_qualification.py"
-    suite = manifest.get("suite_version")
-    if type(suite) is not str or not re.fullmatch(r"[0-9][A-Za-z0-9.+:~\-]{0,127}", suite):
-        suite = ""
-    manifest_hash = _manifest_sha256(manifest_path, manifest)
-    runner_hash = sha256(runner)
-    payload_hash = tree_sha256(QUALIFICATION_ROOT)
-    errors = ["QA migration incomplete: native SAN and PVE 9 contracts not qualified"]
-    if not core or not required or not (version_ge(core, required) and version_ge(required, core)):
-        errors.append(f"This QA payload requires exactly {CORE_PACKAGE} {required}; installed: {core or 'none'}. Install the QA archive matching the current Suite on every node.")
-    if not package:
-        errors.append(f"{QA_PACKAGE} package metadata is unavailable")
-    if not suite or not required:
-        errors.append("embedded flavor manifest is incomplete")
-    if not runner_hash or not payload_hash or not manifest_hash:
-        errors.append("embedded qualification payload integrity could not be measured")
-    return {
-        "ok": not errors,
-        "provenance_verified": False,
-        "suite_version": suite,
-        "flavor": flavor,
-        "package_version": package,
-        "core_version": core,
-        "required_core_version": required,
-        "manifest_sha256": manifest_hash,
-        "runner_sha256": runner_hash,
-        "qualification_payload_sha256": payload_hash,
-        "errors": errors,
-    }
+    _remaining(deadline)
+    initial = stable_read(runner, MAX_PAYLOAD_BYTES)
+    payload_hash = tree_sha256(QUALIFICATION_ROOT, deadline)
+    _remaining(deadline)
+    if not payload_hash or initial[0] is None or stable_read(
+            runner, MAX_PAYLOAD_BYTES) != initial:
+        raise ValueError("Qualification payload unavailable or changed")
+    _remaining(deadline)
+    return hashlib.sha256(initial[0]).hexdigest(), payload_hash
+
+
+def _compatibility_observation(deadline: float) -> tuple[dict, dict, dict]:
+    """Acquire one corroborated package/manifest view; never authorize QA."""
+    from qa_observation import stable_read
+    from qa_readiness import _remaining, observe_packages, package_matrix
+    errors = ["QA migration incomplete: native qualification unverified"]
+    held = {"ok": False, "provenance_verified": False, "errors": errors,
+            "observation_matched": False}
+    try:
+        path, manifest, snapshot = _manifest_observation(deadline)
+        wanted = package_matrix(manifest)
+        installed = observe_packages(wanted, deadline)
+        runner_hash, payload_hash = _matching_payload(deadline)
+        final_packages = observe_packages(wanted, deadline)
+        _remaining(deadline)
+        if (final_packages != installed or
+                stable_read(path, MAX_MANIFEST_BYTES) != snapshot):
+            raise ValueError("Qualification metadata changed")
+        _remaining(deadline)
+        suite = manifest.get("suite_version")
+        if type(suite) is not str or not re.fullmatch(
+                r"[0-9][A-Za-z0-9.+:~\-]{0,127}", suite):
+            raise ValueError("Invalid suite version")
+    except (OSError, RuntimeError, ValueError, TypeError, RecursionError):
+        errors.append("QA compatibility observation unavailable or changed")
+        return held, {}, {}
+    if any(status not in ("install ok installed", "hold ok installed")
+           or version != wanted[name] for name, (status, version) in installed.items()):
+        errors.append("Suite package state or version mismatch")
+    held.update(observation_matched=True, suite_version=suite, flavor="pve9",
+                package_version=installed[QA_PACKAGE][1],
+                core_version=installed[CORE_PACKAGE][1],
+                required_core_version=wanted[CORE_PACKAGE],
+                manifest_sha256=hashlib.sha256(snapshot[0]).hexdigest(),
+                runner_sha256=runner_hash, qualification_payload_sha256=payload_hash)
+    return held, manifest, installed
+
+
+def compatibility() -> dict:
+    """Return bounded compatibility metadata, not package provenance authority."""
+    meta, _, _ = _compatibility_observation(time.monotonic() + 45)
+    return meta
 
 
 def require_compatible() -> dict:
@@ -1105,16 +1122,19 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def inspect_prerequisites():
-    """Прочитать требования QA без запуска заданий и записи bytecode."""
+def inspect_prerequisites() -> dict:
+    """Use one cooperative deadline and one corroborated package observation."""
     sys.dont_write_bytecode = True
     import qa_readiness
 
-    try:
-        _flavor, _path, manifest = local_manifest()
-    except (OSError, RuntimeError, ValueError):
-        manifest = {}
-    return qa_readiness.inspect_local(compatibility(), manifest)
+    deadline = time.monotonic() + 45
+    meta, manifest, installed = _compatibility_observation(deadline)
+    projection = qa_readiness.compatibility_preview(meta)
+    result = qa_readiness.inspect_local(projection, manifest, deadline=deadline,
+                                        installed=installed)
+    if time.monotonic() >= deadline:
+        raise RuntimeError("QA prerequisite observation deadline exceeded")
+    return result
 
 
 def inspect_job(args):

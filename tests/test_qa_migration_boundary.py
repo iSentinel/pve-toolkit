@@ -80,14 +80,18 @@ class QaMigrationBoundaryTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             SUPPORT.local_manifest()
 
-    @patch.object(SUPPORT, 'version_ge', return_value=True)
-    @patch.object(SUPPORT, 'package_version', return_value='0.1.0')
-    @patch.object(SUPPORT, 'sha256', return_value='verified')
-    @patch.object(SUPPORT, 'tree_sha256', return_value='verified')
-    @patch.object(SUPPORT, 'local_manifest', return_value=(
-        'pve9', Path('/unused'), {'core_package': 'pve-toolkit-core_0.1.0-1+pve9_all.deb',
-                                'suite_version': '0.1.0'}))
-    def test_migration_guard_blocks_even_matching_packages(self, *mocks):
-        self.assertFalse(SUPPORT.compatibility()['ok'])
-        with self.assertRaisesRegex(RuntimeError, 'QA migration incomplete'):
-            SUPPORT.require_compatible()
+    @patch.object(SUPPORT, 'pve_major', return_value=9)
+    @patch.object(SUPPORT, 'MANIFEST_ROOT', QA / 'qualification/manifests')
+    @patch.object(SUPPORT, 'QUALIFICATION_ROOT', QA / 'qualification')
+    def test_migration_guard_blocks_even_matching_packages(self, major):
+        import qa_readiness
+        manifest = json.loads((QA / 'qualification/manifests/pve9.json').read_text())
+        wanted = qa_readiness.package_matrix(manifest)
+        installed = {name: ('install ok installed', version)
+                     for name, version in wanted.items()}
+        with patch.object(qa_readiness, 'observe_packages', return_value=installed):
+            meta = SUPPORT.compatibility()
+            self.assertTrue(meta['observation_matched'])
+            self.assertFalse(meta['ok'])
+            with self.assertRaisesRegex(RuntimeError, 'QA migration incomplete'):
+                SUPPORT.require_compatible()

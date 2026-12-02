@@ -307,28 +307,55 @@
     S.invalidateClusterNodeStates = function () {
         S.clusterNodeStatesAt = 0;
     };
-    S.setClusterNodeStates = function (rows) {
-        var states = {}, nodeRows = [];
-        Ext.Array.each(rows || [], function (row) {
-            if (!row || !row.node || (row.type && row.type !== 'node')) { return; }
+    // A malformed node census must not become a smaller, apparently valid one.
+    S.rejectClusterNodeStates = function () {
+        S.clusterNodeStates = Object.create(null);
+        S.clusterNodeRows = [];
+        S.invalidateClusterNodeStates();
+        return null;
+    };
+    S.setClusterNodeStates = function (rows, nodesOnly) {
+        var states = Object.create(null), nodeRows = [];
+        if (!Array.isArray(rows) || !rows.length || rows.length > 16384) {
+            return S.rejectClusterNodeStates();
+        }
+        for (var row of rows) {
+            if (!row || typeof row !== 'object' || Array.isArray(row)) {
+                return S.rejectClusterNodeStates();
+            }
+            if (!nodesOnly && typeof row.type === 'string' && row.type !== 'node') { continue; }
+            if ((row.type !== undefined && row.type !== 'node') ||
+                typeof row.node !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(row.node) ||
+                Object.prototype.hasOwnProperty.call(states, row.node) || nodeRows.length >= 256) {
+                return S.rejectClusterNodeStates();
+            }
+            var status = ['online', 'offline', 'unknown'].includes(row.status) ? row.status : 'unknown';
+            if (Object.prototype.hasOwnProperty.call(row, 'online') &&
+                (![true, false, 0, 1].includes(row.online) || status === 'unknown' ||
+                    Boolean(row.online) !== (status === 'online'))) {
+                return S.rejectClusterNodeStates();
+            }
             nodeRows.push(row);
-            states[row.node] = {
-                node: row.node,
-                online: String(row.status || '').toLowerCase() === 'online',
-                status: String(row.status || 'unknown').toLowerCase(),
-                raw: row
-            };
-        });
+            states[row.node] = {node:row.node, online:status === 'online', status:status, raw:row};
+        }
+        if (!nodeRows.length) { return S.rejectClusterNodeStates(); }
         S.clusterNodeStates = states;
         S.clusterNodeRows = nodeRows;
         S.clusterNodeStatesAt = Date.now();
         return states;
     };
     S.loadClusterNodeStates = function (ok, fail, force) {
-        var now = Date.now(), fresh = !force && S.clusterNodeStatesAt > 0 &&
-            (now - S.clusterNodeStatesAt) < S.clusterNodeStatesTtl;
+        var age = Date.now() - S.clusterNodeStatesAt,
+            fresh = !force && S.clusterNodeStatesAt > 0 && age >= 0 && age < S.clusterNodeStatesTtl;
         if (fresh) {
-            if (ok) { Ext.defer(function () { ok(S.clusterNodeStates, S.clusterNodeRows); }, 0); }
+            var cached = S.clusterNodeStates, cachedRows = S.clusterNodeRows, observedAt = S.clusterNodeStatesAt;
+            Ext.defer(function () {
+                var elapsed = Date.now() - observedAt;
+                if (cached !== S.clusterNodeStates || observedAt !== S.clusterNodeStatesAt ||
+                    elapsed < 0 || elapsed >= S.clusterNodeStatesTtl) {
+                    if (fail) { fail({result:{message:'Cluster node observation expired'}}); }
+                } else if (ok) { ok(cached, cachedRows); }
+            }, 0);
             return;
         }
         if (S.clusterNodeStateWaiters.length) {
@@ -339,14 +366,16 @@
         S.clusterApi('/cluster/resources?type=node', function (rows) {
             var waiters = S.clusterNodeStateWaiters.slice();
             S.clusterNodeStateWaiters.length = 0;
-            S.setClusterNodeStates(rows);
+            var observed = S.setClusterNodeStates(rows, true), observedRows = S.clusterNodeRows;
             Ext.Array.each(waiters, function (waiter) {
-                if (waiter.ok) { waiter.ok(S.clusterNodeStates, S.clusterNodeRows); }
+                if (!observed) {
+                    if (waiter.fail) { waiter.fail({result:{message:'Invalid cluster node observation'}}); }
+                } else if (waiter.ok) { waiter.ok(observed, observedRows); }
             });
         }, function (response) {
             var waiters = S.clusterNodeStateWaiters.slice();
             S.clusterNodeStateWaiters.length = 0;
-            S.invalidateClusterNodeStates();
+            S.rejectClusterNodeStates();
             Ext.Array.each(waiters, function (waiter) {
                 if (waiter.fail) { waiter.fail(response); }
             });
@@ -362,7 +391,7 @@
     };
     S.nodeOnline = function (node) {
         var state = S.clusterNodeStates && S.clusterNodeStates[node];
-        return !state || state.online;
+        return !!(state && state.online);
     };
     S.query = function (params) {
         var parts = [];
@@ -693,7 +722,10 @@
         S.clusterApi('/cluster/resources', function (resources) {
             if (!Ext.isArray(resources)) { if (fail) { fail({result: {message: 'Invalid cluster resource response'}}); } return; }
             var nodeNames = [];
-            S.setClusterNodeStates(resources);
+            if (!S.setClusterNodeStates(resources, false)) {
+                if (fail) { fail({result:{message:'Invalid cluster node observation'}}); }
+                return;
+            }
             Ext.Array.each(S.clusterNodeRows, function (row) { nodeNames.push(row.node); });
             S.loadClusterInventories(nodeNames, function (inventories) { cb(S.buildSnapshot(resources, inventories)); });
         }, fail);
