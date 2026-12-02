@@ -1057,7 +1057,7 @@ def inspect_context(args):
 
     result = qa_context.inspect(
         args.actor,
-        require_compatible(),
+        compatibility(),
         args.policy,
         args.evidence,
         args.campaign,

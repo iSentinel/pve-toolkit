@@ -1,0 +1,92 @@
+{
+  "stage": "96B-I2U / I2V first UI boundary slice",
+  "base": "22e0cd98c7386b20e825681f393e85b5cca2728e",
+  "python_tests": 972,
+  "python_subtests": 1102,
+  "python_files": 120,
+  "javascript_tests": 101,
+  "targeted_tests": 37,
+  "targeted_subtests": 51,
+  "new_tests": 8,
+  "new_subtests": 21,
+  "new_javascript_tests": 2,
+  "groups": [
+    {
+      "name": "SAN/Storage/RDMA/native capture",
+      "tests": 159,
+      "subtests": 45,
+      "files": 14
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130,
+      "files": 26
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181,
+      "files": 16
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6,
+      "files": 11
+    },
+    {
+      "name": "Common A",
+      "tests": 84,
+      "subtests": 114,
+      "files": 13
+    },
+    {
+      "name": "Common B",
+      "tests": 80,
+      "subtests": 88,
+      "files": 13
+    },
+    {
+      "name": "Common C",
+      "tests": 115,
+      "subtests": 312,
+      "files": 13
+    },
+    {
+      "name": "Common D",
+      "tests": 99,
+      "subtests": 221,
+      "files": 13
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5,
+      "files": 1
+    }
+  ],
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "packages_reproducible": 6,
+  "payload_files": 288,
+  "payload_collisions": 0,
+  "dpkg_refusal_probes": 6,
+  "matching_package_hashes": true,
+  "changed_packages": [
+    "pve-toolkit-addon-qa"
+  ],
+  "package_hashes": {
+    "pve-toolkit-core": "a01812de0bd9996432890cdfb8cd484230c5304ba2c43b9867072a1ece4d2e6f",
+    "pve-toolkit-sriov": "5a20b9b42479efcc993f55195227ae1d331a2bc4fce75a2b46fd92b6831e9df1",
+    "pve-toolkit-storage": "bc3326139b15ed6a991f29e9dafdf39d333ffa550bb68ae513ad04b5471883da",
+    "pve-toolkit-timesync": "0bc18fb85537fe65e192f5e877fb2adb351aa0e64d71f5ab78ba8279a2e5e0c9",
+    "pve-toolkit-vnvme": "7682db7c0baa45b71551dc7cb37c092980ccd6b1a2a15ec056e48b8859f42a29",
+    "pve-toolkit-addon-qa": "6326f678a263c9f9efaa47b4e902b59cbd7cd818e03304324a5ed5c0f92a2175"
+  },
+  "native_probes_executed": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "native_browser_verified": false,
+  "next_stage": "I2V remaining retained status projection and UI observation qualification"
+}

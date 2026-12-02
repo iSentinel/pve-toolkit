@@ -133,7 +133,7 @@
                 handler: function () { Ext.Msg.confirm(tr('Cancel qualification'), tr('Stop active checks for this campaign?'), function(a) { if (a === 'yes' && S.alive(me)) { me.cancel(); } }); }
             });
             me.downloadBtn = Ext.create('Ext.button.Button', {
-                text: tr('Download last cluster archive'), iconCls: 'fa fa-download',
+                text: tr('Download last cluster archive'), iconCls: 'fa fa-download', disabled: true,
                 handler: function () { me.downloadLast(); }
             });
             me.newBtn = Ext.create('Ext.button.Button', {
@@ -175,7 +175,7 @@
                     me.contextSummary, {xtype: 'grid', anchor: '100%', height: 170, store: me.contextStore,
                         viewConfig: {deferEmptyText: false, emptyText: S.escape(tr('No context preview available.'))},
                         columns: [{text: tr('Object'), dataIndex: 'name', width: 180, renderer: cell}, {text: tr('Details'), dataIndex: 'value', flex: 1, renderer: cell}]},
-                    {xtype: 'displayfield', value: tr('These values apply to the next run. No job is started in this window.')}]),
+                    {xtype: 'displayfield', value: tr('Diagnostic references only. QA execution is held.')}]),
                 buttons: [{text: tr('Reload policy and evidence preview'), handler: function () { me.loadContext(); }},
                     {text: tr('Close'), handler: function () { me.contextSerial = (me.contextSerial || 0) + 1; me.automationContext.setLoading(false); me.automationContext.hide(); }}]});
             me.tbar.items.splice(1, 0, {text: tr('QA automation context'), iconCls: 'fa fa-cog', handler: function () { me.automationContext.show(); }});
@@ -200,7 +200,7 @@
             S.api(node, 'pve-toolkit-qa-context', 'GET', params, function (data) {
                 if (!current()) { if (S.alive(me)) { me.automationContext.setLoading(false); } return; }
                 me.automationContext.setLoading(false);
-                if (data.ok !== true || data.node !== node || data.read_only !== true || data.launch_authorized !== false || !Array.isArray(data.policies) || !Array.isArray(data.references)) { failed(); return; }
+                if (data.ok !== true || data.node !== node || data.read_only !== true || data.launch_authorized !== false || data.authority_verified !== false || data.evidence_verified !== false || !Array.isArray(data.policies) || !Array.isArray(data.references)) { failed(); return; }
                 me.policyField.store.loadData(data.policies.filter(function (r) { return r && /^[a-f0-9]{32}$/.test(r.id); }).map(function (r) { return {reference: r.id, label: r.id + ' · ' + (r.nodes || []).join(', ')}; }));
                 me.browserEvidenceField.store.loadData(data.references.filter(function (r) { return r && /^[a-f0-9]{64}$/.test(r.reference); }).map(function (r) { return {reference: r.reference, label: r.reference + ' · ' + tr('Not verified')}; }));
                 me.renderContext(data);
@@ -212,11 +212,12 @@
             [[tr('Actor'), data.actor], [tr('Nodes'), (data.nodes || []).join(', ')], [tr('VM IDs'), (data.vmids || []).join(', ')],
                 [tr('Storage'), (data.storages || []).join(', ')], [tr('Allowed operations'), (data.allowed_operations || []).map(function (v) { return labels[v] || v; }).join(', ')],
                 [tr('Expires'), data.expires_at ? new Date(data.expires_at * 1000).toISOString() : ''],
-                [tr('Authority'), data.authority_verified === true ? tr('Verified') : tr('Not verified')],
-                [tr('Signed browser evidence SHA256'), data.evidence_verified === true ? tr('Verified') : tr('Not verified')]].forEach(function (row) { rows.push({name: row[0], value: row[1] || '-'}); });
+                [tr('Authority'), tr('Not verified')],
+                [tr('Signature and artifact bytes'), data.signature_bytes_match === true ? tr('Match (supplied policy only)') : tr('Not verified')],
+                [tr('Catalog completeness'), tr('Not verified')], [tr('Execution'), tr('HOLD')]].forEach(function (row) { rows.push({name: row[0], value: row[1] || '-'}); });
             if (data.evidence_error) { rows.push({name: tr('Reason'), value: tr(data.evidence_error)}); }
             me.contextStore.loadData(rows);
-            me.contextSummary.setValue(S.escape(tr('Read-only preview; up to 64 catalog entries. Launch rechecks authority, resources and evidence.')));
+            me.contextSummary.setValue(S.escape(tr('Read-only held preview; up to 64 catalog entries. Signature agreement is not authority.')));
         },
 
         initComponent: function () {
@@ -248,27 +249,8 @@
         },
 
         resetCampaign: function() {
-            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},campaign=me.campaignId;
-            if(!campaign||me.starting||me.resetting||!(caps.nodes&&caps.nodes['Sys.Modify'])||Object.keys(me.jobs).some(function(node){return ['queued','running','starting'].indexOf(me.jobs[node].status)>=0;})){return;}
-            var nodes=Object.keys(me.jobs).filter(function(node){return me.resetAcknowledged[node]!==campaign;}).sort(),generation=me.generation;
-            if(!nodes.length){return;}
-            Ext.Msg.confirm(tr('New campaign'),S.escape(fmt('Archive inactive campaign {0} on nodes {1}? Job evidence is retained.',[campaign,nodes.join(', ')])),function(answer){
-                if(answer!=='yes'||!me.current(generation)||me.campaignId!==campaign||me.resetting){return;}
-                var g=++me.generation;++me.restoreGeneration;me.resetting=true;me.renderJobs();
-                S.mapLimit(nodes,function(node,next){
-                    if(!me.current(g)){next({node:node,ok:false,error:tr('View changed; request was not sent.')});return;}
-                    S.api(node,'pve-toolkit-qa-campaign-reset','POST',{confirmation:'RESET '+campaign},function(){next({node:node,ok:true});},function(r){next({node:node,ok:false,error:S.apiErrorMessage(r,tr('Reset refused; finish active jobs. Completed resets retain evidence.'))});});
-                },function(rows){
-                    if(!me.current(g)){return;}
-                    me.resetting=false;
-                    rows.forEach(function(row){if(row.ok){me.resetAcknowledged[row.node]=campaign;}});
-                    var failed=rows.filter(function(row){return !row.ok;});
-                    // Keep campaign identity on a partial reset, so failed nodes can be retried explicitly.
-                    if(!failed.length){me.campaignId=null;me.resetAcknowledged={};me.jobs={};me.nodeCompatibility={};me.compatibility=null;me.restoreCampaign();}
-                    else {me.renderJobs();}
-                    Ext.Msg.show({title:tr('New campaign'),buttons:Ext.Msg.OK,width:Math.min(700,Ext.getBody().getViewSize().width-32),msg:S.escape(tr(failed.length?tr('Campaign cleanup partially completed. Evidence is retained. Retry failed nodes after resolving their errors.'):tr('Campaign workspace archived. Job evidence is retained.')))+'<br><br>'+rows.map(function(row){return S.escape(row.node+': '+(row.ok?tr('Archived'):row.error));}).join('<br>')});
-                });
-            });
+            // Native execution, archive collection and download remain unqualified.
+            return;
         },
 
         nextText: function (data) {
@@ -387,18 +369,18 @@
                 return S.escape(row.id + ': ' + row.reason);
             }).join('<br>');
             if (rejected) { counts += '<div class="pvetk-suite-bundle-card"><b>' + S.escape(tr('Baseline LUNs incompatible with case:')) + '</b><br>' + rejected + '</div>'; }
-            me.summary.update(S.statusHtml(kind, msg) + counts + me.compatibilityText() +
+            me.summary.update(S.statusHtml('warning', tr('QA execution and archive download are held. Retained claims are not verified.')) + S.statusHtml('info', msg) + counts + me.compatibilityText() +
                 me.standaloneCard() + archive);
-            me.cancelBtn.setDisabled(!active);
+            me.cancelBtn.setDisabled(true);
             var incompatible=me.compatibilityProblem(me.compatibility), caps=Ext.state.Manager.get('GuiCap')||{}, modify=!!(caps.nodes&&caps.nodes['Sys.Modify']), retained=coordinatorJob.compatibility||{}, campaignProblem=me.campaignId&&me.compareCompatibility(me.compatibility||{},retained), workspaceMismatch=coordinatorJob.qualification&&coordinatorJob.qualification.code==='workspace_provenance_mismatch';
             Ext.Object.each(me.nodeCompatibility||{},function(node,meta){var problem=me.compatibilityProblem(meta);if(problem){incompatible += (incompatible?'; ':'')+node+': '+problem;}});
-            me.runBtn.setDisabled(active || me.starting || me.resetting || !me.recoveryComplete || !!incompatible || !modify || !!campaignProblem || !!workspaceMismatch);
-            me.continueBtn.setDisabled(active || me.starting || me.resetting || !me.recoveryComplete || !me.campaignId || !!incompatible || !modify || !!campaignProblem || !!workspaceMismatch);
+            me.runBtn.setDisabled(true);
+            me.continueBtn.setDisabled(true);
             if(workspaceMismatch){incompatible += (incompatible?'; ':'')+tr('Saved campaign matrix differs. Use New campaign to archive it explicitly; evidence is retained.');}
             if(campaignProblem){incompatible += (incompatible?'; ':'')+tr('Retained campaign belongs to another payload. Use New campaign to archive it explicitly; evidence is retained.');}
             if(me.automationFields)me.automationFields.forEach(function(field){field.setReadOnly(active || me.starting || me.resetting || !modify);});
-            me.cancelBtn.setDisabled(!active||me.resetting||!modify);me.refreshBtn.setDisabled(me.starting||me.resetting);me.newBtn.setDisabled(active||me.starting||me.resetting||!modify||!me.campaignId);
-            if(incompatible){me.summary.update(S.statusHtml('warning',fmt('QA update required: {0}',[incompatible]))+me.compatibilityText()+archive);}
+            me.cancelBtn.setDisabled(true);me.refreshBtn.setDisabled(me.starting||me.resetting);me.newBtn.setDisabled(true);
+            if(incompatible){me.summary.update(S.statusHtml('warning',tr('QA execution and archive download are held.'))+S.statusHtml('warning',fmt('QA update required: {0}',[incompatible]))+me.compatibilityText()+archive);}
         },
 
         compatibilityProblem: function (meta) {
@@ -651,87 +633,8 @@
         },
 
         start: function (advance) {
-            var me = this;
-            var caps=Ext.state.Manager.get('GuiCap')||{};if(!(caps.nodes&&caps.nodes['Sys.Modify'])){return;}
-            if (me.starting || Object.keys(me.jobs).some(function (node) {
-                return ['queued', 'running', 'starting'].indexOf((me.jobs[node] || {}).status) >= 0;
-            })) { return; }
-            if (advance && !me.campaignId) {
-                me.restoreCampaign(function (restored) {
-                    if (restored) { me.start(true); return; }
-                    Ext.Msg.alert(tr('Full Qualification'), tr('No retained coordinator campaign is available. Use Run full qualification only for a new campaign.'));
-                });
-                return;
-            }
-            if(me.resetting||!me.recoveryComplete||me.compatibilityProblem(me.compatibility)){return;}
-            if(me.automationFields.some(function(field){return !field.isValid();})){me.automationContext.show();return;}
-            var automation={lab_policy:me.policyField.getValue(),browser_evidence:me.browserEvidenceField.getValue(),campaign:me.automationCampaignField.getValue(),round:me.automationRoundField.getValue()};
-            if(automation.browser_evidence && (!automation.lab_policy || !automation.round || !(me.campaignId || automation.campaign))){
-                me.automationContext.show();Ext.Msg.alert(tr('Full Qualification'),tr('Signed browser evidence requires a lab policy and exact campaign/round IDs.'));return;
-            }
-            if(me.campaignId && automation.campaign && me.campaignId!==automation.campaign){Ext.Msg.alert(tr('Full Qualification'),tr('Automation campaign does not match retained evidence.'));return;}
-            if(!me.admissionPartial && automation.round && automation.round===me.admissionRound){Ext.Msg.alert(tr('Full Qualification'),tr('Use a fresh round ID for new evidence.'));return;}
-            var generation = ++me.generation;
-            ++me.restoreGeneration;
-            window.clearTimeout(me.pollTimer);
-                    window.clearTimeout(me.archivePollTimer);
-            me.starting = true;me.renderJobs();
-            me.runBtn.setDisabled(true);
-            me.continueBtn.setDisabled(true);
-            me.summary.update(S.statusHtml('loading', tr('Preparing cluster qualification...')));
-            me.preflight(function (nodes) {
-                if (!me.current(generation)) { return; }
-            if (!me.campaignId) { me.campaignId = automation.campaign || me.newCampaignId(); }
-            var attempt = me.admissionPartial && me.admissionRound ? me.admissionRound : automation.round || me.newCampaignId();
-            var roundAdvance = me.admissionPartial ? me.admissionAdvance : !!advance;
-            me.jobs = {};
-            me.pollFailures = {};
-            me.lastArchive = null;
-            me.archiveJob = null;
-            me.archivePollFailures = 0;
-
-                var unknown=false;
-                var launch=function(row,next){
-                    if(!me.current(generation)){next();return;}
-                    me.jobs[row.node] = { node: row.node, status: 'starting', progress: 0 };
-                    var params={campaign:me.campaignId,round:attempt,advance:(roundAdvance && row.node===me.coordinatorNode)?1:0};
-                    if(automation.lab_policy)params.lab_policy=automation.lab_policy;
-                    if(automation.browser_evidence)params.browser_evidence=automation.browser_evidence;
-                    S.api(row.node, 'pve-toolkit-qa-run-start', 'POST', params, function (data) {
-                        if(!me.current(generation)){next();return;}
-                        me.jobs[row.node] = Ext.apply({ node: row.node }, data || {});
-                        next();
-                    }, function (response) {
-                        if(!me.current(generation)){next();return;}
-                        unknown=true;me.recoveryComplete=false;
-                        me.jobs[row.node] = {
-                            node: row.node,
-                            status: 'unknown',
-                            qualification_status: 'unknown',
-                            error: S.apiErrorMessage(response,tr('Unable to start'))
-                        };
-                        next();
-                    });
-                };
-                var complete=function(){
-                    if(!me.current(generation)){return;}
-                    me.starting = false;
-                    me.renderJobs();
-                    if(unknown){me.restoreCampaign();}else{me.poll(generation);}
-                };
-                var coordinator=nodes.filter(function(row){return row.node===me.coordinatorNode;})[0];
-                launch(coordinator,function(){
-                    if(!me.current(generation)){return;}
-                    if(unknown){complete();return;}
-                    S.mapLimit(nodes.filter(function(row){return row.node!==me.coordinatorNode;}),launch,complete);
-                });
-            }, function (reason) {
-                if (!me.current(generation)) { return; }
-                me.starting = false;
-                me.summary.update(S.statusHtml('error', reason));
-                me.compatibility=null;me.recoveryComplete=false;
-                me.runBtn.setDisabled(true);me.continueBtn.setDisabled(true);
-            });
+            // Native execution, archive collection and download remain unqualified.
+            return;
         },
 
         validJobStatus: function (data, job) {
@@ -808,112 +711,18 @@
         },
 
         finishCluster: function () {
-            var me = this, names = Object.keys(me.jobs).sort(), members = [],generation=me.generation;
-            if (!S.alive(me)||me.archiveJob||me.archiveQueuedGeneration===generation) { return; }
-            var coordinator = me.jobs[me.coordinatorNode] || {};
-            if (coordinator.qualification_status !== 'pass') { me.renderJobs(); return; }
-            Ext.Array.each(names, function (node) {
-                var row = me.memberEvidence(node);
-                if (row) { members.push(row); }
-            });
-            if (!names.length || members.length !== names.length) {
-                me.summary.update(
-                    S.statusHtml('warning', tr('Qualification finished, but a consolidated archive could not be created because one or more node support bundles are missing.')) +
-                    me.compatibilityText()
-                );
-                return;
-            }
-            me.summary.update(S.statusHtml('loading', tr('Queueing consolidated cluster support archive...')) + me.compatibilityText());
-            me.archiveQueuedGeneration=generation;
-            S.api(me.coordinatorNode, 'pve-toolkit-qa-cluster-archive', 'POST', {
-                members: Ext.encode(members)
-            }, function (data) {
-                if(!me.current(generation)){return;}
-                if (data && data.deferred) {
-                    me.archiveJob = null;
-                    me.summary.update(
-                        S.statusHtml('warning', data.reason || tr('Cluster archive deferred until all cluster nodes are online.')) +
-                        me.compatibilityText()
-                    );
-                    return;
-                }
-                if (!data || !data.job) {
-                    me.summary.update(S.statusHtml('error', tr('Cluster archive job was not queued.')) + me.compatibilityText());
-                    return;
-                }
-                me.archiveJob = data;
-                me.archivePollFailures = 0;
-                me.pollArchive(data.job);
-            }, function (response) {
-                if(!me.current(generation)){return;}
-                me.summary.update(
-                    S.statusHtml('error', S.apiErrorMessage(response,tr('Unable to queue cluster archive'))) +
-                    me.compatibilityText()
-                );
-            });
+            // Native execution, archive collection and download remain unqualified.
+            return;
         },
 
         pollArchive: function (jobId) {
-            var me = this, generation = me.generation;
-            if (!S.alive(me)) { return; }
-            S.api(me.coordinatorNode, 'pve-toolkit-qa-run-status', 'GET', { job: jobId }, function (data) {
-                if (!S.alive(me) || generation !== me.generation) { return; }
-                me.archivePollFailures = 0;
-                me.archiveJob = data || {};
-                if (data && ['queued', 'running', 'starting'].indexOf(data.status) >= 0) {
-                    me.summary.update(
-                        S.statusHtml('loading', fmt('Building consolidated cluster support archive: {0}% ({1})',[Math.round(S.number(data.progress || 0)),state(data.phase || 'running')])) +
-                        me.compatibilityText()
-                    );
-                    me.archivePollTimer = window.setTimeout(function () { if (S.alive(me) && generation === me.generation) { me.pollArchive(jobId); } }, 1500);
-                    return;
-                }
-                if (data && data.status === 'done' && data.file) {
-                    me.lastArchive = data;
-                    me.archiveJob = null;
-                    me.renderJobs();
-                    S.saveDownload(
-                        me.coordinatorNode || me.nodename, 'pve-toolkit-support-bundle-download',
-                        { file: data.file }, data.file
-                    );
-                    return;
-                }
-                if (data && data.status === 'deferred') {
-                    me.archiveJob = null;
-                    me.summary.update(
-                        S.statusHtml('warning', data.reason || tr('Cluster archive deferred until all cluster nodes are online.')) +
-                        me.compatibilityText()
-                    );
-                    return;
-                }
-                me.summary.update(
-                    S.statusHtml('error', data && data.error || tr('Cluster archive job failed.')) +
-                    me.compatibilityText()
-                );
-            }, function (response) {
-                if (!S.alive(me) || generation !== me.generation) { return; }
-                me.archivePollFailures += 1;
-                if (me.archivePollFailures <= 4) {
-                    me.archivePollTimer = window.setTimeout(function () { if (S.alive(me) && generation === me.generation) { me.pollArchive(jobId); } }, Math.min(15000, 1500 * Math.pow(2, me.archivePollFailures)));
-                    return;
-                }
-                me.summary.update(
-                    S.statusHtml('error', S.apiErrorMessage(response,tr('Unable to read cluster archive status'))) +
-                    me.compatibilityText()
-                );
-            });
+            // Native execution, archive collection and download remain unqualified.
+            return;
         },
 
         cancel: function() {
-            var me=this,caps=Ext.state.Manager.get('GuiCap')||{};
-            if(!(caps.nodes&&caps.nodes['Sys.Modify'])||me.resetting){return;}
-            var names=Object.keys(me.jobs).filter(function(node){return me.jobs[node].job&&['queued','running','starting'].indexOf(me.jobs[node].status)>=0;});
-            var generation=++me.generation;++me.restoreGeneration;
-            window.clearTimeout(me.pollTimer);window.clearTimeout(me.archivePollTimer);me.cancelBtn.setDisabled(true);
-            S.mapLimit(names,function(node,next){
-                if(!me.current(generation)){next();return;}
-                S.api(node,'pve-toolkit-qa-run-cancel','POST',{job:me.jobs[node].job},function(data){if(me.current(generation)){me.jobs[node]=Ext.apply({node:node},data||{});}next();},function(r){if(me.current(generation)){me.jobs[node].cancel_error=S.apiErrorMessage(r,tr('Cancellation request failed'));me.jobs[node].poll_error=me.jobs[node].cancel_error;me.jobs[node].poll_failures=1;}next();});
-            },function(){if(me.current(generation)){me.renderJobs();me.poll(generation);}});
+            // Native execution, archive collection and download remain unqualified.
+            return;
         },
 
         refreshLatest: function () {
@@ -927,32 +736,8 @@
         },
 
         downloadLast: function () {
-            var me = this,generation=me.generation;
-            if (me.lastArchive && me.lastArchive.file) {
-                S.saveDownload(
-                    me.coordinatorNode || me.nodename,
-                    'pve-toolkit-support-bundle-download',
-                    { file: me.lastArchive.file },
-                    me.lastArchive.file
-                );
-                return;
-            }
-            S.api(me.coordinatorNode || me.nodename, 'pve-toolkit-support-bundle-last', 'GET', {}, function (data) {
-                if(!me.current(generation)){return;}
-                if (data && data.file) {
-                    me.lastArchive = data;
-                    me.renderJobs();
-                    S.saveDownload(
-                        me.coordinatorNode || me.nodename,
-                        'pve-toolkit-support-bundle-download',
-                        { file: data.file },
-                        data.file
-                    );
-                }
-            }, function (response) {
-                if(!me.current(generation)){return;}
-                Ext.Msg.alert(tr('Full Qualification'),S.escape(S.apiErrorMessage(response,tr('No retained cluster archive'))));
-            });
+            // Native execution, archive collection and download remain unqualified.
+            return;
         }
     });
 

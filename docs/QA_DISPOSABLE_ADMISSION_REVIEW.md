@@ -625,3 +625,46 @@ before projecting the selected context. Next: keep direct execution and
 state publication held, separate signature/byte match from actual authority
 in API/UI, and qualify diagnostic catalog acquisition independently. No
 controller, host, or network calls made during this review.
+
+## I2U — held direct automation and bounded context
+
+All standalone `Controller` entry points, `Backend.call`, `HTTPBackend`
+construction/call, and legacy private-directory, save and lock helpers now
+refuse before any effect. The CLI continues to refuse with exit 2 and help
+is preserved. Historical state is not rewritten. This intentionally does
+not provide a replacement orchestration implementation.
+
+`qa_context` uses the existing no-follow directory chain, bounded entry
+census (64 entries, counting irrelevant names as well), a cooperative
+five-second catalog budget, directory metadata and repeated names.
+Malformed or foreign policies/references may be skipped; a directory
+limit or detected replacement fails the whole preview, not a partial
+positive report. Native pmxcfs semantics, policy authority and complete
+membership remain unverified. The selected policy is restricted by supplied
+actor and measured local build metadata; this is not authenticated policy
+provenance. `inspect_context` uses diagnostic compatibility metadata rather
+than requiring a qualified runtime. Resource IDs and claimed operations
+are no longer returned by this context. A signed byte match is separately
+projected as `signature_bytes_match`; `evidence_verified`,
+`authority_verified`, `catalog_complete_verified`, `launch_authorized` and
+`publication_allowed` remain false. Local catalog corroboration does not
+protect against all concurrent changes or blocked I/O.
+
+## I2V — first Web UI boundary slice and remaining review
+
+The QA UI rejects a context claiming native authority or positive evidence
+verification, labels signature agreement under the supplied policy only,
+and keeps the execution/continue/reset/cancel/download controls disabled.
+Direct UI start, reset, cancel, finishCluster, pollArchive and downloadLast
+methods no longer dispatch requests or download. Retained status and
+prerequisite observation paths remain. Two isolated ExtJS mock tests
+exercise signature projection and direct held effect methods; these are
+not browser/native ACL tests.
+
+Remaining source review: `renderJobs` still interprets historical
+qualification statuses, next actions and fault counters as useful claims,
+including positive labels. `restoreCampaign` and `applyRecoveredCampaign`
+compose separate native GET observations, and `refreshLatest` still reads
+legacy archive metadata. Their completeness, identity, freshness and
+presentation as unverified claims need qualification. No live API calls or
+browser actions were made in this stage.
