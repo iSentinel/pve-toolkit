@@ -1,29 +1,27 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3A/B local slice
+# PVE Toolkit 0.1.0 — private Stage 96B-I3C local continuation
 
-Base `baef97bfd8cd519608f0f7834e77224e1355f5d3`; input archive and bundle
-SHA-256 and Git fsck PASS. Restored a clean independent working copy.
-Read-only cgroup observation repeated: cgroup v2 read-only, exit 2;
-delegation/containment not verified. No native PVE or cgroup mutation.
+Base `93d78155943281d98eb16072be32ec7da0b9f02e`; archive and bundle
+SHA-256 and Git fsck PASS. Clean independent working copy restored.
+Local development-only publication claim composition binds exact retained
+receipt, generation, job, invocation, claimed executable and report digest.
+Conflicting, contradictory, unknown or changed observations and unresolved
+cancellation remain held. Underlying runner claim preserved; no native
+executable authentication, durability, cancellation or execution authority.
 
-Development-only `tools/qa_synthetic_runner.py` implements eight fixed
-non-forking local fixtures, bounded dual-stream capture (4 MiB each),
-streaming SHA-256, expected output/exit checks, EOF/exit deadlines,
-synthetic cancellation and direct-child reap. Two bounded boot/PID/start
-observations before the stdin gate refuse changed incarnation. Reports
-contain no raw output or process IDs, and do not grant native authority.
-I3C initial composition confirms exact stream compatibility with I2B while
-keeping synthetic report live_pass=false and result adverse/held.
+Grouped regression reproduced two prior overflow fixture races (child
+exited before parent stop). Fixed fixtures flush and wait, preserving
+four MiB stream limit, partial digest refusal and direct-child reap.
+Ten repeated overflow scenarios passed. Eight fixed CLI fixtures PASS.
+1006 Python tests / 1164 subtests across 123 files, 117 JavaScript tests;
+11 new tests, 30 new subtests. Initial tool deadline interrupted group 8;
+completed group 1 log retained, group 8 rerun. Group 2 rerun after fix.
+Structural audit PASS, external rights policy unverified. Runtime trees
+unchanged; I2Z package evidence historical, not rerun. See
+`docs/STAGE96BI3C_EVIDENCE.json` and `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`.
 
-Regression: 995 Python tests / 1134 subtests across 122 files, 117 JS tests;
-23 focused Python tests / 35 subtests; eight repeated CLI fixtures PASS.
-Ten new tests and 17 subtests. Runtime trees unchanged; six-package build
-and refusal evidence is historical I2Z, not rerun. Structural audit PASS;
-external rights policy unverified. See `docs/STAGE96BI3A_I3B_EVIDENCE.json`.
-
-Next: separately authorized disposable PVE9.3/Debian13 lab with exact
-candidate, writable delegated cgroup and verified clean scope. Qualify
-actual containment (including detached descendants and inherited pipes),
-resource bounds, real invocation provenance, durable publication/readback
-and cancellation before any native QA. I3 native gate remains HOLD. See
-`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. No remote host, GitHub or GitLab
-changes. Installation/removal/publication remain held.
+Next native I3 admission: local cgroup v2 observation remains read-only
+(exit 2); no delegation/containment. Requires exact candidate and separate
+owner approval of disposable PVE 9.3/Debian 13 lab and writable delegated
+scope. No native runner, descendant containment, durable publication or
+cancellation readback qualified. No remote operations, installation or
+publication. Native gates and installation/publication remain HOLD.

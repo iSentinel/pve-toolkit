@@ -894,3 +894,36 @@ normal exit, overflow, timeout, cancellation, detached descendant and pipe
 inheritance, then verify scope emptiness and cleanup before considering any
 native QA probes. Do not use a production root cgroup or a lab allocated to a
 different project. No remote host was accessed in this checkpoint.
+
+## I3C — local invocation publication claim composition
+
+Development-only `tools/qa_invocation_publication.py` composes the held I2B
+runner result with a separately pinned canonical publication observation
+(maximum 4096 bytes). The exact retained receipt, generation, node job,
+invocation, declared runner executable digest from the provenance record
+and report digest must agree. A second observation must match byte-for-byte.
+A purported create with an already existing digest is contradictory; an
+existing identical report is only a historical claim. A missing readback,
+unknown create outcome, conflicting digest or unresolved cancellation stays
+held. A matching publication claim retains the underlying adverse or held
+runner result classification and cannot authorize execution, replay, cleanup,
+resource release or publication. The executable hash is a supplied claim,
+not a measurement of the executable, and absence of a prior digest is not
+proof of absence. Cancellation status is not an authenticated user request.
+This model performs no filesystem I/O, signals or native operations; it does
+not prove create-only atomicity, durability, retained readback or containment.
+
+The grouped local regression reproduced a race in the two prior synthetic
+overflow fixtures: a fixed child could finish with exit 0 before the parent
+could stop it. The fixture now explicitly flushes and waits after writing
+its excess byte; the bounded capture still rejects overflow, discards partial
+digests and requires direct-child reap with the expected SIGKILL. Ten repeated
+overflow probes exercise that exact behavior. This only corrects the synthetic
+test fixture; it is not a change to a native runner or its termination policy.
+
+I3C native admission was rechecked using the read-only cgroup observation.
+The local mount remains read-only; controls are visible but delegation and
+containment are unverified. Next native stage is blocked pending an explicitly
+authorized disposable PVE 9.3/Debian 13 lab and exact candidate. Do not use a
+production cgroup, infer authorization from a matching claim, or reuse an
+unrelated project's lab. No installation, publication or remote operation.

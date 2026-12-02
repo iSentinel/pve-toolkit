@@ -25,8 +25,10 @@ FIXTURES = {
     'dual-limit': "for _ in range(64):\n"
                   " sys.stdout.buffer.write(b'o'*65536); sys.stdout.flush()\n"
                   " sys.stderr.buffer.write(b'e'*65536); sys.stderr.flush()",
-    'stdout-overflow': "sys.stdout.buffer.write(b'o'*(4194304+1))",
-    'stderr-overflow': "sys.stderr.buffer.write(b'e'*(4194304+1))",
+    'stdout-overflow': "sys.stdout.buffer.write(b'o'*(4194304+1)); "
+                        "sys.stdout.flush(); time.sleep(10)",
+    'stderr-overflow': "sys.stderr.buffer.write(b'e'*(4194304+1)); "
+                        "sys.stderr.flush(); time.sleep(10)",
     'timeout': "sys.stdout.buffer.write(b'ready'); sys.stdout.flush(); time.sleep(10)",
     'closed-pipes-timeout': "sys.stdout.buffer.write(b'ready'); sys.stdout.flush(); "
                             'os.close(1); os.close(2); time.sleep(10)',

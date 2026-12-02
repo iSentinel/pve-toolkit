@@ -68,6 +68,17 @@ class SyntheticRunnerTests(unittest.TestCase):
             self.assertEqual(row[name + '_sha256'],
                              hashlib.sha256(value * 4194304).hexdigest())
 
+    def test_overflow_stops_live_child(self):
+        """Overflow fixtures remain alive until the bounded parent stops them."""
+        for _ in range(5):
+            for stream in ('stdout', 'stderr'):
+                with self.subTest(stream=stream):
+                    row = runner.exercise(stream + '-overflow')
+                    self.assertTrue(row['fixture_pass'], row)
+                    self.assertEqual(row['exit_code'], -9)
+                    self.assertFalse(row['capture_complete'])
+                    self.assertIsNone(row[stream + '_sha256'])
+
     def test_changed_identity_refuses_release(self):
         """A changed second observation never releases the blocked child."""
         with patch.object(runner, '_identity', side_effect=[(1,), (2,)]):
