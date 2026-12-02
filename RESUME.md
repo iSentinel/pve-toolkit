@@ -1,19 +1,20 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I2P
+# PVE Toolkit 0.1.0 — private Stage 96B-I2Q
 
-Base `3f2bfacdc5b330d16faa94c490048fe26f678a2d`; input SHA-256 and
-Git fsck PASS. Legacy workspace configuration and module/fault campaign
-I/O paths refuse. Pure fault `inventory` returns 72 PVE9 case definitions
-with explicit held admission; no case execution or capability verification.
+Base `d1ff70072067262184c639d31a1d356040b1151e`; input SHA-256 and Git fsck
+PASS. Restored a clean working copy from the verified bundle because the
+previous directory had a documentation mismatch; previous directory retained.
+Standalone preflight and lifecycle paths refuse before host or workspace I/O;
+PVE9 phase claims can be reviewed in memory against supplied independent pins.
+No native acquisition, authenticated observations or replacement collector.
 
-Grouped regression: 932 Python tests / 945 subtests in 115 files;
-99 JavaScript tests. Targeted 25 tests / 30 subtests, QA/package 161/320.
-Six reproducible DEBs, 288 payload files, zero collisions, six disposable
-refusal probes; package hashes match, only QA changed. Structural source
-audit PASS, external rights policy unverified. No live PVE or remote changes.
+Grouped regression: 939 Python tests / 983 subtests in 116 disjoint files;
+99 JavaScript tests. Targeted 30 tests / 38 subtests. Six reproducible DEBs,
+288 payload files, zero collisions, six disposable refusal probes; hashes
+match, only QA changed. Structural source audit PASS, external rights policy
+unverified. Installer admission rerun separately after a tool timeout.
 
-Next I2Q: standalone preflight/lifecycle evidence paths. Initial source
-review identified arbitrary capture, unbounded state/evidence acquisition,
-caller-directed publication and self-contained digest trust. Reuse existing
-bounded observations and independently pinned identity contracts. See
-`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`. Native pmxcfs, ACL, containment,
-replacement runner, lifecycle, install/remove and publication remain HOLD.
+Next I2R: independent SR-IOV, Time Sync and Virtual NVMe qualification tools.
+Initial source review found unbounded native/baseline acquisition, duplicate
+VMID handling and self-digest trust. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
+Native pmxcfs, ACL, containment, replacement runner and lifecycle, installation,
+removal and publication remain HOLD. No production or remote changes.

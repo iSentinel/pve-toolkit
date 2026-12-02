@@ -1,15 +1,14 @@
 #!/usr/bin/python3
-"""Run resumable read-only release-candidate lifecycle evidence sessions."""
+"""Review supplied lifecycle phase claims; legacy sessions are held."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
-import time
 from typing import Any
-import uuid
 
 
 def load_preflight():
@@ -61,19 +60,13 @@ def state_digest(state: dict[str, Any]) -> str:
 
 
 def save_state(directory: Path, state: dict[str, Any]) -> None:
-    """Atomically persist one sealed lifecycle session state."""
-    state[STATE_DIGEST] = state_digest(state)
-    PREFLIGHT.atomic_write(directory / STATE, json.dumps(state, indent=2, sort_keys=True) + "\n")
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def load_state(directory: Path) -> dict[str, Any]:
-    """Load and integrity-check one lifecycle session state file."""
-    data = json.loads((directory / STATE).read_text())
-    if not isinstance(data, dict) or data.get("schema") != 1:
-        raise ValueError("invalid lifecycle session state")
-    if data.get(STATE_DIGEST) != state_digest(data):
-        raise ValueError("lifecycle session state digest does not match its content")
-    return data
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def plan(profile: str) -> list[dict[str, str]]:
@@ -82,24 +75,8 @@ def plan(profile: str) -> list[dict[str, str]]:
 
 
 def start(args: argparse.Namespace) -> dict[str, Any]:
-    """Create a new lifecycle session without changing host state."""
-    directory = args.directory.resolve()
-    if (directory / STATE).exists() and not args.force:
-        raise ValueError(f"session already exists: {directory / STATE}")
-    directory.mkdir(parents=True, exist_ok=True)
-    state = {
-        "schema": 1,
-        "session_id": str(uuid.uuid4()),
-        "created_at": time.time(),
-        "profile": args.profile,
-        "expected_pve_major": args.expected_pve_major,
-        "expected_nodes": args.expected_nodes,
-        "next_index": 0,
-        "plan": plan(args.profile),
-        "evidence": [],
-    }
-    save_state(directory, state)
-    return summary(directory, state)
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def preflight_args(state: dict[str, Any], step: dict[str, str]) -> argparse.Namespace:
@@ -118,31 +95,8 @@ def attempts(state: dict[str, Any], step_index: int) -> int:
 
 
 def capture_step(directory: Path, state: dict[str, Any], step_index: int, advance: bool) -> tuple[dict[str, Any], bool]:
-    """Capture one read-only lifecycle observation and persist its integrity hash."""
-    step = state["plan"][step_index]
-    report = PREFLIGHT.evaluate(preflight_args(state, step))
-    attempt = attempts(state, step_index)
-    record = {
-        "schema": 1, "phase": step["phase"], "expected_suite": step["expect_suite"],
-        "captured_at": time.time(), "preflight": report,
-    }
-    filename = f"{step_index:02d}-{step['phase']}-a{attempt:02d}.json"
-    PREFLIGHT.atomic_write(directory / filename, json.dumps(record, indent=2, sort_keys=True) + "\n")
-    state.setdefault("evidence", []).append({
-        "file": filename, "sha256": digest(record), "ok": bool(report.get("ok")),
-        "step_index": step_index, "attempt": attempt, "phase": step["phase"],
-    })
-    ok = bool(report.get("ok"))
-    if advance and ok:
-        state["next_index"] = step_index + 1
-    state["updated_at"] = time.time()
-    save_state(directory, state)
-    result = summary(directory, state)
-    if not ok:
-        result["waiting_for_operator"] = True
-        result["operator_errors"] = list(report.get("errors") or [])
-        result["expected_suite"] = step["expect_suite"]
-    return result, ok
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def latest_attempts(state: dict[str, Any]) -> dict[int, dict[str, Any]]:
@@ -154,13 +108,8 @@ def latest_attempts(state: dict[str, Any]) -> dict[int, dict[str, Any]]:
 
 
 def capture(directory: Path) -> tuple[dict[str, Any], bool]:
-    """Capture the next planned lifecycle phase and advance session state."""
-    directory = directory.resolve()
-    state = load_state(directory)
-    index = int(state["next_index"])
-    if index >= len(state["plan"]):
-        raise ValueError("lifecycle session is already complete")
-    return capture_step(directory, state, index, True)
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def retry_index(state: dict[str, Any]) -> int:
@@ -178,81 +127,102 @@ def retry_index(state: dict[str, Any]) -> int:
 
 
 def retry(directory: Path) -> tuple[dict[str, Any], bool]:
-    """Retry the current failed lifecycle phase without skipping it."""
-    directory = directory.resolve()
-    state = load_state(directory)
-    return capture_step(directory, state, retry_index(state), True)
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def repair_failed_advance(directory: Path) -> dict[str, Any]:
-    """Rewind legacy state that advanced past a failed lifecycle capture."""
-    directory = directory.resolve()
-    state = load_state(directory)
-    current = int(state["next_index"])
-    failed = [index for index, row in latest_attempts(state).items()
-              if not row.get("ok") and index < current]
-    if not failed:
-        return {"ok": True, "repaired": False, "next_index": current}
-    state["next_index"] = min(failed)
-    state["updated_at"] = time.time()
-    save_state(directory, state)
-    return {"ok": True, "repaired": True, "from_index": current,
-            "next_index": int(state["next_index"])}
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def summary(directory: Path, state: dict[str, Any]) -> dict[str, Any]:
-    """Return compact resumable lifecycle session status."""
-    index = int(state["next_index"])
-    steps = state["plan"]
-    latest = latest_attempts(state)
-    failed = [row["file"] for row in latest.values() if not row.get("ok")]
-    next_phase = steps[index]["phase"] if index < len(steps) else None
-    return {
-        "ok": not failed, "directory": str(directory), "profile": state["profile"],
-        "complete": index >= len(steps), "next_index": index, "next_phase": next_phase,
-        "failed_steps": failed, "attempts": len(state.get("evidence", [])),
-    }
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def evidence_issues(directory: Path, state: dict[str, Any]) -> list[str]:
-    """Return missing, malformed, or hash-mismatched evidence issues."""
-    issues = []
-    for row in state.get("evidence", []):
-        path = directory / row["file"]
-        try:
-            record = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError) as exc:
-            issues.append(f"{row['file']}: {exc}")
-            continue
-        if digest(record) != row.get("sha256"):
-            issues.append(f"{row['file']}: sha256 mismatch")
-    return issues
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def verify(directory: Path) -> dict[str, Any]:
-    """Verify lifecycle evidence integrity, completeness, and latest verdicts."""
-    directory = directory.resolve()
-    state = load_state(directory)
-    issues = evidence_issues(directory, state)
-    latest = latest_attempts(state)
-    complete = int(state["next_index"]) >= len(state["plan"])
-    failed = [row["file"] for row in latest.values() if not row.get("ok")]
-    verdict = "pass" if complete and not issues and not failed else ("fail" if complete else "incomplete")
-    return {
-        "ok": verdict == "pass", "verdict": verdict, "profile": state["profile"],
-        "complete": complete, "failed_steps": failed, "integrity_errors": issues,
-        "attempts": len(state.get("evidence", [])),
-    }
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
+
+
+
+MAX_PHASE_RECORD = 4096
+
+
+def _hex(value: Any, length: int) -> bool:
+    """Validate a pinned lowercase hexadecimal identifier."""
+    return (type(value) is str and len(value) == length and
+            re.fullmatch(r"[0-9a-f]+", value) is not None)
+
+
+def _phase_claim(raw: bytes, expected: str, pins: dict,
+                 index: int, step: dict) -> bool:
+    """Check exact canonical bytes and phase identity; return claimed outcome."""
+    if (type(raw) is not bytes or not 0 < len(raw) <= MAX_PHASE_RECORD or
+            not _hex(expected, 64) or hashlib.sha256(raw).hexdigest() != expected):
+        raise ValueError("Phase digest or size mismatch")
+    value = json.loads(raw.decode("ascii"))
+    if type(value) is not dict or json.dumps(
+            value, sort_keys=True, separators=(",", ":"),
+            allow_nan=False).encode("ascii") != raw:
+        raise ValueError("Noncanonical phase record")
+    required = {**pins, "schema": "pve-toolkit/lifecycle-claim/1",
+                "platform": "pve9", "index": index, **step}
+    if (set(value) != set(required) | {"outcome", "observation_sha256"} or
+            type(value.get("index")) is not int or
+            any(value.get(k) != v for k, v in required.items()) or
+            not _hex(value.get("observation_sha256"), 64) or
+            value.get("outcome") not in ("match", "adverse", "unknown")):
+        raise ValueError("Invalid phase claim")
+    return value["outcome"] == "match"
+
+
+def review_sequence(profile: str, session: str, candidate: str,
+                    phase_digests: tuple[str, ...],
+                    records: tuple[bytes, ...]) -> dict:
+    """Reconcile complete ordered supplied claims against independent pins.
+
+    The observation digests are claims, not verified observation contents.
+    No result authorizes installation, upgrade, reboot, removal or promotion.
+    """
+    report = {"state": "invalid-held", "ok": False,
+              "phase_claims_match": False, "native_verified": False,
+              "lifecycle_verified": False, "publication_allowed": False}
+    if (type(profile) is not str or profile not in PROFILES or
+            not _hex(session, 32) or not _hex(candidate, 64) or
+            type(phase_digests) is not tuple or type(records) is not tuple):
+        return report
+    steps = plan(profile)
+    if len(records) != len(steps) or len(phase_digests) != len(steps):
+        return report
+    pins = {"profile": profile, "session": session,
+            "candidate_sha256": candidate}
+    try:
+        results = [_phase_claim(raw, expected, pins, i, step)
+                   for i, (raw, expected, step) in
+                   enumerate(zip(records, phase_digests, steps))]
+    except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
+        return report
+    report["phase_claims_match"] = all(results)
+    report["state"] = ("phase-claims-match-held" if all(results)
+                       else "phase-adverse-or-unknown-held")
+    return report
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the lifecycle-session command-line parser."""
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
-    item = commands.add_parser("start", help="create an immutable lifecycle plan")
+    item = commands.add_parser("start", help="legacy session creation (held)")
     item.add_argument("--directory", type=Path, required=True)
     item.add_argument("--profile", choices=tuple(PROFILES), required=True)
-    item.add_argument("--expected-pve-major", type=int, choices=(8, 9), required=True)
+    item.add_argument("--expected-pve-major", type=int, choices=(9,), required=True)
     item.add_argument("--expected-nodes", type=int, choices=(1, 2, 3), required=True)
     item.add_argument("--force", action="store_true")
     for name in ("capture", "retry", "repair", "status", "verify"):
@@ -262,20 +232,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def dispatch(args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    """Execute one lifecycle command and return its report and exit verdict."""
-    if args.command == "start":
-        return start(args), True
-    if args.command == "capture":
-        return capture(args.directory)
-    if args.command == "retry":
-        return retry(args.directory)
-    if args.command == "verify":
-        report = verify(args.directory)
-        return report, bool(report["ok"])
-    if args.command == "repair":
-        return repair_failed_advance(args.directory), True
-    directory = args.directory.resolve()
-    return summary(directory, load_state(directory)), True
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def main() -> int:

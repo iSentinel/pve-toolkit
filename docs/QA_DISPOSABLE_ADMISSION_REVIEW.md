@@ -466,3 +466,43 @@ incomplete or forged state. Reuse bounded QA readiness and observation
 helpers, bind independent generation and provenance, retain historical state,
 and qualify publication and recovery independently. No I2Q helper was
 executed on a native host; the above is source review only.
+
+## I2Q — held standalone preflight and lifecycle phase review
+
+Legacy native preflight commands, caller-directed report publication, lifecycle
+state acquisition and persistence, capture, retry, repair, verification and
+batch session status now refuse before host or workspace I/O. The preflight
+CLI returns an explicit held report; lifecycle CLI preserves its command
+shapes and refuses historical sessions. The lifecycle start platform is PVE9
+only and batch platform enumeration no longer includes PVE8. The shared
+legacy preflight writer also refuses direct calls from other qualification
+helpers; this does not qualify those helpers' earlier acquisition steps.
+
+`review_sequence()` reviews only supplied phase claim bytes. It requires an
+externally supplied session ID, candidate digest, exact profile, an ordered
+complete tuple of phase records and matching separately supplied SHA-256
+values. Every record is canonical ASCII JSON (at most 4 KiB), with exact
+fields, phase/index/expectation, PVE9 scope and an observation digest claim.
+The result distinguishes invalid, adverse/unknown and matching claims. It
+never asserts native verification, lifecycle verification or publication
+permission. This is not proof that the supplied pins are authentic, that
+observation bytes exist, that node/package identity is correct or that a
+reboot, upgrade or uninstall took place. No historical session was read,
+rewritten, replayed or removed; no replacement preflight collector was run.
+Existing bounded readiness remains independent of this legacy interface.
+
+## I2R — independent module qualification (initial review)
+
+`live_sriov_qualification.run_status()` buffers native status and exposes
+unredacted errors; its baseline reader checks only a self-contained digest.
+`live_timesync_qualification.run_inspection()` launches Python inspection
+and systemctl with unbounded capture, while guest rows can overwrite
+previous entries keyed by VMID. Its baseline also trusts a self-digest.
+`live_virtual_nvme_acceptance.read_records()` enumerates and reads arbitrary
+JSON records without bounded stable acquisition; `verify()` compares
+self-digests and baseline claims without independently pinned device and
+candidate identity. The preflight writer now refuses, but these independent
+collectors can still acquire data before reaching the writer. Review direct
+and CLI paths and reuse existing SR-IOV, Time Sync and Virtual NVMe runtime
+observation and evidence contracts; do not duplicate or claim hardware
+qualification. No I2R helper was executed, and no host or guest was changed.

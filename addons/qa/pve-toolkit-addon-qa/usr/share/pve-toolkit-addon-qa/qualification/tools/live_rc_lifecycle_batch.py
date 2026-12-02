@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Prepare and inspect all PVE8/PVE9 lifecycle qualification sessions."""
+"""Held PVE9 lifecycle batch interface."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-PLATFORMS = {"pve8": 8, "pve9": 9}
+PLATFORMS = {"pve9": 9}
 NODES = (2, 3)
 PROFILES = ("install-remove", "upgrade")
 
@@ -44,7 +44,7 @@ def start_args(directory: Path, platform: str, nodes: int, profile: str) -> argp
 
 
 def platform_names(platforms: tuple[str, ...] | None = None) -> tuple[str, ...]:
-    """Return the requested platform set or both supported PVE majors."""
+    """Return the requested platform set or the supported PVE major."""
     return platforms or tuple(PLATFORMS)
 
 
@@ -61,26 +61,8 @@ def repair(root: Path, platforms: tuple[str, ...] | None = None) -> dict[str, An
 
 
 def session_status(root: Path, platform: str, nodes: int, profile: str) -> dict[str, Any]:
-    """Return the status and next capture action for one lifecycle session."""
-    directory = session_dir(root, platform, nodes, profile)
-    state_path = directory / LIFECYCLE.STATE
-    if not state_path.is_file():
-        return {"state": "missing", "directory": str(directory), "next": "prepare"}
-    state = LIFECYCLE.load_state(directory)
-    summary = LIFECYCLE.summary(directory, state)
-    if summary["complete"]:
-        verified = LIFECYCLE.verify(directory)
-        return {"state": verified["verdict"], "directory": str(directory), "verify": verified}
-    command = f"python3 tools/live_rc_lifecycle.py capture --directory {directory}"
-    phase = summary["next_phase"]
-    return {
-        "state": "incomplete",
-        "directory": str(directory),
-        "next_phase": phase,
-        "capture_command": command,
-        "operator_action": operator_action(profile, phase),
-        "operator_command": operator_command(profile, phase),
-    }
+    """Refuse unqualified legacy operation before host or workspace I/O."""
+    raise ValueError('Legacy lifecycle evidence acquisition and publication held')
 
 
 def operator_action(profile: str, phase: str | None) -> str:
