@@ -1,0 +1,92 @@
+{
+  "stage": "96B-I2X / I2Y prerequisite preview and SR-IOV readiness",
+  "base": "25c26fe97e988674b552ab41a3f329915a0be38a",
+  "python_tests": 975,
+  "python_subtests": 1117,
+  "python_files": 120,
+  "groups": [
+    {
+      "name": "SAN/Storage/RDMA/native capture",
+      "tests": 159,
+      "subtests": 45,
+      "files": 14
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130,
+      "files": 26
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181,
+      "files": 16
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6,
+      "files": 11
+    },
+    {
+      "name": "Common A",
+      "tests": 84,
+      "subtests": 114,
+      "files": 13
+    },
+    {
+      "name": "Common B",
+      "tests": 80,
+      "subtests": 88,
+      "files": 13
+    },
+    {
+      "name": "Common C",
+      "tests": 118,
+      "subtests": 327,
+      "files": 13
+    },
+    {
+      "name": "Common D",
+      "tests": 99,
+      "subtests": 221,
+      "files": 13
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5,
+      "files": 1
+    }
+  ],
+  "javascript_tests": 111,
+  "targeted_javascript_tests": 12,
+  "new_javascript_tests": 4,
+  "new_python_tests": 3,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "packages_reproducible": 6,
+  "payload_files": 288,
+  "payload_collisions": 0,
+  "dpkg_refusal_probes": 6,
+  "matching_package_hashes": true,
+  "package_hashes": {
+    "pve-toolkit-core": "a01812de0bd9996432890cdfb8cd484230c5304ba2c43b9867072a1ece4d2e6f",
+    "pve-toolkit-sriov": "5a20b9b42479efcc993f55195227ae1d331a2bc4fce75a2b46fd92b6831e9df1",
+    "pve-toolkit-storage": "bc3326139b15ed6a991f29e9dafdf39d333ffa550bb68ae513ad04b5471883da",
+    "pve-toolkit-timesync": "0bc18fb85537fe65e192f5e877fb2adb351aa0e64d71f5ab78ba8279a2e5e0c9",
+    "pve-toolkit-vnvme": "7682db7c0baa45b71551dc7cb37c092980ccd6b1a2a15ec056e48b8859f42a29",
+    "pve-toolkit-addon-qa": "902d85765cbb31dc81d638ddd8094c8842743a798e7ec97496a580073bcda771"
+  },
+  "changed_packages": [
+    "pve-toolkit-addon-qa"
+  ],
+  "native_probes_executed": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "native_browser_verified": false,
+  "next_stage": "I2Z compatibility acquisition / shared census; initial review only",
+  "targeted_python_tests": 24,
+  "targeted_python_subtests": 47
+}

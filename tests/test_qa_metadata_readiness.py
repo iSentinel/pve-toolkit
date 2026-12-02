@@ -146,3 +146,48 @@ class MetadataReadinessTests(unittest.TestCase):
                                      observed, lambda *args: checks.append(args))
         self.assertEqual(checks[0][2], 'Action required')
         self.assertEqual(observed['online_nodes'], 0)
+
+    def test_sriov_inventory_rejects_ambiguous_pf_and_vf_counts(self):
+        row = {'pci': '0000:01:00.0', 'current_vfs': 4, 'max_vfs': 8}
+        self.assertEqual(readiness.sriov_inventory({'adapters': [row]}), (1, 4))
+        for rows in ([row, row], [None], [dict(row, pci='0000:01:20.0')],
+                     [dict(row, current_vfs=True)], [dict(row, current_vfs='4')],
+                     [dict(row, current_vfs=None)], [dict(row, max_vfs=3)],
+                     [dict(row, max_vfs=65536)], [row] * 257):
+            with self.subTest(rows=rows[:2]), self.assertRaises(ValueError):
+                readiness.sriov_inventory({'adapters': rows})
+
+    def test_sriov_preflight_claims_do_not_qualify_resources(self):
+        preflight = dict(ready=True, missing_packages=[], missing_modules=[],
+                         missing_iommu_params=[], boot={'reboot_required': False})
+        data = dict(adapters=[{'pci': '0000:01:00.0', 'current_vfs': 4,
+                               'max_vfs': 8}], preflight=preflight)
+        for boot, expected in [(False, 'Unknown'), (True, 'Action required')]:
+            with self.subTest(reboot=boot), patch.object(
+                    readiness.shutil, 'which', return_value='/usr/bin/tool'), \
+                    patch.object(readiness, 'probe', return_value=data):
+                preflight['boot']['reboot_required'] = boot
+                checks = []
+                report = readiness.observe_sriov(time.monotonic() + 5,
+                                                 lambda *args: checks.append(args))
+                self.assertFalse(report['qualifiable'])
+                self.assertFalse(report['disposable_verified'])
+                self.assertEqual(report['observed_enabled_vfs'], 4)
+                self.assertEqual(checks[0][2], 'Unknown')
+                self.assertEqual(checks[1][2], expected)
+        for bad in (dict(preflight, missing_packages=['private']),
+                    dict(preflight, missing_modules='private'),
+                    dict(preflight, boot=None), dict(preflight, ready=1)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                readiness.sriov_preflight(bad)
+
+    def test_invalid_sriov_response_is_redacted_and_held(self):
+        checks = []
+        with patch.object(readiness.shutil, 'which', return_value='/usr/bin/tool'), \
+                patch.object(readiness, 'probe', side_effect=RuntimeError('private')):
+            report = readiness.observe_sriov(time.monotonic() + 5,
+                                             lambda *args: checks.append(args))
+        self.assertFalse(report['ok'])
+        self.assertFalse(report['qualifiable'])
+        self.assertEqual(checks[0][2], 'Unknown')
+        self.assertNotIn('private', str(checks))

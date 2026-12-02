@@ -297,6 +297,79 @@ def report_cluster(initial, deadline: float, observed: dict, add) -> None:
         'Verify a separate three-node lab before qualification')
 
 
+def sriov_inventory(data: dict) -> tuple[int, int]:
+    """Validate PF identities and VF counts without inferring lab ownership."""
+    if type(data) is not dict or type(data.get('adapters')) is not list:
+        raise ValueError('Invalid SR-IOV inventory')
+    adapters = data['adapters']
+    if len(adapters) > 256:
+        raise ValueError('SR-IOV inventory limit exceeded')
+    seen = set()
+    enabled = 0
+    for row in adapters:
+        if type(row) is not dict:
+            raise ValueError('Invalid SR-IOV PF')
+        pci = row.get('pci')
+        current, maximum = row.get('current_vfs'), row.get('max_vfs')
+        if (type(pci) is not str or not re.fullmatch(
+                r'[0-9a-f]{4}:[0-9a-f]{2}:[01][0-9a-f]\.[0-7]', pci)
+                or pci in seen or type(current) is not int
+                or type(maximum) is not int or not 0 <= current <= maximum <= 65535):
+            raise ValueError('Invalid SR-IOV PF identity or VF count')
+        seen.add(pci)
+        enabled += current
+    return len(seen), enabled
+
+
+def sriov_preflight(data: dict) -> tuple[bool, bool]:
+    """Validate the consumed preflight claims and reject contradictions."""
+    if type(data) is not dict or type(data.get('ready')) is not bool:
+        raise ValueError('Invalid SR-IOV preflight')
+    missing = False
+    for key in ('missing_packages', 'missing_modules', 'missing_iommu_params'):
+        rows = data.get(key)
+        if (type(rows) is not list or len(rows) > 64
+                or any(type(row) is not str or not 0 < len(row) <= 128
+                       for row in rows) or len(set(rows)) != len(rows)):
+            raise ValueError('Invalid SR-IOV preflight requirements')
+        missing = missing or bool(rows)
+    boot = data.get('boot')
+    if (type(boot) is not dict or type(boot.get('reboot_required')) is not bool
+            or data['ready'] == missing):
+        raise ValueError('Conflicting SR-IOV preflight')
+    return data['ready'], boot['reboot_required']
+
+
+def observe_sriov(deadline: float, add) -> dict:
+    """Project bounded diagnostic counts; never qualify disposable PF/VF use."""
+    report = dict(ok=False, qualifiable=False, disposable_verified=False,
+                  observed_pfs=None, observed_enabled_vfs=None,
+                  preflight_ready=None, reboot_required=None)
+    if not shutil.which('pve-toolkit-sriovctl'):
+        return report
+    try:
+        data = probe(['pve-toolkit-sriovctl', 'status'], deadline)
+        count, enabled = sriov_inventory(data)
+        preflight = data.get('preflight')
+        ready, reboot = sriov_preflight(preflight)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        add('SR-IOV', 'Local preflight', 'Unknown',
+            'SR-IOV inventory or preflight unavailable or invalid',
+            'Verify local SR-IOV observations independently')
+        return report
+    report.update(ok=True, observed_pfs=count, observed_enabled_vfs=enabled,
+                  preflight_ready=ready, reboot_required=reboot)
+    add('SR-IOV', 'Configured physical functions and VFs',
+        'Unknown' if enabled else 'Action required',
+        f'{count} PFs; {enabled} enabled VFs; disposable ownership unverified',
+        'Verify isolated PF and VF ownership before qualification')
+    add('SR-IOV', 'IOMMU / packages / modules / boot state',
+        'Unknown' if ready and not reboot else 'Action required',
+        'Preflight claims observed; native readiness unverified',
+        'Verify preflight and reboot requirements independently')
+    return report
+
+
 def inspect_local(meta, manifest):
     """Return runtime blockers and stage-specific lab requirements, not live PASS."""
     deadline = time.monotonic() + 45
@@ -346,35 +419,7 @@ def inspect_local(meta, manifest):
         initial_cluster = observe_cluster(deadline)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
         initial_cluster = None
-    sriov = dict(ok=False, qualifiable=False, error='Local SR-IOV inventory unavailable')
-    if shutil.which('pve-toolkit-sriovctl'):
-        try:
-            data = probe(['pve-toolkit-sriovctl', 'status'], deadline)
-            if not isinstance(data, dict) or not isinstance(data.get('adapters'), list):
-                raise ValueError('Invalid SR-IOV status')
-            adapters = data['adapters']; enabled = sum(int(a.get('current_vfs') or 0) for a in adapters)
-            sriov = dict(ok=True, qualifiable=bool(adapters) and enabled > 0, expected_pfs=len(adapters), min_enabled_vfs=enabled, platform=meta.get('flavor'))
-            add('SR-IOV', 'Configured physical functions and VFs', 'Ready' if sriov['qualifiable'] else 'Action required',
-                f'{len(adapters)} PFs; {enabled} enabled VFs', 'Use SR-IOV preflight and explicitly configure a test PF; no VF changes are made here')
-            preflight = data.get('preflight')
-            if not isinstance(preflight, dict):
-                preflight = probe(['pve-toolkit-sriovctl', 'preflight'], deadline)
-            if not isinstance(preflight, dict) or not isinstance(preflight.get('ready'), bool):
-                raise ValueError('Invalid SR-IOV preflight')
-            sriov['preflight_ready'] = preflight['ready']
-            sriov['qualifiable'] = sriov['qualifiable'] and preflight['ready']
-            boot = preflight.get('boot') or {}
-            problems = []
-            for key in ('missing_packages', 'missing_modules', 'missing_iommu_params'):
-                problems.extend(str(v) for v in preflight.get(key) or [])
-            if boot.get('reboot_required'):
-                problems.append('Configured boot parameters are not active; scheduled reboot required')
-            add('SR-IOV', 'IOMMU / packages / modules / boot state', 'Ready' if preflight['ready'] else 'Action required',
-                '; '.join(problems) or ('Preflight ready' if preflight['ready'] else 'Inspect SR-IOV preflight details'),
-                'Correct boot parameters in SR-IOV, review reboot requirement and schedule reboot explicitly')
-        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            sriov = dict(ok=False, qualifiable=False, error=str(exc)[:600], platform=meta.get('flavor'))
-            add('SR-IOV', 'Local preflight', 'Unknown', exc, 'Inspect local pve-toolkit-sriovctl status/preflight and recheck')
+    sriov = observe_sriov(deadline, add)
     try:
         vms = probe(['pvesh', 'get', f'/nodes/{node}/qemu', '--output-format', 'json'], deadline)
         count = non_template_count(vms)

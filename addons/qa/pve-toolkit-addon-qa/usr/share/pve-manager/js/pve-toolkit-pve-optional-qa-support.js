@@ -9,6 +9,91 @@
     function cell(value, meta) { var text=String(value === null || value === undefined ? '' : value); if(meta){meta.tdAttr='data-qtip="'+S.escape(text)+'"';} return S.escape(text); }
     S.supportExtensions = S.supportExtensions || [];
 
+    function observedNodes(states, nodes) {
+        // Visible inventory is not proof of complete cluster membership.
+        if (!states || !Array.isArray(nodes) || !nodes.length || nodes.length > 32) { return null; }
+        var names = new Set();
+        for (var row of nodes) {
+            if (!row || typeof row.node !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(row.node) ||
+                names.has(row.node) || !Object.prototype.hasOwnProperty.call(states, row.node) ||
+                !states[row.node] || typeof states[row.node].online !== 'boolean') { return null; }
+            names.add(row.node);
+        }
+        return Array.from(names).sort();
+    }
+
+    // The readiness producer has a fixed set of diagnostic requirements.
+    var prerequisiteScopes = {
+        Runtime: {'Matching Suite / Core / QA payload':'runtime'},
+        Packages: {'Suite modules':'runtime','pve-toolkit-core':'runtime',
+            'pve-toolkit-addon-qa':'runtime','pve-toolkit-storage':'runtime',
+            'pve-toolkit-sriov':'runtime','pve-toolkit-timesync':'runtime','pve-toolkit-vnvme':'runtime'},
+        Tools: {pvesh:'runtime',qm:'stage',ssh:'runtime',tar:'runtime',nvme:'stage',
+            multipath:'stage',ip:'stage',iperf3:'performance',ib_write_bw:'performance',
+            ib_send_lat:'performance',chronyc:'stage','pve-toolkit-sriovctl':'stage',
+            'python3-loguru':'runtime','python3-cryptography':'runtime'},
+        'SR-IOV': {'Configured physical functions and VFs':'stage',
+            'IOMMU / packages / modules / boot state':'stage','Local preflight':'stage'},
+        VM: {'Disposable test VM candidates':'stage'},
+        Storage: {'Remote LUNs and paths':'stage'},
+        Topology: {'Exactly four paths per LUN':'stage','Three-node scenarios':'stage'},
+        Lab: {'SSH / guest agent / fault control':'stage'},
+        Cluster: {'Visible cluster nodes':'runtime'}
+    };
+
+    function prerequisiteTimestamp(value) {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/.test(value)) { return false; }
+        var stamp = Date.parse(value);
+        return Number.isFinite(stamp) && new Date(stamp).toISOString() === value.slice(0,19)+'.000Z';
+    }
+
+    function completePrerequisiteClaims(seen) {
+        var required = ['Runtime','Tools','VM','Storage','Lab','Cluster'];
+        if (!required.every(category=>Object.keys(prerequisiteScopes[category]).every(
+            name=>seen.has(category+'/'+name)))) { return false; }
+        if (!seen.has('Topology/Exactly four paths per LUN')) { return false; }
+        var packages = Object.keys(prerequisiteScopes.Packages).filter(name=>name !== 'Suite modules');
+        var count = packages.filter(name=>seen.has('Packages/'+name)).length;
+        return seen.has('Packages/Suite modules') ? count === 0 : count === packages.length;
+    }
+
+    function prerequisiteProjection(data,node) {
+        if (!data || data.ok !== true || data.read_only !== true || data.qualification_pass !== false ||
+            data.node !== node || typeof data.runtime_ready !== 'boolean' ||
+            !['Ready','Partial','Action required'].includes(data.state) || !prerequisiteTimestamp(data.checked_at) ||
+            !Array.isArray(data.checks) || !data.checks.length || data.checks.length > 32) { return null; }
+        var seen = new Set(), projected = [];
+        for (var row of data.checks) {
+            if (!row || typeof row.category !== 'string' || typeof row.requirement !== 'string' ||
+                !Object.prototype.hasOwnProperty.call(prerequisiteScopes,row.category) ||
+                !Object.prototype.hasOwnProperty.call(prerequisiteScopes[row.category],row.requirement) ||
+                prerequisiteScopes[row.category][row.requirement] !== row.scope ||
+                !['Ready','Unknown','Action required'].includes(row.state) ||
+                typeof row.reason !== 'string' || row.reason.length > 1600 ||
+                typeof row.action !== 'string' || row.action.length > 512) { return null; }
+            var key = row.category + '/' + row.requirement;
+            if (seen.has(key)) { return null; }
+            seen.add(key);
+            projected.push({node:node,category:row.category,requirement:row.requirement,
+                scope:row.scope,checked_at:data.checked_at,
+                state:row.state === 'Ready' ? tr('Reported ready (unverified)') : tr(row.state),
+                reason:tr('Server-reported diagnostic claim; native authority and freshness not verified.'),
+                action:tr('Verify prerequisites independently; QA execution remains held.')});
+        }
+        var blocked = data.checks.some(row=>row.state === 'Action required');
+        var unknown = data.checks.some(row=>row.state === 'Unknown');
+        var runtimeReady = !data.checks.some(row=>row.scope === 'runtime' && row.state !== 'Ready');
+        if (!completePrerequisiteClaims(seen) || data.state !== (blocked?'Action required':unknown?'Partial':'Ready') ||
+            data.runtime_ready !== runtimeReady) { return null; }
+        return projected;
+    }
+
+    function unavailablePrerequisite(node) {
+        return {node:node,category:tr('Node'),requirement:tr('QA prerequisites'),
+            state:tr('Unavailable'),reason:tr('Observation unavailable or invalid.'),
+            action:tr('Refresh read-only prerequisites; QA execution remains held.'),scope:'node'};
+    }
+
     Ext.define('PVEToolkit.QAPrerequisites', {
         extend:'Ext.window.Window', title:tr('QA prerequisites'), modal:true, layout:{type:'vbox',align:'stretch'},
         initComponent:function(){
@@ -25,30 +110,48 @@
             ],listeners:{selectionchange:function(model,rows){var row=rows[0];me.details.update(row?'<dl>'+[['reason','Observed'],['action','Next step'],['checked_at','Checked at'],['scope','Scope'],['node','Node'],['requirement','Requirement'],['state','State']].map(function(pair){var key=pair[0];return '<dt><b>'+S.escape(tr(pair[1]))+'</b></dt><dd style="margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text">'+S.escape(row.get(key)||tr('Unknown'))+'</dd>';}).join('')+'</dl>':S.escape(tr('Select a prerequisite for its observed state and next step.')));}}});
             me.refreshBtn=Ext.create('Ext.button.Button',{text:tr('Recheck prerequisites'),iconCls:'fa fa-refresh',handler:function(){me.reload();}});
             me.buttons=[me.refreshBtn,{text:tr('Close'),handler:function(){me.close();}}];me.items=[me.note,me.grid,me.details];
-            me.listeners={afterrender:function(){me.reload();me.freshnessTask=Ext.TaskManager.start({interval:1000,run:function(){if(me.checkedAt!==null&&performance.now()-me.checkedAt>60000){me.note.update(S.escape(tr('Stale preparation snapshot. Recheck prerequisites before preparing or running tests.')));}}});},beforedestroy:function(){++me.generation;if(me.freshnessTask){Ext.TaskManager.stop(me.freshnessTask);}}};
+            me.listeners={afterrender:function(){me.reload();},beforedestroy:function(){++me.generation;window.clearTimeout(me.previewTimer);}};
             Ext.window.Window.prototype.initComponent.call(me);
         },
+        projectPrerequisites: prerequisiteProjection,
         reload:function(){
-            var me=this,g=++me.generation,current=function(){return S.alive(me)&&g===me.generation;};me.checkedAt=null;me.store.removeAll();me.grid.setLoading(true);me.refreshBtn.setDisabled(true);
-            me.note.update(S.escape(tr('Loading read-only prerequisites for configured cluster nodes...')));
-            function append(node,data,error){
+            var me=this,g=++me.generation,started=performance.now();
+            var current=function(){return S.alive(me)&&g===me.generation;};
+            window.clearTimeout(me.previewTimer);
+            me.checkedAt=null;me.store.removeAll();me.details.update('');
+            me.grid.setLoading(true);me.refreshBtn.setDisabled(true);
+            me.note.update(S.escape(tr('Loading read-only prerequisites for visible cluster nodes...')));
+            function unavailable(message){
                 if(!current()){return;}
-                if(me.checkedAt===null){me.checkedAt=performance.now();}
-                if(error||!data||!Array.isArray(data.checks)||data.node!==node){me.store.add({node:node,category:tr('Node'),requirement:tr('QA prerequisites'),state:error?tr('Unavailable'):tr('Action required'),reason:error||(data&&data.compatibility&&data.compatibility.errors||[]).join('; ')||tr('Matching QA prerequisite API is unavailable'),action:tr('Restore node/API access and install matching Suite and QA, then recheck'),scope:'node'});}
-                else{Ext.Array.each(data.checks,function(row){me.store.add(Ext.apply(Ext.apply({},row),{node:node,checked_at:data.checked_at}));});}
-                me.note.update(S.escape(tr('Read-only cluster preparation snapshot. No tests or configuration changes.'))+' · '+S.escape(fmt('{0} prerequisites observed',[me.store.getCount()]))+' · '+S.escape(tr('Each node has its own check timestamp. Unknown checks require further verification; this is not qualification PASS.')));
+                ++me.generation;window.clearTimeout(me.previewTimer);me.checkedAt=null;
+                me.store.removeAll();me.details.update('');me.grid.setLoading(false);me.refreshBtn.setDisabled(false);
+                me.note.update(S.escape(tr(message)));
             }
-            function finished(){if(current()){me.grid.setLoading(false);me.refreshBtn.setDisabled(false);}}
+            function deadline(){unavailable('Prerequisite observation unavailable or expired. Recheck read-only status.');}
+            me.previewTimer=window.setTimeout(deadline,60000);
+            function withinBudget(){
+                if(!current()){return false;}
+                if(performance.now()-started>=60000){deadline();return false;}
+                return true;
+            }
             S.loadClusterNodeStates(function(states,nodes){
-                if(!current()){return;}
-                var all=nodes||[];
-                if(!all.length){append('?',null,tr('Configured node inventory unavailable'));finished();return;}
-                S.mapLimit(all,function(row,next){
-                    if(!current()){next({});return;}
-                    if(!states[row.node]||!states[row.node].online){append(row.node,null,tr('Offline / temporarily unavailable'));next({});return;}
-                    S.api(row.node,'pve-toolkit-qa-prerequisites','GET',{},function(data){append(row.node,data);next({});},function(r){append(row.node,null,S.apiErrorMessage(r,tr('QA prerequisite probe failed')));next({});},60000);
-                },finished,current);
-            },function(r){if(current()){append('?',null,S.apiErrorMessage(r,tr('Configured node inventory unavailable')));finished();}},true);
+                if(!withinBudget()){return;}
+                var names=observedNodes(states,nodes);
+                if(!names){deadline();return;}
+                S.mapLimit(names,function(node,next){
+                    if(!withinBudget()||!states[node].online){next([unavailablePrerequisite(node)]);return;}
+                    S.api(node,'pve-toolkit-qa-prerequisites','GET',{},function(data){
+                        next(withinBudget()?(prerequisiteProjection(data,node)||[unavailablePrerequisite(node)]):[]);
+                    },function(){next([unavailablePrerequisite(node)]);},55000);
+                },function(results){
+                    if(!withinBudget()){return;}
+                    window.clearTimeout(me.previewTimer);
+                    me.store.loadData([].concat.apply([],results));me.checkedAt=performance.now();
+                    me.grid.setLoading(false);me.refreshBtn.setDisabled(false);
+                    me.note.update(S.escape(tr('Visible node diagnostic claims only. Membership, freshness and QA admission not verified.')));
+                    me.previewTimer=window.setTimeout(deadline,60000);
+                },current);
+            },deadline,true);
         }
     });
 
@@ -291,18 +394,7 @@
             return;
         },
 
-        observedNodes: function (states, nodes) {
-            // Visible inventory is not proof of complete cluster membership.
-            if (!states || !Array.isArray(nodes) || !nodes.length || nodes.length > 32) { return null; }
-            var names = new Set();
-            for (var row of nodes) {
-                if (!row || typeof row.node !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(row.node) ||
-                    names.has(row.node) || !Object.prototype.hasOwnProperty.call(states, row.node) ||
-                    !states[row.node] || typeof states[row.node].online !== 'boolean') { return null; }
-                names.add(row.node);
-            }
-            return Array.from(names).sort();
-        },
+        observedNodes: observedNodes,
 
         recoverableJob: function (data, node) {
             // Keep a narrow, typed projection. Never restore action instructions.

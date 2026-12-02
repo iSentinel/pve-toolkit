@@ -716,3 +716,45 @@ and context projection patterns, validate the actual `qa_readiness`
 check schema, separate diagnostic readiness from verified authority,
 and invalidate stale results. Initial review only; no native calls or
 changes to prerequisite runtime in this stage.
+
+
+## I2X — bounded prerequisite preview
+
+The prerequisite window shares the visible-node validator, accepts at most
+32 named nodes and 32 known checklist rows per node, checks base checklist
+coverage and reported aggregate consistency, and uses a calendar-valid UTC
+reported timestamp. Ready is projected as an unverified reported claim.
+Server free-form reason, action and compatibility errors are not rendered.
+A 55-second requested per-node timeout, 60-second cooperative collection
+budget and 60-second display expiry clear stale rows/details. Generation
+checks prevent old responses from updating a new view. The timestamp is
+not a proof of freshness and browser timers cannot guarantee transport
+termination. The strict schema may reject future/legacy reports. Four
+new isolated ExtJS mock tests cover these boundaries; no native browser.
+
+## I2Y — strict SR-IOV prerequisite projection
+
+The existing CLI producer emits `adapters` and `preflight` together.
+Validate at most 256 unique lower-case PCI BDFs and non-boolean integer
+current/max VF counts (0..65535, current <= max). Null counts are unknown,
+not zero. Check the three missing-requirement lists and boot reboot flag,
+including contradictions between the ready flag and missing requirements.
+Report only observed counts and preflight claims, with `qualifiable` and
+`disposable_verified` false. No raw errors or PF identity emitted by the
+projection. Reboot or missing prerequisites remain adverse; positive counts
+and preflight do not prove native readiness. Old expected/minimum count
+fields are replaced by observed counts. Three new unit tests exercise
+synthetic reports, no hardware operations.
+
+## I2Z — initial compatibility / shared census review
+
+`inspect_prerequisites()` reads the manifest and calls `compatibility()`
+before `inspect_local()` starts its 45-second deadline. Compatibility
+performs package queries, version comparisons and multiple filesystem
+observations separately, and its raw metadata is returned with the
+checklist. The core shared JS `setClusterNodeStates()` filters rows and
+coerces status values into online/offline, so downstream bounded previews
+cannot prove the completeness or fidelity of the original census. Review
+a shared deadline and manifest identity, passive redacted compatibility
+projection and explicit unknown census semantics, with regression across
+other consumers. Initial review only; no I2Z runtime modifications.
