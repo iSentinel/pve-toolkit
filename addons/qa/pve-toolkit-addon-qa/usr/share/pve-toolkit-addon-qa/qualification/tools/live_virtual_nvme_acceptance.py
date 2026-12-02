@@ -1,10 +1,9 @@
 #!/usr/bin/python3
-"""Verify the required Virtual NVMe live lifecycle evidence set."""
+"""Legacy Virtual NVMe qualification is held; pure historical projections only."""
 from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 from typing import Any
@@ -18,20 +17,6 @@ REQUIRED_PHASES = (
 )
 
 
-def load_preflight():
-    """Import the sibling atomic-write helper without relying on sys.path."""
-    path = Path(__file__).with_name("live_rc_preflight.py")
-    spec = importlib.util.spec_from_file_location("pve_toolkit_live_rc_preflight", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load preflight helper: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-PREFLIGHT = load_preflight()
-
-
 def evidence_digest(record: dict[str, Any]) -> str:
     """Return schema-3 Virtual NVMe evidence digest excluding its self-digest."""
     clean = dict(record)
@@ -41,24 +26,8 @@ def evidence_digest(record: dict[str, Any]) -> str:
 
 
 def read_records(directory: Path) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """Load exactly one JSON evidence record for every discovered phase."""
-    records: dict[str, dict[str, Any]] = {}
-    errors = []
-    for path in sorted(directory.glob("*.json")):
-        try:
-            record = json.loads(path.read_text())
-        except json.JSONDecodeError as exc:
-            errors.append(f"{path.name}: invalid JSON: {exc}")
-            continue
-        phase = str(record.get("phase") or "")
-        if phase not in REQUIRED_PHASES:
-            continue
-        if phase in records:
-            errors.append(f"duplicate Virtual NVMe phase: {phase}")
-            continue
-        record["_file"] = path.name
-        records[phase] = record
-    return records, errors
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy Virtual NVMe qualification held")
 
 
 def integrity_errors(records: dict[str, dict[str, Any]]) -> list[str]:
@@ -106,16 +75,8 @@ def lifecycle_errors(records: dict[str, dict[str, Any]], vmid: str) -> list[str]
 
 
 def verify(directory: Path, vmid: str) -> dict[str, Any]:
-    """Verify one complete Virtual NVMe lifecycle evidence directory."""
-    directory = directory.resolve()
-    records, errors = read_records(directory)
-    errors.extend(integrity_errors(records))
-    errors.extend(lifecycle_errors(records, vmid))
-    return {
-        "schema": 1, "kind": "pve-toolkit-virtual-nvme-live-acceptance", "ok": not errors,
-        "directory": str(directory), "vmid": vmid, "required_phases": list(REQUIRED_PHASES),
-        "observed_phases": sorted(records), "errors": errors,
-    }
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy Virtual NVMe qualification held")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -128,17 +89,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """Verify Virtual NVMe live evidence and return non-zero when incomplete."""
-    args = build_parser().parse_args()
-    try:
-        report = verify(args.directory, str(args.vmid))
-    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-        report = {"ok": False, "errors": [str(exc)]}
-    payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
-    if args.output:
-        PREFLIGHT.atomic_write(args.output, payload)
-    print(payload, end="")
-    return 0 if report.get("ok") else 1
+    """Report held legacy qualification without reading or writing evidence."""
+    build_parser().parse_args()
+    print(json.dumps({"ok": False, "state": "qualification-held",
+                      "native_verified": False, "publication_allowed": False,
+                      "errors": ["Legacy Virtual NVMe qualification held"]},
+                     sort_keys=True))
+    return 2
 
 
 if __name__ == "__main__":

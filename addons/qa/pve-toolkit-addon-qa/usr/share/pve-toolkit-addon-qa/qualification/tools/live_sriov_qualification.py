@@ -1,41 +1,20 @@
 #!/usr/bin/python3
-"""Collect and compare read-only SR-IOV release-candidate evidence."""
+"""Legacy SR-IOV qualification is held; pure historical projections only."""
 from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
-import subprocess
 from typing import Any
 
 
-def load_preflight():
-    """Import the sibling atomic-write helper without relying on sys.path."""
-    path = Path(__file__).with_name("live_rc_preflight.py")
-    spec = importlib.util.spec_from_file_location("pve_toolkit_live_rc_preflight", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load preflight helper: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-PREFLIGHT = load_preflight()
 PHASES = ("baseline", "after-reboot")
 
 
 def run_status() -> dict[str, Any]:
-    """Run the existing read-only pve-toolkit-sriovctl status command and decode JSON."""
-    result = subprocess.run(["pve-toolkit-sriovctl", "status"], text=True, capture_output=True, check=False, timeout=30)
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
-        raise RuntimeError(f"pve-toolkit-sriovctl status failed: {detail}")
-    data = json.loads(result.stdout)
-    if not isinstance(data, dict):
-        raise RuntimeError("pve-toolkit-sriovctl status did not return one JSON object")
-    return data
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy SR-IOV qualification held")
 
 
 def adapter_state(adapters: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -60,15 +39,8 @@ def record_digest(record: dict[str, Any]) -> str:
 
 
 def load_baseline(path: Path | None) -> dict[str, Any] | None:
-    """Load and verify optional baseline evidence."""
-    if path is None:
-        return None
-    data = json.loads(path.read_text())
-    if data.get("evidence_sha256") != record_digest(data):
-        raise ValueError("SR-IOV baseline evidence digest is invalid")
-    if data.get("phase") != "baseline":
-        raise ValueError("SR-IOV reference evidence is not a baseline")
-    return data
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy SR-IOV qualification held")
 
 
 def expectation_errors(status: dict[str, Any], args: argparse.Namespace) -> list[str]:
@@ -99,19 +71,8 @@ def comparison_errors(state: list[dict[str, Any]], baseline: dict[str, Any] | No
 
 
 def collect(args: argparse.Namespace) -> dict[str, Any]:
-    """Collect one SR-IOV evidence record without changing adapter state."""
-    status = run_status()
-    state = adapter_state(status.get("adapters") or [])
-    baseline = load_baseline(args.baseline)
-    errors = expectation_errors(status, args)
-    errors.extend(comparison_errors(state, baseline, args.phase))
-    record = {
-        "schema": 1, "phase": args.phase, "ok": not errors, "errors": errors,
-        "preflight": status.get("preflight") or {}, "adapters": status.get("adapters") or [],
-        "adapter_state": state, "baseline_sha256": str((baseline or {}).get("evidence_sha256") or ""),
-    }
-    record["evidence_sha256"] = record_digest(record)
-    return record
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy SR-IOV qualification held")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -126,17 +87,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """Collect one read-only SR-IOV evidence record."""
-    args = build_parser().parse_args()
-    try:
-        record = collect(args)
-    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-        record = {"schema": 1, "phase": args.phase, "ok": False, "errors": [str(exc)]}
-    payload = json.dumps(record, indent=2, sort_keys=True) + "\n"
-    if args.output:
-        PREFLIGHT.atomic_write(args.output, payload)
-    print(payload, end="")
-    return 0 if record.get("ok") else 1
+    """Report held legacy qualification without reading or writing evidence."""
+    build_parser().parse_args()
+    print(json.dumps({"ok": False, "state": "qualification-held",
+                      "native_verified": False, "publication_allowed": False,
+                      "errors": ["Legacy SR-IOV qualification held"]},
+                     sort_keys=True))
+    return 2
 
 
 if __name__ == "__main__":

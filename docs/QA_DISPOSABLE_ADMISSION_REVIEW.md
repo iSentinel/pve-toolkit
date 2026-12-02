@@ -506,3 +506,38 @@ collectors can still acquire data before reaching the writer. Review direct
 and CLI paths and reuse existing SR-IOV, Time Sync and Virtual NVMe runtime
 observation and evidence contracts; do not duplicate or claim hardware
 qualification. No I2R helper was executed, and no host or guest was changed.
+
+## I2R — standalone module boundary and scoped byte reconciliation
+
+The three standalone SR-IOV, Time Sync and Virtual NVMe legacy collectors,
+readers and verifiers refuse direct and CLI entry points before native
+commands or historical file access. CLI argument compatibility and help
+remain; no report destination is opened. Historical pure projections and
+self-digest helpers are retained for compatibility, not authority.
+`tools/qa_module_evidence.py` is an offline library, not installed in the
+DEB. It reuses the I1A strict canonical disposable scope reader and binds a
+single appropriately typed resource identity, candidate, scope digest,
+PVE9 profile and complete ordered phase claim digests to supplied exact
+observation bytes. Claims are bounded at 4 KiB and observations at 256 KiB;
+identical observation bytes across different phases are conservatively
+held. Results expose no identifiers or raw observation content. Byte
+agreement does not establish observation semantics, signature, independence,
+actual hardware state, VM/device continuity, node migration, ownership or
+approval. The existing module-native observation contracts are not replaced.
+No native commands, historical reads, or production changes were performed.
+
+## I2S — aggregate acceptance and frozen field summary (initial review)
+
+`live_rc_acceptance.manifest_versions()` reads a caller-selected manifest
+without a bound or independent provenance. `matrix_result()` can accept
+reported totals without per-case evidence; `sealed_pair_result()` can
+accept self-digest baseline and after-reboot records without matching
+scoped observation bytes. `virtual_nvme_result()` scans directories before
+calling the held verifier. `acceptance()` still resolves and reads the
+legacy workspace before its overall held result; the CLI has legacy output
+paths. `freeze_native_storage_acceptance.sanitize()` and
+`platform_summary()` can project unverified positive booleans and retain
+PVE8 scope even though its CLI refuses. Separate pure held reporting from
+acquisition, reuse I1A/I2R, the lifecycle phase and native SAN contracts,
+and require independently pinned case coverage and provenance before
+considering acceptance. Source review only; no I2S execution or edits.

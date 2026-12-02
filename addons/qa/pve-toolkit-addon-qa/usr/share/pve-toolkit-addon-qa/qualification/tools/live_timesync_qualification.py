@@ -1,31 +1,15 @@
 #!/usr/bin/python3
-"""Collect read-only host/guest Time Sync release-candidate evidence."""
+"""Legacy Time Sync qualification is held; pure historical projections only."""
 from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
-import subprocess
 from typing import Any
 
 PHASES = ("baseline", "after-reboot")
 MODES = ("vmclock", "kvm", "hardware")
-
-
-def load_preflight():
-    """Import the sibling atomic-write helper without relying on sys.path."""
-    path = Path(__file__).with_name("live_rc_preflight.py")
-    spec = importlib.util.spec_from_file_location("pve_toolkit_live_rc_preflight", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load preflight helper: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-PREFLIGHT = load_preflight()
 
 
 def guest_expectation(value: str) -> tuple[int, str]:
@@ -53,21 +37,8 @@ def inspection_code(vmids: list[int]) -> str:
 
 
 def run_inspection(vmids: list[int]) -> dict[str, Any]:
-    """Run installed Time Sync read-only host and guest inspection."""
-    command = ["python3", "-c", inspection_code(vmids)]
-    result = subprocess.run(command, text=True, capture_output=True, check=False, timeout=30)
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
-        raise RuntimeError(f"Time Sync inspection failed: {detail}")
-    data = json.loads(result.stdout)
-    if not isinstance(data, dict):
-        raise RuntimeError("Time Sync inspection did not return one JSON object")
-    service = subprocess.run(
-        ["systemctl", "is-active", "pve-toolkit-timesyncd.service"],
-        text=True, capture_output=True, check=False,
-     timeout=30)
-    data["daemon_active"] = service.stdout.strip() == "active"
-    return data
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy Time Sync qualification held")
 
 
 def record_digest(record: dict[str, Any]) -> str:
@@ -79,15 +50,8 @@ def record_digest(record: dict[str, Any]) -> str:
 
 
 def load_baseline(path: Path | None) -> dict[str, Any] | None:
-    """Load and verify optional Time Sync baseline evidence."""
-    if path is None:
-        return None
-    data = json.loads(path.read_text())
-    if data.get("evidence_sha256") != record_digest(data):
-        raise ValueError("Time Sync baseline evidence digest is invalid")
-    if data.get("phase") != "baseline":
-        raise ValueError("Time Sync reference evidence is not a baseline")
-    return data
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy Time Sync qualification held")
 
 
 def host_errors(data: dict[str, Any]) -> list[str]:
@@ -132,24 +96,8 @@ def stable_state(data: dict[str, Any], expected: dict[int, str]) -> dict[str, An
 
 
 def collect(args: argparse.Namespace) -> dict[str, Any]:
-    """Collect one host/guest Time Sync evidence record."""
-    expected = dict(args.vm)
-    data = run_inspection(sorted(expected))
-    baseline = load_baseline(args.baseline)
-    errors = host_errors(data) + guest_errors(data, expected)
-    stable = stable_state(data, expected)
-    if args.phase != "baseline" and baseline is None:
-        errors.append("baseline evidence is required for after-reboot")
-    elif baseline is not None and stable != baseline.get("stable_state"):
-        errors.append("Time Sync host/guest stable state differs from baseline")
-    record = {
-        "schema": 1, "phase": args.phase, "ok": not errors, "errors": errors,
-        "expected_guests": {str(key): value for key, value in expected.items()},
-        "inspection": data, "stable_state": stable,
-        "baseline_sha256": str((baseline or {}).get("evidence_sha256") or ""),
-    }
-    record["evidence_sha256"] = record_digest(record)
-    return record
+    """Refuse legacy qualification before native or workspace I/O."""
+    raise ValueError("Legacy Time Sync qualification held")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -163,17 +111,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """Collect one read-only Time Sync evidence record."""
-    args = build_parser().parse_args()
-    try:
-        record = collect(args)
-    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-        record = {"schema": 1, "phase": args.phase, "ok": False, "errors": [str(exc)]}
-    payload = json.dumps(record, indent=2, sort_keys=True) + "\n"
-    if args.output:
-        PREFLIGHT.atomic_write(args.output, payload)
-    print(payload, end="")
-    return 0 if record.get("ok") else 1
+    """Report held legacy qualification without reading or writing evidence."""
+    build_parser().parse_args()
+    print(json.dumps({"ok": False, "state": "qualification-held",
+                      "native_verified": False, "publication_allowed": False,
+                      "errors": ["Legacy Time Sync qualification held"]},
+                     sort_keys=True))
+    return 2
 
 
 if __name__ == "__main__":
