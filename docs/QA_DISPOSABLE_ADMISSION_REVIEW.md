@@ -541,3 +541,47 @@ PVE8 scope even though its CLI refuses. Separate pure held reporting from
 acquisition, reuse I1A/I2R, the lifecycle phase and native SAN contracts,
 and require independently pinned case coverage and provenance before
 considering acceptance. Source review only; no I2S execution or edits.
+
+## I2S — aggregate held projection and exact fault case coverage
+
+The legacy aggregate acceptance helpers return fixed held section reports
+without resolving or reading the supplied workspace. The CLI refuses output
+publication and the Markdown projection cannot render caller-supplied PASS.
+The frozen field projection only reports PVE9 and never echoes claimed host
+counts, identities, digests or positive native/browser flags. The standalone
+manifest diagnostic reuses `qa_observation.stable_read()` with a 64 KiB
+limit, duplicate-key/nonfinite rejection and the exact five standard package
+filename claims for the current 0.1.0 PVE9 candidate. It is intentionally
+version-specific; a new candidate must update the contract. Neither path
+acquisition nor the manifest establishes package provenance or ancestor
+containment against hostile writers.
+
+`live_rc_fault_campaign.review_cases()` reuses the existing 72-case inventory
+and requires a complete ordered tuple of canonical records, independently
+provided candidate/campaign and record digest pins, and matching supplied
+observation bytes. Each claim is bounded at 4 KiB and each observation at
+64 KiB. Invalid, reordered, incomplete, foreign, altered or duplicate
+observations are held; adverse or unknown outcomes remain distinct from
+matching claims. Exact coverage does not establish the truth of the claimed
+outcome, topology, ownership, independence, freshness or test execution.
+The reviewer is not composed into a positive release verdict. No historical
+workspace, native storage or fault scenario was accessed or executed.
+
+## I2T — signed browser/prepared evidence acquisition (initial review)
+
+`qa_browser_evidence.verify_signed()` already checks Ed25519 signatures,
+policy digest, candidate provenance claims, cohort, assertion keys and a
+validity interval, but an unexpected `kind` falls through to the prepared
+key/assertion branch without the exact prepared-only fields. The report
+reader `secure_json()` checks leaf metadata and reads a bounded byte count
+but does not corroborate a stable directory or file identity after reading;
+its read-size limit is not explicitly rechecked. It also opens before
+rejecting non-regular files, without O_NONBLOCK. Artifact acquisition uses
+path-based symlink and stat checks followed by unbounded `read_bytes()`,
+then reads PNG files a second time. A race may bypass the pre-read aggregate
+size budget or substitute a different artifact for header checking. Caller
+policy, trust keys and optional admitted_at/now need independently qualified
+provenance and strict validation. Reuse bounded descriptor-based acquisition
+and verify a single captured byte representation against the signature and
+artifact digest; preserve held execution and publication. This is initial
+source review, not a claim of exploitability or completed native admission.

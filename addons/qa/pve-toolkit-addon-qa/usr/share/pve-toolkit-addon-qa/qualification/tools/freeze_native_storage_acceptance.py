@@ -8,39 +8,22 @@ from pathlib import Path
 
 
 def platform_summary(row: dict) -> dict:
-    """Return host-agnostic evidence for one platform verdict."""
-    host_hashes = sorted(
-        str(item.get("sha256") or "")
-        for item in row.get("host_evidence", [])
-        if item.get("sha256")
-    )
-    browser = row.get("browser_evidence") or {}
-    return {
-        "ok": bool(row.get("ok")),
-        "host_ok": bool(row.get("host_ok")),
-        "host_count": len(host_hashes),
-        "host_evidence_sha256": host_hashes,
-        "browser_verified": bool(row.get("browser_verified")),
-        "browser_evidence_sha256": str(browser.get("sha256") or ""),
-    }
+    """Return held status without trusting or exposing input claims."""
+    return {"ok": False, "host_ok": False, "host_count": None,
+            "browser_verified": False, "native_verified": False}
 
 
 def sanitize(report: dict, suite_version: str) -> dict:
-    """Return a durable report without node names, paths, or image filenames."""
-    if report.get("kind") != "pve-toolkit-native-storage-cluster-acceptance":
-        raise ValueError("unexpected native-storage acceptance kind")
-    platforms = {
-        name: platform_summary(report.get("platforms", {}).get(name, {}))
-        for name in ("pve8", "pve9")
-    }
-    ok = bool(report.get("ok")) and all(row["ok"] for row in platforms.values())
-    return {
-        "schema": 1,
-        "kind": "pve-toolkit-native-storage-field-acceptance",
-        "suite_version": suite_version,
-        "ok": ok,
-        "platforms": platforms,
-    }
+    """Return only a fixed held PVE9 projection, never field acceptance."""
+    if (type(report) is not dict or
+            report.get("kind") != "pve-toolkit-native-storage-cluster-acceptance"
+            or suite_version != "0.1.0"):
+        raise ValueError("Invalid PVE9 summary scope")
+    return {"schema": 1, "kind": "pve-toolkit-native-storage-field-acceptance",
+            "suite_version": "0.1.0", "ok": False, "complete": False,
+            "code": "NATIVE_SAN_QUALIFICATION_PENDING",
+            "platforms": {"pve9": platform_summary({})},
+            "publication_allowed": False}
 
 
 def parse_args() -> argparse.Namespace:

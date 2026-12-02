@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 import subprocess
@@ -38,6 +40,76 @@ def inventory() -> dict[str, Any]:
             "cases": rows, "execution_allowed": False,
             "capability_verified": False, "evidence_verified": False,
             "admission": "held"}
+
+
+MAX_CASE_RECORD = 4096
+MAX_CASE_OBSERVATION = 64 * 1024
+CASE_SCHEMA = "pve-toolkit/fault-case-claim/1"
+
+
+def _hex(value: Any, length: int) -> bool:
+    """Require an exact lowercase hexadecimal pin."""
+    return (type(value) is str and len(value) == length and
+            re.fullmatch(r"[0-9a-f]+", value) is not None)
+
+
+def _digest(raw: bytes) -> str:
+    """Return the digest of supplied bytes."""
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _case_claim(raw: bytes, expected: str, observation: bytes,
+                required: dict) -> bool:
+    """Reconcile a canonical case record with its pinned observation bytes."""
+    if (type(raw) is not bytes or not 0 < len(raw) <= MAX_CASE_RECORD
+            or not _hex(expected, 64) or _digest(raw) != expected
+            or type(observation) is not bytes
+            or not 0 < len(observation) <= MAX_CASE_OBSERVATION):
+        raise ValueError("Invalid case bytes")
+    row = json.loads(raw.decode("ascii"))
+    if (type(row) is not dict or json.dumps(
+            row, sort_keys=True, separators=(",", ":"),
+            allow_nan=False).encode("ascii") != raw):
+        raise ValueError("Noncanonical case claim")
+    if (set(row) != set(required) | {"outcome", "observation_sha256"}
+            or any(type(row[key]) is not type(value) or row[key] != value
+                   for key, value in required.items())
+            or row["observation_sha256"] != _digest(observation)
+            or row["outcome"] not in ("match", "adverse", "unknown")):
+        raise ValueError("Invalid case claim")
+    return row["outcome"] == "match"
+
+
+def review_cases(candidate: str, campaign: str,
+                 case_digests: tuple[str, ...], records: tuple[bytes, ...],
+                 observations: tuple[bytes, ...]) -> dict:
+    """Review the full ordered PVE9 matrix without host or workspace access.
+
+    Pins and exact bytes are supplied claims, not authenticated native results.
+    """
+    report = {"state": "invalid-held", "ok": False, "coverage_match": False,
+              "native_verified": False, "resource_scope_verified": False,
+              "execution_allowed": False, "publication_allowed": False}
+    definitions = cases()
+    if (not _hex(candidate, 64) or not _hex(campaign, 32)
+            or any(type(seq) is not tuple or len(seq) != len(definitions)
+                   for seq in (case_digests, records, observations))):
+        return report
+    pins = {"schema": CASE_SCHEMA, "platform": "pve9",
+            "candidate_sha256": candidate, "campaign": campaign}
+    try:
+        results = [_case_claim(raw, expected, obs, dict(pins, **case))
+                   for case, expected, raw, obs in zip(
+                       definitions, case_digests, records, observations)]
+    except (ValueError, TypeError, RecursionError, OverflowError):
+        return report
+    if len({_digest(obs) for obs in observations}) != len(definitions):
+        report["state"] = "duplicate-observation-held"
+        return report
+    report["coverage_match"] = True
+    report["state"] = ("case-claims-match-held" if all(results)
+                       else "case-adverse-or-unknown-held")
+    return report
 
 
 def run_json(command: list[str]) -> dict[str, Any]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ LIFECYCLE_NODES = (2, 3)
 
 def load_sibling(filename: str, name: str):
     """Import one sibling release tool without relying on process sys.path."""
-    path = Path(__file__).with_name(filename)
+    path = Path(__file__).parent / filename
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot load helper: {path}")
@@ -30,85 +31,98 @@ SRIOV = load_sibling("live_sriov_qualification.py", "pve_toolkit_live_sriov")
 TIMESYNC = load_sibling("live_timesync_qualification.py", "pve_toolkit_live_timesync")
 VNVME = load_sibling("live_virtual_nvme_acceptance.py", "pve_toolkit_live_vnvme")
 PREFLIGHT = LIFECYCLE.PREFLIGHT
+OBSERVATION = load_sibling("../../qa_observation.py", "pve_toolkit_acceptance_observation")
+HOLD_CODE = "QA_ACCEPTANCE_QUALIFICATION_PENDING"
+MAX_MANIFEST = 65536
+
+
+def held() -> dict:
+    """Return an explicit non-authoritative acceptance state."""
+    return {"ok": False, "complete": False, "state": "held",
+            "code": HOLD_CODE, "errors": [HOLD_CODE],
+            "native_verified": False, "publication_allowed": False,
+            "release_allowed": False}
+
+
+def unique(pairs: list[tuple]) -> dict:
+    """Reject duplicate JSON keys at every depth."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate manifest key")
+        result[key] = value
+    return result
+
+
+def reject_constant(value: str) -> None:
+    """Reject nonfinite JSON constants."""
+    raise ValueError("Invalid manifest constant")
 
 
 def package_identity(filename: str) -> tuple[str, str]:
-    """Return package name and version encoded in one Debian package filename."""
-    name = Path(filename).name
-    parts = name.split("_")
-    if len(parts) < 3 or not name.endswith(".deb"):
-        raise ValueError(f"invalid Debian package filename: {filename}")
-    return parts[0], parts[1]
+    """Parse a bare PVE9 package filename for diagnostic use only."""
+    if type(filename) is not str or len(filename) > 256:
+        raise ValueError("Invalid package filename")
+    match = re.fullmatch(
+        r"([a-z0-9][a-z0-9+.-]+)_([0-9][A-Za-z0-9.+:~-]*)_all\.deb",
+        filename)
+    if not match:
+        raise ValueError("Invalid package filename")
+    return match.group(1), match.group(2)
 
 
 def manifest_versions(path: Path) -> tuple[str, dict[str, str]]:
-    """Return Suite version and exact package versions from one flavor manifest."""
-    data = json.loads(path.read_text())
-    filenames = [str(data.get("core_package") or "")]
-    filenames.extend(str(row.get("file") or "") for row in (data.get("modules") or {}).values())
-    versions = dict(package_identity(filename) for filename in filenames if filename)
-    if (data.get("platform", {}).get("flavor") != "pve9"
-            or len(filenames) != 5 or set(versions) != set(PREFLIGHT.SUITE_PACKAGES)):
-        raise ValueError(f"expected five standard PVE 9 packages: {path}")
-    return str(data.get("suite_version") or ""), versions
+    """Read bounded package claims without treating them as provenance."""
+    try:
+        raw, _, _ = OBSERVATION.stable_read(path, MAX_MANIFEST)
+        if raw is None:
+            raise ValueError("Missing manifest")
+        data = json.loads(raw, object_pairs_hook=unique,
+                          parse_constant=reject_constant)
+        if (type(data) is not dict or data.get("suite_version") != "0.1.0"
+                or type(data.get("platform")) is not dict
+                or data["platform"].get("flavor") != "pve9"
+                or type(data.get("modules")) is not dict
+                or len(data["modules"]) != 4):
+            raise ValueError("Invalid manifest")
+        entries = [package_identity(data.get("core_package"))]
+        for row in data["modules"].values():
+            if type(row) is not dict:
+                raise ValueError("Invalid module")
+            name, version = package_identity(row.get("file"))
+            if row.get("package") != name:
+                raise ValueError("Invalid module identity")
+            entries.append((name, version))
+        versions = dict(entries)
+        if (entries[0][0] != "pve-toolkit-core" or len(versions) != 5
+                or set(versions) != set(PREFLIGHT.SUITE_PACKAGES)
+                or any(v != "0.1.0-1+pve9" for v in versions.values())):
+            raise ValueError("Invalid package scope")
+        return "0.1.0", versions
+    except (OSError, ValueError, TypeError, RecursionError, OverflowError):
+        raise ValueError("Invalid or unavailable PVE9 manifest claims") from None
 
 
 def latest_records(directory: Path) -> list[dict[str, Any]]:
-    """Load the latest lifecycle evidence record for every captured step."""
-    state = LIFECYCLE.load_state(directory)
-    records = []
-    for row in LIFECYCLE.latest_attempts(state).values():
-        records.append(json.loads((directory / row["file"]).read_text()))
-    return records
+    """Refuse legacy historical acquisition before I/O."""
+    raise ValueError(HOLD_CODE)
 
 
 def version_issues(directory: Path, expected: dict[str, str]) -> list[str]:
-    """Return exact package-version mismatches from installed lifecycle phases."""
-    issues = []
-    for record in latest_records(directory):
-        if record.get("expected_suite") != "present":
-            continue
-        packages = ((record.get("preflight") or {}).get("packages") or {})
-        for package, version in expected.items():
-            observed = str((packages.get(package) or {}).get("version") or "")
-            if observed != version:
-                issues.append(f"{record.get('phase')}: {package} expected {version}, observed {observed or 'missing'}")
-    return issues
+    """Refuse legacy historical acquisition before I/O."""
+    raise ValueError(HOLD_CODE)
 
 
 def lifecycle_result(
     directory: Path, expected: dict[str, str], expected_major: int, expected_nodes: int
 ) -> dict[str, Any]:
-    """Verify one lifecycle session, topology contract, and exact package identities."""
-    try:
-        report = LIFECYCLE.verify(directory)
-        state = LIFECYCLE.load_state(directory)
-        issues = version_issues(directory, expected)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        return {"ok": False, "errors": [str(exc)], "directory": str(directory)}
-    errors = list(report.get("integrity_errors") or []) + issues
-    if int(state.get("expected_pve_major", 0)) != expected_major:
-        errors.append(f"lifecycle expected PVE major is not {expected_major}")
-    if int(state.get("expected_nodes", 0)) != expected_nodes:
-        errors.append(f"lifecycle expected node count is not {expected_nodes}")
-    if report.get("verdict") != "pass":
-        errors.append(f"lifecycle verdict is {report.get('verdict')}")
-    return {"ok": not errors, "directory": str(directory), "verdict": report.get("verdict"), "errors": errors}
+    """Return held lifecycle status without workspace acquisition."""
+    return held()
 
 
 def matrix_result(path: Path, suite_version: str) -> dict[str, Any]:
-    """Verify one completed 72-case storage-fault qualification report."""
-    try:
-        report = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return {"ok": False, "errors": [str(exc)], "path": str(path)}
-    expected = {"cases": 72, "completed": 72, "passed": 72, "failed": 0,
-                "in_progress": 0, "invalid": 0, "not_started": 0}
-    errors = [f"{key}: expected {value}, observed {report.get(key)}"
-              for key, value in expected.items() if report.get(key) != value]
-    if str(report.get("suite_version") or "") != suite_version:
-        errors.append(f"suite_version expected {suite_version}, observed {report.get('suite_version')}")
-    return {"ok": not errors, "path": str(path), "errors": errors}
+    """Reject aggregate counters as fault qualification evidence."""
+    return held()
 
 
 def platform_paths(root: Path, platform: str) -> dict[str, Path]:
@@ -123,70 +137,26 @@ def platform_paths(root: Path, platform: str) -> dict[str, Path]:
 def sealed_pair_result(
     baseline_path: Path, after_path: Path, module, stable_key: str, label: str
 ) -> dict[str, Any]:
-    """Verify one sealed baseline/after-reboot module evidence pair."""
-    errors = []
-    try:
-        baseline = json.loads(baseline_path.read_text())
-        after = json.loads(after_path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return {"ok": False, "errors": [str(exc)]}
-    if baseline.get("evidence_sha256") != module.record_digest(baseline):
-        errors.append(f"{label} baseline digest mismatch")
-    if after.get("evidence_sha256") != module.record_digest(after):
-        errors.append(f"{label} after-reboot digest mismatch")
-    if baseline.get("phase") != "baseline" or after.get("phase") != "after-reboot":
-        errors.append(f"{label} phases must be baseline and after-reboot")
-    if after.get("baseline_sha256") != baseline.get("evidence_sha256"):
-        errors.append(f"{label} baseline chain mismatch")
-    if not baseline.get("ok") or not after.get("ok"):
-        errors.append(f"{label} evidence contains a failed qualification")
-    if baseline.get(stable_key) != after.get(stable_key):
-        errors.append(f"{label} stable state differs after reboot")
-    return {"ok": not errors, "errors": errors}
+    """Reject self-digest legacy module qualification evidence."""
+    return held()
 
 
 def virtual_nvme_result(modules: Path) -> dict[str, Any]:
-    """Verify exactly one representative Virtual NVMe VM lifecycle directory."""
-    directories = sorted(path for path in modules.glob("virtual-nvme-vm*") if path.is_dir())
-    if len(directories) != 1:
-        return {"ok": False, "errors": [f"expected one virtual-nvme-vm* directory, observed {len(directories)}"]}
-    records, _ = VNVME.read_records(directories[0])
-    baseline = records.get("baseline") or {}
-    vmid = str(baseline.get("vmid") or "")
-    if not vmid:
-        return {"ok": False, "errors": ["Virtual NVMe baseline VMID is missing"]}
-    return VNVME.verify(directories[0], vmid)
+    """Return held status without enumerating historical evidence."""
+    return held()
 
 
 def module_results(base: Path) -> dict[str, Any]:
-    """Verify mandatory SR-IOV, Time Sync, and Virtual NVMe evidence."""
-    modules = base / "modules"
-    return {
-        "sriov": sealed_pair_result(
-            modules / "sriov-baseline.json", modules / "sriov-after-reboot.json",
-            SRIOV, "adapter_state", "SR-IOV",
-        ),
-        "timesync": sealed_pair_result(
-            modules / "timesync-baseline.json", modules / "timesync-after-reboot.json",
-            TIMESYNC, "stable_state", "Time Sync",
-        ),
-        "virtual_nvme": virtual_nvme_result(modules),
-    }
+    """Project mandatory module sections without acquiring evidence."""
+    return {name: held() for name in ("sriov", "timesync", "virtual_nvme")}
 
 
 def lifecycle_results(base: Path, platform: str, versions: dict[str, str]) -> dict[str, Any]:
-    """Verify install/remove and upgrade on both two- and three-node clusters."""
+    """Project mandatory lifecycle sections without acquiring evidence."""
     if platform != "pve9":
         raise ValueError("Unsupported platform")
-    major = 9
-    results = {}
-    for nodes in LIFECYCLE_NODES:
-        shape = f"n{nodes}"
-        results[shape] = {}
-        for profile in LIFECYCLE_PROFILES:
-            directory = base / "lifecycle" / shape / profile
-            results[shape][profile] = lifecycle_result(directory, versions, major, nodes)
-    return results
+    return {f"n{nodes}": {profile: held() for profile in LIFECYCLE_PROFILES}
+            for nodes in LIFECYCLE_NODES}
 
 
 def lifecycle_failures(results: dict[str, Any]) -> list[str]:
@@ -200,96 +170,59 @@ def lifecycle_failures(results: dict[str, Any]) -> list[str]:
 
 
 def platform_result(root: Path, platform: str) -> dict[str, Any]:
-    """Aggregate lifecycle and storage-fault evidence for one PVE platform."""
-    paths = platform_paths(root, platform)
-    try:
-        suite_version, versions = manifest_versions(paths["manifest"])
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        return {"ok": False, "platform": platform, "errors": [str(exc)]}
-    lifecycle = lifecycle_results(root / platform, platform, versions)
-    matrix = matrix_result(paths["fault-matrix"], suite_version)
-    modules = module_results(root / platform)
-    errors = lifecycle_failures(lifecycle)
-    errors.extend(f"modules/{name}" for name, row in modules.items() if not row["ok"])
-    if not matrix["ok"]:
-        errors.append("fault-matrix")
-    return {"ok": not errors, "platform": platform, "suite_version": suite_version,
-            "expected_packages": versions, "lifecycle": lifecycle, "fault_matrix": matrix,
-            "modules": modules, "failed_sections": errors}
+    """Return a stable PVE9 diagnostic projection, never acceptance."""
+    if platform != "pve9":
+        raise ValueError("Unsupported platform")
+    lifecycle = lifecycle_results(root, platform, {})
+    modules = module_results(root)
+    return {**held(), "platform": platform, "lifecycle": lifecycle,
+            "fault_matrix": held(), "modules": modules,
+            "failed_sections": lifecycle_failures(lifecycle) + [
+                f"modules/{name}" for name in modules] + ["fault-matrix"]}
 
 
 
 
 def native_storage_result(root: Path) -> dict[str, Any]:
-    """Reject historical storage acceptance until native SAN is qualified."""
-    path = root / "native-storage" / "native-storage-cluster-acceptance.json"
-    return {"ok": False, "path": str(path),
-            "errors": ["Native SAN acceptance contract not qualified"]}
+    """Return native SAN held status without reading historical evidence."""
+    return held()
 
 
 def acceptance(root: Path) -> dict[str, Any]:
-    """Return the complete PVE 9 release-candidate acceptance verdict."""
-    root = root.resolve()
-    platforms = {name: platform_result(root, name) for name in PLATFORMS}
-    native_storage = native_storage_result(root)
-    failed = [name for name, row in platforms.items() if not row["ok"]]
-    versions = {row.get("suite_version") for row in platforms.values() if row.get("suite_version")}
-    if len(versions) > 1:
-        failed.append("suite-version-parity")
-    if not native_storage["ok"]:
-        failed.append("native-storage")
-    return {
-        "schema": 2,
-        "kind": "pve-toolkit-rc-live-acceptance",
-        "ok": not failed,
-        "root": str(root),
-        "failed_sections": failed,
-        "platforms": platforms,
-        "native_storage": native_storage,
-    }
+    """Return complete held section inventory without workspace I/O."""
+    return {**held(), "schema": 2, "kind": "pve-toolkit-rc-live-acceptance",
+            "failed_sections": ["pve9", "native-storage"],
+            "platforms": {"pve9": platform_result(root, "pve9")},
+            "native_storage": native_storage_result(root)}
 
 
 def markdown(report: dict[str, Any]) -> str:
-    """Render one concise operator-facing acceptance summary."""
-    lines = ["# PVE Toolkit live RC acceptance", "", f"Overall: **{'PASS' if report['ok'] else 'BLOCKED'}**", ""]
-    for name in PLATFORMS:
-        row = report["platforms"][name]
-        lines.append(f"## {name.upper()}: {'PASS' if row['ok'] else 'BLOCKED'}")
-        if row.get("suite_version"):
-            lines.append(f"Suite version: `{row['suite_version']}`")
-        for shape, profiles in (row.get("lifecycle") or {}).items():
-            for profile, result in profiles.items():
-                lines.append(f"- lifecycle `{shape}/{profile}`: {'PASS' if result['ok'] else 'FAIL'}")
-        matrix = row.get("fault_matrix") or {}
-        lines.append(f"- storage fault matrix: {'PASS' if matrix.get('ok') else 'FAIL'}")
-        for module, result in (row.get("modules") or {}).items():
-            lines.append(f"- module `{module}`: {'PASS' if result.get('ok') else 'FAIL'}")
-        lines.append("")
-    native = report.get("native_storage") or {}
-    lines.append(f"Native SAN acceptance: {'PASS' if native.get('ok') else 'FAIL'}")
-    return "\n".join(lines).rstrip() + "\n"
+    """Render fixed held sections, never trust caller-provided PASS flags."""
+    lines = ["# PVE Toolkit live RC acceptance", "", "Overall: **BLOCKED**", "",
+             "## PVE9: BLOCKED"]
+    for nodes in LIFECYCLE_NODES:
+        for profile in LIFECYCLE_PROFILES:
+            lines.append(f"- lifecycle `n{nodes}/{profile}`: HOLD")
+    lines.extend(["- storage fault matrix: HOLD", "- module `sriov`: HOLD",
+                  "- module `timesync`: HOLD", "- module `virtual_nvme`: HOLD",
+                  "", "Native SAN acceptance: HOLD"])
+    return "\n".join(lines) + "\n"
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the live acceptance command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True, help="RC evidence workspace")
-    parser.add_argument("--output", type=Path, help="Atomically write JSON acceptance report")
-    parser.add_argument("--markdown", type=Path, help="Atomically write Markdown summary")
+    parser.add_argument("--output", type=Path, help="Legacy output path (held)")
+    parser.add_argument("--markdown", type=Path, help="Legacy Markdown path (held)")
     return parser
 
 
 def main() -> int:
-    """Aggregate live evidence and return non-zero until every required section passes."""
+    """Return held diagnostics without opening legacy output paths."""
     args = build_parser().parse_args()
-    report = acceptance(args.root)
-    payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
-    if args.output:
-        PREFLIGHT.atomic_write(args.output, payload)
-    if args.markdown:
-        PREFLIGHT.atomic_write(args.markdown, markdown(report))
-    print(payload, end="")
-    return 0 if report["ok"] else 1
+    print(json.dumps(acceptance(args.root), indent=2, sort_keys=True))
+    return 2
 
 
 if __name__ == "__main__":
