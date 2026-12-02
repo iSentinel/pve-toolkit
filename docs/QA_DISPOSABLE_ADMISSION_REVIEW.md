@@ -436,3 +436,33 @@ separate pure case planning from native observation and writes. Review the
 remaining low-level legacy path and digest helpers as part of this boundary.
 No native commands, configuration changes or historical cleanup were
 performed in this review.
+
+## I2P — pure fault inventory and held workspace configuration
+
+The legacy direct workspace configuration, layout creation, raw manifest and
+probe acquisition, host discovery and evidence-action helpers now refuse
+before state or native command I/O. The standalone fault planner no longer
+runs a matrix status command before checking SAN availability. Legacy matrix
+initialization, baseline persistence, session lookup/reconciliation, operator
+commands and capability-based eligibility refuse or return held status. The
+new `inventory` command lists 72 fixed PVE9 case definitions with explicit
+false execution, capability and evidence flags; this is a catalogue, not
+admission or qualification. Legacy module campaign entry points refuse and
+return a nonzero CLI status. Compatibility argument shapes remain; unused
+historical pure helpers are not an authorization contract. No production
+host or historical record was changed.
+
+## I2Q — standalone preflight and lifecycle (initial review)
+
+`live_rc_preflight.run()` and `command_text()` still accept general commands
+and buffer their output. Native package and node parsing may silently accept
+incomplete observations. `atomic_write()` accepts a caller-selected path and
+creates parent directories. `live_rc_lifecycle.save_state()` modifies and
+publishes a state record; `capture_step()` can write evidence before updating
+state. `load_state()` checks a self-contained digest rather than externally
+pinned provenance, and `evidence_issues()` reads caller-influenced relative
+paths without bounded acquisition. `verify()` can accept a self-consistent
+incomplete or forged state. Reuse bounded QA readiness and observation
+helpers, bind independent generation and provenance, retain historical state,
+and qualify publication and recovery independently. No I2Q helper was
+executed on a native host; the above is source review only.
