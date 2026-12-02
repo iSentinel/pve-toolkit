@@ -396,3 +396,43 @@ exact candidate and generation, safe destination identity and no partial
 publication; retain historical archives without replay. Do not extend the
 old format or authorize mutation. Reuse the H3 archive and I1/I2 evidence
 contracts where applicable rather than inventing additional release gates.
+
+## I2O — bounded supplied fragment and held historical workspace
+
+The installed fragment helper now offers `review_fragment(raw, expected_sha256)`
+for supplied bytes only, with a pinned digest, 4 MiB compressed and 8 MiB
+inflated limits, a 256 KiB member limit and at most 128 payload records.
+It follows the H3 bounded single-stream and exact regular-header pattern
+without accepting tar extensions, extra members or nonzero padding. The
+restricted legacy layout is PVE9/0.1.0 only, with a first manifest, unique
+ordered relative JSON paths and exact payload digests. Strict JSON rejects
+duplicate fields, nonfinite values and non-object records. It is not a
+canonical JSON evidence schema or a source-authentication mechanism. The
+report exposes a count and held integrity result, not raw payloads.
+Long legacy PAX paths and archives outside the conservative limits may be
+refused. The caller must separately acquire bytes; there is no qualified
+filesystem acquisition, candidate binding, ownership or freshness proof.
+
+Direct fragment read/import/export, campaign prepare/status/doctor/seal,
+bundle construction and sidecar creation, and promotion entry points refuse
+before workspace or destination access. The campaign, fragment, bundle and
+promotion CLIs preserve help and return a nonzero refusal. No replacement
+workspace or evidence publication workflow is provided. Historical evidence
+remains untouched. Tests used synthetic archives and isolated CLI processes.
+
+## I2P — remaining independent workspace configuration and fault campaign
+
+Initial review: the workspace CLI already refuses, but direct
+`configure_sriov()` and `configure_modules()` can read and rewrite
+`workspace.json` without admission. `load_sriov_probe()` accepts an
+unbounded JSON record; `configure_sriov()` also reconstructs a retired
+platform entry from a legacy flat config. `live_rc_fault_campaign.run_json()`
+accepts arbitrary argv and unbounded captured output; `ensure_matrix()`
+creates directories; `capability_baseline()` writes a retained baseline;
+`next_action()` invokes that writer and can invoke session reconciliation.
+A nominal planning operation can therefore alter workspace state. Audit
+standalone fault/module/qualification matrix/session entry points and
+separate pure case planning from native observation and writes. Review the
+remaining low-level legacy path and digest helpers as part of this boundary.
+No native commands, configuration changes or historical cleanup were
+performed in this review.

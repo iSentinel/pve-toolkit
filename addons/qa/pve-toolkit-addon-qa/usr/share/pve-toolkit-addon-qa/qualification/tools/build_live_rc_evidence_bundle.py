@@ -56,8 +56,8 @@ def source_epoch() -> int:
 
 
 def evidence_files(root: Path) -> list[Path]:
-    """Return only machine-readable JSON evidence files from one workspace."""
-    return sorted(path for path in root.rglob("*.json") if path.is_file())
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def normalize(info: tarfile.TarInfo, epoch: int) -> tarfile.TarInfo:
@@ -79,71 +79,38 @@ def add_bytes(tar: tarfile.TarFile, name: str, payload: bytes, epoch: int) -> No
 
 
 def add_file(tar: tarfile.TarFile, root: Path, path: Path, prefix: str, epoch: int) -> None:
-    """Add one normalized evidence file to an open archive."""
-    name = f"{prefix}/evidence/{path.relative_to(root).as_posix()}"
-    info = normalize(tar.gettarinfo(str(path), name), epoch)
-    with path.open("rb") as handle:
-        tar.addfile(info, handle)
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def checksum_manifest(root: Path, files: list[Path]) -> bytes:
-    """Return a stable SHA-256 manifest for raw workspace evidence."""
-    lines = [f"{sha256_file(path)}  evidence/{path.relative_to(root).as_posix()}" for path in files]
-    return ("\n".join(lines) + "\n").encode()
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def bundle_metadata(root: Path, report: dict[str, Any], files: list[Path], epoch: int) -> bytes:
-    """Return deterministic live-evidence bundle metadata."""
-    workspace = json.loads((root / "workspace.json").read_text())
-    data = {"schema": 1, "kind": "pve-toolkit-live-rc-evidence-bundle",
-            "suite_version": workspace.get("suite_version"), "evidence_files": len(files),
-            "source_date_epoch": epoch, "acceptance_ok": bool(report.get("ok"))}
-    return (json.dumps(data, indent=2, sort_keys=True) + "\n").encode()
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def generated_payloads(root: Path, report: dict[str, Any], files: list[Path], epoch: int) -> dict[str, bytes]:
-    """Return generated verification records embedded beside raw evidence."""
-    return {
-        "ACCEPTANCE.json": (json.dumps(report, indent=2, sort_keys=True) + "\n").encode(),
-        "ACCEPTANCE.md": ACCEPTANCE.markdown(report).encode(),
-        "BUNDLE.json": bundle_metadata(root, report, files, epoch),
-        "EVIDENCE-SHA256SUMS": checksum_manifest(root, files),
-    }
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def build_archive(root: Path, output: Path, epoch: int) -> None:
-    """Verify live acceptance and build one deterministic evidence archive."""
-    root = root.resolve()
-    report = ACCEPTANCE.acceptance(root)
-    if not report.get("ok"):
-        raise ValueError(f"live RC acceptance is blocked: {report.get('failed_sections')}")
-    files = evidence_files(root)
-    prefix = f"pve-toolkit-{json.loads((root / 'workspace.json').read_text())['suite_version']}-live-evidence"
-    generated = generated_payloads(root, report, files, epoch)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=epoch) as zipped:
-            with tarfile.open(fileobj=zipped, mode="w", format=tarfile.PAX_FORMAT) as tar:
-                for path in files:
-                    add_file(tar, root, path, prefix, epoch)
-                for name, payload in sorted(generated.items()):
-                    add_bytes(tar, f"{prefix}/{name}", payload, epoch)
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def write_sidecar(output: Path) -> Path:
-    """Write and return the archive SHA-256 sidecar."""
-    sidecar = Path(f"{output}.sha256")
-    sidecar.write_text(f"{sha256_file(output)}  {output.name}\n")
-    return sidecar
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def verify_reproducible(root: Path, output: Path, epoch: int) -> None:
-    """Rebuild the bundle independently and require byte-identical output."""
-    with tempfile.TemporaryDirectory(prefix="pve-toolkit-live-evidence-") as temporary:
-        candidate = Path(temporary) / output.name
-        build_archive(root, candidate, epoch)
-        if candidate.read_bytes() != output.read_bytes():
-            raise ValueError("live RC evidence bundle is not reproducible")
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def parse_args() -> argparse.Namespace:
@@ -157,19 +124,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     """Build a verified evidence archive and checksum sidecar."""
-    args = parse_args()
-    try:
-        epoch = source_epoch()
-        build_archive(args.root, args.output.resolve(), epoch)
-        if args.verify_reproducible:
-            verify_reproducible(args.root, args.output.resolve(), epoch)
-        sidecar = write_sidecar(args.output.resolve())
-    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-        print(f"ERROR: {exc}")
-        return 1
-    print(args.output.resolve())
-    print(sidecar)
-    return 0
+    parse_args()
+    print(json.dumps({"ok": False, "error": "Historical evidence workspace held"}))
+    return 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,84 @@
+{
+  "stage": "96B-I2O (offline tested runtime slice)",
+  "base": "e9aea74c4593520026d9f0472b9ace2d61fc1a8e",
+  "python_tests": 926,
+  "python_subtests": 915,
+  "python_files": 114,
+  "groups": [
+    {
+      "name": "SAN/Storage/RDMA/native capture",
+      "tests": 159,
+      "subtests": 45,
+      "files": 14
+    },
+    {
+      "name": "SR-IOV/Time Sync",
+      "tests": 221,
+      "subtests": 130,
+      "files": 26
+    },
+    {
+      "name": "Virtual NVMe/cgroup/TLS",
+      "tests": 113,
+      "subtests": 181,
+      "files": 16
+    },
+    {
+      "name": "Performance/Listener",
+      "tests": 94,
+      "subtests": 6,
+      "files": 11
+    },
+    {
+      "name": "Core/common A",
+      "tests": 141,
+      "subtests": 145,
+      "files": 23
+    },
+    {
+      "name": "Core/common B",
+      "tests": 191,
+      "subtests": 403,
+      "files": 23
+    },
+    {
+      "name": "Installer admission",
+      "tests": 7,
+      "subtests": 5,
+      "files": 1
+    }
+  ],
+  "full_grouped_python_regression": true,
+  "javascript_tests": 99,
+  "targeted_tests": 26,
+  "targeted_subtests": 67,
+  "new_tests": 9,
+  "new_subtests": 57,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "packages_reproducible": 6,
+  "payload_files": 288,
+  "payload_collisions": 0,
+  "dpkg_refusal_probes": 6,
+  "matching_package_hashes": true,
+  "changed_packages": [
+    "pve-toolkit-addon-qa"
+  ],
+  "package_hashes": {
+    "pve-toolkit-core": "a01812de0bd9996432890cdfb8cd484230c5304ba2c43b9867072a1ece4d2e6f",
+    "pve-toolkit-sriov": "5a20b9b42479efcc993f55195227ae1d331a2bc4fce75a2b46fd92b6831e9df1",
+    "pve-toolkit-storage": "bc3326139b15ed6a991f29e9dafdf39d333ffa550bb68ae513ad04b5471883da",
+    "pve-toolkit-timesync": "0bc18fb85537fe65e192f5e877fb2adb351aa0e64d71f5ab78ba8279a2e5e0c9",
+    "pve-toolkit-vnvme": "7682db7c0baa45b71551dc7cb37c092980ccd6b1a2a15ec056e48b8859f42a29",
+    "pve-toolkit-addon-qa": "789fee4652d3c99cf0699e2edd5348b842792039b38b1d2e9efa4acefea5774f"
+  },
+  "fragment_supplied_byte_integrity_tested": true,
+  "fragment_source_authenticated": false,
+  "legacy_workspace_operations_held": true,
+  "replacement_runner_qualified": false,
+  "native_probes_executed": false,
+  "host_mutation": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "next_stage": "96B-I2P direct workspace configuration and fault campaign initial review"
+}

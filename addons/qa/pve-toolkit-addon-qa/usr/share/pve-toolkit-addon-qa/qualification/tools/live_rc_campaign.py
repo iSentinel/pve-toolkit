@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-PLATFORMS = ("pve8", "pve9")
+PLATFORMS = ("pve9",)
 
 
 def load_sibling(filename: str, name: str):
@@ -31,17 +31,8 @@ BUNDLE = load_sibling("build_live_rc_evidence_bundle.py", "pve_toolkit_campaign_
 
 
 def prepare(root: Path, platforms: tuple[str, ...]) -> dict[str, Any]:
-    """Prepare non-destructive campaign state for selected initialized platforms."""
-    WORKSPACE.load_workspace(root)
-    lifecycle = LIFECYCLE.prepare(root, platforms)
-    lifecycle_repair = LIFECYCLE.repair(root, platforms)
-    faults = {
-        platform: FAULT.ensure_matrix(root / platform / "fault-matrix")
-        for platform in platforms
-    }
-    return {"ok": True, "platform_scope": list(platforms),
-            "lifecycle": lifecycle, "lifecycle_repair": lifecycle_repair,
-            "fault_matrices": faults}
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def fault_status(root: Path, platforms: tuple[str, ...]) -> dict[str, Any]:
@@ -117,20 +108,8 @@ def scoped_acceptance(report: dict[str, Any], platforms: tuple[str, ...]) -> dic
 
 def status(root: Path, platforms: tuple[str, ...],
            defer_lifecycle: bool = False) -> dict[str, Any]:
-    """Return consolidated campaign status scoped to selected local platforms."""
-    WORKSPACE.load_workspace(root)
-    lifecycle = LIFECYCLE.status(root, platforms)
-    faults = fault_status(root, platforms)
-    modules = MODULES.status(root, platforms)
-    overall = ACCEPTANCE.acceptance(root)
-    acceptance = scoped_acceptance(overall, platforms)
-    next_row = choose_next(root, platforms, lifecycle, faults, modules, defer_lifecycle)
-    return {
-        "ok": bool(acceptance.get("ok")), "complete": bool(acceptance.get("ok")),
-        "overall_ok": bool(overall.get("ok")), "platform_scope": list(platforms),
-        "next": next_row, "lifecycle": lifecycle, "fault_matrices": faults,
-        "modules": modules, "acceptance": acceptance,
-    }
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def platform_scope(value: str) -> tuple[str, ...]:
@@ -145,50 +124,18 @@ def platform_scope(value: str) -> tuple[str, ...]:
 
 
 def recovery_command(root: Path) -> str:
-    """Return the shell-safe workspace initialization command for this qualification kit."""
-    return (
-        f"python3 tools/live_rc_workspace.py init --root {root} "
-        "--pve8-manifest manifests/pve8.json --pve9-manifest manifests/pve9.json "
-        "--auto-detect-sriov --defer-vm-modules"
-    )
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def doctor(root: Path) -> dict[str, Any]:
-    """Inspect workspace state without changing any host or evidence files."""
-    root = root.resolve()
-    workspace = root / "workspace.json"
-    partial = root.exists() and any(root.iterdir())
-    if not workspace.is_file():
-        return {
-            "ok": True, "workspace_ok": False,
-            "state": "partial" if partial else "empty",
-            "native_storage_preserved": (root / "native-storage").is_dir(),
-            "next": recovery_command(root),
-        }
-    try:
-        data = WORKSPACE.load_workspace(root)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        return {"ok": True, "workspace_ok": False, "state": "invalid",
-                "error": str(exc), "next": recovery_command(root)}
-    return {
-        "ok": True, "workspace_ok": True, "state": "initialized",
-        "suite_version": data.get("suite_version"),
-        "local_platform": WORKSPACE.detect_local_platform(),
-    }
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def seal(root: Path, output: Path, verify: bool) -> dict[str, Any]:
-    """Build the final deterministic evidence bundle only after overall PASS."""
-    report = ACCEPTANCE.acceptance(root)
-    if not report.get("ok"):
-        raise ValueError(f"live RC acceptance is blocked: {report.get('failed_sections')}")
-    epoch = BUNDLE.source_epoch()
-    BUNDLE.build_archive(root, output, epoch)
-    if verify:
-        BUNDLE.verify_reproducible(root, output, epoch)
-    sidecar = BUNDLE.write_sidecar(output)
-    return {"ok": True, "output": str(output), "sha256": BUNDLE.sha256_file(output),
-            "sidecar": str(sidecar)}
+    """Refuse unqualified historical evidence acquisition or mutation."""
+    raise PermissionError("Historical evidence workspace held")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -199,7 +146,7 @@ def parser() -> argparse.ArgumentParser:
         item = commands.add_parser(name)
         item.add_argument("--root", type=Path, required=True)
         if name in ("prepare", "status"):
-            item.add_argument("--platform", choices=("local", "all", "pve8", "pve9"),
+            item.add_argument("--platform", choices=("local", "all", "pve9"),
                               default="local")
     item = commands.add_parser("seal")
     item.add_argument("--root", type=Path, required=True)
@@ -210,24 +157,9 @@ def parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     """Prepare, inspect, verify, or seal the complete live RC campaign."""
-    args = parser().parse_args()
-    try:
-        root = args.root.resolve()
-        if args.command == "doctor":
-            report = doctor(root)
-        elif args.command == "prepare":
-            report = prepare(root, platform_scope(args.platform))
-        elif args.command == "status":
-            report = status(root, platform_scope(args.platform))
-        elif args.command == "seal":
-            report = seal(root, args.output.resolve(), args.verify_reproducible)
-        else:
-            WORKSPACE.load_workspace(root)
-            report = ACCEPTANCE.acceptance(root)
-    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-        report = {"ok": False, "error": str(exc)}
-    print(json.dumps(report, indent=2, sort_keys=True))
-    return 0 if report.get("ok") or args.command == "status" else 1
+    parser().parse_args()
+    print(json.dumps({"ok": False, "error": "Historical evidence workspace held"}))
+    return 1
 
 
 if __name__ == "__main__":

@@ -1,156 +1,206 @@
 #!/usr/bin/python3
-"""Export and import deterministic platform evidence fragments for live RC workspaces."""
+"""Inspect pinned fragment bytes; historical workspace mutation is held."""
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
-import io
 import json
 from pathlib import Path
+import re
 import tarfile
 from typing import Any
+import zlib
 
-PLATFORMS = ("pve8", "pve9")
+PLATFORMS = ('pve9',)
+MAX_COMPRESSED = 4 * 1024 * 1024
+MAX_DECODED = 8 * 1024 * 1024
+MAX_MEMBER = 256 * 1024
+MAX_FILES = 128
+PREFIX = 'pve-toolkit-0.1.0-pve9-evidence-fragment'
+KIND = 'pve-toolkit-live-rc-evidence-fragment'
+HELD = 'Historical evidence workspace acquisition and mutation held'
 
 
 def sha256_bytes(payload: bytes) -> str:
-    """Return SHA-256 for one byte payload."""
+    """Hash supplied bytes."""
     return hashlib.sha256(payload).hexdigest()
 
 
-def workspace_version(root: Path) -> str:
-    """Return the configured Suite version from one workspace."""
-    data = json.loads((root / "workspace.json").read_text())
-    version = str(data.get("suite_version") or "")
-    if not version:
-        raise ValueError("workspace Suite version is missing")
-    return version
+def _unique(pairs: list[tuple[str, Any]]) -> dict:
+    """Reject duplicate JSON keys at any depth."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON field')
+        result[key] = value
+    return result
 
 
-def evidence_files(root: Path, platform: str) -> list[Path]:
-    """Return machine-readable evidence owned by one platform directory."""
-    base = root / platform
-    return sorted(path for path in base.rglob("*.json") if path.is_file())
+def _json(raw: bytes) -> dict:
+    """Require bounded, finite JSON objects, not arbitrary payload text."""
+    def reject_constant(value: str) -> None:
+        raise ValueError('Nonfinite JSON constant')
+
+    try:
+        value = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique,
+                           parse_constant=reject_constant)
+        json.dumps(value, allow_nan=False)
+    except (UnicodeError, RecursionError, OverflowError) as exc:
+        raise ValueError('Invalid JSON object') from exc
+    if type(value) is not dict:
+        raise ValueError('Invalid JSON object')
+    return value
 
 
-def fragment_manifest(root: Path, platform: str, files: list[Path]) -> dict[str, Any]:
-    """Build deterministic fragment metadata and file hashes."""
-    base = root / platform
-    rows = []
-    for path in files:
-        rows.append({"path": path.relative_to(base).as_posix(), "sha256": sha256_bytes(path.read_bytes())})
-    return {"schema": 1, "kind": "pve-toolkit-live-rc-evidence-fragment",
-            "suite_version": workspace_version(root), "platform": platform, "files": rows}
+def _gunzip(raw: bytes) -> bytes:
+    """Bound inflation; reject multiple streams, trailing bytes and truncation."""
+    if raw[:4] != b'\x1f\x8b\x08\x00':
+        raise ValueError('Unsupported gzip header')
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        decoded = decoder.decompress(raw, MAX_DECODED + 1)
+    except zlib.error as exc:
+        raise ValueError('Invalid gzip stream') from exc
+    if (len(decoded) > MAX_DECODED or not decoder.eof or
+            decoder.unused_data or decoder.unconsumed_tail):
+        raise ValueError('Invalid or excessive gzip stream')
+    return decoded
 
 
-def add_bytes(tar: tarfile.TarFile, name: str, payload: bytes) -> None:
-    """Add one normalized file to a deterministic tar archive."""
+def _relative(value: str) -> bool:
+    """Accept only unambiguous ASCII JSON paths within a fragment."""
+    return (type(value) is str and len(value) <= 128 and
+            re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-]'
+                         r'[A-Za-z0-9_.-]*)*\.json', value) is not None)
+
+
+def _header(name: str, size: int) -> bytes:
+    """Reproduce the restricted historical regular USTAR header."""
     info = tarfile.TarInfo(name)
-    info.size = len(payload)
+    info.size = size
     info.mode = 0o644
-    info.mtime = 0
-    info.uid = info.gid = 0
-    info.uname = info.gname = "root"
-    tar.addfile(info, io.BytesIO(payload))
+    info.uname = info.gname = 'root'
+    return info.tobuf(format=tarfile.USTAR_FORMAT)
 
 
-def export_fragment(root: Path, platform: str, output: Path) -> dict[str, Any]:
-    """Export one platform's JSON evidence into a deterministic archive."""
-    files = evidence_files(root, platform)
-    manifest = fragment_manifest(root, platform, files)
-    prefix = f"pve-toolkit-{manifest['suite_version']}-{platform}-evidence-fragment"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as zipped:
-            with tarfile.open(fileobj=zipped, mode="w", format=tarfile.PAX_FORMAT) as archive:
-                add_bytes(archive, f"{prefix}/FRAGMENT.json",
-                          (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
-                base = root / platform
-                for path in files:
-                    add_bytes(archive, f"{prefix}/evidence/{path.relative_to(base).as_posix()}", path.read_bytes())
-    return {"ok": True, "platform": platform, "files": len(files),
-            "output": str(output), "sha256": sha256_bytes(output.read_bytes())}
+def _member(raw: bytes, offset: int) -> tuple[str, bytes, int]:
+    """Read one exact regular header without processing tar extensions."""
+    header = raw[offset:offset + 512]
+    if len(header) != 512 or not re.fullmatch(b'[0-7]{11}\x00', header[124:136]):
+        raise ValueError('Invalid fragment header')
+    try:
+        info = tarfile.TarInfo.frombuf(header, 'ascii', 'strict')
+        name = info.name
+        size = info.size
+        if (not 0 < size <= MAX_MEMBER or len(name) > 240 or
+                header != _header(name, size)):
+            raise ValueError('Noncanonical fragment header')
+    except (tarfile.HeaderError, UnicodeError) as exc:
+        raise ValueError('Invalid fragment header') from exc
+    start = offset + 512
+    end = start + size
+    following = start + ((size + 511) // 512) * 512
+    if following > len(raw) or any(raw[end:following]):
+        raise ValueError('Invalid fragment padding')
+    return name, raw[start:end], following
 
 
-def safe_relative(value: str) -> Path:
-    """Reject absolute or traversal paths from fragment metadata."""
-    path = Path(value)
-    if path.is_absolute() or ".." in path.parts or not path.parts:
-        raise ValueError(f"unsafe fragment path: {value}")
-    return path
+def _members(raw: bytes) -> dict[str, bytes]:
+    """Require unique members and exact end padding, with no extensions."""
+    result = {}
+    offset = 0
+    while raw[offset:offset + 512] != bytes(512):
+        if len(result) >= MAX_FILES + 1:
+            raise ValueError('Fragment member limit')
+        name, payload, offset = _member(raw, offset)
+        if name in result:
+            raise ValueError('Duplicate fragment member')
+        result[name] = payload
+    end = ((offset + 1024 + 10239) // 10240) * 10240
+    if len(raw) != end or any(raw[offset:]):
+        raise ValueError('Invalid fragment end padding')
+    return result
 
 
-def read_fragment(archive: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """Read and validate one evidence fragment archive in memory."""
-    with tarfile.open(archive, "r:gz") as handle:
-        members = [member for member in handle.getmembers() if member.isfile()]
-        manifest_members = [member for member in members if member.name.endswith("/FRAGMENT.json")]
-        if len(manifest_members) != 1:
-            raise ValueError("fragment must contain exactly one FRAGMENT.json")
-        manifest = json.loads(handle.extractfile(manifest_members[0]).read())
-        prefix = manifest_members[0].name.rsplit("/", 1)[0]
-        payloads = {}
-        for row in manifest.get("files", []):
-            relative = safe_relative(str(row.get("path") or ""))
-            member = handle.getmember(f"{prefix}/evidence/{relative.as_posix()}")
-            payload = handle.extractfile(member).read()
-            if sha256_bytes(payload) != row.get("sha256"):
-                raise ValueError(f"fragment digest mismatch: {relative}")
-            payloads[relative.as_posix()] = payload
-    return manifest, payloads
+def _manifest(files: dict[str, bytes]) -> int:
+    """Require exact PVE9 manifest scope and every listed payload digest."""
+    name = f'{PREFIX}/FRAGMENT.json'
+    if next(iter(files), None) != name:
+        raise ValueError('Missing first manifest')
+    manifest = _json(files[name])
+    if (set(manifest) != {'schema', 'kind', 'suite_version', 'platform', 'files'}
+            or type(manifest['schema']) is not int or manifest['schema'] != 1
+            or manifest['kind'] != KIND or manifest['suite_version'] != '0.1.0'
+            or manifest['platform'] != 'pve9' or type(manifest['files']) is not list
+            or not 1 <= len(manifest['files']) <= MAX_FILES):
+        raise ValueError('Invalid fragment manifest')
+    expected = [name]
+    for row in manifest['files']:
+        if (type(row) is not dict or set(row) != {'path', 'sha256'} or
+                not _relative(row['path'])):
+            raise ValueError('Invalid fragment path')
+        member = f'{PREFIX}/evidence/{row["path"]}'
+        if member in expected or member not in files:
+            raise ValueError('Duplicate or missing fragment payload')
+        payload = files[member]
+        if row['sha256'] != sha256_bytes(payload):
+            raise ValueError('Fragment digest mismatch')
+        _json(payload)
+        expected.append(member)
+    if list(files) != expected or expected[1:] != sorted(expected[1:]):
+        raise ValueError('Unexpected fragment member or order')
+    return len(expected) - 1
 
 
-def import_fragment(root: Path, archive: Path) -> dict[str, Any]:
-    """Merge one verified platform fragment without overwriting differing evidence."""
-    manifest, payloads = read_fragment(archive)
-    platform = str(manifest.get("platform") or "")
-    if platform not in PLATFORMS:
-        raise ValueError("fragment platform is unsupported")
-    if str(manifest.get("suite_version") or "") != workspace_version(root):
-        raise ValueError("fragment Suite version differs from workspace")
-    written, existing = [], []
-    base = root / platform
-    for name, payload in sorted(payloads.items()):
-        target = base / safe_relative(name)
-        if target.exists():
-            if target.read_bytes() != payload:
-                raise ValueError(f"existing evidence differs: {target}")
-            existing.append(str(target))
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(payload)
-        written.append(str(target))
-    return {"ok": True, "platform": platform, "written": written, "existing": existing}
+def review_fragment(raw: bytes, expected_sha256: str) -> dict:
+    """Review supplied bytes only; never authenticate, extract or import."""
+    if (type(raw) is not bytes or not 0 < len(raw) <= MAX_COMPRESSED or
+            type(expected_sha256) is not str or
+            re.fullmatch('[0-9a-f]{64}', expected_sha256) is None or
+            sha256_bytes(raw) != expected_sha256):
+        raise ValueError('Fragment identity mismatch')
+    count = _manifest(_members(_gunzip(raw)))
+    return {'state': 'integrity-match-held', 'payload_count': count,
+            'integrity_verified': True, 'source_authenticated': False,
+            'candidate_verified': False, 'freshness_verified': False,
+            'import_allowed': False, 'publication_allowed': False}
+
+
+def export_fragment(root: Path, platform: str, output: Path) -> dict:
+    """Refuse historical workspace export before acquisition or writes."""
+    raise PermissionError(HELD)
+
+
+def read_fragment(archive: Path) -> tuple[dict, dict[str, bytes]]:
+    """Refuse unpinned path acquisition; use review_fragment for supplied bytes."""
+    raise PermissionError(HELD)
+
+
+def import_fragment(root: Path, archive: Path) -> dict:
+    """Refuse historical merge before any destination or source acquisition."""
+    raise PermissionError(HELD)
 
 
 def parser() -> argparse.ArgumentParser:
-    """Build the distributed evidence fragment CLI."""
+    """Preserve CLI argument shape for the held operations."""
     root = argparse.ArgumentParser(description=__doc__)
-    commands = root.add_subparsers(dest="command", required=True)
-    export = commands.add_parser("export")
-    export.add_argument("--root", type=Path, required=True)
-    export.add_argument("--platform", choices=PLATFORMS, required=True)
-    export.add_argument("--output", type=Path, required=True)
-    import_cmd = commands.add_parser("import")
-    import_cmd.add_argument("--root", type=Path, required=True)
-    import_cmd.add_argument("--archive", type=Path, required=True)
+    commands = root.add_subparsers(dest='command', required=True)
+    export = commands.add_parser('export')
+    export.add_argument('--root', type=Path, required=True)
+    export.add_argument('--platform', choices=PLATFORMS, required=True)
+    export.add_argument('--output', type=Path, required=True)
+    import_cmd = commands.add_parser('import')
+    import_cmd.add_argument('--root', type=Path, required=True)
+    import_cmd.add_argument('--archive', type=Path, required=True)
     return root
 
 
 def main() -> int:
-    """Export or import one platform evidence fragment."""
-    args = parser().parse_args()
-    try:
-        if args.command == "export":
-            report = export_fragment(args.root.resolve(), args.platform, args.output.resolve())
-        else:
-            report = import_fragment(args.root.resolve(), args.archive.resolve())
-    except (OSError, ValueError, KeyError, RuntimeError, json.JSONDecodeError, tarfile.TarError) as exc:
-        report = {"ok": False, "error": str(exc)}
-    print(json.dumps(report, indent=2, sort_keys=True))
-    return 0 if report.get("ok") else 1
+    """Refuse legacy CLI operations without resolving untrusted paths."""
+    parser().parse_args()
+    print(json.dumps({'ok': False, 'error': HELD}))
+    return 1
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     raise SystemExit(main())

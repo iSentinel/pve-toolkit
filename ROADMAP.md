@@ -135,3 +135,8 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [ ] Exact candidate digest and explicit release approval after all safety, rights and lifecycle gates pass.
 
 Current checkpoint and test scope: `RESUME.md`. Current state and admission boundaries: `docs/FRESH_STATE_REVIEW.md`.
+
+## Stage 96B-I2O / I2P checkpoint
+- [x] Stage 96B-I2O (offline tested runtime slice): inspect independently digest-pinned PVE9/0.1.0 fragment bytes with bounded single gzip stream, exact regular USTAR headers, unique manifest and strict JSON payload digests; refuse legacy path read/import/export, standalone campaign, evidence bundle and promotion operations before workspace I/O. No extraction or lifecycle authority.
+- [x] Grouped regression against I2O: 926 Python tests across 114 files, 915 subtests, 99 JavaScript tests; six reproducible DEBs, 288 payload files, six disposable refusal probes, only QA package changed.
+- [ ] Stage 96B-I2P: remaining independent workspace configuration and fault campaign entry points. Initial source review completed; separate pure planning from bounded observations and state mutation, remove retired platform scope from replacement workflow. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md. No native execution.
