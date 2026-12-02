@@ -585,3 +585,43 @@ provenance and strict validation. Reuse bounded descriptor-based acquisition
 and verify a single captured byte representation against the signature and
 artifact digest; preserve held execution and publication. This is initial
 source review, not a claim of exploitability or completed native admission.
+
+## I2T — signed evidence byte acquisition and scope
+
+`qa_automation_contract.secure_bytes()` opens each directory component using
+no-follow descriptors, bounds regular-file reads, requires effective-user
+ownership and a single link, rejects group/world write permissions, and
+corroborates bytes, leaf metadata and parent identity. Strict JSON rejects
+non-finite constants and numeric overflow. `verify_signed()` now requires
+an exact browser/prepared kind, exact scope strings, a structurally valid
+supplied policy and bounded finite verification/admission time, including
+policy issuance and expiry. Prepared action identity is required. A report
+is checked against its body digest and Ed25519 signature; artifacts are
+bounded by the remaining 64 MiB aggregate budget, and digest/PNG header
+checks use the same captured bytes. The report is re-read and artifact
+identities rechecked. Synthetic signed fixtures and local replacement,
+symlink, hardlink, FIFO, permission, malformed policy and time tests passed.
+PNG header recognition is not image decoding or evidence of a browser visit.
+The `verified` compatibility field means signature and bytes match the
+supplied policy, not an independently authenticated policy or true native
+observations. Explicit authority, native verification, execution and
+publication flags remain false. This is not an atomic directory snapshot,
+and filesystem operations have no hard end-to-end deadline. Native pmxcfs
+semantics and historical policy compatibility remain unqualified.
+
+## I2U — direct automation controller and diagnostic context (initial review)
+
+The automation CLI refuses before policy acquisition, but standalone
+`Controller.initialize()`, `write()`, `tick()` and `cancel()` can still
+create or change retained state; `save()` and `lock()` operate directly on
+paths. `Backend.call()` can dispatch writes and buffer output without a
+byte limit. `HTTPBackend` reads a caller-selected CA file without a bound,
+accepts arbitrary route parameters, and uses default redirect handling.
+Its direct constructor and calls are not gated by the held CLI. Context
+catalogs are entry-count bounded but do not qualify directory identity or
+completeness; `selected_evidence()` sets a positive evidence flag from a
+caller-policy signature check. `inspect()` calls the held authority helper
+before projecting the selected context. Next: keep direct execution and
+state publication held, separate signature/byte match from actual authority
+in API/UI, and qualify diagnostic catalog acquisition independently. No
+controller, host, or network calls made during this review.

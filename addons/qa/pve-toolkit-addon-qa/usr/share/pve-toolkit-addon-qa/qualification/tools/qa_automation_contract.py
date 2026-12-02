@@ -1,7 +1,9 @@
 """Versioned QA automation contract. No shell commands or physical executors."""
 from __future__ import annotations
+from contextlib import contextmanager
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -42,19 +44,108 @@ def reject_constant(value):
     raise ValueError("Non-finite private QA JSON value: "+value)
 
 
-def secure_json(path, limit=262144, *, secret=False):
-    path = Path(path)
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+def _identity(info: os.stat_result) -> tuple:
+    """Identify a file without including access time."""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+            info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+@contextmanager
+def _directory_chain(path: Path):
+    """Open each ancestor without following links; corroborate names on exit."""
+    path = path.absolute()
+    if '..' in path.parts or len(path.parts) > 64:
+        raise ValueError('Invalid private QA path')
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fds = [os.open('/', flags)]
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o022 or secret and info.st_mode & 0o077 or info.st_size > limit:
-            raise ValueError("Untrusted or oversized private QA file")
-        with os.fdopen(fd, "rb", closefd=False) as handle:
-            value = json.loads(handle.read(limit+1),object_pairs_hook=exact_object,parse_constant=reject_constant)
+        for name in path.parts[1:]:
+            fds.append(os.open(name, flags, dir_fd=fds[-1]))
+        identities = [_identity(os.fstat(fd))[:5] for fd in fds]
+        yield fds[-1]
+        for index, name in enumerate(path.parts[1:]):
+            current = os.stat(name, dir_fd=fds[index], follow_symlinks=False)
+            if _identity(current)[:5] != identities[index + 1]:
+                raise ValueError('Private QA ancestor changed')
     finally:
-        os.close(fd)
+        for fd in reversed(fds):
+            os.close(fd)
+
+
+def _read_entry(fd: int, name: str, limit: int, secret: bool) -> tuple:
+    """Capture a bounded regular file and corroborate bytes and metadata."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    with os.fdopen(os.open(name, flags, dir_fd=fd), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                info.st_uid != os.geteuid() or info.st_mode & 0o022 or
+                secret and info.st_mode & 0o077 or not 0 < info.st_size <= limit):
+            raise ValueError('Untrusted or oversized private QA file')
+        before = _identity(info)
+        raw = stream.read(info.st_size + 1)
+        stream.seek(0)
+        if (len(raw) != info.st_size or stream.read(info.st_size + 1) != raw or
+                _identity(os.fstat(stream.fileno())) != before or
+                _identity(os.stat(name, dir_fd=fd, follow_symlinks=False)) != before):
+            raise ValueError('Private QA file changed')
+    return raw, before
+
+
+def secure_bytes(path: Path, limit: int, *, secret: bool = False) -> tuple:
+    """Return bounded bytes and parent/leaf identity, not native authority."""
+    path = Path(path)
+    if type(limit) is not int or not 0 < limit <= 64 * 1024 * 1024:
+        raise ValueError('Invalid private QA limit')
+    with _directory_chain(path.parent) as fd:
+        parent = _identity(os.fstat(fd))
+        raw, identity = _read_entry(fd, path.name, limit, secret)
+        if _identity(os.fstat(fd)) != parent:
+            raise ValueError('Private QA directory changed')
+    return raw, identity, parent
+
+
+def _finite_float(value: str) -> float:
+    """Reject numeric overflow during JSON decoding."""
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError('Non-finite private QA JSON number')
+    return result
+
+
+def secure_identity(path: Path) -> tuple:
+    """Corroborate the captured parent and leaf identity without reading bytes."""
+    path = Path(path)
+    with _directory_chain(path.parent) as fd:
+        parent = _identity(os.fstat(fd))
+        identity = _identity(os.stat(path.name, dir_fd=fd, follow_symlinks=False))
+        if _identity(os.fstat(fd)) != parent:
+            raise ValueError('Private QA directory changed')
+    return identity, parent
+
+
+def decode_json(raw: bytes) -> dict:
+    """Decode one bounded strict JSON object."""
+    try:
+        value = json.loads(raw, object_pairs_hook=exact_object,
+                           parse_constant=reject_constant, parse_float=_finite_float)
+    except (UnicodeError, RecursionError) as exc:
+        raise ValueError('Invalid private QA JSON') from exc
     if not isinstance(value, dict):
-        raise ValueError("QA JSON must be an object")
+        raise ValueError('QA JSON must be an object')
+    return value
+
+
+def secure_json(path: Path, limit: int = 262144, *, secret: bool = False) -> dict:
+    """Read a private JSON object using bounded stable acquisition."""
+    return decode_json(secure_bytes(path, limit, secret=secret)[0])
+
+
+def verification_time(now: float | None) -> float:
+    """Reject booleans, nonfinite and out-of-range verification times."""
+    value = time.time() if now is None else now
+    if (type(value) not in (int, float) or not 0 <= value <= 4294967295 or
+            not math.isfinite(value)):
+        raise ValueError('Invalid verification time')
     return value
 
 
@@ -65,9 +156,9 @@ def integer(value, low, high, field):
 
 
 def validate_policy(p, *, now=None, allow_expired=False):
-    now = time.time() if now is None else now
+    now = verification_time(now)
     required = {"schema", "policy_id", "platform", "qualification_mode", "nodes", "actors", "issued_at", "expires_at", "allowed_operations", "resources", "limits", "provenance", "trust", "faults", "lifecycle", "publish", "external_interlock_required"}
-    if not isinstance(p, dict) or set(p) != required or p["schema"] != POLICY_SCHEMA or not HEX32.fullmatch(str(p["policy_id"])):
+    if not isinstance(p, dict) or set(p) != required or p["schema"] != POLICY_SCHEMA or not isinstance(p["policy_id"], str) or not HEX32.fullmatch(p["policy_id"]):
         raise ValueError("Unsupported lab policy schema/fields")
     if p["platform"] != "pve9" or p["qualification_mode"] not in {"strict", "adaptive"}:
         raise ValueError("Invalid platform or qualification mode")
@@ -82,7 +173,9 @@ def validate_policy(p, *, now=None, allow_expired=False):
     ops=p["allowed_operations"]
     if not isinstance(ops,list) or not ops or any(not isinstance(v,str) or v not in OPERATIONS for v in ops) or len(set(ops)) != len(ops) or "observe" not in ops:
         raise ValueError("Unknown or unauthorized operation")
-    if p["faults"] != {"enabled":False} or p["lifecycle"] is not False or p["publish"] is not False:
+    if (not isinstance(p["faults"], dict) or set(p["faults"]) != {"enabled"}
+            or p["faults"]["enabled"] is not False or p["lifecycle"] is not False
+            or p["publish"] is not False):
         raise ValueError("Physical/lifecycle/publication executors are not certified by this contract")
     if type(p["external_interlock_required"]) is not bool:
         raise ValueError("Invalid external interlock flag")
@@ -132,7 +225,7 @@ def validate_policy(p, *, now=None, allow_expired=False):
 
 
 def read_policy(policy_id, *, actor=None, meta=None, nodes=None, allow_expired=False):
-    if not HEX32.fullmatch(str(policy_id)):
+    if not isinstance(policy_id, str) or not HEX32.fullmatch(policy_id):
         raise ValueError("Invalid lab policy reference")
     p=validate_policy(secure_json(POLICY_DIR/(policy_id+".json")),allow_expired=allow_expired)
     if p["policy_id"]!=policy_id or actor is not None and actor not in p["actors"]:
