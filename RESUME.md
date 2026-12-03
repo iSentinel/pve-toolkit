@@ -1,26 +1,22 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3C local persistence/readback
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 native plan preparation
 
-Base `daeb828cc014753d26fee145ddfcd6673a362fac`; previous archive/bundle
-SHA-256 and Git fsck PASS, clean independent clone. Development-only fixed
-synthetic publication in a fresh private temporary directory: exclusive
-staging, file fsync, no-replace link, staging unlink, directory fsync,
-bounded regular-file readback. Existing/conflicting names, aliases, FIFO,
-failed sync and injected lost-link-response remain held. No actual job or
-power-loss durability qualification. Separate pinned cancellation readback
-compares exact invocation and publication claims, preserves conflicts and
-adverse runner state, and never acknowledges real cancellation or replay.
+Base `31252314963c906d3fc5ec221dc1a4ade3ce9c50`; archive and bundle
+SHA-256, Git fsck and all 595 archived tracked file bytes PASS.
+Development-only `tools/qa_native_lab_plan.py` reviews exact canonical
+plan claims against independent lab/campaign and five SHA-256 pins,
+fixed PVE9.3/Debian13 synthetic scope, 11 ordered cases, proposed limits,
+one attempt and stop-on-unknown policy. A match grants no authority.
+See `docs/QA_NATIVE_LAB_PLAN_DRAFT.md`; proposed caps unmeasured/unapproved.
 
-Full grouped regression: 1026 Python tests / 1174 subtests in 125 files;
-117 JavaScript tests. 20 new Python tests / 10 subtests. First four groups
-had import errors because the local harness omitted the repository root
-from PYTHONPATH; corrected and reran all ten disjoint groups successfully.
-Structural audit and diff checks recorded in evidence. No runtime tree or
-DEB changes; previous package build remains historical. See
-`docs/STAGE96BI3C_PERSISTENCE_EVIDENCE.json` and
-`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`.
+Grouped regression: 1035 Python tests / 1209 subtests across 126 files;
+117 JavaScript tests. Nine new tests / 35 subtests. Focused 38 PASS.
+Structural audit PASS; external rights policy unverified. No runtime
+or package changes. See `docs/STAGE96BI3_NATIVE_PLAN_EVIDENCE.json`.
 
-Next: native admission remains HOLD; read-only cgroup v2, exit 2. Need exact
-candidate and separately approved disposable PVE 9.3/Debian 13 lab, verified
-writable delegation and clean scope before descendant/pipe/resource tests.
-No native executable authentication, real job publication, durable
-cancellation, installation, publication or remote changes.
+Next: native readiness review started; local cgroup remains read-only
+(exit 2). No selected dedicated lab, authenticated native fixture/runner,
+verified delegation or exact approved execution plan. Design fixed native
+fixture and hard outer watchdog for detached descendant, inherited pipes
+and resource limit scenarios, then independently qualify in an approved
+isolated lab. No native execution, allocation, installation, removal or
+publication. No remote changes.

@@ -955,3 +955,16 @@ and clean initial scope, then qualify resource bounds, detached descendants,
 inherited pipes, cancellation and final scope emptiness with native evidence.
 Do not reuse another project's VM or run against a production cgroup. Local
 read-only cgroup observation remains exit 2. Installation/publication HOLD.
+
+## I3 native synthetic lab plan preparation (draft)
+
+A fixed development-only plan review now rejects foreign pins, ambiguous
+case inventories, scope changes, limit changes and retry policy changes.
+The proposed fixed caps and 11-case matrix are in
+`docs/QA_NATIVE_LAB_PLAN_DRAFT.md`; they are unmeasured and unapproved.
+The previous source archive was verified byte-for-byte, but that is not
+native executable provenance. Matching canonical plan bytes give only a
+held claim. No lab, real fixture or executable selected; native fixture
+for descendant, inherited pipe and resource-limit cases and a hard outer
+watchdog still require design and separate qualification. The local read-only
+cgroup observation remains exit 2. No native execution or publication.

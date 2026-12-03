@@ -1,0 +1,145 @@
+{
+  "stage": "96B-I3-native-lab-plan-draft",
+  "base_commit": "31252314963c906d3fc5ec221dc1a4ade3ce9c50",
+  "base_archive_sha256": "ad9d946a5a04884b9947d07488c3b14e913e9d0ce8538a0accd69599ad003645",
+  "base_archive_tracked_bytes_matched": 595,
+  "python_tests": 1035,
+  "python_subtests": 1209,
+  "python_files": 126,
+  "python_groups": [
+    {
+      "group": 0,
+      "files": 13,
+      "tests": 133,
+      "subtests": 142,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 1,
+      "files": 13,
+      "tests": 111,
+      "subtests": 73,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 2,
+      "files": 13,
+      "tests": 122,
+      "subtests": 111,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 3,
+      "files": 13,
+      "tests": 116,
+      "subtests": 151,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 4,
+      "files": 13,
+      "tests": 112,
+      "subtests": 144,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 5,
+      "files": 13,
+      "tests": 92,
+      "subtests": 106,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 6,
+      "files": 12,
+      "tests": 88,
+      "subtests": 112,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 7,
+      "files": 12,
+      "tests": 82,
+      "subtests": 92,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 8,
+      "files": 12,
+      "tests": 92,
+      "subtests": 93,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 9,
+      "files": 12,
+      "tests": 87,
+      "subtests": 185,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    }
+  ],
+  "javascript_tests": 117,
+  "new_python_tests": 9,
+  "new_python_subtests": 35,
+  "focused_python_tests": 38,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "lab_selected": false,
+  "owner_approval_verified": false,
+  "native_fixture_implemented": false,
+  "native_probes_executed": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "cgroup_observation": {
+    "containment_verified": false,
+    "controls": {
+      "cgroup.events": true,
+      "cgroup.kill": true,
+      "cgroup.procs": true
+    },
+    "delegation_verified": false,
+    "measurement_allowed": false,
+    "membership": "visible-root",
+    "mount": "read-only",
+    "release_allowed": false,
+    "schema": "pve-toolkit/cgroup-containment-observation/1"
+  },
+  "cgroup_observation_exit": 2,
+  "notes": [
+    "Proposed fixed resource limits are unmeasured and unapproved.",
+    "Only plan claims validated; native executable, preflight, delegation and containment unqualified.",
+    "Full root regression completed in 10 disjoint groups; JavaScript completed with 117 PASS."
+  ]
+}
