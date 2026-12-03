@@ -1,0 +1,139 @@
+{
+  "stage": "96B-I3C-local-persistence-readback",
+  "base_commit": "daeb828cc014753d26fee145ddfcd6673a362fac",
+  "python_tests": 1026,
+  "python_subtests": 1174,
+  "python_files": 125,
+  "python_groups": [
+    {
+      "group": 0,
+      "files": 13,
+      "tests": 142,
+      "subtests": 138,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 1,
+      "files": 13,
+      "tests": 102,
+      "subtests": 56,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 2,
+      "files": 13,
+      "tests": 126,
+      "subtests": 161,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 3,
+      "files": 13,
+      "tests": 122,
+      "subtests": 174,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 4,
+      "files": 13,
+      "tests": 102,
+      "subtests": 81,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 5,
+      "files": 12,
+      "tests": 76,
+      "subtests": 83,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 6,
+      "files": 12,
+      "tests": 86,
+      "subtests": 136,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 7,
+      "files": 12,
+      "tests": 79,
+      "subtests": 62,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 8,
+      "files": 12,
+      "tests": 102,
+      "subtests": 155,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 9,
+      "files": 12,
+      "tests": 89,
+      "subtests": 128,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    }
+  ],
+  "javascript_tests": 117,
+  "new_python_tests": 20,
+  "new_python_subtests": 10,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "native_probes_executed": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "cgroup_observation": {
+    "containment_verified": false,
+    "controls": {
+      "cgroup.events": true,
+      "cgroup.kill": true,
+      "cgroup.procs": true
+    },
+    "delegation_verified": false,
+    "measurement_allowed": false,
+    "membership": "visible-root",
+    "mount": "read-only",
+    "release_allowed": false,
+    "schema": "pve-toolkit/cgroup-containment-observation/1"
+  },
+  "cgroup_observation_exit": 2,
+  "notes": [
+    "Initial four grouped runs had harness import errors: missing repository root in PYTHONPATH. Corrected and reran all ten groups; only completed successful disjoint results counted.",
+    "Fixed synthetic local filesystem operations and injected failure paths are not power-loss durability evidence.",
+    "Cancellation readback is a pure pinned claim model; no real cancellation or native execution."
+  ]
+}

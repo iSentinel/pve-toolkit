@@ -1,27 +1,26 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3C local continuation
+# PVE Toolkit 0.1.0 — private Stage 96B-I3C local persistence/readback
 
-Base `93d78155943281d98eb16072be32ec7da0b9f02e`; archive and bundle
-SHA-256 and Git fsck PASS. Clean independent working copy restored.
-Local development-only publication claim composition binds exact retained
-receipt, generation, job, invocation, claimed executable and report digest.
-Conflicting, contradictory, unknown or changed observations and unresolved
-cancellation remain held. Underlying runner claim preserved; no native
-executable authentication, durability, cancellation or execution authority.
+Base `daeb828cc014753d26fee145ddfcd6673a362fac`; previous archive/bundle
+SHA-256 and Git fsck PASS, clean independent clone. Development-only fixed
+synthetic publication in a fresh private temporary directory: exclusive
+staging, file fsync, no-replace link, staging unlink, directory fsync,
+bounded regular-file readback. Existing/conflicting names, aliases, FIFO,
+failed sync and injected lost-link-response remain held. No actual job or
+power-loss durability qualification. Separate pinned cancellation readback
+compares exact invocation and publication claims, preserves conflicts and
+adverse runner state, and never acknowledges real cancellation or replay.
 
-Grouped regression reproduced two prior overflow fixture races (child
-exited before parent stop). Fixed fixtures flush and wait, preserving
-four MiB stream limit, partial digest refusal and direct-child reap.
-Ten repeated overflow scenarios passed. Eight fixed CLI fixtures PASS.
-1006 Python tests / 1164 subtests across 123 files, 117 JavaScript tests;
-11 new tests, 30 new subtests. Initial tool deadline interrupted group 8;
-completed group 1 log retained, group 8 rerun. Group 2 rerun after fix.
-Structural audit PASS, external rights policy unverified. Runtime trees
-unchanged; I2Z package evidence historical, not rerun. See
-`docs/STAGE96BI3C_EVIDENCE.json` and `docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`.
+Full grouped regression: 1026 Python tests / 1174 subtests in 125 files;
+117 JavaScript tests. 20 new Python tests / 10 subtests. First four groups
+had import errors because the local harness omitted the repository root
+from PYTHONPATH; corrected and reran all ten disjoint groups successfully.
+Structural audit and diff checks recorded in evidence. No runtime tree or
+DEB changes; previous package build remains historical. See
+`docs/STAGE96BI3C_PERSISTENCE_EVIDENCE.json` and
+`docs/QA_DISPOSABLE_ADMISSION_REVIEW.md`.
 
-Next native I3 admission: local cgroup v2 observation remains read-only
-(exit 2); no delegation/containment. Requires exact candidate and separate
-owner approval of disposable PVE 9.3/Debian 13 lab and writable delegated
-scope. No native runner, descendant containment, durable publication or
-cancellation readback qualified. No remote operations, installation or
-publication. Native gates and installation/publication remain HOLD.
+Next: native admission remains HOLD; read-only cgroup v2, exit 2. Need exact
+candidate and separately approved disposable PVE 9.3/Debian 13 lab, verified
+writable delegation and clean scope before descendant/pipe/resource tests.
+No native executable authentication, real job publication, durable
+cancellation, installation, publication or remote changes.

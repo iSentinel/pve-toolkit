@@ -927,3 +927,31 @@ containment are unverified. Next native stage is blocked pending an explicitly
 authorized disposable PVE 9.3/Debian 13 lab and exact candidate. Do not use a
 production cgroup, infer authorization from a matching claim, or reuse an
 unrelated project's lab. No installation, publication or remote operation.
+
+## I3C — local fixed publication and cancellation readback
+
+`tools/qa_synthetic_publication.py` is development-only. The public exercise
+uses a fresh mode-0700 temporary directory, a fixed payload and fixed names.
+It syncs an exclusively created staging inode, links it without replacement,
+unlinks the staging name, syncs the directory, then checks a bounded regular
+single-link file against the fixed bytes and observed identity. It does not
+write retained job evidence. Pre-existing bytes are not overwritten. Failed
+sync, an injected error after successful link, and racing creation retain a
+held outcome. Tests cover links, FIFO, stale staging, conflict and changed
+readback. This is not a crash/power-loss test or proof against a hostile
+same-UID actor; no native persistence, cancellation or publication qualified.
+
+`tools/qa_cancellation_readback.py` reviews bounded canonical claims pinned
+independently before and after. Request ID, acknowledgement and exact
+invocation/publication digest must agree. A changing or contradictory record
+stays held. Even a matching acknowledgement is only a claim; underlying
+publication conflict and adverse runner classification remain visible. No
+signals, authenticated user requests, actual retained markers or replay.
+
+Next native gate (not an execution authorization): select a separate disposable
+PVE 9.3/Debian 13 lab, pin the exact candidate and test plan, obtain owner
+approval, verify no production resources, verify writable delegated cgroup
+and clean initial scope, then qualify resource bounds, detached descendants,
+inherited pipes, cancellation and final scope emptiness with native evidence.
+Do not reuse another project's VM or run against a production cgroup. Local
+read-only cgroup observation remains exit 2. Installation/publication HOLD.
