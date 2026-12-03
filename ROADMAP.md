@@ -215,3 +215,10 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Development-only fixed lab plan claim review: independent lab, campaign, candidate, scope, fixture, runner and preflight pins; exact PVE9.3/Debian13 scope, ordered 11-case matrix, proposed fixed caps, one attempt and stop on uncertainty. A matching plan remains held. See `docs/QA_NATIVE_LAB_PLAN_DRAFT.md`.
 - [x] Grouped regression: 1035 Python tests / 1209 subtests in 126 files; 117 JavaScript tests. Nine new tests / 35 subtests. Structural source audit PASS. No runtime or package changes.
 - [ ] Native gate: initial readiness review confirms read-only cgroup, no selected isolated lab, no authenticated runner/fixture, no delegated-scope preflight and no approved exact execution plan. Prepare fixed native fixture and hard deadline design for detached descendant, inherited pipe and resource cap cases, then separately approve exact lab, executable and scope. No native workload, allocation or cleanup allowed by this checkpoint.
+
+## Stage 96B-I3 native fixture / watchdog draft
+- [x] Restore the native-plan checkpoint: 599 archived tracked file bytes match Git; base archive and bundle digests and Git integrity checked.
+- [x] Review-only fixed source candidates for detached descendant, inherited pipe holder and bounded fork-cap observation; exact digest inventory and compile-only review. No native fixture execution.
+- [x] Local monotonic budget and direct-child watchdog exercise: bounded local fixed non-forking cases; late success and uncertain cleanup held. Hard external watchdog and real native containment remain unqualified.
+- [x] Regression: 1044 Python tests / 1230 subtests in 127 files, 117 JavaScript tests. Nine new tests / 21 subtests. No runtime or package changes.
+- [ ] Next native preflight claim contract: initial review started; independent lab/campaign/scope identity, controller values, initial emptiness, boot identity and fixture/runner receipt pins required. Read-only cgroup observation exit 2; no lab selected or approved. Native execution and publication HOLD. See `docs/QA_NATIVE_FIXTURE_WATCHDOG_DRAFT.md`.

@@ -1,22 +1,19 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 native plan preparation
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 native fixture / watchdog draft
 
-Base `31252314963c906d3fc5ec221dc1a4ade3ce9c50`; archive and bundle
-SHA-256, Git fsck and all 595 archived tracked file bytes PASS.
-Development-only `tools/qa_native_lab_plan.py` reviews exact canonical
-plan claims against independent lab/campaign and five SHA-256 pins,
-fixed PVE9.3/Debian13 synthetic scope, 11 ordered cases, proposed limits,
-one attempt and stop-on-unknown policy. A match grants no authority.
-See `docs/QA_NATIVE_LAB_PLAN_DRAFT.md`; proposed caps unmeasured/unapproved.
+Base `8cd7a33a2ce06871b1ae160814bb6a20d885a2c8`; 599 archived tracked
+file bytes matched. Fixed review-only source candidates for three native
+cases and local non-forking direct-child watchdog exercise added under
+`tools/`. Native fixture sources compiled, not executed. Local monotonic
+budget is not a verified hard external watchdog. No runtime changes.
 
-Grouped regression: 1035 Python tests / 1209 subtests across 126 files;
-117 JavaScript tests. Nine new tests / 35 subtests. Focused 38 PASS.
-Structural audit PASS; external rights policy unverified. No runtime
-or package changes. See `docs/STAGE96BI3_NATIVE_PLAN_EVIDENCE.json`.
+Grouped regression: 1044 Python tests / 1230 subtests across 127 files;
+117 JavaScript tests. Nine new tests / 21 subtests. Structural source audit
+PASS; external policy unverified. See
+`docs/STAGE96BI3_NATIVE_FIXTURE_WATCHDOG_EVIDENCE.json`.
 
-Next: native readiness review started; local cgroup remains read-only
-(exit 2). No selected dedicated lab, authenticated native fixture/runner,
-verified delegation or exact approved execution plan. Design fixed native
-fixture and hard outer watchdog for detached descendant, inherited pipes
-and resource limit scenarios, then independently qualify in an approved
-isolated lab. No native execution, allocation, installation, removal or
-publication. No remote changes.
+Next: preflight claim contract review started. Local cgroup is read-only
+(exit 2). No dedicated lab, authenticated runner/fixture, verified
+delegation or approved exact plan. Require independent scope/boot/controller
+and empty-state receipts, external watchdog and actual qualified containment.
+No native execution, allocation, cleanup, installation or publication.
+See `docs/QA_NATIVE_FIXTURE_WATCHDOG_DRAFT.md`.

@@ -1,0 +1,160 @@
+{
+  "stage": "96B-I3-native-fixture-watchdog-draft",
+  "base_commit": "8cd7a33a2ce06871b1ae160814bb6a20d885a2c8",
+  "base_archive_sha256": "dbbf6dd34b55f750ebc1b985c2edd98cbf01e834ffad166cde4009034b6e2861",
+  "base_archive_tracked_bytes_matched": 599,
+  "python_tests": 1044,
+  "python_subtests": 1230,
+  "python_files": 127,
+  "python_groups": [
+    {
+      "group": 0,
+      "files": 13,
+      "tests": 131,
+      "subtests": 199,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 1,
+      "files": 13,
+      "tests": 102,
+      "subtests": 77,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 2,
+      "files": 13,
+      "tests": 131,
+      "subtests": 128,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 3,
+      "files": 13,
+      "tests": 112,
+      "subtests": 101,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 4,
+      "files": 13,
+      "tests": 106,
+      "subtests": 107,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 5,
+      "files": 13,
+      "tests": 102,
+      "subtests": 169,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 6,
+      "files": 13,
+      "tests": 104,
+      "subtests": 135,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 7,
+      "files": 12,
+      "tests": 84,
+      "subtests": 68,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 8,
+      "files": 12,
+      "tests": 95,
+      "subtests": 123,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 9,
+      "files": 12,
+      "tests": 77,
+      "subtests": 123,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    }
+  ],
+  "javascript_tests": 117,
+  "new_python_tests": 9,
+  "new_python_subtests": 21,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "native_fixture_source_inventory": {
+    "cases": {
+      "detached-descendant": {
+        "bytes": 144,
+        "sha256": "73c8b0223b34870cca91ea5b7af801a571d1544918f711a2461544fbed4eb87f"
+      },
+      "inherited-pipe-holder": {
+        "bytes": 126,
+        "sha256": "5f2970e3bc63c6b8236bc01f75505619f38943d6761011c091a2bb1739b63fba"
+      },
+      "resource-limit": {
+        "bytes": 482,
+        "sha256": "3f02f3d7812d31bc9130765203fbda2d00ef6ea1c65a5ac5f24d520217298e8b"
+      }
+    },
+    "execution_allowed": false,
+    "containment_verified": false,
+    "resource_limits_verified": false,
+    "release_allowed": false
+  },
+  "native_fixture_sources_executed": false,
+  "hard_deadline_verified": false,
+  "native_probes_executed": false,
+  "lab_selected": false,
+  "owner_approval_verified": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "cgroup_observation": {
+    "containment_verified": false,
+    "controls": {
+      "cgroup.events": true,
+      "cgroup.kill": true,
+      "cgroup.procs": true
+    },
+    "delegation_verified": false,
+    "measurement_allowed": false,
+    "membership": "visible-root",
+    "mount": "read-only",
+    "release_allowed": false,
+    "schema": "pve-toolkit/cgroup-containment-observation/1"
+  },
+  "cgroup_observation_exit": 2
+}
