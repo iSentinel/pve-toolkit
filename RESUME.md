@@ -1,21 +1,21 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 native identity local slice
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 independent provenance local slice
 
-Base `4d846ea789f278059aac0561fd1381205ed98b2f`; archive/bundle SHA-256,
-Git fsck and 612 tracked archived file bytes matched. Added self-only local
-identity observation with bounded proc and opened interpreter reads,
-namespace/process/boot pins, descriptor mount ID, mountinfo and read-only
-corroboration. Two matching self observations remain held; self-generated
-pins do not authenticate actual runner or delegated scope. See
-`docs/QA_NATIVE_IDENTITY_LOCAL.md`.
+Base `a11afa852a7810463aa495fbc86d8aea97d5c274`; archive/bundle SHA-256,
+Git fsck and 616 tracked archived file bytes matched. Added held signed
+provenance composition for exact plan/preflight, supplied byte inventory,
+independently supplied pins, and distinct operator/reviewer Ed25519 keys.
+No actual runtime dependency closure, signer independence, trust provisioning,
+challenge freshness/reuse or native permission verified. See
+`docs/QA_NATIVE_PROVENANCE_COMPOSITION.md`.
 
-Focused regression: 109 Python tests / 230 subtests in 11 files, 10 new
-Python tests; 117 JavaScript tests. Structural audit PASS; external rights
-policy unverified. Full Python regression NOT_RUN in this slice; historical
-1066 tests / 1289 subtests from acquisition checkpoint. No runtime or DEB
-changes. See `docs/STAGE96BI3_NATIVE_IDENTITY_EVIDENCE.json`.
+Focused regression: 121 Python tests / 250 subtests in 12 files, 12 new tests
+and 20 new subtests; JavaScript 117 tests. Full Python regression NOT_RUN;
+last full run was acquisition (1066 / 1289). No runtime or package changes.
+Structural source audit only. See `docs/STAGE96BI3_NATIVE_PROVENANCE_EVIDENCE.json`.
 
-Next: independent provenance composition initial review started. Exact lab,
-actual runner and dependency closure, independent trust and delegated scope,
-writable cgroup, hard watchdog and native qualification remain required.
-Local cgroup read-only. Execution, installation and publication HOLD.
-No remote modifications.
+Next: challenge lifecycle / actual dependency closure initial review started.
+Existing local publication and invocation claim contracts do not provide a
+native challenge ledger. Independent trust, actual loaded dependency census,
+durable consumption/readback, separately approved writable cgroup lab and
+native containment remain required. Local cgroup read-only. Execution,
+installation and publication HOLD. No remote changes.
