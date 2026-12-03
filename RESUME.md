@@ -1,19 +1,7 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 native fixture / watchdog draft
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 native preflight contract
 
-Base `8cd7a33a2ce06871b1ae160814bb6a20d885a2c8`; 599 archived tracked
-file bytes matched. Fixed review-only source candidates for three native
-cases and local non-forking direct-child watchdog exercise added under
-`tools/`. Native fixture sources compiled, not executed. Local monotonic
-budget is not a verified hard external watchdog. No runtime changes.
+Base `9cb1a7eaa0264c6211cb05983bcfa16ff02bfa61`; archive and bundle SHA-256, Git fsck and 604 archived tracked bytes matched. Added development-only pinned preflight claim and plan composition, two matching ordered samples, exact empty leaf/controller claims. No live authentication or authority.
 
-Grouped regression: 1044 Python tests / 1230 subtests across 127 files;
-117 JavaScript tests. Nine new tests / 21 subtests. Structural source audit
-PASS; external policy unverified. See
-`docs/STAGE96BI3_NATIVE_FIXTURE_WATCHDOG_EVIDENCE.json`.
+Grouped regression: 1055 Python tests / 1270 subtests across 128 files; 117 JavaScript tests. Eleven new tests. Existing Perl capture test initially errored under parallel execution; isolated group rerun passed, cause unconfirmed. Interrupted group passed separately. No runtime or package changes. See `docs/STAGE96BI3_NATIVE_PREFLIGHT_EVIDENCE.json`.
 
-Next: preflight claim contract review started. Local cgroup is read-only
-(exit 2). No dedicated lab, authenticated runner/fixture, verified
-delegation or approved exact plan. Require independent scope/boot/controller
-and empty-state receipts, external watchdog and actual qualified containment.
-No native execution, allocation, cleanup, installation or publication.
-See `docs/QA_NATIVE_FIXTURE_WATCHDOG_DRAFT.md`.
+Next: native acquisition and reconciliation review started. Local cgroup read-only (exit 2); exact dedicated approved lab, scope, independent authentication and actual containment still required. Native execution, installation and publication HOLD. See `docs/QA_NATIVE_PREFLIGHT_CONTRACT.md`.

@@ -1,0 +1,140 @@
+{
+  "stage": "96B-I3-native-preflight-contract",
+  "base_commit": "9cb1a7eaa0264c6211cb05983bcfa16ff02bfa61",
+  "base_archive_tracked_bytes_matched": 604,
+  "python_tests": 1055,
+  "python_subtests": 1270,
+  "python_files": 128,
+  "python_groups": [
+    {
+      "group": 0,
+      "files": 13,
+      "tests": 121,
+      "subtests": 137,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 1,
+      "files": 13,
+      "tests": 100,
+      "subtests": 134,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 2,
+      "files": 13,
+      "tests": 122,
+      "subtests": 132,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 3,
+      "files": 13,
+      "tests": 121,
+      "subtests": 118,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 4,
+      "files": 13,
+      "tests": 102,
+      "subtests": 57,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 5,
+      "files": 13,
+      "tests": 96,
+      "subtests": 146,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 6,
+      "files": 13,
+      "tests": 116,
+      "subtests": 203,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 7,
+      "files": 13,
+      "tests": 100,
+      "subtests": 91,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 8,
+      "files": 12,
+      "tests": 97,
+      "subtests": 99,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 9,
+      "files": 12,
+      "tests": 80,
+      "subtests": 153,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "success": true
+    }
+  ],
+  "javascript_tests": 117,
+  "new_python_tests": 11,
+  "new_python_subtests": 40,
+  "initial_regression_limitations": [
+    "Group 3: existing PerlCaptureTests.test_exact_budget missing stdout; passed on isolated rerun, root cause unconfirmed.",
+    "Group 8: parallel run interrupted by tool deadline; isolated complete rerun PASS."
+  ],
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "native_probes_executed": false,
+  "lab_selected": false,
+  "owner_approval_verified": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "external_rights_policy_verified": false,
+  "cgroup_observation": {
+    "containment_verified": false,
+    "controls": {
+      "cgroup.events": true,
+      "cgroup.kill": true,
+      "cgroup.procs": true
+    },
+    "delegation_verified": false,
+    "measurement_allowed": false,
+    "membership": "visible-root",
+    "mount": "read-only",
+    "release_allowed": false,
+    "schema": "pve-toolkit/cgroup-containment-observation/1"
+  },
+  "cgroup_observation_exit": 2
+}

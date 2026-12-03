@@ -222,3 +222,9 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Local monotonic budget and direct-child watchdog exercise: bounded local fixed non-forking cases; late success and uncertain cleanup held. Hard external watchdog and real native containment remain unqualified.
 - [x] Regression: 1044 Python tests / 1230 subtests in 127 files, 117 JavaScript tests. Nine new tests / 21 subtests. No runtime or package changes.
 - [ ] Next native preflight claim contract: initial review started; independent lab/campaign/scope identity, controller values, initial emptiness, boot identity and fixture/runner receipt pins required. Read-only cgroup observation exit 2; no lab selected or approved. Native execution and publication HOLD. See `docs/QA_NATIVE_FIXTURE_WATCHDOG_DRAFT.md`.
+
+## Stage 96B-I3 native preflight claim contract
+- [x] Verify previous archive, bundle, Git integrity and 604 tracked file bytes.
+- [x] Review pinned canonical preflight and plan composition, two ordered matching boot/scope/owner/namespace and empty leaf claims, exact controller caps and bounded observation interval. Matching claims grant no authority.
+- [x] Grouped regression: 1055 Python tests / 1270 subtests across 128 files; 117 JavaScript tests. Initial existing Perl capture error and interrupted group reconciled by isolated passing reruns; Perl root cause unconfirmed.
+- [ ] Native acquisition and reconciliation review started: existing root observer cannot authenticate delegated leaf or collect controller limits. Require independent exact scope and descriptor-relative bounded observation. cgroup read-only; native execution, installation and publication HOLD. See `docs/QA_NATIVE_PREFLIGHT_CONTRACT.md`.
