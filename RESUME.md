@@ -1,7 +1,19 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 native preflight contract
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 synthetic cgroup acquisition
 
-Base `9cb1a7eaa0264c6211cb05983bcfa16ff02bfa61`; archive and bundle SHA-256, Git fsck and 604 archived tracked bytes matched. Added development-only pinned preflight claim and plan composition, two matching ordered samples, exact empty leaf/controller claims. No live authentication or authority.
+Base `affeb3320a4f2593e3898f82c5ecf86021d1389e`; archive and bundle
+SHA-256, Git fsck and 608 archived tracked file bytes matched. New
+read-only descriptor-relative synthetic fixture review refuses path escape,
+aliases, unexpected descendants, cap/identity drift and inconsistent samples.
+No native collector or authority. See `docs/QA_CGROUP_FIXTURE_ACQUISITION.md`.
 
-Grouped regression: 1055 Python tests / 1270 subtests across 128 files; 117 JavaScript tests. Eleven new tests. Existing Perl capture test initially errored under parallel execution; isolated group rerun passed, cause unconfirmed. Interrupted group passed separately. No runtime or package changes. See `docs/STAGE96BI3_NATIVE_PREFLIGHT_EVIDENCE.json`.
+Grouped regression: 1066 Python tests / 1289 subtests across 129 files;
+117 JavaScript tests. Eleven new tests. Corrected initial import path;
+interrupted group 8 and timed-out diagnostic excluded, complete isolated
+rerun PASS. Structural audit PASS, external rights policy unverified.
+No runtime or DEB changes. See `docs/STAGE96BI3_CGROUP_ACQUISITION_EVIDENCE.json`.
 
-Next: native acquisition and reconciliation review started. Local cgroup read-only (exit 2); exact dedicated approved lab, scope, independent authentication and actual containment still required. Native execution, installation and publication HOLD. See `docs/QA_NATIVE_PREFLIGHT_CONTRACT.md`.
+Next: native identity/provenance review started. Native pseudo-file semantics,
+mount/namespace and executable authentication, separately approved lab,
+writable delegated cgroup and actual containment remain unqualified.
+Local cgroup read-only (observer exit 2). Native execution, installation
+and publication HOLD. No remote modifications.

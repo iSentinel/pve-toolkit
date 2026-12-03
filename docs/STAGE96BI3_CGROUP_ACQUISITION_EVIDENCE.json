@@ -1,0 +1,132 @@
+{
+  "stage": "96B-I3-synthetic-cgroup-acquisition",
+  "base_commit": "affeb3320a4f2593e3898f82c5ecf86021d1389e",
+  "base_archive_tracked_bytes_matched": 608,
+  "python_tests": 1066,
+  "python_subtests": 1289,
+  "python_files": 129,
+  "python_groups": [
+    {
+      "group": 0,
+      "files": 13,
+      "tests": 116,
+      "subtests": 158,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 1,
+      "files": 13,
+      "tests": 96,
+      "subtests": 119,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 2,
+      "files": 13,
+      "tests": 122,
+      "subtests": 147,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 3,
+      "files": 13,
+      "tests": 107,
+      "subtests": 146,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 4,
+      "files": 13,
+      "tests": 118,
+      "subtests": 80,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 5,
+      "files": 13,
+      "tests": 92,
+      "subtests": 65,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 6,
+      "files": 13,
+      "tests": 106,
+      "subtests": 145,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 7,
+      "files": 13,
+      "tests": 111,
+      "subtests": 196,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 8,
+      "files": 13,
+      "tests": 113,
+      "subtests": 122,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    },
+    {
+      "group": 9,
+      "files": 12,
+      "tests": 85,
+      "subtests": 111,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "success": true
+    }
+  ],
+  "javascript_tests": 117,
+  "new_python_tests": 11,
+  "new_python_subtests": 19,
+  "focused_related_native_tests": 42,
+  "focused_synthetic_tests": 11,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "native_probes_executed": false,
+  "native_cgroup_observer_exit": 2,
+  "native_cgroup_mount": "read-only",
+  "lab_selected": false,
+  "owner_approval_verified": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "initial_regression_limitations": [
+    "Initial test filename collided with an existing test; original restored unchanged before regression.",
+    "Initial focused import path missing tools; corrected and rerun.",
+    "Parallel group 8 interrupted and diagnostic run timed out; complete standalone group 8 passed. Timeout root cause unconfirmed."
+  ],
+  "next_stage": "native acquisition identity and provenance review"
+}
