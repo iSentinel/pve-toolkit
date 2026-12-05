@@ -1,0 +1,38 @@
+{
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv": [
+    "qm",
+    "set",
+    "117",
+    "--boot",
+    "order=scsi0"
+  ],
+  "config_sha256": "3133c3efe9894c059de764ee6cdb22f2af7abc75f5a597eba1008a17260c1520",
+  "denied": [
+    "Start, reboot, install, attach/detach media, network changes, other VM/CT mutation, native measurements, publication",
+    "Automatic retry or rollback"
+  ],
+  "execution_enabled": false,
+  "failure_policy": "STOP and reconcile read-only; no retry or rollback without new approval",
+  "host": "proxmox",
+  "maximum_attempts": 1,
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "parent_attempt_sha256": "05a61423d3626c89cb19e1bef7e4ead609c995b552615ddfd922d109ec8a5fe2",
+  "parent_plan_sha256": "07952b6587a1a028cf109b1956cd010826c91f14b32e1662609f46c7a0b7016d",
+  "postconditions": [
+    "Only boot order changes to scsi0; ide2 remains attached; VM stopped, no NIC, no pending changes",
+    "All volumes, ISO bytes, unrelated configs and storage config unchanged; independently read back and hash new config"
+  ],
+  "preconditions": [
+    "Exact owner approval of plan SHA-256 and scope; unused attempt; same host and PVE 9.3.x",
+    "Fresh stopped VM config hash, parent attempt record, no pending changes, no NIC, no conflicting task; exact scsi0 and ide2, boot order scsi0;ide2",
+    "Recheck exact ISO bytes, inventory and config; create exclusive durable attempt before mutation"
+  ],
+  "publication_allowed": false,
+  "reconciliation_sha256": "8dc0b15f72a9a9c19710350b79cecb64d066e2aa4f379548c89297ead95dc6ed",
+  "schema": "pve-toolkit/isolated-lab-boot-reconciliation-plan/1",
+  "scope": "ONE_PVETK_VM117_BOOT_ORDER_RECONCILIATION_ONLY",
+  "vmid": 117
+}

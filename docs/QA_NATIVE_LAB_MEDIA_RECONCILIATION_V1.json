@@ -1,0 +1,37 @@
+{
+  "all_volumes_unchanged": true,
+  "attempt_consumed": true,
+  "attempt_sha256": "05a61423d3626c89cb19e1bef7e4ead609c995b552615ddfd922d109ec8a5fe2",
+  "config_diff": {
+    "boot": {
+      "after": "order=scsi0;ide2",
+      "before": "order=scsi0"
+    },
+    "ide2": {
+      "after": "local:iso/proxmox-ve_9.3-1.iso,media=cdrom,size=1765698K",
+      "before": null
+    }
+  },
+  "config_sha256": "3133c3efe9894c059de764ee6cdb22f2af7abc75f5a597eba1008a17260c1520",
+  "creation_receipt_sha256": "f9e5f4c533a3417b30dbcf249f1a2e69754be9cc2dd4db5b71ea483319535f85",
+  "host": "proxmox",
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "media_unchanged": true,
+  "mutation_exit": 1,
+  "mutation_job": "job_01M93F5PXG00S6KHARADMBYC4J",
+  "native_measurement_allowed": false,
+  "pending_changes": false,
+  "plan_sha256": "07952b6587a1a028cf109b1956cd010826c91f14b32e1662609f46c7a0b7016d",
+  "preflight_job": "job_01M93F3DAA00NQJMEHC3NPGPS9",
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M93F77G60038V05TCD3YCR47",
+  "result_exists": false,
+  "schema": "pve-toolkit/lab-media-reconciliation/1",
+  "status": "RECONCILED_HOLD",
+  "storage_config_unchanged": true,
+  "unrelated_configs_unchanged": true,
+  "vm_status": "status: stopped",
+  "vmid": 117
+}

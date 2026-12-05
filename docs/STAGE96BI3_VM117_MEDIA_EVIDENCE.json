@@ -1,0 +1,12 @@
+{
+  "attachment_status": "FAIL_POSTCONDITION",
+  "base_commit": "e24343c17d48039259f771cbca9f877f67606251",
+  "base_tracked_files_verified": 658,
+  "native_acceptance": "HOLD",
+  "next_plan_sha256": "1ed39b225d7dc38027bc5a58c7e42c52195142cc145fbf8ab108e3b36e099de5",
+  "publication": "HOLD",
+  "reconciliation_sha256": "8dc0b15f72a9a9c19710350b79cecb64d066e2aa4f379548c89297ead95dc6ed",
+  "reconciliation_status": "PASS_READ_ONLY",
+  "regression": "NOT_RUN_DOCUMENTATION_ONLY",
+  "runtime_changed": false
+}
