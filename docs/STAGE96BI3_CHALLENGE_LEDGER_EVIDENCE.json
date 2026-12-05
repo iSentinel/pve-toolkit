@@ -1,0 +1,52 @@
+{
+  "stage": "96B-I3-challenge-ledger-local",
+  "base_commit": "e613f4e7bb772dbf447861e8cfd2afe52ae995a4",
+  "base_archive_tracked_bytes_matched": 620,
+  "focused_python_tests": 147,
+  "focused_python_subtests": 314,
+  "focused_python_files": 14,
+  "new_python_tests": 14,
+  "new_python_subtests": 7,
+  "focused_errors": 0,
+  "focused_failures": 0,
+  "focused_skipped": 0,
+  "javascript_tests": 117,
+  "javascript_failures": 0,
+  "full_python_regression": "NOT_RUN",
+  "historical_full_python_tests": 1066,
+  "historical_full_python_subtests": 1289,
+  "local_mount": "read-only",
+  "ephemeral_ed25519_tests": true,
+  "independent_provenance_verified": false,
+  "dependency_closure_verified": false,
+  "challenge_reuse_checked": false,
+  "trust_provisioning_verified": false,
+  "native_cgroup_delegation_verified": false,
+  "native_containment_verified": false,
+  "structural_source_audit": true,
+  "external_rights_policy_verified": false,
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "native_workloads_executed": false,
+  "remote_changes": false,
+  "execution_allowed": false,
+  "installation_qualified": false,
+  "publication_allowed": false,
+  "next_stage": "actual runtime dependency closure initial observation",
+  "local_challenge_reservation_exercised": true,
+  "local_import_observation": {
+    "site": {
+      "before_modules": 955,
+      "before_mapped_inodes": 107,
+      "after_modules": 959,
+      "after_mapped_inodes": 107
+    },
+    "no_site": {
+      "before_modules": 37,
+      "before_mapped_inodes": 8,
+      "after_modules": 72,
+      "after_mapped_inodes": 11
+    }
+  },
+  "local_import_fixture_dispatch": false
+}
