@@ -1,22 +1,5 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 local post-exit scope
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 lab admission
 
-Base `af1dd2ee117ecf3826c9cea3a7236f27a5bdaffe`; archive/bundle SHA-256,
-Git fsck and all 647 archived tracked bytes matched. Development-only
-post-exit composition: exact local reservation/scope pin, retained scope
-descriptor, two bounded empty synthetic leaf inventories, unchanged
-journal and parent/scope identities. Missing/uncertain cleanup, drift,
-nonempty controls, malformed input and deadline remain held. No native
-scope authentication or descendant absence proof; no authority granted.
+Base `ba06157fa198d18aab0e9fe44eb74f5e24601e9a`; archive/bundle SHA-256, Git fsck and 651 tracked bytes matched. Full grouped local regression PASS: 1201 Python tests / 1397 subtests across all 140 test files (including 12 Time Sync package tests); 117 JavaScript tests. Expanded 42 QA files PASS: 410 tests / 772 subtests. Initial import errors and group timeouts excluded; installer passed separately. See `docs/STAGE96BI3_LAB_ADMISSION_EVIDENCE.json`. Runtime source and packages unchanged; no remote mutation.
 
-Focused regression: 225 Python tests / 335 subtests in 20 files (12 new
-tests); 117 JavaScript tests. Expanded 42-file QA run timed out and is
-not counted. Full Python regression NOT_RUN; selection differs. Structural
-source audit only; external rights policy unverified. No runtime/DEB or
-remote changes. See `docs/STAGE96BI3_POSTEXIT_SCOPE_EVIDENCE.json`.
-
-Next native admission recheck completed locally: exit 2, read-only cgroup,
-visible root, no delegation or containment. Need a separately approved
-PVE9.3/Debian13 disposable lab with writable delegated cgroup and pinned
-candidate/scope, independent provenance, real dependency closure, external
-hard watchdog and native containment. See `docs/QA_POSTEXIT_SCOPE_LOCAL.md`
-and `docs/QA_NATIVE_LAB_PLAN_DRAFT.md`. Installation and publication HOLD.
+Next: separate disposable lab creation drafted after read-only Gateway checks. Host PVE 9.3.1, proposed VMID 117 (not reserved), local-lvm active; no lab name match. Plan `docs/QA_NATIVE_LAB_CREATION_PLAN_V1.json` SHA-256 `974edd3e64392930d2946f5706d95a6920b77461a77fa4abd56a27131567d8ff`; scope `ONE_PVETK_DISPOSABLE_VM117_CREATION_ONLY`. Exact owner approval and fresh preconditions required. One stopped VM only; no boot, network, ISO attachment, installation or execution. If uncertainty, stop and reconcile. Local cgroup remains read-only; native dependency closure, hard watchdog, actual containment, authenticated provenance, rights audit, installation and publication HOLD.

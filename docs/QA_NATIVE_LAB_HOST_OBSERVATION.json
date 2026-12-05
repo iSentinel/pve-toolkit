@@ -1,0 +1,33 @@
+{
+  "host": "proxmox",
+  "iso_candidates": [
+    {
+      "bytes": 794820608,
+      "volume": "local:iso/debian-13.8.0-amd64-netinst.iso"
+    },
+    {
+      "bytes": 1808074752,
+      "volume": "local:iso/proxmox-ve_9.3-1.iso"
+    }
+  ],
+  "jobs": [
+    "job_01M936Z2DC00Z5QCCWJDMAGCFC",
+    "job_01M93701PX00KFDJV9F7JP24Z5"
+  ],
+  "kernel": "7.0.14-30-pve",
+  "matching_lab_ct_names": [],
+  "matching_lab_vm_names": [],
+  "mem_available_kib": 21988260,
+  "name_filter": "pve[-_]?toolkit",
+  "nextid_observed": 117,
+  "nextid_reserved": false,
+  "pve_version": "9.3.1",
+  "remote_mutation": false,
+  "schema": "pve-toolkit/read-only-host-inventory/1",
+  "storage": {
+    "available_kib": 1095390890,
+    "name": "local-lvm",
+    "status": "active",
+    "type": "lvmthin"
+  }
+}

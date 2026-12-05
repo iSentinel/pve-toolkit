@@ -1,0 +1,379 @@
+{
+  "stage": "96B-I3-regression-refresh-lab-admission",
+  "base_commit": "ba06157fa198d18aab0e9fe44eb74f5e24601e9a",
+  "base_archive_tracked_bytes_matched": 651,
+  "python_tests": 1201,
+  "python_subtests": 1397,
+  "python_files": 140,
+  "qa_tests": 410,
+  "qa_subtests": 772,
+  "qa_files": 42,
+  "javascript_tests": 117,
+  "python_errors": 0,
+  "python_failures": 0,
+  "python_skipped": 0,
+  "javascript_failures": 0,
+  "groups": [
+    {
+      "log": "qa-1.log",
+      "sha256": "1fc5e4f5295134740cabcec513c3e24b44a7ec7af02f790a44c1589def24a3e0",
+      "files": [
+        "tests/test_qa_aggregate_acceptance.py",
+        "tests/test_qa_aggregate_status.py",
+        "tests/test_qa_automation_context.py",
+        "tests/test_qa_bounded_probe.py",
+        "tests/test_qa_cancellation_readback.py",
+        "tests/test_qa_cgroup_fixture_acquisition.py",
+        "tests/test_qa_challenge_ledger.py"
+      ],
+      "tests": 62,
+      "subtests": 111,
+      "exit_code": 0
+    },
+    {
+      "log": "qa-2.log",
+      "sha256": "524b214cfaa8167121bcc4fc2ec7c7d4ff1dfa34d081963347d7e7bd37fe863f",
+      "files": [
+        "tests/test_qa_child_ready.py",
+        "tests/test_qa_compatibility_observation.py",
+        "tests/test_qa_dispatcher_hold.py",
+        "tests/test_qa_disposable_contract.py",
+        "tests/test_qa_fragment_boundary.py",
+        "tests/test_qa_gate_cleanup.py",
+        "tests/test_qa_gate_phase.py"
+      ],
+      "tests": 71,
+      "subtests": 104,
+      "exit_code": 0
+    },
+    {
+      "log": "qa-3.log",
+      "sha256": "dde790eb82aa130336532a0bbd2c29d3c2849379c9fe1e520c3e4ca65f90a42b",
+      "files": [
+        "tests/test_qa_gate_sequence.py",
+        "tests/test_qa_invocation_publication.py",
+        "tests/test_qa_job_evidence_contract.py",
+        "tests/test_qa_lifecycle_hold.py",
+        "tests/test_qa_metadata_readiness.py",
+        "tests/test_qa_migration_boundary.py",
+        "tests/test_qa_module_evidence.py"
+      ],
+      "tests": 71,
+      "subtests": 167,
+      "exit_code": 0
+    },
+    {
+      "log": "qa-4.log",
+      "sha256": "37fcc56a095a8cff25c6ad9845565505f7bf03f50d3060972645858b45702ffb",
+      "files": [
+        "tests/test_qa_native_acquisition.py",
+        "tests/test_qa_native_fixture_watchdog.py",
+        "tests/test_qa_native_identity.py",
+        "tests/test_qa_native_lab_plan.py",
+        "tests/test_qa_native_preflight.py",
+        "tests/test_qa_native_provenance.py",
+        "tests/test_qa_postexit_scope.py"
+      ],
+      "tests": 76,
+      "subtests": 185,
+      "exit_code": 0
+    },
+    {
+      "log": "qa-5.log",
+      "sha256": "e254b607cbbc785166d185bdbceca4154b4c9db25992ad545a9632f483524bf5",
+      "files": [
+        "tests/test_qa_ready_provenance.py",
+        "tests/test_qa_receipt_contract.py",
+        "tests/test_qa_reset_evidence_contract.py",
+        "tests/test_qa_retained_metadata.py",
+        "tests/test_qa_retired_acceptance.py",
+        "tests/test_qa_runner_result_contract.py",
+        "tests/test_qa_runtime_dependencies.py"
+      ],
+      "tests": 65,
+      "subtests": 98,
+      "exit_code": 0
+    },
+    {
+      "log": "qa-6.log",
+      "sha256": "4d40607148a9c6eaed5cf98b8974d6e8e982bfec6d4d86109c683f3a57d9ed1d",
+      "files": [
+        "tests/test_qa_shared_observation.py",
+        "tests/test_qa_signed_evidence.py",
+        "tests/test_qa_single_platform.py",
+        "tests/test_qa_standalone_hold.py",
+        "tests/test_qa_synthetic_publication.py",
+        "tests/test_qa_synthetic_runner.py",
+        "tests/test_qa_workspace_fault_boundary.py"
+      ],
+      "tests": 65,
+      "subtests": 107,
+      "exit_code": 0
+    },
+    {
+      "log": "common-2.log",
+      "sha256": "4bb703a070d29859ae3cc93db5a859a8958e03588b2e055663c1659948a4f2fc",
+      "files": [
+        "tests/test_integration_package_provenance.py",
+        "tests/test_integration_preview.py",
+        "tests/test_integration_rollback_contract.py",
+        "tests/test_legacy_ownership_boundary.py",
+        "tests/test_listener_external_conflict.py",
+        "tests/test_listener_owned_child.py",
+        "tests/test_listener_reconciliation.py",
+        "tests/test_listener_snapshot_boundary.py",
+        "tests/test_listener_supervision.py",
+        "tests/test_module_http_auth.py"
+      ],
+      "tests": 60,
+      "subtests": 62,
+      "exit_code": 0
+    },
+    {
+      "log": "common-3.log",
+      "sha256": "69ca9121824d2a7aa8190ba862fd40fa79a68b1c79322ca899d02e23e311a9ca",
+      "files": [
+        "tests/test_namespace_payload.py",
+        "tests/test_native_capture.py",
+        "tests/test_native_device_observation.py",
+        "tests/test_native_san.py",
+        "tests/test_package_contract.py",
+        "tests/test_package_metadata.py",
+        "tests/test_peer_certificate_binding.py",
+        "tests/test_performance_cancel_durability.py",
+        "tests/test_performance_listener_contract.py",
+        "tests/test_performance_process_runner.py"
+      ],
+      "tests": 91,
+      "subtests": 37,
+      "exit_code": 0
+    },
+    {
+      "log": "common-4.log",
+      "sha256": "af88b11b10d153701d941dde644c4024f11675942a071422a20260ea20f4e54a",
+      "files": [
+        "tests/test_performance_state_boundary.py",
+        "tests/test_performance_state_durability.py",
+        "tests/test_performance_worker_reconciliation.py",
+        "tests/test_private_build_check.py",
+        "tests/test_private_dpkg_refusal.py",
+        "tests/test_private_lifecycle_hold.py",
+        "tests/test_private_payload_audit.py",
+        "tests/test_private_proxy_namespace.py",
+        "tests/test_rdma_inventory.py",
+        "tests/test_retired_product_roles.py"
+      ],
+      "tests": 81,
+      "subtests": 7,
+      "exit_code": 0
+    },
+    {
+      "log": "common-5.log",
+      "sha256": "394fc85faf6212ce13ae70fefe97e9c4d090754ae80dbc7183dd42744c2939a6",
+      "files": [
+        "tests/test_runtime_scope.py",
+        "tests/test_san_identity_observation.py",
+        "tests/test_san_usage_evidence.py",
+        "tests/test_sriov_backup_observation.py",
+        "tests/test_sriov_boot_impact.py",
+        "tests/test_sriov_guest_start_review.py",
+        "tests/test_sriov_interprocess_publication.py",
+        "tests/test_sriov_job_authority.py",
+        "tests/test_sriov_job_publication.py",
+        "tests/test_sriov_native_events.py"
+      ],
+      "tests": 88,
+      "subtests": 38,
+      "exit_code": 0
+    },
+    {
+      "log": "common-6.log",
+      "sha256": "a7e49d7e59efc4682a61dde81820199c5beab834ff4b8c3c85a3fdbde3879c81",
+      "files": [
+        "tests/test_sriov_native_pci_scope.py",
+        "tests/test_sriov_recovery_manifest.py",
+        "tests/test_sriov_recovery_status.py",
+        "tests/test_sriov_restore_observation.py",
+        "tests/test_sriov_restore_staging.py",
+        "tests/test_sriov_retired_diagnostics.py",
+        "tests/test_sriov_root_local_admission.py",
+        "tests/test_sriov_runtime_readback.py",
+        "tests/test_sriov_snapshot_publication.py",
+        "tests/test_sriov_transaction_completion.py"
+      ],
+      "tests": 99,
+      "subtests": 45,
+      "exit_code": 0
+    },
+    {
+      "log": "common-7.log",
+      "sha256": "8f3189f76efee5fedc8822fe4d9cbc0e9199c15d6d665ebba435155c3f09b814",
+      "files": [
+        "tests/test_storage_entry_hold.py",
+        "tests/test_storage_minimal_dependencies.py",
+        "tests/test_storage_node_observation.py",
+        "tests/test_storage_ownership.py",
+        "tests/test_storage_preflight.py",
+        "tests/test_storage_provisioning.py",
+        "tests/test_storage_provisioning_cli.py",
+        "tests/test_storage_service_contract.py",
+        "tests/test_support_archive_contract.py",
+        "tests/test_support_evidence_contract.py"
+      ],
+      "tests": 91,
+      "subtests": 63,
+      "exit_code": 0
+    },
+    {
+      "log": "common-8.log",
+      "sha256": "79994e3db8e1987d8bb6eb213866aed64c966d8c555d763fdb6da5dfe1ff7f03",
+      "files": [
+        "tests/test_support_job_contract.py",
+        "tests/test_support_retention_contract.py",
+        "tests/test_support_scope_hold.py",
+        "tests/test_timesync_log_boundary.py",
+        "tests/test_timesync_native_binding.py",
+        "tests/test_timesync_peer_transport.py",
+        "tests/test_timesync_reconciliation.py",
+        "tests/test_timesync_record_stability.py",
+        "tests/test_timesync_result_durability.py",
+        "tests/test_timesync_retention_inventory.py"
+      ],
+      "tests": 80,
+      "subtests": 131,
+      "exit_code": 0
+    },
+    {
+      "log": "common-9.log",
+      "sha256": "d6582cfc08686eaf33b142c4080a41b87525846f1007c7031ade1f272e5ffcae",
+      "files": [
+        "tests/test_timesync_state_contract.py",
+        "tests/test_timesync_task_admission.py",
+        "tests/test_upstream_path_audit.py",
+        "tests/test_vnvme_cli_recovery.py",
+        "tests/test_vnvme_cluster_authority.py",
+        "tests/test_vnvme_command_capture.py",
+        "tests/test_vnvme_contract.py",
+        "tests/test_vnvme_lab_attestation.py",
+        "tests/test_vnvme_lab_evidence.py",
+        "tests/test_vnvme_lab_preflight.py"
+      ],
+      "tests": 72,
+      "subtests": 97,
+      "exit_code": 0
+    },
+    {
+      "log": "common-10.log",
+      "sha256": "d1cb20f0a53349bb15ace95b1ab39a7ddadc98b3d78173e9b56fb7676cdb1d3f",
+      "files": [
+        "tests/test_vnvme_mutation_admission.py",
+        "tests/test_vnvme_native_events.py",
+        "tests/test_vnvme_perl_capture.py",
+        "tests/test_vnvme_publication_model.py",
+        "tests/test_vnvme_recovery_authority.py",
+        "tests/test_vnvme_recovery_contract.py",
+        "tests/test_vnvme_worker_authority.py"
+      ],
+      "tests": 55,
+      "subtests": 88,
+      "exit_code": 0
+    },
+    {
+      "log": "common-1-part-0.log",
+      "sha256": "cc3927df036bc789a12c5306e86372f115fee60253bc26a4e65ebc3958c93e0f",
+      "files": [
+        "tests/test_cgroup_containment_observation.py",
+        "tests/test_clean_package_identity.py",
+        "tests/test_core_integration_admission.py",
+        "tests/test_core_ssh_worker.py",
+        "tests/test_core_vendor_boundary.py"
+      ],
+      "tests": 28,
+      "subtests": 27,
+      "exit_code": 0
+    },
+    {
+      "log": "common-1-remainder.log",
+      "sha256": "c4d098f5b9389e2889ca52c49ce83583d5f6bf1c1758dc763fb21ad516eeebdb",
+      "files": [
+        "tests/test_deferred_native_tasks.py",
+        "tests/test_distribution_boundary.py",
+        "tests/test_doctor_decoupling.py",
+        "tests/test_integration_marker_review.py"
+      ],
+      "tests": 27,
+      "subtests": 25,
+      "exit_code": 0
+    },
+    {
+      "log": "common-1-installer.log",
+      "sha256": "7f4d30bffd3dd8a3560588e608c1c71b476837d76e8ded540199bdf7ca401d03",
+      "files": [
+        "tests/test_installer_admission.py"
+      ],
+      "tests": 7,
+      "subtests": 5,
+      "exit_code": 0
+    },
+    {
+      "log": "timesync-package.log",
+      "sha256": "ad2798c457b50ec3ec11207991d32bee1e24643bfb6b9a63de45ec0652f9e8c5",
+      "files": [
+        "source/pve9/pve-toolkit-timesync/usr/share/doc/pve-toolkit-timesync/tests/test_regressions.py"
+      ],
+      "tests": 12,
+      "subtests": 0,
+      "exit_code": 0
+    }
+  ],
+  "javascript_log_sha256": "2a3d4687a94fe0388399387ffe229a9b198e86ec3f7a68d1331d3b47274fc212",
+  "notes": [
+    "Initial import failures fixed by including root, tools and tests in PYTHONPATH; failed attempts excluded.",
+    "Common group 1 timed out twice; partial subgroup timed out; completed disjoint groups and installer separately counted.",
+    "No source runtime changes; package tests ran but DEBs were not rebuilt."
+  ],
+  "local_cgroup_mount": "read-only",
+  "native_observer_exit": 2,
+  "native_containment_verified": false,
+  "host_observation": {
+    "schema": "pve-toolkit/read-only-host-inventory/1",
+    "host": "proxmox",
+    "pve_version": "9.3.1",
+    "kernel": "7.0.14-30-pve",
+    "matching_lab_vm_names": [],
+    "matching_lab_ct_names": [],
+    "name_filter": "pve[-_]?toolkit",
+    "mem_available_kib": 21988260,
+    "nextid_observed": 117,
+    "nextid_reserved": false,
+    "storage": {
+      "name": "local-lvm",
+      "type": "lvmthin",
+      "status": "active",
+      "available_kib": 1095390890
+    },
+    "iso_candidates": [
+      {
+        "volume": "local:iso/debian-13.8.0-amd64-netinst.iso",
+        "bytes": 794820608
+      },
+      {
+        "volume": "local:iso/proxmox-ve_9.3-1.iso",
+        "bytes": 1808074752
+      }
+    ],
+    "jobs": [
+      "job_01M936Z2DC00Z5QCCWJDMAGCFC",
+      "job_01M93701PX00KFDJV9F7JP24Z5"
+    ],
+    "remote_mutation": false
+  },
+  "lab_creation_plan_sha256": "974edd3e64392930d2946f5706d95a6920b77461a77fa4abd56a27131567d8ff",
+  "lab_approval": "PENDING_OWNER_APPROVAL",
+  "native_workloads_executed": false,
+  "runtime_trees_changed": false,
+  "packages_rebuilt": false,
+  "remote_mutation": false,
+  "external_rights_policy_verified": false,
+  "publication_allowed": false
+}
