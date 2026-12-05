@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import qa_gate_sequence as gate
+import qa_gate_phase as phase
 import qa_child_ready as child
 import qa_challenge_ledger as ledger
 import qa_ready_provenance as ready
@@ -34,7 +35,7 @@ class GateSequenceTests(unittest.TestCase):
                      write=1, ack=None, cleanup=True, readback=None):
         """Inject only local I/O faults; keep signature and store checks real."""
         args = self.f.arguments() if args is None else args
-        samples = [self.f.sample, self.f.sample] if samples is None else samples
+        samples = [self.f.sample] * 3 if samples is None else samples
         with patch.object(child, '_sample', side_effect=samples), \
                 patch.object(child, '_remaining', return_value=1), \
                 patch.object(gate.time, 'monotonic_ns', **(
@@ -139,6 +140,10 @@ class GateSequenceTests(unittest.TestCase):
             self.assertEqual(result['state'], 'local-sequence-match-held', result)
             self.assertTrue(result['direct_child_reaped'])
             self.assertFalse(result['execution_allowed'])
+            name, receipt = gate._receipt(issue, args,
+                                          gate.decode(issue)['issued_ns'])
+            self.assertEqual(phase.reconcile(self.f.fd, name, receipt)['state'],
+                             'terminal-claim-held')
         finally:
             child._reap(proc)
 

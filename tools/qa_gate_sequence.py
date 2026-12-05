@@ -4,9 +4,11 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+from collections.abc import Callable
 
 import qa_challenge_ledger as ledger
 import qa_child_ready as child
+import qa_gate_phase as phase
 import qa_ready_provenance as ready
 from qa_disposable_contract import canonical, decode, digest
 
@@ -47,6 +49,34 @@ def _ack(proc: subprocess.Popen, deadline: float) -> None:
     child._remaining(deadline)
 
 
+def _phase_writer(directory: int, issue: bytes, args: dict) -> Callable[[str], None]:
+    """Bind local phase recording to the same reservation, even after expiry."""
+    name, payload = _receipt(issue, args, decode(issue)['issued_ns'])
+
+    def write(label: str) -> None:
+        """Create the next fixed phase before proceeding."""
+        phase.record(directory, name, payload, label)
+
+    return write
+
+
+def _deliver(proc: subprocess.Popen, deadline: float, result: dict,
+             journal: Callable[[str], None]) -> None:
+    """Attempt delivery once and record separate terminal acknowledgement."""
+    result['delivery'] = 'unknown'
+    result['state'] = 'delivery-uncertain-held'
+    if os.write(proc.stdin.fileno(), b'G') != 1:
+        raise OSError('short gate')
+    result['delivery'] = 'write-returned'
+    result['state'] = 'acknowledgement-uncertain-held'
+    journal('write-returned')
+    proc.stdin.close()
+    _ack(proc, deadline)
+    result['acknowledgement'] = 'terminal-match'
+    journal('terminal-match')
+    result['state'] = 'local-sequence-match-held'
+
+
 def _sequence(proc: subprocess.Popen, deadline: float, directory: int,
               issue: bytes, args: dict, first: tuple) -> dict:
     """Exercise a single already-ready fixed local child; never retry a gate."""
@@ -69,16 +99,10 @@ def _sequence(proc: subprocess.Popen, deadline: float, directory: int,
             return result
         result['state'] = 'reserved-no-gate-held'
         _fresh(proc, deadline, first, directory, issue, args)
-        result['delivery'] = 'unknown'
-        result['state'] = 'delivery-uncertain-held'
-        if os.write(proc.stdin.fileno(), b'G') != 1:
-            raise OSError('short gate')
-        result['delivery'] = 'write-returned'
-        result['state'] = 'acknowledgement-uncertain-held'
-        proc.stdin.close()
-        _ack(proc, deadline)
-        result['acknowledgement'] = 'terminal-match'
-        result['state'] = 'local-sequence-match-held'
+        journal = _phase_writer(directory, issue, args)
+        journal('intent')
+        _fresh(proc, deadline, first, directory, issue, args)
+        _deliver(proc, deadline, result, journal)
     except (OSError, ValueError, TypeError, KeyError, OverflowError,
             subprocess.TimeoutExpired):
         pass

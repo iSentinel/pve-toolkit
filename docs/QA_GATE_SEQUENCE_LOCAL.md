@@ -38,3 +38,7 @@ substitute for a hard outer watchdog and native cgroup containment. Loaded
 bytes, full dependency closure and external trust remain unverified.
 
 No native workloads, package rebuild, installation, removal or publication.
+
+Subsequent local slice: the phase journal described as missing above is now
+mandatory in the development-only sequence. See `docs/QA_GATE_PHASE_LOCAL.md`
+for the new claims and limits; the earlier result remains historical.
