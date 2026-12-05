@@ -43,10 +43,7 @@ def _ack(proc: subprocess.Popen, deadline: float) -> None:
     child._byte(proc, b'D', deadline)
     if proc.wait(timeout=child._remaining(deadline)) != 0:
         raise ValueError('child exit')
-    child._remaining(deadline)
-    if os.read(proc.stdout.fileno(), 1):
-        raise ValueError('extra output')
-    child._remaining(deadline)
+    child._eof(proc, deadline)
 
 
 def _phase_writer(directory: int, issue: bytes, args: dict) -> Callable[[str], None]:
@@ -77,12 +74,30 @@ def _deliver(proc: subprocess.Popen, deadline: float, result: dict,
     result['state'] = 'local-sequence-match-held'
 
 
+
+def _finish(proc: subprocess.Popen, directory: int, issue: bytes,
+            args: dict, result: dict) -> None:
+    """Reap this child and persist a narrow claim only for our own reservation."""
+    result['direct_child_reaped'] = child._reap(proc)
+    if not result['direct_child_reaped']:
+        result['state'] = 'cleanup-uncertain-held'
+    if result['reservation'] != 'consumed-readback-held':
+        return
+    result['cleanup_record'] = 'unknown-held'
+    try:
+        name, payload = _receipt(issue, args, decode(issue)['issued_ns'])
+        phase.record_cleanup(directory, name, payload, result['direct_child_reaped'])
+        result['cleanup_record'] = 'recorded-held'
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        pass
+
 def _sequence(proc: subprocess.Popen, deadline: float, directory: int,
               issue: bytes, args: dict, first: tuple) -> dict:
     """Exercise a single already-ready fixed local child; never retry a gate."""
     result = dict(schema=SCHEMA, state='before-reservation-held',
                   reservation='not-attempted', delivery='not-attempted',
                   acknowledgement='not-observed', direct_child_reaped=False,
+                  cleanup_record='not-attempted',
                   execution_allowed=False, release_allowed=False,
                   replay_allowed=False, publication_allowed=False,
                   native_verified=False)
@@ -107,7 +122,5 @@ def _sequence(proc: subprocess.Popen, deadline: float, directory: int,
             subprocess.TimeoutExpired):
         pass
     finally:
-        result['direct_child_reaped'] = child._reap(proc)
-        if not result['direct_child_reaped']:
-            result['state'] = 'cleanup-uncertain-held'
+        _finish(proc, directory, issue, args, result)
     return result

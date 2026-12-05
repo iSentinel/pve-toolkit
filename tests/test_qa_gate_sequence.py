@@ -95,7 +95,7 @@ class GateSequenceTests(unittest.TestCase):
         self.assertEqual(self.run_sequence()[1], 0)
 
     def test_reservation_readback_drift(self):
-        result, writes = self.run_sequence(readback=[True, False])
+        result, writes = self.run_sequence(readback=[True, False, False])
         self.assertEqual((result['state'], writes), ('reserved-no-gate-held', 0))
         self.assertEqual(self.run_sequence()[1], 0)
 
@@ -142,8 +142,10 @@ class GateSequenceTests(unittest.TestCase):
             self.assertFalse(result['execution_allowed'])
             name, receipt = gate._receipt(issue, args,
                                           gate.decode(issue)['issued_ns'])
-            self.assertEqual(phase.reconcile(self.f.fd, name, receipt)['state'],
-                             'terminal-claim-held')
+            recovered = phase.reconcile(self.f.fd, name, receipt)
+            self.assertEqual(recovered['state'], 'terminal-claim-held')
+            self.assertEqual(recovered['cleanup_state'], 'direct-reap-claim-held')
+            self.assertFalse(recovered['descendant_cleanup_verified'])
         finally:
             child._reap(proc)
 

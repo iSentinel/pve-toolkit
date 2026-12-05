@@ -1,5 +1,8 @@
 """Exercise the fixed local ready protocol and adverse observations."""
+import os
+import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import qa_child_ready as ready
@@ -82,3 +85,38 @@ class ChildReadyTests(unittest.TestCase):
             row = ready.exercise()
         self.assertEqual(row['state'], 'unavailable-held')
         self.assertFalse(row['direct_child_reaped'])
+
+
+class EofTests(unittest.TestCase):
+    """Exercise actual pipes without spawning a native descendant."""
+
+    def setUp(self):
+        read, self.writer = os.pipe()
+        self.reader = os.fdopen(read, 'rb')
+        self.addCleanup(self.reader.close)
+        self.addCleanup(self.close_writer)
+        self.proc = SimpleNamespace(stdout=self.reader)
+
+    def close_writer(self):
+        """Close the test writer exactly once."""
+        if self.writer is not None:
+            os.close(self.writer)
+            self.writer = None
+
+    def test_eof_after_close(self):
+        self.close_writer()
+        ready._eof(self.proc, time.monotonic() + 1)
+
+    def test_held_writer_times_out(self):
+        with self.assertRaises(TimeoutError):
+            ready._eof(self.proc, time.monotonic() + 0.05)
+
+    def test_extra_output_rejected(self):
+        os.write(self.writer, b'x')
+        with self.assertRaises(ValueError):
+            ready._eof(self.proc, time.monotonic() + 1)
+
+    def test_already_expired(self):
+        self.close_writer()
+        with self.assertRaises(TimeoutError):
+            ready._eof(self.proc, time.monotonic() - 1)

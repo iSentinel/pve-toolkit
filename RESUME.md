@@ -1,25 +1,24 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 local gate phase journal
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 local gate cleanup / EOF
 
-Base `8f9e89cccba8ff551106fb7bc90ee8bf1d3847cc`; archive/bundle SHA-256,
-Git fsck and all 640 archived tracked file bytes agree. The development-only
-fixed-child sequence now requires create-only intent/write-returned/terminal
-phase records bound to the exact reservation and prior record digests.
-Private descriptor-relative exclusive creation, fsync and exact readback;
-read-only prefix reconciliation, gaps/conflicts/uncertainty held. No replay
-or authority. Real local fixed child and abrupt subprocess exit after intent
-exercised; injected faults are not actual power-loss qualification. See
-`docs/QA_GATE_PHASE_LOCAL.md`.
+Base `0cdc71986a05eb4ca04f0470102aa5ea4742e89f`; archive and bundle
+SHA-256, Git fsck and all 644 archived tracked files matched. Development-only
+cleanup claim after direct-child reap, exact prefix binding, create-only
+record/readback, conflict/replay refusal, distinct cleanup uncertainty.
+Real local fixed child and abrupt subprocess exit after record exercised.
+Next lifetime slice started and locally fixed: bounded terminal EOF using
+selector/nonblocking read in both ready and composed gate. Real held pipe
+writer tested, not a native detached descendant. All authority remains false.
 
-Focused regression: 192 Python tests / 311 subtests in 18 files (13 new),
-117 JavaScript tests; full Python regression NOT_RUN, selection differs
-from previous. No runtime or package changes. Evidence:
-`docs/STAGE96BI3_GATE_PHASE_EVIDENCE.json`.
+Focused regression: 222 Python tests / 363 subtests across 20 files (15 new
+ tests); 117 JavaScript tests; full Python regression NOT_RUN, selection
+ differs. Structural source audit PASS, external rights policy unverified.
+No runtime package or remote changes. Evidence:
+`docs/STAGE96BI3_GATE_CLEANUP_EVIDENCE.json`.
 
-Next: durable cleanup evidence and lifetime reconciliation review started.
-Terminal phase precedes direct-child reap; cleanup result exists only in
-memory. Missing records cannot prove non-delivery; exact records cannot
-prove persistence, execution or cleanup. Store rollbackable, claims not
-authenticated, cooperative deadline and native containment unqualified.
-Separate approved writable delegated lab, dependency closure, hard watchdog,
-independent trust and rights review remain required. Installation and
-publication HOLD. No remote changes.
+Next: native post-exit scope observation/lifetime qualification. Exact
+approved disposable PVE9.3/Debian13 lab, writable delegated cgroup,
+independent provenance, empty scope corroboration, real containment,
+external hard watchdog and rights review required. Local cgroup read-only.
+Claim storage rollbackable and unauthenticated; OS storage and reap may
+exceed cooperative deadline. Installation and publication HOLD.
+See `docs/QA_GATE_CLEANUP_LOCAL.md`.

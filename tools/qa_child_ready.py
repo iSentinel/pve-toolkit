@@ -29,6 +29,19 @@ def _byte(proc: subprocess.Popen, expected: bytes, deadline: float) -> None:
     _remaining(deadline)
 
 
+
+def _eof(proc: subprocess.Popen, deadline: float) -> None:
+    """Require EOF within budget even if an unexpected writer holds the pipe."""
+    fd = proc.stdout.fileno()
+    os.set_blocking(fd, False)
+    with selectors.DefaultSelector() as selector:
+        selector.register(fd, selectors.EVENT_READ)
+        if not selector.select(_remaining(deadline)):
+            raise TimeoutError('EOF deadline')
+        if os.read(fd, 1):
+            raise ValueError('extra output')
+    _remaining(deadline)
+
 def _scope(root: Path) -> tuple:
     """Compare visible root and namespace identity before resolving map paths."""
     return tuple(_inode(os.stat(root / name)) for name in
@@ -90,9 +103,7 @@ def exercise() -> dict:
         _byte(proc, b'D', deadline)
         if proc.wait(timeout=_remaining(deadline)) != 0:
             raise ValueError('unexpected exit')
-        _remaining(deadline)
-        if os.read(proc.stdout.fileno(), 1):
-            raise ValueError('extra output')
+        _eof(proc, deadline)
         state = 'local-ready-match-held'
     except (TimeoutError, subprocess.TimeoutExpired):
         state = 'deadline-held'

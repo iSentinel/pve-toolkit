@@ -65,6 +65,58 @@ def _prefix(directory: int, records: list[tuple[str, bytes]]) -> int:
     return count
 
 
+
+def _cleanup_leaf(name: str) -> str:
+    """Return the single immutable cleanup slot for a validated reservation."""
+    return name[:-5] + '.cleanup.json'
+
+
+def _cleanup_payload(receipt: bytes, records: list, count: int,
+                     reaped: bool) -> bytes:
+    """Bind a narrow direct-child claim to the exact observed phase prefix."""
+    if type(reaped) is not bool:
+        raise ValueError('invalid reap claim')
+    previous = digest(records[count - 1][1]) if count else digest(receipt)
+    return canonical(dict(schema=SCHEMA, phase='cleanup',
+                          reservation_sha256=digest(receipt),
+                          previous_sha256=previous, phase_count=count,
+                          direct_child_reaped=reaped))
+
+
+def _cleanup_state(directory: int, name: str, receipt: bytes,
+                   records: list, count: int) -> str:
+    """Accept only the two exact narrow claims, never resource release."""
+    leaf = _cleanup_leaf(name)
+    try:
+        os.stat(leaf, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return 'not-recorded-held'
+    for reaped in (True, False):
+        if ledger._readback(directory, leaf,
+                            _cleanup_payload(receipt, records, count, reaped)):
+            return 'direct-reap-claim-held' if reaped else 'reap-uncertain-held'
+    raise ValueError('conflicting cleanup record')
+
+
+def record_cleanup(directory: int, name: str, receipt: bytes,
+                   reaped: bool) -> None:
+    """Create one cleanup claim for the existing exact prefix, without retry."""
+    _scope(directory)
+    records = _records(name, receipt)
+    if not ledger._readback(directory, name, receipt):
+        raise ValueError('reservation drift')
+    count = _prefix(directory, records)
+    if _cleanup_state(directory, name, receipt, records, count) != 'not-recorded-held':
+        raise ValueError('cleanup replay')
+    payload = _cleanup_payload(receipt, records, count, reaped)
+    leaf = _cleanup_leaf(name)
+    if ledger._reserve(directory, leaf, payload) != 'consumed-readback-held':
+        raise ValueError('uncertain cleanup write')
+    if (_prefix(directory, records) != count
+            or not ledger._readback(directory, name, receipt)
+            or not ledger._readback(directory, leaf, payload)):
+        raise ValueError('cleanup readback drift')
+
 def record(directory: int, name: str, receipt: bytes, phase: str) -> None:
     """Create exactly the next phase; existing or uncertain writes are adverse."""
     _scope(directory)
@@ -74,6 +126,8 @@ def record(directory: int, name: str, receipt: bytes, phase: str) -> None:
         raise ValueError('reservation drift')
     if _prefix(directory, records) != index:
         raise ValueError('phase order or replay')
+    if _cleanup_state(directory, name, receipt, records, index) != 'not-recorded-held':
+        raise ValueError('cleanup already recorded')
     leaf, payload = records[index]
     if ledger._reserve(directory, leaf, payload) != 'consumed-readback-held':
         raise ValueError('uncertain phase write')
@@ -84,19 +138,23 @@ def record(directory: int, name: str, receipt: bytes, phase: str) -> None:
 
 def reconcile(directory: int, name: str, receipt: bytes) -> dict:
     """Read phase claims only; missing evidence never proves non-delivery."""
-    state = 'unknown-held'
+    state, cleanup = 'unknown-held', 'unknown-held'
     try:
         _scope(directory)
         records = _records(name, receipt)
         if ledger._readback(directory, name, receipt):
             count = _prefix(directory, records)
+            observed = _cleanup_state(directory, name, receipt, records, count)
             if (_prefix(directory, records) == count
+                    and _cleanup_state(directory, name, receipt, records, count) == observed
                     and ledger._readback(directory, name, receipt)):
                 state = ('reservation-only-held', 'intent-only-held',
                          'write-returned-held', 'terminal-claim-held')[count]
+                cleanup = observed
     except (OSError, ValueError, TypeError, KeyError, OverflowError):
         pass
-    return dict(schema=SCHEMA, state=state, execution_allowed=False,
+    return dict(schema=SCHEMA, state=state, cleanup_state=cleanup,
+                descendant_cleanup_verified=False, execution_allowed=False,
                 replay_allowed=False, completion_verified=False,
                 durability_verified=False, cleanup_allowed=False,
                 publication_allowed=False, release_allowed=False)
