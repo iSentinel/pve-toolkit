@@ -1,23 +1,22 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 local runtime dependencies
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 child ready local
 
-Base `de53cf78e59b709dee5b28e3ad719bacc7347a7a`; archive/bundle SHA-256,
-Git fsck and all 624 archived tracked file bytes match. Added development-only
-self dependency observation with bounded module-origin and mapped-file census,
-regular opened file hashes and device/inode corroboration, repeated metadata
-and observation checks, exact supplied digest pin, and fixed held diagnostics.
-Local isolated no-site import-only smoke matched 79 locators against a
-self-generated pin; site-enabled smoke held on unknown origin. No proof of
-loaded bytes, complete dependency closure or independent trust. See
-`docs/QA_RUNTIME_DEPENDENCIES_LOCAL.md`.
+Base `115c0b9c2966e43ab00132a142fa91305680315e`; archive and bundle SHA-256,
+Git fsck and all 628 archived tracked file bytes agree. Separate fixed local
+non-forking child sends ready after startup, waits for gate. Parent checks two
+live process, scope, executable and bounded mapped-file observations, then
+requires completion, zero exit and EOF. Local smoke matched six mapped files.
+No arbitrary inputs or native dispatch; existing synthetic runner unchanged.
+All authority remains false. See `docs/QA_CHILD_READY_LOCAL.md`.
 
-Focused regression: 149 Python tests / 307 subtests across 14 files, 12 new
-Python tests; JavaScript 117 tests. Focused selection differs from previous
-checkpoint; full Python regression NOT_RUN. No runtime/DEB changes. See
-`docs/STAGE96BI3_RUNTIME_DEPENDENCIES_EVIDENCE.json`.
+Focused regression: 160 Python tests / 302 subtests in 15 files, ten new
+Python tests; 117 JavaScript tests; full Python regression NOT_RUN. Selection
+is not identical to previous checkpoint. No runtime or package changes.
+See `docs/STAGE96BI3_CHILD_READY_EVIDENCE.json`.
 
-Next: child runtime identity and ready barrier review started. Existing gate
-checks PID/start ticks but not actual child executable or dependency identity,
-nor readiness after interpreter startup. Need bounded corroboration and fail-
-closed release, independent trust, durable challenge authority, separate
-approved writable delegated lab and native containment. Local cgroup read-only.
-Execution, installation/publication HOLD. No remote changes.
+Next: ready/provenance composition review started; signed supplied inventory
+and local challenge ledger do not bind actual child samples. Require independent
+expected file pins and locator mapping, exact boot/campaign/incarnation and
+challenge binding, trust provisioning, durable authority and separately approved
+writable delegated lab. Local cgroup read-only. Cooperative deadline and direct
+child cleanup do not prove hard watchdog or containment. Execution, installation
+and publication HOLD. No remote changes.
