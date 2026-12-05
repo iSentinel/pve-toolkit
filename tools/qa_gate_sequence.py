@@ -1,0 +1,89 @@
+"""Review local fixed-child gate sequencing; no native execution authority."""
+from __future__ import annotations
+
+import os
+import subprocess
+import time
+
+import qa_challenge_ledger as ledger
+import qa_child_ready as child
+import qa_ready_provenance as ready
+from qa_disposable_contract import canonical, decode, digest
+
+SCHEMA = 'pve-toolkit/qa-local-gate-sequence/1'
+
+
+def _receipt(issue: bytes, args: dict, now_ns: int) -> tuple[str, bytes]:
+    """Reconstruct the exact reserved record, also checking current expiry."""
+    manifest = decode(args['provenance_raw'])
+    external = {k: manifest[k] for k in ledger.EXTERNAL - {'manifest_sha256'}}
+    external['manifest_sha256'] = digest(args['provenance_raw'])
+    name, base = ledger._receipt(issue, args['issue_sha256'], external,
+                                 manifest['identity']['boot_id'], now_ns)
+    return name, canonical(dict(schema=ready.RECEIPT, issuance=decode(base),
+                                ready_sha256=digest(args['raw'])))
+
+
+def _fresh(proc: subprocess.Popen, deadline: float, first: tuple,
+           directory: int, issue: bytes, args: dict) -> None:
+    """Require unchanged child and record before the single gate attempt."""
+    if child._sample(proc, deadline) != first or proc.poll() is not None:
+        raise ValueError('child drift')
+    name, payload = _receipt(issue, args, time.monotonic_ns())
+    if not ledger._readback(directory, name, payload):
+        raise ValueError('reservation drift')
+    child._remaining(deadline)
+    _receipt(issue, args, time.monotonic_ns())
+
+
+def _ack(proc: subprocess.Popen, deadline: float) -> None:
+    """Require exact terminal byte, successful exit and EOF within budget."""
+    child._byte(proc, b'D', deadline)
+    if proc.wait(timeout=child._remaining(deadline)) != 0:
+        raise ValueError('child exit')
+    child._remaining(deadline)
+    if os.read(proc.stdout.fileno(), 1):
+        raise ValueError('extra output')
+    child._remaining(deadline)
+
+
+def _sequence(proc: subprocess.Popen, deadline: float, directory: int,
+              issue: bytes, args: dict, first: tuple) -> dict:
+    """Exercise a single already-ready fixed local child; never retry a gate."""
+    result = dict(schema=SCHEMA, state='before-reservation-held',
+                  reservation='not-attempted', delivery='not-attempted',
+                  acknowledgement='not-observed', direct_child_reaped=False,
+                  execution_allowed=False, release_allowed=False,
+                  replay_allowed=False, publication_allowed=False,
+                  native_verified=False)
+    try:
+        second = child._sample(proc, deadline)
+        child._remaining(deadline)
+        result['reservation'] = 'unknown'
+        claim = ready.review_and_consume_local(
+            directory, issue, now_ns=time.monotonic_ns(),
+            **dict(args, first=first, second=second))
+        result['reservation'] = claim['state']
+        if claim['state'] != 'consumed-readback-held':
+            result['state'] = 'reservation-held'
+            return result
+        result['state'] = 'reserved-no-gate-held'
+        _fresh(proc, deadline, first, directory, issue, args)
+        result['delivery'] = 'unknown'
+        result['state'] = 'delivery-uncertain-held'
+        if os.write(proc.stdin.fileno(), b'G') != 1:
+            raise OSError('short gate')
+        result['delivery'] = 'write-returned'
+        result['state'] = 'acknowledgement-uncertain-held'
+        proc.stdin.close()
+        _ack(proc, deadline)
+        result['acknowledgement'] = 'terminal-match'
+        result['state'] = 'local-sequence-match-held'
+    except (OSError, ValueError, TypeError, KeyError, OverflowError,
+            subprocess.TimeoutExpired):
+        pass
+    finally:
+        result['direct_child_reaped'] = child._reap(proc)
+        if not result['direct_child_reaped']:
+            result['state'] = 'cleanup-uncertain-held'
+    return result
