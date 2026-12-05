@@ -1,22 +1,23 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 child ready local
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 ready provenance local
 
-Base `115c0b9c2966e43ab00132a142fa91305680315e`; archive and bundle SHA-256,
-Git fsck and all 628 archived tracked file bytes agree. Separate fixed local
-non-forking child sends ready after startup, waits for gate. Parent checks two
-live process, scope, executable and bounded mapped-file observations, then
-requires completion, zero exit and EOF. Local smoke matched six mapped files.
-No arbitrary inputs or native dispatch; existing synthetic runner unchanged.
-All authority remains false. See `docs/QA_CHILD_READY_LOCAL.md`.
+Base `d360918f4302e137a2c3972071a8bbf517850946`; archive/bundle SHA-256,
+Git fsck and all 632 archived tracked file bytes agree. Development-only
+ready claim composition binds two supplied child samples, local scope,
+incarnation and boot to pinned role-signed ready bytes, provenance, plan,
+issuance and challenge. Exact mapped-file projection is checked against
+signed file rows. Same local challenge namespace reserves the ready digest;
+legacy/changed/replayed records and uncertainty held, never retried.
+Separate real fixed child observation/reap test did not send gate; actual
+signed live execution not qualified. See `docs/QA_READY_PROVENANCE_LOCAL.md`.
 
-Focused regression: 160 Python tests / 302 subtests in 15 files, ten new
-Python tests; 117 JavaScript tests; full Python regression NOT_RUN. Selection
-is not identical to previous checkpoint. No runtime or package changes.
-See `docs/STAGE96BI3_CHILD_READY_EVIDENCE.json`.
+Focused regression: 172 Python tests / 318 subtests across 16 files,
+12 new tests; 117 JavaScript tests; full Python regression NOT_RUN.
+No runtime or package changes. See `docs/STAGE96BI3_READY_PROVENANCE_EVIDENCE.json`.
 
-Next: ready/provenance composition review started; signed supplied inventory
-and local challenge ledger do not bind actual child samples. Require independent
-expected file pins and locator mapping, exact boot/campaign/incarnation and
-challenge binding, trust provisioning, durable authority and separately approved
-writable delegated lab. Local cgroup read-only. Cooperative deadline and direct
-child cleanup do not prove hard watchdog or containment. Execution, installation
-and publication HOLD. No remote changes.
+Next: composed local gate sequencing/reconciliation review started. Bind
+fresh observation and deadline to reservation, gate delivery and terminal
+acknowledgement without automatic replay after uncertainty. Local scope is
+not native scope, mapped subset is not complete closure, same test role keys
+are not independent trust, and local challenge storage is rollbackable.
+Read-only cgroup; isolated approved writable lab, hard watchdog, containment,
+rights review, installation and publication remain HOLD. No remote changes.
