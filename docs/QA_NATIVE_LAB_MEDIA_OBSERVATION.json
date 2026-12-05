@@ -1,0 +1,23 @@
+{
+  "config_sha256": "e09342f4e3927778b0fb0980def010c4b967dc20c8953f8d948eb4a218e61d94",
+  "independently_authenticated": false,
+  "job": "job_01M939RZRF00SB7H24RE95T603",
+  "media": [
+    {
+      "bytes": 1808074752,
+      "path": "/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso",
+      "sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+      "volid": "local:iso/proxmox-ve_9.3-1.iso"
+    },
+    {
+      "bytes": 794820608,
+      "path": "/var/lib/vz/template/iso/debian-13.8.0-amd64-netinst.iso",
+      "sha256": "3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e",
+      "volid": "local:iso/debian-13.8.0-amd64-netinst.iso"
+    }
+  ],
+  "remote_mutation": false,
+  "schema": "pve-toolkit/read-only-lab-media-observation/1",
+  "vm_status": "stopped",
+  "vmid": 117
+}

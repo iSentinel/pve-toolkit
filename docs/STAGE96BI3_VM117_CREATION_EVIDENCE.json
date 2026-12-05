@@ -1,0 +1,24 @@
+{
+  "base_archive_verified_files": 654,
+  "base_commit": "e2c0a9eb51f2fc201de84beb37e51fc27e87e3be",
+  "config_sha256": "e09342f4e3927778b0fb0980def010c4b967dc20c8953f8d948eb4a218e61d94",
+  "gateway_jobs": {
+    "creation": "job_01M939P26E00CX3R7CX7SJEMVW",
+    "independent_readback": "job_01M939QM0200TDK2DK1Y82PC8M",
+    "media_observation": "job_01M939RZRF00SB7H24RE95T603",
+    "preflight": "job_01M939KPA900HSVGAEN3TFNRAQ"
+  },
+  "media_plan_sha256": "07952b6587a1a028cf109b1956cd010826c91f14b32e1662609f46c7a0b7016d",
+  "native_qualification": false,
+  "owner_approval": {
+    "attempt_consumed": true,
+    "plan_sha256": "974edd3e64392930d2946f5706d95a6920b77461a77fa4abd56a27131567d8ff",
+    "scope": "ONE_PVETK_DISPOSABLE_VM117_CREATION_ONLY"
+  },
+  "publication_allowed": false,
+  "regression": "NOT_RUN_DOCUMENTATION_ONLY; previous 1201 Python / 1397 subtests and 117 JS historical",
+  "result_sha256": "f9e5f4c533a3417b30dbcf249f1a2e69754be9cc2dd4db5b71ea483319535f85",
+  "runtime_changed": false,
+  "schema": "pve-toolkit/lab-creation-checkpoint/1",
+  "vm_status": "stopped"
+}

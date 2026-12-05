@@ -1,0 +1,45 @@
+{
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv": [
+    "qm",
+    "set",
+    "117",
+    "--ide2",
+    "local:iso/proxmox-ve_9.3-1.iso,media=cdrom",
+    "--boot",
+    "order=scsi0"
+  ],
+  "config_sha256": "e09342f4e3927778b0fb0980def010c4b967dc20c8953f8d948eb4a218e61d94",
+  "denied": [
+    "Start, reboot, change boot order, install OS, execute ISO contents, enable network, modify other VM/CT, package install, native measurement, publication",
+    "Automatic retry or rollback after uncertain result"
+  ],
+  "execution_enabled": false,
+  "failure_policy": "STOP, preserve state and independently reconcile; no automatic retry",
+  "host": "proxmox",
+  "maximum_attempts": 1,
+  "media": {
+    "bytes": 1808074752,
+    "path": "/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso",
+    "sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+    "volid": "local:iso/proxmox-ve_9.3-1.iso"
+  },
+  "media_authenticity": "NOT_INDEPENDENTLY_VERIFIED; attachment only; no boot or execution",
+  "media_observation_sha256": "25c7064a82af77b7bd6791a249992216cf676433fd385074d344fe1163a1a70d",
+  "native_measurement_allowed": false,
+  "parent_plan_sha256": "974edd3e64392930d2946f5706d95a6920b77461a77fa4abd56a27131567d8ff",
+  "parent_result_sha256": "f9e5f4c533a3417b30dbcf249f1a2e69754be9cc2dd4db5b71ea483319535f85",
+  "postconditions": [
+    "VM stopped, boot order scsi0, no NIC, no pending changes; only ide2 added with pinned volume as CD-ROM",
+    "Same disk and other configuration, ISO bytes, unrelated configurations and volumes unchanged; record exact new config hash"
+  ],
+  "preconditions": [
+    "Exact fresh Owner Approval and unused attempt; same host and exact stopped VM config and creation receipt",
+    "No pending changes, no NIC, no optical device, no conflicting tasks; exact target disk and all expected config",
+    "Exact local ISO regular file size and SHA-256 rechecked; record preflight and consume one attempt before configuration change"
+  ],
+  "publication_allowed": false,
+  "schema": "pve-toolkit/isolated-lab-media-attachment-plan/1",
+  "scope": "ONE_PVETK_VM117_PVE_ISO_ATTACHMENT_ONLY",
+  "vmid": 117
+}
