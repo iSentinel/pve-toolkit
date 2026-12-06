@@ -1,0 +1,23 @@
+{
+  "approved_plan_sha256": "1ed39b225d7dc38027bc5a58c7e42c52195142cc145fbf8ab108e3b36e099de5",
+  "attempts_consumed": 1,
+  "base_archive_byte_matches": 661,
+  "base_commit": "e5a6152bf0a1bc0966586784a55921d0aa38ef0f",
+  "config_sha256": "6469d5e7cbd5f9962b4078989a3a814b896b89ee67f9c9b2a719ab730170e0f4",
+  "historical_js_tests": 117,
+  "historical_python_subtests": 1397,
+  "historical_python_tests": 1201,
+  "mutation_exit": 0,
+  "mutation_job": "job_01M952N2AR00CSDHY57HPVQ0CF",
+  "native_measurement_allowed": false,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M952PH1M00634WDT57M8QP2F",
+  "regression": "NOT_RUN_DOCUMENTATION_ONLY",
+  "result_sha256": "90e422842f6056f267d4453d311758429449aa5fe21d1011b07f64fba3307edc",
+  "runtime_source_changed": false,
+  "schema": "pve-toolkit/vm117-boot-reconciliation-evidence/1",
+  "scope": "ONE_PVETK_VM117_BOOT_ORDER_RECONCILIATION_ONLY",
+  "status": "PASS",
+  "vm_started": false
+}

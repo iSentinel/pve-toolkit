@@ -1,0 +1,21 @@
+{
+  "boot_admitted": false,
+  "catalog_release_date": "2026-11-25",
+  "catalog_release_key_fingerprint": "24B30F06ECC1836A4E5EFECBA7BCD1420BFE778E",
+  "catalog_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "detached_signature_verification": "NOT_RUN",
+  "gpgv_present": true,
+  "iso": "proxmox-ve_9.3-1.iso",
+  "local_checksum_signature_present": false,
+  "local_key_fingerprint_verified": false,
+  "local_release_key_candidate": "/etc/apt/trusted.gpg.d/proxmox-release-trixie.gpg",
+  "local_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "local_signature_inventory_job": "job_01M952RWVB0073WPT9JC9RQ5BQ",
+  "local_signature_present": false,
+  "next": "Obtain the official detached signature outside production, independently pin the release key, verify ISO signature and review offline installer prerequisites before drafting a separately approved boot plan.",
+  "observed_date": "2026-12-06",
+  "official_catalog_url": "https://enterprise.proxmox.com/iso/",
+  "published_checksum_match": true,
+  "schema": "pve-toolkit/lab-media-authenticity-observation/1",
+  "vm_started": false
+}
