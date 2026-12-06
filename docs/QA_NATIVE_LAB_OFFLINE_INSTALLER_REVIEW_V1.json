@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-06",
+  "host_observation_jobs": [
+    "job_01M95KK6AC006DNZSK9GRHEEXB",
+    "job_01M95KM7WN0094E65GPFDBSA96"
+  ],
+  "host_observations": {
+    "bridge_omitted_backend": "user",
+    "hubport_help_available": true,
+    "no_network_argv": true,
+    "nodefaults": true,
+    "pending_changes": false,
+    "qm_args_option_available": true,
+    "stopped": true,
+    "virtio_net_pci_help_available": true
+  },
+  "installer_risk": "Upstream installer rejects absence of supported NIC; exact signed ISO runtime behavior NOT_RUN.",
+  "limitations": [
+    "help and source review are not execution or live isolation proof",
+    "installer may reject link or static network configuration",
+    "no guest boot or installation allowed",
+    "separate approval for any configuration change and boot"
+  ],
+  "native_measurement_allowed": false,
+  "publication_allowed": false,
+  "qemu_version": "11.1.3 (pve-qemu-kvm_11.1.3-4)",
+  "rejected_options": [
+    "normal PVE net without bridge (user-mode NAT)",
+    "production bridge even with link_down",
+    "host networking changes"
+  ],
+  "schema": "pve-toolkit/lab-offline-installer-review/1",
+  "selected_draft": "Single explicit virtio NIC and QEMU-internal hubport with no host backend; lab-only custom args, not product runtime.",
+  "signature_result_sha256": "e5abd7b2fe3e047e314f0460af19742ad44c96e65c428243eed221a444271f58",
+  "sources": [
+    "https://lists.proxmox.com/pipermail/pve-devel/2024-October/065757.html",
+    "https://lore.proxmox.com/pve-devel/20241024090043.181653-3-c.heiss%40proxmox.com/",
+    "https://github.com/proxmox/pve-docs/blob/master/pve-installation.adoc",
+    "https://www.qemu.org/docs/master/system/devices/net.html"
+  ],
+  "status": "DESIGN_READY_RUNTIME_HOLD",
+  "vm_config_sha256": "6469d5e7cbd5f9962b4078989a3a814b896b89ee67f9c9b2a719ab730170e0f4",
+  "vmid": 117
+}

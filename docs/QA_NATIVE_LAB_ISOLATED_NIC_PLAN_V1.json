@@ -1,0 +1,40 @@
+{
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv": [
+    "qm",
+    "set",
+    "117",
+    "--args",
+    "-netdev hubport,id=pvetkqa117,hubid=117 -device virtio-net-pci,id=pvetkqa117nic,netdev=pvetkqa117,mac=02:00:00:00:01:17"
+  ],
+  "config_sha256": "6469d5e7cbd5f9962b4078989a3a814b896b89ee67f9c9b2a719ab730170e0f4",
+  "denied": [
+    "Start/reboot, install, change boot order, attach/detach ISO, external network, host bridge/NAT/firewall changes, other VM/CT mutation, native measurement, publication",
+    "Automatic retry, rollback or arbitrary QEMU args"
+  ],
+  "execution_enabled": false,
+  "failure_policy": "STOP, preserve state and independently reconcile read-only; no retry or rollback without new approval",
+  "host": "proxmox",
+  "iso_signature_result_sha256": "e5abd7b2fe3e047e314f0460af19742ad44c96e65c428243eed221a444271f58",
+  "live_isolation_verified": false,
+  "maximum_attempts": 1,
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "offline_installer_review_sha256": "b10061a44fd5140ace6f92a2d8cffc45a9dcf3e8c5612a217bca37b757b1b6ab",
+  "parent_result_sha256": "90e422842f6056f267d4453d311758429449aa5fe21d1011b07f64fba3307edc",
+  "postconditions": [
+    "Only args added exactly, no net[n], boot order unchanged, ISO/disk retained, VM stopped and no pending changes",
+    "Read-only qm showcmd tokenization must contain -nodefaults and exactly one -netdev hubport,id=pvetkqa117,hubid=117 and one matching -device; no other network options, host backend, forwarding, bridge or passthrough; verify no unexpected changes",
+    "All observed volumes, other VM/CT config, storage config and ISO unchanged; record exact new config hash and receipt; independent readback"
+  ],
+  "preconditions": [
+    "Exact plan digest and scope approval; unused attempt; same host/PVE 9.3.x/QEMU 11.1.3; verify parent and review digests",
+    "VM stopped, exact pinned configuration, boot scsi0, ISO attached, no NIC/args/pending settings, exact disk; no conflicting tasks",
+    "Recheck ISO bytes and inventory; create exclusive fsynced attempt before mutation"
+  ],
+  "publication_allowed": false,
+  "schema": "pve-toolkit/isolated-lab-nic-plan/1",
+  "scope": "ONE_PVETK_VM117_INTERNAL_NIC_CONFIGURATION_ONLY",
+  "vmid": 117
+}

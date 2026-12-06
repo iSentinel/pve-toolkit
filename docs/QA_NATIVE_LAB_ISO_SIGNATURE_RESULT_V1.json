@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-06",
+  "host": "proxmox",
+  "initial_exit": 2,
+  "initial_failure": "second signature missing public key; Trixie good signature",
+  "initial_job": "job_01M95KG2NG005ZPACGPK968JFV",
+  "iso": {
+    "bytes": 1808074752,
+    "sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+    "unchanged": true,
+    "volid": "local:iso/proxmox-ve_9.3-1.iso"
+  },
+  "local_fetch": "DNS_FAILURE",
+  "native_measurement_allowed": false,
+  "official_catalog": "https://enterprise.proxmox.com/iso/",
+  "publication_allowed": false,
+  "schema": "pve-toolkit/lab-iso-signature-result/1",
+  "signature_sha256": "d0b4430f3e64f833eccc7e178a9182f16bce8f090a54b609f28b90691af94856",
+  "signature_url": "https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso.asc",
+  "signers": [
+    {
+      "fingerprint": "24B30F06ECC1836A4E5EFECBA7BCD1420BFE778E",
+      "key_sha256": "1bcd2d5bab556076c9ea756a84fe2b7445b13f4ef6e97b2e412b68778377ba6d",
+      "key_url": "https://enterprise.proxmox.com/debian/proxmox-release-trixie.gpg",
+      "local_key_bytes_match": true,
+      "release": "trixie",
+      "signature_epoch": 1795613339,
+      "validsig": true
+    },
+    {
+      "fingerprint": "F4E136C67CDCE41AE6DE6FC81140AF8F639E0C39",
+      "key_sha256": "13a87cec79f2d05f40f125629e4b509080a5c0286608bea273e36be9809ecaba",
+      "key_url": "https://enterprise.proxmox.com/debian/proxmox-release-bookworm.gpg",
+      "release": "bookworm",
+      "signature_epoch": 1795613345,
+      "validsig": true
+    }
+  ],
+  "status": "PASS",
+  "system_keyring_modified": false,
+  "temporary_cleanup_verified": true,
+  "trust_boundary": "Official HTTPS catalog fingerprints and matching pre-existing Trixie key; not independent third-party trust or revocation audit.",
+  "validsig_count": 2,
+  "verification_exit": 0,
+  "verification_job": "job_01M95KH7YT00F534TWH9W5W07V",
+  "vm_config_sha256": "6469d5e7cbd5f9962b4078989a3a814b896b89ee67f9c9b2a719ab730170e0f4",
+  "vm_started": false,
+  "vm_stopped": true,
+  "vmid": 117
+}
