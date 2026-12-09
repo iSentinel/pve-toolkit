@@ -1,0 +1,31 @@
+{
+  "allowed_empty_field_frames": {
+    "2a405e105222b9ed726c836b7136ee28e8fcb19f80df7f328044d63bd2b1259b": 131615,
+    "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0": 131636
+  },
+  "arbitrary_masking_allowed": false,
+  "autocomplete_verified": false,
+  "country_input_allowed": false,
+  "country_selection_allowed": false,
+  "credential_input_allowed": false,
+  "disk_install_allowed": false,
+  "execution_allowed": false,
+  "keyboard_change_allowed": false,
+  "later_prefix_variants_verified": false,
+  "next_allowed": false,
+  "parent_observation_sha256": "23b27fee32788bf1d24288f550c34cf316bfc53e90355046202120dbb2ec76e5",
+  "proposed_initial_key": "u",
+  "proposed_initial_review": "EXACT_PRIOR_VISUAL_REFERENCE",
+  "publication_allowed": false,
+  "require_durable_intent": true,
+  "require_exact_later_fresh_frame": true,
+  "require_fresh_known_empty_frame_after_intent": true,
+  "require_fresh_known_empty_frame_before_intent": true,
+  "require_independent_later_prefix_review": true,
+  "require_new_owner_approval": true,
+  "require_new_owner_eula_acceptance": true,
+  "schema": "pve-toolkit/held-country-initial-focus-review/1",
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "timezone_change_allowed": false,
+  "vmid": 117
+}

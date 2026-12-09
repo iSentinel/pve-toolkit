@@ -1,0 +1,80 @@
+{
+  "approval_consumed": true,
+  "attempt_sha256": "b2d5baf383da73289b452b1ade6603c199f34a01f73e0b9b0448d9275dda7c09",
+  "click_hold_seconds": {
+    "eula": 0.153941,
+    "regional": 0.154421
+  },
+  "country_before": {
+    "bytes": 131636,
+    "height": 800,
+    "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+    "width": 1280
+  },
+  "country_before_visually_reviewed": true,
+  "country_intent_created": false,
+  "country_keys_attempted": [],
+  "country_keys_returned": [],
+  "disk_contents_unchanged_claimed": false,
+  "errors": [
+    "OBSERVATION RuntimeError: no country focus review"
+  ],
+  "eula_intent_sha256": "1e9ecfe2a7d310efb45646652a8c5f6be31070cbde283e67f53945019c40783b",
+  "exit_code": 2,
+  "focus_review_budget_seconds": 45,
+  "focus_review_delivered": false,
+  "focus_review_error": "FileNotFoundError: temporary directory absent",
+  "focus_review_exit": 1,
+  "focus_review_job": "job_01M9E9VQ4J00S7NWBFW8E8EFJ8",
+  "focus_review_status": "timed_out",
+  "frame_records": 15,
+  "gateway_job": "job_01M9E9M0YX00M7RY4996NJ2P7G",
+  "hard_watchdog_verified": false,
+  "live_isolation_verified": false,
+  "native_measurement_allowed": false,
+  "observed_values": {
+    "country": "",
+    "keyboard": "U.S. English",
+    "timezone": "Europe/Vienna"
+  },
+  "plan_sha256": "e4525f8104ee41b2a92882a7ab7f98ebd7350c2dcd792a8435453415030d2995",
+  "postconditions_verified": true,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9E9XRTA006BK4H30FQ6SSYT",
+  "regional_intent_sha256": "3c51bd9aa42436f6875774c8e82934931fa5ce723fd22cebdbcd099977406097",
+  "regional_page_frames": [
+    {
+      "bytes": 131615,
+      "elapsed_after_release_seconds": 2.102,
+      "height": 800,
+      "sha256": "2a405e105222b9ed726c836b7136ee28e8fcb19f80df7f328044d63bd2b1259b",
+      "width": 1280
+    },
+    {
+      "bytes": 131636,
+      "elapsed_after_release_seconds": 8.078,
+      "height": 800,
+      "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+      "width": 1280
+    },
+    {
+      "bytes": 131636,
+      "elapsed_after_release_seconds": 20.087,
+      "height": 800,
+      "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+      "width": 1280
+    }
+  ],
+  "result_sha256": "9f8b45c0a113c2015618ed90439ce05bc0fc7e3e9af856d04526f3ff9ab27d72",
+  "runner_sha256": "5aa004dfad9181906639700deb417b82ec1677a76df1bcd5a9cabf08e6b8f469",
+  "schema": "pve-toolkit/lab-country-focus-timeout-observation/1",
+  "status": "RECONCILIATION_HOLD",
+  "stop_verified": true,
+  "transport_components": 17,
+  "transport_plain_bytes": 157733,
+  "transport_wire_bytes": 52361,
+  "unique_frames": 9,
+  "vm_status": "stopped",
+  "vmid": 117
+}
