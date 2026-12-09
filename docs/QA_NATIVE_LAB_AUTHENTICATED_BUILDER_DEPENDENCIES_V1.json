@@ -1,0 +1,371 @@
+{
+  "actual_loaded_closure_verified": false,
+  "assistant_provenance_job": "job_01M9DWE4YA00VQRM669JQHEH0R",
+  "closure": {
+    "ld-linux-x86-64.so.2": {
+      "bytes": 225672,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [],
+      "package": "libc6",
+      "path": "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "sha256": "8642358c60bdf4579911381070c69cc7b1a447809b73d483ce799c4421609d21"
+    },
+    "libacl.so.1": {
+      "bytes": 38832,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "libacl1",
+      "path": "usr/lib/x86_64-linux-gnu/libacl.so.1.1.2302",
+      "sha256": "3c03774961231d8485a4dba36ec359a95939a84719799c58cd26173e44bbde90"
+    },
+    "libburn.so.4": {
+      "bytes": 330344,
+      "host_bytes_match": null,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "libburn4t64",
+      "path": "usr/lib/x86_64-linux-gnu/libburn.so.4.109.0",
+      "sha256": "b62ca2489f5d1b02c2be90ff90ae9e00962f629e520c85e3e01b0163aaeedae4"
+    },
+    "libbz2.so.1.0": {
+      "bytes": 74688,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "libbz2-1.0",
+      "path": "usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4",
+      "sha256": "c630f057efedc12f848710d71f40283895591e5b4608539f387895c64e0553da"
+    },
+    "libc.so.6": {
+      "bytes": 1995216,
+      "host_bytes_match": true,
+      "interpreter": [
+        "/lib64/ld-linux-x86-64.so.2"
+      ],
+      "needed": [
+        "ld-linux-x86-64.so.2"
+      ],
+      "package": "libc6",
+      "path": "usr/lib/x86_64-linux-gnu/libc.so.6",
+      "sha256": "cc7377e8816cefadbb4ee083f5387f67a4a883d90bc273160842a6ac075af662"
+    },
+    "libcrypt.so.1": {
+      "bytes": 206776,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "libcrypt1",
+      "path": "usr/lib/x86_64-linux-gnu/libcrypt.so.1.1.0",
+      "sha256": "436788729ab71d794a66954d62e930c723e624587f39beb2f4f86ff1000b1d29"
+    },
+    "libcrypto.so.3": {
+      "bytes": 6525504,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libz.so.1",
+        "libzstd.so.1",
+        "libc.so.6"
+      ],
+      "package": "libssl3t64",
+      "path": "usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+      "sha256": "a4e00ad0bb09d820ba5c41672567e965d4ca03153f7842751ef243355a569805"
+    },
+    "libgcc_s.so.1": {
+      "bytes": 182856,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "package": "libgcc-s1",
+      "path": "usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+      "sha256": "30c61ab012a4241bed033725a09b61f5fdd3bb7df95ee852d0b096520524c7af"
+    },
+    "libisoburn.so.1": {
+      "bytes": 1072424,
+      "host_bytes_match": null,
+      "interpreter": [],
+      "needed": [
+        "libisofs.so.6",
+        "libburn.so.4",
+        "libjte.so.2",
+        "libreadline.so.8",
+        "libc.so.6"
+      ],
+      "package": "libisoburn1t64",
+      "path": "usr/lib/x86_64-linux-gnu/libisoburn.so.1.113.0",
+      "sha256": "fe6abe25988c699ac63e7b6890dbf463fb4bea91474e7bf329b39bec420d20fd"
+    },
+    "libisofs.so.6": {
+      "bytes": 496208,
+      "host_bytes_match": null,
+      "interpreter": [],
+      "needed": [
+        "libjte.so.2",
+        "libz.so.1",
+        "libacl.so.1",
+        "libc.so.6"
+      ],
+      "package": "libisofs6t64",
+      "path": "usr/lib/x86_64-linux-gnu/libisofs.so.6.92.0",
+      "sha256": "8c7a67195f6e7f1b86392a9aebdb9f30dd6cd9f6a1296b22b07ab8698e1ec68f"
+    },
+    "libjte.so.2": {
+      "bytes": 55784,
+      "host_bytes_match": null,
+      "interpreter": [],
+      "needed": [
+        "libz.so.1",
+        "libbz2.so.1.0",
+        "libc.so.6"
+      ],
+      "package": "libjte2",
+      "path": "usr/lib/x86_64-linux-gnu/libjte.so.2.0.0",
+      "sha256": "677e9ede0dbe3a26af3731c663b06f0c5a54d2984e0ffeb1a05a8c2258c81f9f"
+    },
+    "libreadline.so.8": {
+      "bytes": 362728,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libtinfo.so.6",
+        "libc.so.6"
+      ],
+      "package": "libreadline8t64",
+      "path": "usr/lib/x86_64-linux-gnu/libreadline.so.8.2",
+      "sha256": "a3334d88f3f6c6a25736667e0b39db0f68b4e7e6bf758a475aff681ddb33ad8b"
+    },
+    "libtinfo.so.6": {
+      "bytes": 220464,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "libtinfo6",
+      "path": "usr/lib/x86_64-linux-gnu/libtinfo.so.6.5",
+      "sha256": "4013e7651ac68f547d8333517def25b2366c97eec7de7f06e105dbf3444ffebf"
+    },
+    "libz.so.1": {
+      "bytes": 125376,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "zlib1g",
+      "path": "usr/lib/x86_64-linux-gnu/libz.so.1.3.1",
+      "sha256": "6c13931760210e8b391b63a337dfe4071346c4ad6e3827694edb7b6989bb16dd"
+    },
+    "libzstd.so.1": {
+      "bytes": 825336,
+      "host_bytes_match": true,
+      "interpreter": [],
+      "needed": [
+        "libc.so.6"
+      ],
+      "package": "libzstd1",
+      "path": "usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7",
+      "sha256": "2b6086dc619ad12d716a5a6a6cec162b7ff9a71bd772b1d07b51751c503afefd"
+    },
+    "proxmox-auto-install-assistant": {
+      "bytes": 3847336,
+      "host_bytes_match": null,
+      "interpreter": [
+        "/lib64/ld-linux-x86-64.so.2"
+      ],
+      "needed": [
+        "libzstd.so.1",
+        "libcrypt.so.1",
+        "libcrypto.so.3",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "package": "assistant",
+      "path": "usr/bin/proxmox-auto-install-assistant",
+      "sha256": "4efc919704d9fabf43c3f3296b090f3f3f4dcdfa5a549b4369e976b2f3f3d75b"
+    },
+    "xorriso": {
+      "bytes": 14416,
+      "host_bytes_match": null,
+      "interpreter": [
+        "/lib64/ld-linux-x86-64.so.2"
+      ],
+      "needed": [
+        "libisoburn.so.1",
+        "libc.so.6"
+      ],
+      "package": "xorriso",
+      "path": "usr/bin/xorriso",
+      "sha256": "3b60f7b61ca6967e8e7ecf5c90beffc6c8453e8724aeaf3bc96385b00c44f544"
+    }
+  },
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "date": "2026-12-09",
+  "downloaded_binary_executed": false,
+  "dynamic_dlopen_verified": false,
+  "elf_job": "job_01M9E0C3YG00KE475KG8Q1KMVE",
+  "evidence_kind": "transcribed Gateway observations; not original package bytes",
+  "indices": [
+    {
+      "bytes": 56634892,
+      "codename": "trixie",
+      "date": "Sat, 21 Nov 2026 09:15:44 UTC",
+      "index_sha256": "2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac",
+      "inrelease_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+      "primary": "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+      "valid_until": null
+    },
+    {
+      "bytes": 2351,
+      "codename": "trixie-updates",
+      "date": "Wed, 09 Dec 2026 14:42:07 UTC",
+      "index_sha256": "7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041",
+      "inrelease_sha256": "981bbecd2723ddf6bf9827b6c902ed4c52bb57dc9c54efe22724124dde474e2e",
+      "primary": "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+      "valid_until": "Wed, 16 Dec 2026 14:42:07 UTC"
+    },
+    {
+      "bytes": 2347511,
+      "codename": "trixie-security",
+      "date": "Wed, 09 Dec 2026 08:06:47 UTC",
+      "index_sha256": "21f8e58d805765a891599b5514e82c39a6db41273bbf23521f4d12e4c169170f",
+      "inrelease_sha256": "ccfcd3498eb8fc91d59dcf450813e89dc21bc27a4e2ce388f751b63cabd86367",
+      "primary": "5E04A1E3223A19A20706E20F9904613D4CCE68C6",
+      "valid_until": "Wed, 16 Dec 2026 08:06:47 UTC"
+    }
+  ],
+  "installation_allowed": false,
+  "package_installed": false,
+  "package_job": "job_01M9E0AEHD001ZM50S4ZZ46TA7",
+  "packages": {
+    "assistant": {
+      "bytes": 1100700,
+      "sha256": "a91754a17d10b41d07ff6bcc067fd4a3122f91bf8dcea3e74161eba73b638488",
+      "version": "9.2.14"
+    },
+    "libacl1": {
+      "bytes": 32860,
+      "sha256": "08074f01e384bc07c0c2d79a58cf4a6523f71cf75d1808101c79617656c9a39d",
+      "version": "2.3.2-2+b1"
+    },
+    "libburn4t64": {
+      "bytes": 164240,
+      "sha256": "59edae2bc41ec2319d1569157b82c49f54b64e7459ce57c7ff443029fa8bb82f",
+      "version": "1.5.6-1.1+b1"
+    },
+    "libbz2-1.0": {
+      "bytes": 37912,
+      "sha256": "cba4cda04244b5e481bb15524bc3c983a7d1b6f330013b9b381706a2fcb65310",
+      "version": "1.0.8-6"
+    },
+    "libc6": {
+      "bytes": 2850108,
+      "sha256": "b59b0625cd1a791375d40dab23a4d5d3d0641e3d0a773501becdc3725b7f99cf",
+      "version": "2.41-12+deb13u5"
+    },
+    "libcrypt1": {
+      "bytes": 90072,
+      "sha256": "0ebc144d662e3197982d1bf3a7b8b35ca845e54c68811de0328b1f0d7c67585c",
+      "version": "1:4.4.38-1"
+    },
+    "libgcc-s1": {
+      "bytes": 72772,
+      "sha256": "3c71917b490d1a17aed43196a2787a256ecf060526cdb20216a74bedc061b150",
+      "version": "14.2.0-19"
+    },
+    "libisoburn1t64": {
+      "bytes": 410400,
+      "sha256": "b80bb60269492aaf4a7dd316b238db0e1fc34647f59bc0d86aeb9d298089931d",
+      "version": "1.5.6-1.2+b1"
+    },
+    "libisofs6t64": {
+      "bytes": 218604,
+      "sha256": "52e9b19b888ff9af70299068ccd2bad790583da54ef8b6b6d8cb16b55d16aa88",
+      "version": "1.5.6.pl01-1.1+b1"
+    },
+    "libjte2": {
+      "bytes": 29592,
+      "sha256": "2e7799a28deac613ffaa75bb131046e8f9311fc211b747a10cf6760f15f0c4ae",
+      "version": "1.22-4+b2"
+    },
+    "libreadline8t64": {
+      "bytes": 168832,
+      "sha256": "eeadf2b5e755c9f183883feea2d9b5b28560284275d5f54d3e55d0923b1d0967",
+      "version": "8.2-6"
+    },
+    "libssl3t64": {
+      "bytes": 2464736,
+      "sha256": "ffefb9af363e0e4592251b2533eb06453c8e470f7772e40263c4b2129251a6d5",
+      "version": "3.5.9-1~deb13u1"
+    },
+    "libtinfo6": {
+      "bytes": 348380,
+      "sha256": "8b9f6a7983e9418564e48a627518de4c03917b56efe68d7f3e93bd8fffa1cc10",
+      "version": "6.5+20250216-2"
+    },
+    "libzstd1": {
+      "bytes": 304140,
+      "sha256": "23a6f8a774d5dceda5f759b4ecdcdd652dfbefbf8271912e6a7ab0ee3250dc75",
+      "version": "1.5.7+dfsg-1+deb13u1"
+    },
+    "readline-common": {
+      "bytes": 69360,
+      "sha256": "f77e8aa0bf0de618f11cb0b21658a4ed60f177d63b3cf26d7fc3706b6d0eaaa9",
+      "version": "8.2-6"
+    },
+    "xorriso": {
+      "bytes": 323180,
+      "sha256": "9ee40b0f45479283c1c69e5d914f69c44051c61b6efb3f86994238a62ceddd1a",
+      "version": "1.5.6-1.2+b1"
+    },
+    "zlib1g": {
+      "bytes": 88720,
+      "sha256": "8c27c342230503b73dfde629642c3b352e87b554e06d60cf58772f236a305ceb",
+      "version": "1:1.3.dfsg+really1.3.1-1+deb13u1"
+    }
+  },
+  "publication_allowed": false,
+  "schema": "pve-toolkit/builder-static-dependency-observation/1",
+  "static_needed_closed": true,
+  "trees": {
+    "proxmox-auto-install-assistant": [
+      "ld-linux-x86-64.so.2",
+      "libc.so.6",
+      "libcrypt.so.1",
+      "libcrypto.so.3",
+      "libgcc_s.so.1",
+      "libz.so.1",
+      "libzstd.so.1",
+      "proxmox-auto-install-assistant"
+    ],
+    "xorriso": [
+      "ld-linux-x86-64.so.2",
+      "libacl.so.1",
+      "libburn.so.4",
+      "libbz2.so.1.0",
+      "libc.so.6",
+      "libisoburn.so.1",
+      "libisofs.so.6",
+      "libjte.so.2",
+      "libreadline.so.8",
+      "libtinfo.so.6",
+      "libz.so.1",
+      "xorriso"
+    ]
+  },
+  "vm_status": "stopped"
+}
