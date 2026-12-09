@@ -1,0 +1,149 @@
+{
+  "assistant_selected_imports": [
+    "crypt_r",
+    "execvp",
+    "fork",
+    "getrandom",
+    "open",
+    "open64",
+    "posix_spawnp",
+    "readlink"
+  ],
+  "assistant_sha256": "4efc919704d9fabf43c3f3296b090f3f3f4dcdfa5a549b4369e976b2f3f3d75b",
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "date": "2026-12-09",
+  "evidence_kind": "transcribed_gateway_summary",
+  "executed": false,
+  "execution_allowed": false,
+  "graph_parent_sha256": "99f736d80442c4c8b12d5259853ce52e2cf2ae444009003017d94c1747aef46b",
+  "helper_job": "job_01M9E1B2FC0096R6J2FV5XXRMV",
+  "image_creation_allowed": false,
+  "imports_job": "job_01M9E1DTPP007JKC0AWBDJV813",
+  "installation_allowed": false,
+  "iso_bytes": 1808074752,
+  "iso_markers": {
+    "/.disk/info": {
+      "bytes": 102,
+      "present": true,
+      "sha256": "ef1bbfa8952df2097b3aa479a9f1013a56b39811a70e373800950c2eb390940c"
+    },
+    "/EULA": {
+      "bytes": 4468,
+      "present": true,
+      "sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b"
+    },
+    "/Release.txt": {
+      "bytes": 30685,
+      "present": true,
+      "sha256": "1b96d0ed9c062000171dcd2fa0c99f7183b2c9224e3b4e34eb9be722243b3b38"
+    },
+    "/answer.toml": {
+      "present": false
+    },
+    "/auto-installer-capable": {
+      "bytes": 0,
+      "present": true,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "/auto-installer-mode.toml": {
+      "present": false
+    }
+  },
+  "libcrypto_selected_imports": [
+    "dlclose",
+    "dlopen",
+    "dlsym",
+    "getaddrinfo",
+    "getentropy",
+    "open"
+  ],
+  "libcrypto_sha256": "a4e00ad0bb09d820ba5c41672567e965d4ca03153f7842751ef243355a569805",
+  "package_installed": false,
+  "path_metadata": {
+    "/etc/ssl/openssl.cnf": {
+      "exists": true,
+      "owner_lines": [
+        "openssl: /etc/ssl/openssl.cnf"
+      ]
+    },
+    "/usr/bin/udevadm": {
+      "exists": true,
+      "owner_lines": [
+        "udev: /usr/bin/udevadm"
+      ]
+    },
+    "/usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so": {
+      "exists": true,
+      "owner_lines": [
+        "openssl-provider-legacy: /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so"
+      ]
+    }
+  },
+  "publication_allowed": false,
+  "resource_smoke": "BLOCKED_BEFORE_JOB_ID_NOT_RUN",
+  "runtime_load_proven": false,
+  "schema": "pve-toolkit/builder-helper-observation/1",
+  "selected_symbol_names": [
+    "dlopen",
+    "dlsym",
+    "dlclose",
+    "getrandom",
+    "getentropy",
+    "execve",
+    "execvp",
+    "posix_spawn",
+    "posix_spawnp",
+    "fork",
+    "vfork",
+    "system",
+    "popen",
+    "open",
+    "open64",
+    "openat",
+    "readlink",
+    "getpwnam_r",
+    "getaddrinfo",
+    "crypt",
+    "crypt_r",
+    "OPENSSL_init_crypto",
+    "OPENSSL_init_ssl",
+    "OSSL_PROVIDER_load",
+    "OSSL_PROVIDER_try_load",
+    "OSSL_PROVIDER_unload",
+    "OSSL_LIB_CTX_load_config",
+    "CONF_modules_load_file",
+    "EVP_MD_fetch",
+    "EVP_CIPHER_fetch",
+    "RAND_bytes",
+    "RAND_priv_bytes"
+  ],
+  "static_parent_sha256": "f842037b65e0e8d9dde66c668dcbac538fe4e684caea56c87a382ba2ce40d759",
+  "token_absence_proves_unused": false,
+  "token_presence": {
+    "--answer-file": true,
+    "--debug": true,
+    "--fetch-from": true,
+    "--show-sensitive": true,
+    "--tmp": true,
+    "--verify-password": false,
+    "/dev/tty": true,
+    "/dev/urandom": true,
+    "/etc/passwd": false,
+    "/etc/ssl": false,
+    "/proc/": true,
+    "/sys/": true,
+    "OPENSSL_CONF": false,
+    "OPENSSL_MODULES": false,
+    "device-info": true,
+    "device-match": true,
+    "dmidecode": false,
+    "inspect-iso": true,
+    "prepare-iso": true,
+    "root-password-hashed": true,
+    "system-info": true,
+    "udevadm": true,
+    "validate-answer": true,
+    "xorriso": true
+  },
+  "vm_status": "stopped"
+}

@@ -1,0 +1,270 @@
+import json,hashlib,subprocess,os,stat,datetime,re,shlex,time,socket,struct,base64
+from pathlib import Path
+def req(ok,msg):
+    if not ok: raise RuntimeError(msg)
+def run(*a,timeout=12):
+    return subprocess.check_output(a,text=True,timeout=timeout,stderr=subprocess.STDOUT).strip()
+def js(*a): return json.loads(run(*a,'--output-format','json'))
+def sha(p):
+    with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def dig(b):return hashlib.sha256(b).hexdigest()
+def ad(t):return dig(json.dumps(t,separators=(',',':')).encode())
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def store(p,data):
+    fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,'w') as f:
+        json.dump(data,f,indent=2,sort_keys=True);f.write('\n');f.flush();os.fsync(f.fileno())
+    fd=os.open(p.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+def configs():
+    b=Path('/etc/pve/nodes')
+    return {str(p):sha(p) for p in sorted([*b.glob('*/qemu-server/*.conf'),*b.glob('*/lxc/*.conf')]) if p!=conf}
+def vols():return sorted((x['volid'],int(x['size'])) for x in js('pvesh','get','/nodes/proxmox/storage/local-lvm/content'))
+def config():return js('pvesh','get','/nodes/proxmox/qemu/117/config')
+def pending():return any('pending' in x or x.get('delete') for x in js('pvesh','get','/nodes/proxmox/qemu/117/pending'))
+def media():
+    req(run('pvesm','path','local:iso/proxmox-ve_9.3-1.iso')==str(iso),'ISO path')
+    s=iso.lstat()
+    req(stat.S_ISREG(s.st_mode) and s.st_size==plan['media_bytes'],'ISO size/type')
+    h=sha(iso);t=iso.lstat()
+    req(h==plan['media_sha256'] and (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)==(t.st_dev,t.st_ino,t.st_size,t.st_mtime_ns,t.st_ctime_ns),'ISO hash/drift')
+    return {'sha256':h,'bytes':s.st_size,'device':s.st_dev,'inode':s.st_ino,'mtime_ns':s.st_mtime_ns,'ctime_ns':s.st_ctime_ns}
+def command():return shlex.split(run('qm','showcmd','117'))
+def netcheck(t):
+    expected=shlex.split(plan['expected_args']);opts=[]
+    for i,v in enumerate(t):
+        if v in ('-netdev','-net','-nic'):
+            req(i+1<len(t),'missing network option');opts.append((v,t[i+1]))
+        elif v=='-device':
+            req(i+1<len(t),'missing device')
+            if re.search(r'netdev=|virtio-net|e1000|rtl8139|vmxnet|pcnet|ne2k|vfio|usb-host',t[i+1]):opts.append((v,t[i+1]))
+        elif re.match(r'^-(netdev|net|nic|redir|tftp|smb|hostfwd|guestfwd|usbdevice)(=|$)',v):raise RuntimeError('unexpected network option')
+    req(t.count('-nodefaults')==1 and opts==[('-netdev',expected[1]),('-device',expected[3])],'network argv')
+    return opts
+def taps():return sorted(p.name for p in Path('/sys/class/net').iterdir() if re.match(r'^(tap117i|fwbr117i|fwln117i|fwpr117p)',p.name))
+def no_target():
+    req(not any(os.path.lexists('/run/qemu-server/117.'+x) for x in ('pid','qmp','vnc','serial0')) and not taps(),'target runtime paths')
+    for p in Path('/proc').iterdir():
+        if not p.name.isdigit():continue
+        try:t=(p/'cmdline').read_bytes().split(b'\0')
+        except (FileNotFoundError,ProcessLookupError,PermissionError):continue
+        if b'-id' in t and t[t.index(b'-id')+1:t.index(b'-id')+2]==[b'117'] and any(b'/117.qmp' in a for a in t):raise RuntimeError('target process exists')
+def identify(floor):
+    pf=Path('/run/qemu-server/117.pid');req(pf.is_file() and not pf.is_symlink(),'PID file')
+    pid=int(pf.read_text().strip());req(pid>1,'PID')
+    p=Path('/proc')/str(pid);ticks=int((p/'stat').read_text().rsplit(')',1)[1].split()[19])
+    req(ticks>=floor,'old process')
+    argv=(p/'cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+    req(b'-id' in argv and argv[argv.index(b'-id')+1]==b'117' and any(b'/117.qmp' in v for v in argv),'VM process identity')
+    exe=os.stat(p/'exe');kvm=os.stat('/usr/bin/kvm')
+    req((exe.st_dev,exe.st_ino)==(kvm.st_dev,kvm.st_ino),'executable')
+    return {'pid':pid,'start_ticks':ticks,'boot_id':Path('/proc/sys/kernel/random/boot_id').read_text().strip(),'exe_device':exe.st_dev,'exe_inode':exe.st_ino},[os.fsdecode(x) for x in argv]
+def same(i,floor):
+    cur,_=identify(floor);req(cur==i,'incarnation drift')
+def qmp(i,cmd,args=None,timeout=4):
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+        s.settimeout(timeout);s.connect('/run/qemu-server/117.qmp')
+        pid,uid,gid=struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12));req(pid==i['pid'],'QMP peer')
+        with s.makefile('rwb') as f:
+            req('QMP' in json.loads(f.readline(65537)),'QMP greeting')
+            def call(c,a=None):
+                q={'execute':c,'id':c}
+                if a is not None:q['arguments']=a
+                f.write(json.dumps(q).encode()+b'\n');f.flush()
+                for _ in range(64):
+                    line=f.readline(65537);req(line and len(line)<=65536,'QMP response bound')
+                    obj=json.loads(line)
+                    if obj.get('id')==c:
+                        req('return' in obj,'QMP '+str(obj));return obj['return']
+                raise RuntimeError('QMP missing response')
+            call('qmp_capabilities');return call(cmd,args)
+def descriptors(pid):
+    p=Path('/proc')/str(pid);links=[]
+    for fd in (p/'fd').iterdir():
+        try:links.append(os.readlink(fd))
+        except FileNotFoundError:continue
+    req(len(links)<=4096,'fd bound')
+    ids={m.group(1) for x in links if (m:=re.fullmatch(r'socket:\[(\d+)\]',x))}
+    inet=[];packet=[];unix=[]
+    for table in ('tcp','tcp6','udp','udp6','raw','raw6'):
+        try:lines=(p/'net'/table).read_text().splitlines()[1:]
+        except FileNotFoundError:continue
+        for line in lines:
+            f=line.split()
+            if len(f)>9 and f[9] in ids:inet.append({'table':table,'inode':f[9]})
+    try:
+        for line in (p/'net/packet').read_text().splitlines()[1:]:
+            f=line.split()
+            if f and f[-1] in ids:packet.append(f[-1])
+    except FileNotFoundError:pass
+    for line in (p/'net/unix').read_text().splitlines()[1:]:
+        f=line.split(maxsplit=7)
+        if len(f)>=7 and f[6] in ids:unix.append({'inode':f[6],'path':f[7] if len(f)>7 else ''})
+    d={'fd_count':len(links),'socket_count':len(ids),'inet_sockets':inet,'packet_sockets':packet,'unix_sockets':unix,'tun_fds':[x for x in links if '/dev/net/tun' in x or x=='anon_inode:[tun]'],'target_taps':taps()}
+    req(not any(d[k] for k in ('inet_sockets','packet_sockets','tun_fds','target_taps')),'external network observation')
+    return d
+def screen(name):
+    same(identity,floor)
+    path=td/(name+'.png')
+    if path.exists():path.unlink()
+    qmp(identity,'screendump',{'filename':str(path),'format':'png'},timeout=4)
+    st=path.lstat();req(stat.S_ISREG(st.st_mode) and 24<=st.st_size<=2*1024*1024,'screen size/type')
+    data=path.read_bytes();req(data[:8]==b'\x89PNG\r\n\x1a\n' and data[12:16]==b'IHDR','PNG')
+    w,h=struct.unpack('>II',data[16:24]);req(0<w<=4096 and 0<h<=4096,'PNG dimensions')
+    return {'sha256':dig(data),'bytes':len(data),'width':w,'height':h,'base64':base64.b64encode(data).decode()}
+def emit(name,frame):
+    print(name+'_META',json.dumps({k:v for k,v in frame.items() if k!='base64'}),flush=True)
+    print(name+'_BASE64 '+frame['base64'],flush=True)
+def send_menu_key(k):
+    req(k=='ret','only graphical menu Enter')
+    same(identity,floor);req(sha(conf)==plan['config_sha256'],'config drift before key')
+    qmp(identity,'send-key',{'keys':[{'type':'qcode','data':k}],'hold-time':100})
+req(dig(raw)==pin,'plan SHA')
+plan=json.loads(raw)
+req(dig(obs)==plan['parent_observation_sha256'] and dig(sig)==plan['iso_signature_result_sha256'],'evidence SHA')
+req(json.loads(sig)['validsig_count']==2 and json.loads(sig)['status']=='PASS','signature evidence')
+req(plan['scope']==scope=='ONE_PVETK_VM117_GRAPHICAL_READINESS_PROBE_ONLY' and plan['maximum_attempts']==1 and plan['vmid']==117,'scope')
+req(plan['eula_acceptance_allowed'] is False and plan['disk_install_allowed'] is False,'held installation')
+req(plan['argv_start']==['qm','start','117','--timeout','30'] and plan['argv_stop']==['qm','stop','117','--timeout','30'],'argv')
+base=Path('/var/lib/vz/pve-toolkit-qa-admission');st=base.lstat()
+req(stat.S_ISDIR(st.st_mode) and st.st_uid==0 and not st.st_mode&0o077,'record dir')
+attempt=base/('vm117-'+pin[:8]+'.attempt.json');result=base/('vm117-'+pin[:8]+'.result.json')
+td=Path('/tmp/pvetk-vm117-'+pin[:8])
+req(not any(os.path.lexists(p) for p in (attempt,result,td)),'attempt or temp already exists')
+parent=base/'vm117-8c75b350.result.json'
+req(sha(parent)==plan['parent_result_sha256'],'parent receipt')
+pr=json.loads(parent.read_text())
+req(pr['plan_sha256']==plan['parent_plan_sha256'] and pr['stop_verified'],'parent state')
+prior_screen=pr['observations']['default_menu']
+local_obs=json.loads(obs)['observations']
+req(dig(base64.b64decode(prior_screen['base64'],validate=True))==prior_screen['sha256']==plan['reviewed_default_frame_sha256']==local_obs['default_menu']['sha256'],'reviewed Graphical default frame')
+req(pr['observations']['default_exact_prior_match'] is True and local_obs['default_menu']['exact_prior_visually_reviewed_match'] is True,'default reference review')
+conf=Path('/etc/pve/nodes/proxmox/qemu-server/117.conf');iso=Path('/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso')
+req(run('hostname','-s')=='proxmox' and run('pveversion').startswith('pve-manager/9.3.'),'host')
+qemu=run('/usr/bin/kvm','--version').splitlines()[0];req(qemu.startswith('QEMU emulator version 11.1.3 '),'QEMU version')
+req(sha(conf)==plan['config_sha256'] and run('qm','status','117')=='status: stopped' and not pending(),'config/state')
+before=config()
+req(before['name']=='pve-toolkit-qa' and before['boot']=='order=ide2' and before['scsi0']=='local-lvm:vm-117-disk-0,size=32G' and before['ide2']=='local:iso/proxmox-ve_9.3-1.iso,media=cdrom,size=1765698K' and before['protection']==1 and before['args']==plan['expected_args'],'config mismatch')
+req(not any(re.match(r'^(net|hostpci|usb)\d+$',k) for k in before),'unexpected device')
+tasks=js('pvesh','get','/nodes/proxmox/tasks','--source','active')
+req(all(x.get('type') in ('vncproxy','spiceproxy','vncshell','termproxy') and str(x.get('id'))!='117' for x in tasks),'conflicting tasks')
+mem=int(re.search(r'^MemAvailable:\s+(\d+)',Path('/proc/meminfo').read_text(),re.M).group(1));req(mem>=8*1024*1024,'RAM floor')
+no_target()
+pv=vols();req([x for x in pv if re.search(r'(?:vm|base)-117-',x[0])]==[('local-lvm:vm-117-disk-0',32*1024**3)],'disk')
+pc=configs();storage=sha('/etc/pve/storage.cfg');pm=media();pa=command()
+req(ad(pa)==plan['generated_argv_sha256'],'generated argv digest');netcheck(pa)
+req(before.get('cpu')=='host' and pa.count('-cpu')==1 and pa[pa.index('-cpu')+1]==plan['expected_cpu'],'host CPU argument')
+req(Path('/sys/module/kvm_intel/parameters/nested').read_text().strip()=='Y' and stat.S_ISCHR(os.stat('/dev/kvm').st_mode) and 'vmx' in re.search(r'^flags\s*:\s*(.*)',Path('/proc/cpuinfo').read_text(),re.M).group(1).split(),'host KVM precondition')
+req(sha(conf)==plan['config_sha256'] and run('qm','status','117')=='status: stopped' and not pending(),'final preflight')
+no_target()
+req(callable(send_menu_key),'menu key callable guard')
+cpu_attempt=base/'vm117-e38780fe.attempt.json'
+cpu_result=base/'vm117-e38780fe.result.json'
+req(sha(cpu_attempt)==plan['cpu_attempt_sha256'] and sha(cpu_result)==plan['cpu_result_sha256'],'CPU receipt digest')
+cpu_record=json.loads(cpu_result.read_text())
+req(cpu_record['status']=='CPU_CONFIGURATION_READY_HELD' and cpu_record['plan_sha256']==plan['cpu_plan_sha256'] and cpu_record['attempt_sha256']==plan['cpu_attempt_sha256'] and cpu_record['postconditions']['config_sha256']==plan['config_sha256'] and cpu_record['postconditions']['generated_argv_sha256']==plan['generated_argv_sha256'] and cpu_record['postconditions']['config']==before and not cpu_record['vm_start_requested'],'CPU receipt state')
+readiness=base/'vm117-a9065a23.result.json'
+req(sha(readiness)==plan['previous_readiness_result_sha256'],'previous readiness receipt')
+prev=json.loads(readiness.read_text())
+req(prev['stop_verified'] and not prev['errors'] and prev['observations']['early_stop_review']['decision']=='INTERACTIVE_SCREEN_OBSERVED','previous readiness state')
+latest=base/'vm117-f2aa214e.result.json'
+latest_attempt=base/'vm117-f2aa214e.attempt.json'
+latest_intent=base/'vm117-f2aa214e.eula-intent.json'
+req(dig(eula_obs)==plan['latest_eula_observation_sha256'],'latest observation bytes')
+req(sha(latest)==plan['latest_eula_result_sha256'] and sha(latest_attempt)==plan['latest_eula_attempt_sha256'] and sha(latest_intent)==plan['latest_eula_intent_sha256'],'latest EULA receipt digests')
+previous_eula=json.loads(latest.read_text());latest_obs=json.loads(eula_obs)
+req(previous_eula['plan_sha256']==plan['latest_eula_plan_sha256'] and previous_eula['status']=='PAGE_OBSERVATIONS_READY_HELD' and previous_eula['stop_verified'] and not previous_eula['errors'] and not previous_eula['disk_install_requested'] and not previous_eula['credential_input_requested'] and previous_eula['postconditions']['config_sha256']==plan['config_sha256'],'latest EULA receipt state')
+req(latest_obs['result_sha256']==plan['latest_eula_result_sha256'] and latest_obs['disk_page_clear_for_input'] is False and latest_obs['disk_install_requested'] is False and latest_obs['stop_verified'] is True,'latest EULA local review')
+req(sha(conf)==plan['config_sha256'] and run('qm','status','117')=='status: stopped' and not pending() and command()==pa and vols()==pv,'last preflight')
+no_target()
+print('PREFLIGHT_PASS',pin,flush=True)
+store(attempt,dict(schema='pve-toolkit/lab-graphical-readiness-attempt/1',plan_sha256=pin,scope=scope,attempt=1,approval='OWNER_APPROVED',utc=now(),preflight={'config':before,'config_sha256':plan['config_sha256'],'media':pm,'volumes':pv,'unrelated_config_sha256':pc,'storage_config_sha256':storage,'showcmd':pa,'qemu_version':qemu,'mem_available_kib':mem}))
+print('ATTEMPT_CONSUMED',pin,flush=True)
+identity=None;floor=None;started=False;stop_attempted=False;stop_ok=False;made_td=False;down=False;down_returned=False;enter=False;enter_returned=False;errors=[];o={}
+try:
+    td.mkdir(mode=0o700);made_td=True
+    floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'))-1
+    print('START_ONCE',flush=True)
+    out=run(*plan['argv_start'],timeout=35);started=True
+    print('START_RETURNED',out,flush=True)
+    deadline=time.monotonic()+plan['limits']['observation_budget_seconds']
+    identity,live=identify(floor);o['identity']=identity
+    o['qmp_initial']=qmp(identity,'query-status');req(o['qmp_initial'].get('running') is True,'not running')
+    req(ad(live)==ad(pa),'live argv mismatch');o['live_argv_sha256']=ad(live);o['live_network_options']=netcheck(live)
+    o['hmp_info_network']=qmp(identity,'human-monitor-command',{'command-line':'info network'})
+    h=o['hmp_info_network'];req('pvetkqa117' in h and 'hub' in h.lower() and 'virtio' in h.lower() and not re.search(r'\b(type|netdev)\s*[:=]\s*(user|tap|bridge|socket|stream|dgram|passt|vhost-user|vhost-vdpa)\b|hostfwd|guestfwd',h,re.I),'HMP topology')
+    o['descriptors_initial']=descriptors(identity['pid'])
+    print('IDENTITY_AND_NETWORK_PASS',json.dumps(identity),flush=True)
+    # Only the known Graphical-highlighted default may receive one Enter.
+    menu_limit=min(deadline-130,time.monotonic()+25)
+    while True:
+        frame=screen('default')
+        if frame['sha256']==prior_screen['sha256']:break
+        req(time.monotonic()<menu_limit,'default Graphical menu not confirmed');time.sleep(1)
+    o['default_menu']=frame;o['default_exact_prior_match']=True
+    fresh=screen('fresh')
+    req(fresh['sha256']==frame['sha256'],'Graphical menu changed')
+    req(time.monotonic()<deadline-125,'deadline before Enter')
+    o['selection_visual_confirmation']={'decision':'GRAPHICAL_UI_HIGHLIGHTED','method':'CURRENT_PNG_EXACT_MATCH_TO_PRIOR_VISUAL_REFERENCE','frame_sha256':frame['sha256'],'identity':identity}
+    o['fresh_selected_sha256']=fresh['sha256']
+    enter=True;send_menu_key('ret');enter_returned=True;entered=time.monotonic();print('GRAPHICAL_ENTER_ONCE',flush=True)
+    post_limit=min(entered+plan['limits']['post_entry_observation_budget_seconds'],deadline-5)
+    frames=[];o['post_entry_frames']=frames
+    stop_review=td/'stop-review.json'
+    def review_received():
+        if not os.path.lexists(stop_review):return False
+        st=stop_review.lstat()
+        req(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_nlink==1 and st.st_size<4096,'stop review file')
+        data=json.loads(stop_review.read_text())
+        req(data.get('plan_sha256')==pin and data.get('identity')==identity and data.get('decision') in ('INTERACTIVE_SCREEN_OBSERVED','ERROR_OBSERVED') and data.get('frame_sha256') in [f['sha256'] for f in frames],'stop review binding')
+        o['early_stop_review']=data
+        return True
+    for idx,offset in enumerate((5,15,30,60,90,115)):
+        target=min(entered+offset,post_limit-4)
+        if target<=time.monotonic() or review_received():break
+        while time.monotonic()<target and not review_received():time.sleep(min(.4,max(0,target-time.monotonic())))
+        if review_received():break
+        req(time.monotonic()<post_limit-2,'post-entry capture budget')
+        fr=screen('after'+str(idx));fr['elapsed_seconds']=round(time.monotonic()-entered,2);frames.append(fr)
+        emit('FRAME'+str(idx),fr)
+    while time.monotonic()<post_limit and not review_received():
+        time.sleep(min(.4,max(0,post_limit-time.monotonic())))
+    o['post_entry_elapsed_seconds']=round(time.monotonic()-entered,2)
+    req(frames,'no post-entry frame')
+    same(identity,floor);o['descriptors_final']=descriptors(identity['pid']);o['qmp_final']=qmp(identity,'query-status')
+    req(time.monotonic()<=deadline,'observation deadline')
+except BaseException as e:
+    errors.append('OBSERVATION '+type(e).__name__+': '+str(e));print('OBSERVATION_HOLD',errors[-1],flush=True)
+finally:
+    if started and identity is not None:
+        try:
+            same(identity,floor);qmp(identity,'query-status',timeout=3)
+            req(sha(conf)==plan['config_sha256'],'config drift before stop')
+            stop_attempted=True;print('STOP_ONCE',flush=True)
+            print('STOP_RETURNED',run(*plan['argv_stop'],timeout=35),flush=True)
+            req(run('qm','status','117')=='status: stopped','VM still running');stop_ok=True
+        except BaseException as e:errors.append('STOP '+type(e).__name__+': '+str(e));print('STOP_HOLD_NO_RETRY',errors[-1],flush=True)
+    elif started:errors.append('STARTED_BUT_OWNERSHIP_NOT_ESTABLISHED');print('OWNERSHIP_HOLD_NO_BLIND_STOP',flush=True)
+    if made_td:
+        try:
+            for p in td.iterdir():
+                req(p.name in ('default.png','fresh.png','after0.png','after1.png','after2.png','after3.png','after4.png','after5.png','stop-review.json'),'unexpected temp entry')
+                p.unlink()
+            td.rmdir();o['temporary_cleanup']=True
+        except BaseException as e:errors.append('TEMP '+str(e))
+post={}
+try:
+    post={'vm_status':run('qm','status','117'),'config_sha256':sha(conf),'config':config(),'pending_changes':pending(),'all_volumes_unchanged':vols()==pv,'unrelated_configs_unchanged':configs()==pc,'storage_config_unchanged':sha('/etc/pve/storage.cfg')==storage,'media_unchanged':media()==pm,'generated_argv_unchanged':command()==pa}
+    req(stop_ok and post['vm_status']=='status: stopped' and post['config_sha256']==plan['config_sha256'] and post['config']==before and not post['pending_changes'] and all(post[k] for k in ('all_volumes_unchanged','unrelated_configs_unchanged','storage_config_unchanged','media_unchanged','generated_argv_unchanged')),'postconditions')
+    no_target();post['target_runtime_paths_absent']=True
+except BaseException as e:errors.append('POST '+type(e).__name__+': '+str(e));print('POST_HOLD',errors[-1],flush=True)
+r=dict(schema='pve-toolkit/lab-graphical-readiness-result/1',plan_sha256=pin,scope=scope,attempt=1,attempt_sha256=sha(attempt),utc=now(),status='GRAPHICAL_OBSERVATIONS_READY_HELD' if not errors and enter_returned else 'RECONCILIATION_HOLD',vmid=117,start_returned=started,down_attempted=down,down_returned=down_returned,enter_attempted=enter,enter_returned=enter_returned,eula_enter_attempted=False,disk_install_requested=False,credential_input_requested=False,stop_attempted=stop_attempted,stop_verified=stop_ok,observations=o,postconditions=post,errors=errors,installer_display_reviewed=False,live_isolation_verified=False,disk_contents_unchanged_claimed=False,hard_watchdog_verified=False,native_measurement_allowed=False,publication_allowed=False)
+store(result,r)
+def compact(x):
+    if isinstance(x,dict):return {k:compact(v) for k,v in x.items() if k!='base64'}
+    if isinstance(x,list):return [compact(v) for v in x]
+    return x
+print('RESULT',json.dumps(compact(r),sort_keys=True),flush=True)
+print('RESULT_SHA256',sha(result),flush=True)
+if errors:raise SystemExit(2)
