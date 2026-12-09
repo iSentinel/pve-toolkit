@@ -1,0 +1,126 @@
+"""Test only the pinned menu gate with mocks; never execute the lab runner."""
+
+import ast
+import hashlib
+import textwrap
+from pathlib import Path
+
+PIN = "7463fe7d7b97aa485d78af4764fc009084a0bf5d58d76a3fd4a58d5bc52fce91"
+RUNNER = Path(__file__).with_name(
+    "QA_NATIVE_LAB_TERMINAL_READINESS_RUNNER_V2.py.txt"
+)
+source = RUNNER.read_bytes()
+assert hashlib.sha256(source).hexdigest() == PIN
+src = source.decode("utf-8")
+tree = ast.parse(src)
+compile(tree, "readiness-v2", "exec")
+
+
+def check_bindings() -> None:
+    """Reject top-level assignment or loop target shadowing a function."""
+    funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    bindings = []
+    for node in tree.body:
+        targets = []
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)):
+            targets = [node.target]
+        for target in targets:
+            bindings.extend(
+                x.id for x in ast.walk(target)
+                if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+            )
+    assert not funcs.intersection(bindings), funcs.intersection(bindings)
+
+
+def function_code(name: str):
+    """Compile one function definition without executing runner top level."""
+    node = next(
+        n for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == name
+    )
+    return compile(ast.Module(body=[node], type_ignores=[]), name, "exec")
+
+
+class Clock:
+    """Deterministic clock for the menu gate only."""
+
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def monotonic(self) -> float:
+        return self.t
+
+    def sleep(self, duration: float) -> None:
+        self.t += duration
+
+
+start = src.index("    # Current frames must match")
+end = src.index("    post_limit=", start)
+gate = compile(textwrap.dedent(src[start:end]), "menu-gate", "exec")
+
+
+def exercise(frames: list[str], deadline: int = 180,
+             fail: str | None = None, drift: bool = False) -> tuple:
+    """Run only reviewed selection logic with fake frames and QMP."""
+    clock = Clock()
+    calls = []
+    queue = list(frames)
+
+    def screen(name):
+        return {"sha256": queue.pop(0) if queue else "bad"}
+
+    def qmp(identity, command, args):
+        assert command == "send-key"
+        key = args["keys"][0]["data"]
+        calls.append(key)
+        if key == fail:
+            raise RuntimeError("injected QMP error")
+
+    env = {
+        "time": clock, "deadline": deadline, "identity": {}, "floor": 0,
+        "prior_screen": {"sha256": "g"}, "prior_selected": {"sha256": "t"},
+        "screen": screen, "same": lambda *a: None, "qmp": qmp,
+        "sha": lambda p: "drift" if drift else "c", "conf": None,
+        "plan": {"config_sha256": "c"}, "o": {}, "down": False,
+        "down_returned": False, "enter": False, "enter_returned": False,
+        "print": lambda *a, **kw: None,
+    }
+    exec(function_code("req"), env)
+    exec(function_code("send_menu_key"), env)
+    try:
+        exec(gate, env)
+    except RuntimeError:
+        pass
+    return calls, env["down_returned"], env["enter_returned"]
+
+
+def main() -> None:
+    """Check the exact template, then exercise eight synthetic paths."""
+    check_bindings()
+    print("COMPILE_AND_GLOBAL_FUNCTION_BINDING_PASS")
+    cases = [
+        ("exact_match", ["g", "t", "t"], {}, (["down", "ret"], True, True)),
+        ("wrong_default", ["bad"], {}, ([], False, False)),
+        ("wrong_selected", ["g", "bad"], {}, (["down"], True, False)),
+        ("fresh_drift", ["g", "t", "bad"], {}, (["down"], True, False)),
+        ("deadline", ["g", "t", "t"], {"deadline": 124},
+         (["down"], True, False)),
+        ("down_qmp_error", ["g", "t", "t"], {"fail": "down"},
+         (["down"], False, False)),
+        ("enter_qmp_error", ["g", "t", "t"], {"fail": "ret"},
+         (["down", "ret"], True, False)),
+        ("config_drift", ["g", "t", "t"], {"drift": True},
+         ([], False, False)),
+    ]
+    for name, frames, kwargs, expected in cases:
+        result = exercise(frames, **kwargs)
+        assert result == expected, (name, result)
+        print(name, result, "PASS")
+    print("SYNTHETIC_MENU_GATE_PASS 8/8")
+    print("RUNNER_TEMPLATE_SHA256", PIN)
+
+
+if __name__ == "__main__":
+    main()

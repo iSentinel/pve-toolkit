@@ -1,0 +1,32 @@
+{
+  "base_commit": "a848a8e0f7516e23eb754921d538532d7bdf569e",
+  "base_git_fsck": true,
+  "base_manifest_verified": true,
+  "base_tracked_file_bytes_verified": 677,
+  "failed_v1_plan_sha256": "69a4db9ffcd5d09560ad63a206494b042f225c9a457ff4a6ec0cbdd1bde6006e",
+  "historical_regression": {
+    "javascript": 117,
+    "python": 1201,
+    "subtests": 1397
+  },
+  "independent_readback_exit": 0,
+  "installer_readiness": "HOLD",
+  "native_qualification": "HOLD",
+  "new_product_regression": "NOT_RUN",
+  "next_plan_sha256": "a9065a23b3a93163307597a49fe245fcc0ec7b89fc8a4ae42e58ae0e1f9b2b49",
+  "probe_exit": 2,
+  "publication_allowed": false,
+  "reconciliation_sha256": "75c70ee1cbd3f6540b6903ca232b384e1d83fea760d04a33183e806a9a7e6c65",
+  "remote_receipt_sha256": "987253e62d09358a97696ca94970fdb8d0c2990f2c81f5eb3399bb457d16fba0",
+  "runner_global_binding_check": "PASS",
+  "runner_live_v2": "NOT_RUN",
+  "runner_menu_mock_cases_gateway": 8,
+  "runner_menu_mock_cases_local": 8,
+  "runner_static_compile": "PASS",
+  "runner_template_bytes": 19239,
+  "runner_template_sha256": "7463fe7d7b97aa485d78af4764fc009084a0bf5d58d76a3fd4a58d5bc52fce91",
+  "runner_validation_exit": 0,
+  "runner_validation_job": "job_01M9DRMBA400JAH275XJEZCEQB",
+  "schema": "pve-toolkit/stage96bi3-terminal-readiness-reconciliation-evidence/1",
+  "source_runtime_changed": false
+}

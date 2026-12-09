@@ -1,0 +1,86 @@
+{
+  "allowed_guest_input": [
+    "Exactly one Down only after a current PNG exactly matches the pinned previously visually reviewed Graphical frame; exactly one Enter only after current and fresh Terminal UI PNGs match the pinned previously visually reviewed Terminal UI frame. If exact equality fails, stop without further guest input; no alternative selection or additional keys.",
+    "Record requested and returned states separately. QMP failure or uncertainty prohibits retry; identity-checked stop only."
+  ],
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv_start": [
+    "qm",
+    "start",
+    "117",
+    "--timeout",
+    "30"
+  ],
+  "argv_stop": [
+    "qm",
+    "stop",
+    "117",
+    "--timeout",
+    "30"
+  ],
+  "cleanup_policy": "One identity-checked stop of the VM started by this attempt including observation failure; if ownership uncertain, stop further actions and reconcile read-only. No retry, blind kill, rollback, boot order change or other mutation; clean only own temporary observation files. No reuse of the V1 attempt; V2 markers use its own plan digest prefix.",
+  "config_sha256": "4c3d4bb9fde4bc8ee270e4330bc47bc754b0bda35084720c608bffa0c3e6c0e2",
+  "denied": [
+    "OS installation or EULA acceptance; disk selection/partitioning, credential input, guest network configuration or traffic tests; external network, host networking changes, other VM/CT mutation; native workloads, publication, automatic retry or rollback."
+  ],
+  "execution_enabled": false,
+  "expected_args": "-netdev hubport,id=pvetkqa117,hubid=117 -device virtio-net-pci,id=pvetkqa117nic,netdev=pvetkqa117,mac=02:00:00:00:01:17",
+  "failed_v1_attempt_sha256": "fd0265ce8b930bc18fbafd2822c235c845c2f1ac17dea86a600437546f4ce4ec",
+  "failed_v1_plan_sha256": "69a4db9ffcd5d09560ad63a206494b042f225c9a457ff4a6ec0cbdd1bde6006e",
+  "failed_v1_reconciliation_sha256": "75c70ee1cbd3f6540b6903ca232b384e1d83fea760d04a33183e806a9a7e6c65",
+  "failed_v1_result_sha256": "987253e62d09358a97696ca94970fdb8d0c2990f2c81f5eb3399bb457d16fba0",
+  "generated_argv_sha256": "63e5ca65dd08ab4c4325946c1531ecb744d735aea4467c88fd3ac3f39b51ad3f",
+  "host": "proxmox",
+  "iso_signature_result_sha256": "e5abd7b2fe3e047e314f0460af19742ad44c96e65c428243eed221a444271f58",
+  "limits": {
+    "hard_watchdog_verified": false,
+    "observation_budget_seconds": 180,
+    "outer_job_timeout_seconds": 330,
+    "post_entry_observation_budget_seconds": 120,
+    "start_timeout_seconds": 30,
+    "stop_timeout_seconds": 30
+  },
+  "live_isolation_verified": false,
+  "maximum_attempts": 1,
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "observation": [
+    "Recheck exact generated and live argv, QMP peer, process identity, HMP topology and initial/final descriptor observations, as in prior entry.",
+    "After Enter, take bounded read-only screenshots at approximately 5, 15, 30, 60, 90 and 115 seconds, within 120 seconds. If a reviewed interactive screen or error is observed, use only the runner-defined create-only stop-review marker bound to exact plan, process identity and captured frame hash; no guest input. If not observed, stop at the budget. No claim that timeout is a hard watchdog.",
+    "Check whether installer advances beyond additional hardware driver loading; record any shpchp message, NIC/hardware detection or interactive EULA display if visible. Do not assert installer readiness without visual evidence. No EULA acceptance or further navigation."
+  ],
+  "parent_observation_sha256": "2ccbcc10102d2f172db7921560ffeeb874d460bcb3715161bbbc27183878c57e",
+  "parent_plan_sha256": "8c75b35075abba5572eca44529915a7549a99d0403bdaef334a3ef53027acd93",
+  "parent_result_sha256": "ed1e52e28fef232f47d81ca860ae106d1fc405a72ffeb6a8305087e704de5a43",
+  "postconditions": [
+    "Stopped VM, same config/argv, disk/ISO attachment and observed inventory, other configs/storage unchanged; no pending changes, target runtime paths absent.",
+    "Report bootstrap, first interactive screen, driver detection and offline feasibility separately. No claim of unchanged disk contents, full isolation or native admission."
+  ],
+  "preconditions": [
+    "Exact new owner approval and unused attempt; same PVE 9.3.x/QEMU 11.1.3 host; exact stopped VM config and parent receipt/observation/signature digests; no conflicting tasks or target process.",
+    "Exact signed ISO, volume inventory, available RAM >=8 GiB, exact generated argv, no pending settings and only pinned internal NIC; boot ide2; no configuration mutation. Verify previously reviewed frame hashes against hash-checked parent receipt.",
+    "Exclusive fsynced attempt before start. Use only scoped temporary observations and clean those files.",
+    "V1 was consumed and reconciled stopped; verify exact failed attempt/result digests and local reconciliation evidence, no retry of V1.",
+    "Verify exact bytes of the archived V2 runner template against runner_template_sha256 and byte count. Re-run the archived offline AST/name-binding and eight mocked menu tests, with no runner top-level execution, before any mutation.",
+    "At dispatch verify the exact approved plan bytes and scope, exact template bytes, observation and signature evidence. Execute only the pinned template with globals pin, scope, raw, obs, sig populated from the exact approved and hash-checked bytes. No code edits or additional executable hooks; Python -I -B -u, umask 077."
+  ],
+  "publication_allowed": false,
+  "reviewed_default_frame_sha256": "45a328af16d993d588401d15159994cbbf2164058ef9ba3d0137390f236eaa7c",
+  "reviewed_terminal_selection_sha256": "4e6db088dfb148273a5ae6341dabf2e9181ea5fc42e220edb25a0bcfe4631dfc",
+  "revision": 2,
+  "risks": [
+    "Longer bounded guest bootstrap observation may probe hardware or write to disposable VM disk. Forced stop may damage guest data; host/Gateway failure may leave VM running. Cooperative deadline only; hard watchdog not qualified."
+  ],
+  "runner_live_v2_verified": false,
+  "runner_synthetic_validation_cases": 8,
+  "runner_synthetic_validation_job": "job_01M9DRMBA400JAH275XJEZCEQB",
+  "runner_template": "docs/QA_NATIVE_LAB_TERMINAL_READINESS_RUNNER_V2.py.txt",
+  "runner_template_bytes": 19239,
+  "runner_template_sha256": "7463fe7d7b97aa485d78af4764fc009084a0bf5d58d76a3fd4a58d5bc52fce91",
+  "runner_validation_source": "docs/QA_NATIVE_LAB_TERMINAL_READINESS_RUNNER_V2_TEST.py.txt",
+  "runner_validation_source_sha256": "cd3c00744df808d483d7bb9fdc8371c222124f6bb18db4ef02c6f50b039ce1ea",
+  "schema": "pve-toolkit/isolated-lab-terminal-readiness-probe-plan/2",
+  "scope": "ONE_PVETK_VM117_TERMINAL_READINESS_PROBE_V2_ONLY",
+  "vmid": 117
+}
