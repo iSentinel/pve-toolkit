@@ -1,0 +1,40 @@
+{
+  "argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "click_allowed": false,
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "credential_input_allowed": false,
+  "disk_install_allowed": false,
+  "disk_selection_allowed": false,
+  "displayed_hdsize_gb": "32.0",
+  "eula_acceptance_allowed": false,
+  "eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "execution_allowed": false,
+  "filesystem_change_allowed": false,
+  "maximum_proposed_next_clicks": 1,
+  "next_allowed": false,
+  "observed_filesystem": "ext4",
+  "observed_next_bounds": [
+    1205,
+    756,
+    1269,
+    790
+  ],
+  "parent_observation_sha256": "8d1c741bef4e178ca60b6fc3ec98494fffe48ab8c0c108023eadbb72f9f3faba",
+  "proposed_hover_pixel": [
+    1237,
+    773
+  ],
+  "publication_allowed": false,
+  "reference_frame_sha256": "d7d8234c98198525b33313d52e180d294a34f4ff5aee348baff2ea9c7a4d8c40",
+  "reference_height": 800,
+  "reference_width": 1280,
+  "require_durable_intent": true,
+  "require_fresh_frame": true,
+  "require_independent_hover_review": true,
+  "require_new_owner_approval": true,
+  "require_new_owner_eula_acceptance": true,
+  "schema": "pve-toolkit/held-graphical-regional-page-review/1",
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "target_label": "/dev/sda (32.00GiB, QEMU HARDDISK)",
+  "vmid": 117
+}

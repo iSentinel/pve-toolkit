@@ -1,0 +1,30 @@
+{
+  "actual_payload_verified": true,
+  "base_commit": "6d6687f9c7501bc5cf4ed2b0d914cca010cbe388",
+  "base_files_verified": 772,
+  "base_manifest_entries_verified": 18,
+  "files": {
+    "QA_GRAPHICAL_OPTIONS_EXECUTION_AND_REGIONAL_REVIEW_V1.md": "36b59a94d3311b25a95f5f9bc318bb02fc944583322639498c2ee8543c4fa7ac",
+    "QA_NATIVE_LAB_GRAPHICAL_DISK_OPTIONS_OBSERVATION_V1.json": "8d1c741bef4e178ca60b6fc3ec98494fffe48ab8c0c108023eadbb72f9f3faba",
+    "QA_NATIVE_LAB_GRAPHICAL_REGIONAL_PAGE_REVIEW_V1.json": "9505871e8ae8bded24915af38cdc093f54aa903a546ff996333298c7aa426457"
+  },
+  "full_regression_repeated": false,
+  "initial_import_failed": true,
+  "install_requested": false,
+  "live_exit": 0,
+  "live_job": "job_01M9E62MZM00V92SBTSTZ5QNNW",
+  "new_reference_tests_pass": 13,
+  "owner_approval_consumed": true,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9E6BNR0006H7EEN8T9WM0CE",
+  "regional_live_attempt": false,
+  "regional_runner_ready": false,
+  "related_python_pass": 52,
+  "related_subtests_pass": 51,
+  "runner_synthetic_pass": 93,
+  "runtime_code_changed": false,
+  "schema": "pve-toolkit/qa-stage-evidence/1",
+  "stage": "96B-I3 graphical Options execution and regional-page review",
+  "vm_stopped": true
+}
