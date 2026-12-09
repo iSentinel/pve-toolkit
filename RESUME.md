@@ -1,23 +1,22 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 authenticated builder dependencies
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 package graph / profile review
 
-Restored `7696c277d6229fb804ef50bb9c0f6d75013d6aba`, complete 10-file
-manifest, Git fsck and 718/718 tracked archive bytes. Existing signed ISO
-on Proxmox `/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso`, 1808074752
-bytes. Last confirmed VM117 stopped, config SHA-256
+Base `39944843172f29de8dd057a20a2f7fab7451fe64`, complete 10-file
+manifest, Git fsck, 723/723 archived tracked bytes. Existing signed ISO
+remains `/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso` on Proxmox.
+
+Additional gcc-14-base and openssl-provider-legacy DEBs authenticated;
+legacy.so static dependencies resolve. Observed required package graph
+19 inputs (18 Debian plus assistant), version constraints pass. Optional
+Recommends, provider loading and actual runtime closure not qualified.
+Last observed VM117 stopped, unchanged config SHA-256
 `db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f`.
+Held local provisional profile checked without producing an executable
+answer or credential. Related regression 61 Python / 67 subtests and
+117 JS; 21 new tests, full Python NOT_RUN. See
+`docs/QA_BUILDER_PACKAGE_GRAPH_AND_PROFILE_V1.md`.
 
-Signed Debian indices (stable, updates, security), 16 selected DEBs and
-static ELF trees from pinned package bytes verified through Gateway. 17
-unique ELF objects; assistant tree 8 and xorriso tree 12 including the
-executables. No vendor execution or system package installation. Exact
-local summary and held validator/tests added. Related regression 63
-Python / 105 subtests, 117 JS, full Python NOT_RUN.
-
-Next resource containment: read-only cgroup v2/systemd capability
-observation passed; intended transient resource/deadline smoke dispatch
-blocked before Gateway job ID, NOT_RUN. Do not retry or circumvent.
-Aggregate enforcement, dynamic dependency closure, complete isolation,
-independent hard watchdog, assistant CLI/schema, ISO output and guest
-installation HOLD. Continue permitted offline/read-only review; separately
-qualify an acceptable execution environment before any vendor run.
-See `docs/QA_AUTHENTICATED_BUILDER_DEPENDENCIES_V1.md`.
+Next: permitted offline loader/provider/helper review and acceptable
+separate execution environment. Prior aggregate resource/deadline smoke
+BLOCKED_BEFORE_JOB_ID_NOT_RUN; do not retry or circumvent. Actual limits,
+watchdog, complete isolation, vendor CLI/schema, ISO creation, credential
+transport, installation, native qualification and publication HOLD.
