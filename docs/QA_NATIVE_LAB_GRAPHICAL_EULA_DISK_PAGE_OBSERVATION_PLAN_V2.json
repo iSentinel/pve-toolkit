@@ -1,0 +1,123 @@
+{
+  "allowed_guest_input": [
+    "One Enter at exact reviewed graphical menu, one fixed absolute movement from exact reviewed EULA, no buttons during hover. Require exactly one current absolute tablet and query-commands capability.",
+    "After independently reviewed hover, exact plan/identity/frame/mouse binding, fresh equality, exclusive durable intent and fresh equality again: exactly one QMP left DOWN request and, only if it returns successfully, at least 150 ms delay and a fresh identity/config/current tablet check, one separate left UP request within 5 seconds of DOWN acknowledgement. No event replay; no UP after uncertain DOWN or drift. Explicit owner EULA acceptance mandatory."
+  ],
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv_start": [
+    "qm",
+    "start",
+    "117",
+    "--timeout",
+    "30"
+  ],
+  "argv_stop": [
+    "qm",
+    "stop",
+    "117",
+    "--timeout",
+    "30"
+  ],
+  "cleanup_policy": "One identity-checked stop of only the VM started by this attempt including failed/uncertain press or release. No further guest input on error; no release on uncertain press, no retry/rollback/blind kill. Read-only reconcile if ownership uncertain. Clean only own temporary files.",
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "cpu_attempt_sha256": "b853fa19dfcecebf22a85bf15030857e3a6c789a69374b36458569bd0ecaebf3",
+  "cpu_plan_sha256": "e38780fe9076b9a1002463aac5710a28b18f3b1b7661d8a9226243466a02cd33",
+  "cpu_result_sha256": "211968b94af4c60a92c82f01b19e2246639f0e05c98307267f6536f9d7c7f56a",
+  "denied": [
+    "Any other input, disk selection/Next, partitioning, installation, credential input, network changes, external connectivity, host or other VM changes, native measurements, publication, automatic retry or rollback."
+  ],
+  "disk_install_allowed": false,
+  "eula_bytes": 4468,
+  "eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "execution_enabled": false,
+  "expected_args": "-netdev hubport,id=pvetkqa117,hubid=117 -device virtio-net-pci,id=pvetkqa117nic,netdev=pvetkqa117,mac=02:00:00:00:01:17",
+  "expected_cpu": "host,+kvm_pv_eoi,+kvm_pv_unhalt",
+  "failed_v1_attempt_sha256": "b71dc8483716105402178cf4ca12732d5a36d3a634e871d9e41a07ab07d99d5f",
+  "failed_v1_intent_sha256": "7ad52d9b3fe1e7801b3f90266b2bd73a771a9e28bc62c54a71c959ef182f7f40",
+  "failed_v1_observation_sha256": "8ca53766d36f886f9c1122afaf49517e4571bc8777371b2d3f49cbe7d52c7591",
+  "failed_v1_plan_sha256": "495674173ef96224901650bc3658f83092e474ed498197a56a2c52fea829b36a",
+  "failed_v1_result_sha256": "ff0262633256d20b0e8ee817100e460bffba719995f200a88e8d4879e3fc8c59",
+  "generated_argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "graphical_attempt_sha256": "b4a1a6d9db001aff8ec9862db2067313f945856b44e5631e2278b5cca8399da9",
+  "graphical_observation_sha256": "456dbeba729b33b442ec364e84e07bf9260173b3c5171aa5ce61462be7cb975c",
+  "graphical_result_sha256": "3004ee92127001bbe934d07dc27182130f870a607835a92c35134073100ecbdd",
+  "guest_nested_kvm_verified": false,
+  "held_review_sha256": "169e02ead60e7176d1cdbb9110df85c0bfc7b6122627d013e65ba8dbe216b106",
+  "host": "proxmox",
+  "iso_signature_result_sha256": "e5abd7b2fe3e047e314f0460af19742ad44c96e65c428243eed221a444271f58",
+  "latest_eula_attempt_sha256": "a034f67ab97f8f50677969c1971fe6fb709b0510bb41f093a01d6f911ee361b1",
+  "latest_eula_intent_sha256": "399703294f80aa2ff6ed5421e92d600a90e49f3373360eade591dc01ae17982b",
+  "latest_eula_observation_sha256": "a9bdb265300601e4ef82e7109911953989948edecdb74e3831eb8234c75d8220",
+  "latest_eula_plan_sha256": "f2aa214e17f31eb46e1affd6aea2619571d0b19952aca43ad6b1154c022f03d5",
+  "latest_eula_result_sha256": "58c31e8b6dc330d005a8782aa0270afcf64942e79b2c83299ec09d5d1430216e",
+  "limits": {
+    "hard_watchdog_verified": false,
+    "hover_review_max_seconds": 65,
+    "observation_budget_seconds": 280,
+    "outer_job_timeout_seconds": 450,
+    "post_entry_observation_budget_seconds": 120,
+    "start_timeout_seconds": 30,
+    "stop_timeout_seconds": 30
+  },
+  "live_isolation_verified": false,
+  "maximum_attempts": 1,
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "observation": [
+    "Observe exact graphical EULA for at most 120 seconds after menu Enter. No alternative frame or pointer guess. Query current tablet, one movement to fixed absolute axes, capture hover.png; if unchanged or pointer cannot be independently visually confirmed over I agree, no click.",
+    "Wait at most 65 seconds for exact scoped independent hover review, then repeat fresh frame check before and after exclusive fsynced intent. One split click only. Capture at nominal 2, 8 and 20 seconds after acknowledged UP, then stop. Changed frame alone does not qualify disk page. Actual event delivery or guest receipt is not guaranteed."
+  ],
+  "owner_eula_acceptance_required": true,
+  "parent_observation_sha256": "2ccbcc10102d2f172db7921560ffeeb874d460bcb3715161bbbc27183878c57e",
+  "parent_plan_sha256": "8c75b35075abba5572eca44529915a7549a99d0403bdaef334a3ef53027acd93",
+  "parent_result_sha256": "ed1e52e28fef232f47d81ca860ae106d1fc405a72ffeb6a8305087e704de5a43",
+  "postconditions": [
+    "Same stopped VM, observed config/argv/ISO/volumes/other configs/storage, no pending changes or target runtime paths; retain receipts and durable intent if created, clean only own temporary files.",
+    "Independent frame verification and visual page review; no disk content, actual guest KVM, full isolation, hard watchdog, installation or native admission claim."
+  ],
+  "preconditions": [
+    "Exact new owner approval and unused attempt; same PVE 9.3.x/QEMU 11.1.3 host; exact stopped VM config and parent receipt/observation/signature digests; no conflicting tasks or target process.",
+    "Exact signed ISO, volume inventory, available RAM >=8 GiB, exact generated argv, no pending settings and only pinned internal NIC; boot ide2; no configuration mutation. Verify previously reviewed frame hashes against hash-checked parent receipt.",
+    "Exclusive fsynced attempt before start. Use only scoped temporary observations and clean those files.",
+    "Verify exact CPU configuration attempt/result and prior readiness receipt; CPU host, generated CPU argument, host VMX/nested=Y and /dev/kvm. No host configuration mutation.",
+    "Verify exact pinned runner, test, prior menu observation, signature, terminal EULA observation, graphical observation, held review and consumed V1 observation and receipts. Re-run all 52 synthetic cases. Verify actual original ISO EULA and sole writable disk. Execute exact runner only using pin, scope, raw, obs, sig, eula_obs, graph_obs, held_review, click_obs and owner_eula_sha256 globals.",
+    "Owner explicitly accepts exact EULA and risks for this one attempt; immutable plan stays execution_enabled=false, independent dispatch must verify exact approval."
+  ],
+  "previous_readiness_result_sha256": "d57bab59a24a7861b9a58e37037417a06cce4c43f404c86b6986a8f28d0b571c",
+  "proposed_hover_pixel": [
+    1230,
+    773
+  ],
+  "proposed_qmp_absolute": [
+    31512,
+    31701
+  ],
+  "publication_allowed": false,
+  "reviewed_default_frame_sha256": "45a328af16d993d588401d15159994cbbf2164058ef9ba3d0137390f236eaa7c",
+  "reviewed_graphical_eula_sha256": "2c4d3204e055c3a4727f945f8a206e287eceacbbbd2440dc6be5ff95c21ef9b5",
+  "revision": 2,
+  "risks": [
+    "Explicit EULA acceptance; frame and input not atomic; guest reaction and split-event timing not qualified. Uncertain DOWN or identity/routing/deadline drift leaves possible pressed button until stop; no UP or retry in that case. Uncertain UP also no replay. Scheduling and QMP delays mean hold duration is not a hard bound. Bootstrap may write disposable disk; forced stop may damage guest data, host/Gateway failure may leave VM running. No independent hard watchdog."
+  ],
+  "runner_synthetic_validation_cases": 52,
+  "runner_synthetic_validation_job": null,
+  "runner_template": "docs/QA_NATIVE_LAB_GRAPHICAL_EULA_DISK_PAGE_RUNNER_V2.py.txt",
+  "runner_template_bytes": 30955,
+  "runner_template_sha256": "d1a9c51f2f867158e493d7973a853dfa47cc247d1b475b5109ff8dc9c9fda18a",
+  "runner_validation_source": "docs/QA_NATIVE_LAB_GRAPHICAL_EULA_DISK_PAGE_RUNNER_V2_TEST.py.txt",
+  "runner_validation_source_sha256": "8b36bc3af9057af94b04a27b52e548ef16e2731736baec9454ececa29a165793",
+  "schema": "pve-toolkit/isolated-lab-graphical-eula-disk-page-observation-plan/2",
+  "scope": "ONE_PVETK_VM117_GRAPHICAL_EULA_SPLIT_CLICK_OBSERVATION_ONLY",
+  "split_click": {
+    "hold_seconds": 0.15,
+    "maximum_ack_to_release_request_seconds": 5,
+    "page_offsets_seconds": [
+      2,
+      8,
+      20
+    ],
+    "release_after_uncertain_press": false
+  },
+  "vmid": 117
+}

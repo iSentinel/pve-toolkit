@@ -1,0 +1,13 @@
+# Graphical EULA split-click preparation V2
+
+Base `a2f9d13e47ae6ddc934b8b80850fdcf3ebe3fc98` restored: seven manifest entries, 752 tracked archive files byte-identical, Git fsck PASS. V1 attempt is consumed; its QMP response did not establish guest acceptance. The observed page was unchanged. Coalesced HID state remains a hypothesis, not a proven root cause.
+
+## Revised contract
+
+The immutable plan `c7c642b69a2b1cf6191d68ee14d176eaa532c354d76b928e932ed04ada347394` has scope `ONE_PVETK_VM117_GRAPHICAL_EULA_SPLIT_CLICK_OBSERVATION_ONLY`. Exact runner `d1a9c51f2f867158e493d7973a853dfa47cc247d1b475b5109ff8dc9c9fda18a`. It pins the previous failed attempt/result/intent and observation, plus all earlier graphical, CPU, ISO and EULA references. No execution without a new exact owner approval accepting the EULA. The V1 plan and runner are preserved.
+
+Use one graphical menu Enter, one absolute movement and a new independent visually reviewed hover marker. Keep the exact frame and exclusive fsynced intent gates. Send one DOWN QMP request, require successful return, sleep 150 ms, check identity/config and active absolute tablet again, then send one separate UP request. The permitted release-request window is nominally 150 ms to 5 s after DOWN acknowledgement (1 ms comparison tolerance); record observed request/ack timings. This is not a hard bound on physical or guest-visible hold duration. Never replay an event. If DOWN return is uncertain or the release gate fails, do not send UP; a possibly pressed button remains until the scoped stop. If UP return is uncertain, no replay. Retain separate attempted/returned flags. No other input. Observe at nominal 2, 8 and 20 seconds after UP returns, subject to remaining deadline. A changed frame alone does not establish the disk page. No Next, disk choice, credentials or installation. On error, identity-checked stop under the approved scope only; reconcile read-only if ownership is uncertain.
+
+## Verification
+
+52 extracted synthetic cases: 8 menu, 18 pointer/intent, 23 event/replay, 3 observation scheduling. Related five-module local regression: 42 tests, 92 subtests. Historical full regression 1280 Python / 1484 subtests and 117 JS; not repeated in this docs-only checkpoint. Read-only Gateway `job_01M9E4CQDW00Q7XEVV9P4868MN` exit 0: stopped VM, pinned configuration, all V1 receipt hashes, EULA, no tasks, one 32 GiB volume, V1 temp absent. No new boot or input. Live V2, guest receipt, complete containment, independent watchdog, installation, native qualification, rights and publication remain HOLD. Previously blocked builder test was not retried.

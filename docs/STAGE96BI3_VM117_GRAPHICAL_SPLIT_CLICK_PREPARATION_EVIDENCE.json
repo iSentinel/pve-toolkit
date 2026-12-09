@@ -1,0 +1,30 @@
+{
+  "approval_pending": true,
+  "base_commit": "a2f9d13e47ae6ddc934b8b80850fdcf3ebe3fc98",
+  "base_files_verified": 752,
+  "base_manifest_entries_verified": 7,
+  "disk_page_observed": false,
+  "full_regression_repeated": false,
+  "gateway_readonly_exit": 0,
+  "gateway_readonly_job": "job_01M9E4CQDW00Q7XEVV9P4868MN",
+  "guest_eula_acceptance_verified": false,
+  "hard_watchdog_verified": false,
+  "plan_sha256": "c7c642b69a2b1cf6191d68ee14d176eaa532c354d76b928e932ed04ada347394",
+  "publication_allowed": false,
+  "related_python_subtests": 92,
+  "related_python_tests": 42,
+  "runner_sha256": "d1a9c51f2f867158e493d7973a853dfa47cc247d1b475b5109ff8dc9c9fda18a",
+  "runtime_code_changed": false,
+  "schema": "pve-toolkit/qa-graphical-eula-split-click-preparation/2",
+  "synthetic_cases": {
+    "event_replay": 23,
+    "menu": 8,
+    "page_observation": 3,
+    "pointer": 18,
+    "total": 52
+  },
+  "test_sha256": "8b36bc3af9057af94b04a27b52e548ef16e2731736baec9454ececa29a165793",
+  "v1_receipts_verified": true,
+  "v2_live_executed": false,
+  "vm_stopped": true
+}

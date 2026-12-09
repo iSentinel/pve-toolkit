@@ -1,21 +1,5 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 click delivery reconciliation
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 split-click preparation V2
 
-Base `fc9cf165750db83e45ccc889ee8bbd946af0aa08` verified: 10 manifest entries,
-750 archive bytes, Git fsck, exact approved plan/runner and 34 synthetic cases.
-Graphical EULA V1 approval consumed once. `job_01M9E3VK4K00TNRHG8080HNY3Q`
-exit 2: exact EULA, confirmed current absolute tablet and visible hover, exclusive
-intent, click QMP return, no changed page. No repeat. Independent readback
-`job_01M9E41GMT00X8ZNGZ65GWZE4S` exit 0, ten frame records, five unique,
-stopped VM, unchanged observed config/argv/ISO/volume inventory/other configs
-and storage, no target runtime paths or temporary files. Guest EULA acceptance
-and disk page not verified. No disk or credential input. Original receipts
-retained on host; local summary only.
+Base `a2f9d13e47ae6ddc934b8b80850fdcf3ebe3fc98` verified (7 manifest entries, 752 files, fsck). V1 consumed, no changed page, stopped VM and independent readback PASS. V2 offline runner and 52 extracted synthetic cases PASS; related regression 42 tests / 92 subtests. Read-only Gateway `job_01M9E4CQDW00Q7XEVV9P4868MN` exit 0, stopped VM, exact V1 receipts and EULA, no active tasks, one target volume.
 
-Next: separate offline click delivery review and new runner design. Investigate
-separate bounded press/release as hypothesis; test all failure and replay paths.
-No executable new plan or new approval yet; never reuse consumed approval.
-See `docs/QA_GRAPHICAL_EULA_CLICK_DELIVERY_REVIEW_V1.md`. Historical full local
-regression 1280 Python/1484 subtests, 117 JS; no new full regression in this
-observation-only checkpoint. No runtime changes. Prior blocked builder test not
-retried. Complete containment, independent watchdog, protected credentials,
-installation, guest KVM, native qualification, rights and publication HOLD.
+Next: new explicit owner approval for `c7c642b69a2b1cf6191d68ee14d176eaa532c354d76b928e932ed04ada347394`, scope `ONE_PVETK_VM117_GRAPHICAL_EULA_SPLIT_CLICK_OBSERVATION_ONLY`, runner `d1a9c51f2f867158e493d7973a853dfa47cc247d1b475b5109ff8dc9c9fda18a` and EULA `29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b`. Run archived V2 tests and verify exact bytes of all plan-bound evidence before dispatch; globals pin, scope, raw, obs, sig, eula_obs, graph_obs, held_review, click_obs, owner_eula_sha256. Independently review actual HOVER screenshot and use scoped marker only if pointer visibly within I agree, exactly bound to plan, identity, frame and current absolute tablet. One DOWN, only acknowledged DOWN with fresh valid gate allows one UP, no replay. See `docs/QA_GRAPHICAL_EULA_SPLIT_CLICK_PREPARATION_V2.md`. No further input. V2 not run; no acceptance or disk page proven. Historical full regression 1280 Python/1484 subtests, 117 JS not repeated; no runtime changes. Watchdog, containment, protected credentials, installation, guest KVM, native qualification, rights and publication HOLD. Prior blocked builder test not retried.
