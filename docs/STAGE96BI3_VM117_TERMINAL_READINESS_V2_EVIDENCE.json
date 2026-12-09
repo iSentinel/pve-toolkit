@@ -1,0 +1,19 @@
+{
+  "archived_offline_tests": "8/8 PASS",
+  "base_archive_files_verified": 682,
+  "base_commit": "0d9562f5e094874634feb6079e67e05b525e3d11",
+  "base_git_fsck": "PASS",
+  "base_manifest": "PASS",
+  "first_interactive_screen": "OBSERVED_WITH_KVM_WARNING",
+  "live_runner_execution": "PASS",
+  "native_measurement_allowed": false,
+  "nested_cpu_review_sha256": "ef37bca3c793ae7698c0d408c03e5f0ea751a6522562c268a47f663156ceb264",
+  "next_plan_sha256": "e38780fe9076b9a1002463aac5710a28b18f3b1b7661d8a9226243466a02cd33",
+  "observation_sha256": "e6d0c0ca322a54edf5f47fe30c7996df7d5dd590633978746779273bb0b3dd86",
+  "plan_sha256": "a9065a23b3a93163307597a49fe245fcc0ec7b89fc8a4ae42e58ae0e1f9b2b49",
+  "product_regression": "NOT_RUN",
+  "product_runtime_changed": false,
+  "publication_allowed": false,
+  "runner_template_sha256": "7463fe7d7b97aa485d78af4764fc009084a0bf5d58d76a3fd4a58d5bc52fce91",
+  "vm_stopped": true
+}

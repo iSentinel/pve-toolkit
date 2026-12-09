@@ -1,0 +1,29 @@
+{
+  "config_sha256": "4c3d4bb9fde4bc8ee270e4330bc47bc754b0bda35084720c608bffa0c3e6c0e2",
+  "current_generated_cpu": "kvm64,enforce,+kvm_pv_eoi,+kvm_pv_unhalt,+lahf_lm,+sep",
+  "date": "2026-12-09",
+  "generated_argv_sha256": "63e5ca65dd08ab4c4325946c1531ecb744d735aea4467c88fd3ac3f39b51ad3f",
+  "guest_kvm_warning": true,
+  "host": "proxmox",
+  "host_kvm_device_character": true,
+  "host_kvm_device_mode": "660",
+  "host_kvm_intel_nested": "Y",
+  "host_vendor": "GenuineIntel",
+  "host_virtualization": "VT-x",
+  "host_vmx": true,
+  "limitations": [
+    "Host VMX and nested=Y do not prove guest /dev/kvm or nested workload success.",
+    "CPU host exposes host features to this disposable guest and reduces cross-host migration compatibility.",
+    "No guest boot, EULA, installation, network, other VM or host setting changes authorized."
+  ],
+  "native_measurement_allowed": false,
+  "parent_observation_sha256": "e6d0c0ca322a54edf5f47fe30c7996df7d5dd590633978746779273bb0b3dd86",
+  "parent_result_sha256": "d57bab59a24a7861b9a58e37037417a06cce4c43f404c86b6986a8f28d0b571c",
+  "proposal": "Set only VM117 CPU model to host; do not change host KVM module or BIOS. Verify generated CPU and unchanged other argv; live nested support remains unverified.",
+  "publication_allowed": false,
+  "schema": "pve-toolkit/lab-nested-cpu-review/1",
+  "source_exit": 0,
+  "source_job": "job_01M9DS6QVB00XE4TJNEN96SCEF",
+  "status": "CONFIGURATION_DESIGN_READY_RUNTIME_HOLD",
+  "vmid": 117
+}

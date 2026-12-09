@@ -1,0 +1,43 @@
+{
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv": [
+    "qm",
+    "set",
+    "117",
+    "--cpu",
+    "host"
+  ],
+  "config_sha256": "4c3d4bb9fde4bc8ee270e4330bc47bc754b0bda35084720c608bffa0c3e6c0e2",
+  "denied": [
+    "VM start, reboot, EULA acceptance, OS installation, host KVM/BIOS changes, network changes, other VM/CT mutation, native workloads or publication."
+  ],
+  "execution_enabled": false,
+  "failure_policy": "STOP and independently reconcile read-only; no automatic retry, rollback or blind action.",
+  "generated_argv_sha256": "63e5ca65dd08ab4c4325946c1531ecb744d735aea4467c88fd3ac3f39b51ad3f",
+  "host": "proxmox",
+  "iso_signature_result_sha256": "e5abd7b2fe3e047e314f0460af19742ad44c96e65c428243eed221a444271f58",
+  "maximum_attempts": 1,
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "parent_observation_sha256": "e6d0c0ca322a54edf5f47fe30c7996df7d5dd590633978746779273bb0b3dd86",
+  "parent_plan_sha256": "a9065a23b3a93163307597a49fe245fcc0ec7b89fc8a4ae42e58ae0e1f9b2b49",
+  "parent_result_sha256": "d57bab59a24a7861b9a58e37037417a06cce4c43f404c86b6986a8f28d0b571c",
+  "postconditions": [
+    "Only explicit CPU property host added (API digest excluded); stopped VM, same disk, ISO, internal NIC and ide2 boot; no pending changes. Generated CPU argument host; compare all remaining argv with pre-state, reject any other drift.",
+    "Other observed VM/CT configs, volume inventory, storage config and ISO unchanged; no target runtime paths. Record exact result and independent readback. No live nested qualification."
+  ],
+  "preconditions": [
+    "Exact approval, plan digest, parent receipt, observation, review and signature evidence; unused attempt. Host proxmox PVE 9.3.x and QEMU 11.1.3, Intel VMX, kvm_intel nested=Y, /dev/kvm character device. No host settings changed.",
+    "VM117 stopped, exact configuration and generated argv, current kvm64 CPU argument, no explicit CPU property, no pending changes or target processes/sockets/taps, no conflicting tasks. Same signed ISO, target 32 GiB disk, exact internal NIC.",
+    "Record exclusive fsynced attempt before mutation, observe other configs/volume inventory/storage config and ISO."
+  ],
+  "publication_allowed": false,
+  "review_sha256": "ef37bca3c793ae7698c0d408c03e5f0ea751a6522562c268a47f663156ceb264",
+  "risks": [
+    "CPU host exposes more host CPU features to guest at a later separately approved boot and may reduce migration compatibility. Guest KVM support remains unproven."
+  ],
+  "schema": "pve-toolkit/isolated-lab-nested-cpu-plan/1",
+  "scope": "ONE_PVETK_VM117_HOST_CPU_CONFIGURATION_ONLY",
+  "vmid": 117
+}
