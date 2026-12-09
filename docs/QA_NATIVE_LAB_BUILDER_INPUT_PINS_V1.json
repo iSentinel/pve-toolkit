@@ -1,0 +1,16 @@
+{
+  "archive_sha256": "e86c934f253870ad497981cca31ef9be78712ccc654d1bc8bc45e4b2eba9f902",
+  "fingerprint": "24B30F06ECC1836A4E5EFECBA7BCD1420BFE778E",
+  "index_sha256": "b8941ffe3d971d4a75555fe910c01c472855370056330d1b2a712c9a14f3c3fb",
+  "inrelease_sha256": "13f6c8b9172669edffd1b1975ba40ff612cd864c78ac779b3dfbbd8381152ff2",
+  "package": {
+    "Architecture": "amd64",
+    "Depends": "libc6 (>= 2.39), libcrypt1 (>= 1:4.1.0), libgcc-s1 (>= 4.2), libssl3t64 (>= 3.0.0), libzstd1 (>= 1.5.5)",
+    "Filename": "dists/trixie/pve-no-subscription/binary-amd64/proxmox-auto-install-assistant_9.2.14_amd64.deb",
+    "Package": "proxmox-auto-install-assistant",
+    "SHA256": "a91754a17d10b41d07ff6bcc067fd4a3122f91bf8dcea3e74161eba73b638488",
+    "Size": "1100700",
+    "Version": "9.2.14"
+  },
+  "release_sha256": "077fc6cab17b18180663eacac55abf86030802ff53cd70963de36fa7dd3b6cee"
+}
