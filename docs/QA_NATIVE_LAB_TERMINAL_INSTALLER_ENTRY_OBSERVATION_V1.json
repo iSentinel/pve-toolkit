@@ -1,0 +1,123 @@
+{
+  "approval_consumed": true,
+  "attempt_sha256": "a0d3049328e57c8e1fa5d74be3aa9b6f8b894400a2cd54daeafa1c761ad82184",
+  "attempts": 1,
+  "date": "2026-12-09",
+  "disk_contents_unchanged_claimed": false,
+  "down_attempted": true,
+  "enter_attempted": true,
+  "entry_exit": 0,
+  "entry_job": "job_01M9DR23GB0047A7Q3AT9MVEFK",
+  "eula_accepted": false,
+  "hard_watchdog_verified": false,
+  "hardware_detection_complete": false,
+  "host": "proxmox",
+  "independent_readback_exit": 0,
+  "independent_readback_job": "job_01M9DR4S8X00MWJS99BXWN4BTJ",
+  "installation_requested": false,
+  "installer_bootstrap_observed": true,
+  "interactive_installer_ready": false,
+  "limitations": [
+    "Three post-entry screenshots were taken at short intervals; the first interactive screen was not observed. The missing shpchp module message was followed by continued boot, not an established installer failure.",
+    "No EULA acceptance, disk selection, network setup, installation confirmation or guest connectivity probe.",
+    "No complete network isolation or disk-content integrity proof. No independent hard watchdog."
+  ],
+  "live_isolation_verified": false,
+  "native_measurement_allowed": false,
+  "observations": {
+    "default_menu": {
+      "bytes": 66186,
+      "exact_prior_visually_reviewed_match": true,
+      "height": 768,
+      "sha256": "45a328af16d993d588401d15159994cbbf2164058ef9ba3d0137390f236eaa7c",
+      "width": 1024
+    },
+    "final_fd_count": 39,
+    "frame_readback_hashes_verified": true,
+    "generated_argv_sha256": "63e5ca65dd08ab4c4325946c1531ecb744d735aea4467c88fd3ac3f39b51ad3f",
+    "hmp_info_network": "hub 117\r\n \\ pvetkqa117: pvetkqa117nic: index=0,type=nic,model=virtio-net-pci,macaddr=02:00:00:00:01:17\r\n",
+    "initial_and_final_inet_sockets": [],
+    "initial_and_final_packet_sockets": [],
+    "initial_and_final_socket_count": 5,
+    "initial_and_final_target_taps": [],
+    "initial_and_final_tun_fds": [],
+    "initial_fd_count": 28,
+    "live_argv_sha256": "63e5ca65dd08ab4c4325946c1531ecb744d735aea4467c88fd3ac3f39b51ad3f",
+    "post_entry_frames": [
+      {
+        "bytes": 19557,
+        "height": 768,
+        "sha256": "c8a70e14bd080981761708fd71611f15e754b5e355377d865b2a45cf3d699c73",
+        "visual_review": "Loading Proxmox VE TUI Installer; Loading initial ramdisk.",
+        "width": 1024
+      },
+      {
+        "bytes": 1476,
+        "height": 600,
+        "sha256": "0e78e1e00e1b64efefcadff280b26c47573f6b85aa1a36b6d7773abfbc2088f9",
+        "visual_review": "Black transition frame.",
+        "width": 800
+      },
+      {
+        "bytes": 11664,
+        "height": 600,
+        "sha256": "07ac5a43c7c32eeb020de5afe086b7d26d89885d9349631bc7ecccb57a574950",
+        "visual_review": "Welcome to Proxmox VE 9.3 (ISO 1) installer; initial setup; proxtui boot command line; loading virtio_net and virtio_scsi drivers; modprobe: FATAL: Module shpchp not found in directory /lib/modules/7.0.14-30-pve; found Proxmox VE ISO; preparing installer mount points; switching root from initrd to actual installation system; Starting Proxmox installation; Installing additional hardware drivers. No interactive installer screen visible.",
+        "width": 800
+      }
+    ],
+    "process_identity": {
+      "boot_id": "7ce0bfa9-4db1-4895-bc08-e038c3e70205",
+      "exe_device": 64513,
+      "exe_inode": 3028645,
+      "pid": 1539469,
+      "start_ticks": 120227964
+    },
+    "qmp_final": {
+      "running": true,
+      "status": "running"
+    },
+    "qmp_initial": {
+      "running": true,
+      "status": "running"
+    },
+    "selected_menu": {
+      "bytes": 66185,
+      "fresh_frame_sha256": "4e6db088dfb148273a5ae6341dabf2e9181ea5fc42e220edb25a0bcfe4631dfc",
+      "height": 768,
+      "sha256": "4e6db088dfb148273a5ae6341dabf2e9181ea5fc42e220edb25a0bcfe4631dfc",
+      "visual_review": "Install Proxmox VE (Terminal UI) highlighted; graphical, serial console and advanced options not highlighted.",
+      "width": 1024
+    },
+    "selection_confirmation": "Separate Gateway permit bound to the exact selected frame hash and process identity; fresh frame matched before the one Enter."
+  },
+  "offline_installation_verified": false,
+  "original_receipt_local_copy": false,
+  "plan_sha256": "8c75b35075abba5572eca44529915a7549a99d0403bdaef334a3ef53027acd93",
+  "postconditions": {
+    "all_observed_volumes_unchanged": true,
+    "config_sha256": "4c3d4bb9fde4bc8ee270e4330bc47bc754b0bda35084720c608bffa0c3e6c0e2",
+    "generated_argv_unchanged": true,
+    "media_unchanged": true,
+    "pending_changes": false,
+    "storage_config_unchanged": true,
+    "target_runtime_paths_absent": true,
+    "unrelated_configs_unchanged": true,
+    "vm_status": "stopped"
+  },
+  "preflight_job": "job_01M9DQZ2V500TMSZXV69RJ0HVY",
+  "publication_allowed": false,
+  "record_kind": "Local summary of actual Gateway output and visually inspected hash-checked frames; not original remote receipt bytes.",
+  "remote_receipt_path": "/var/lib/vz/pve-toolkit-qa-admission/vm117-8c75b350.result.json",
+  "remote_receipt_sha256": "ed1e52e28fef232f47d81ca860ae106d1fc405a72ffeb6a8305087e704de5a43",
+  "schema": "pve-toolkit/lab-terminal-entry-observation/1",
+  "scope": "ONE_PVETK_VM117_TERMINAL_INSTALLER_ENTRY_ONLY",
+  "start_returned": true,
+  "status": "TERMINAL_BOOTSTRAP_OBSERVED_STOPPED_HELD",
+  "stop_attempted": true,
+  "stop_verified": true,
+  "temporary_cleanup": true,
+  "visual_permit_exit": 0,
+  "visual_permit_job": "job_01M9DR3AF700XM7SWTXHY9AH19",
+  "vmid": 117
+}

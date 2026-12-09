@@ -1,0 +1,24 @@
+{
+  "base_commit": "afe30d1f0ddb335340061c56976868b19f17973b",
+  "base_git_fsck": true,
+  "base_manifest_verified": true,
+  "base_tracked_file_bytes_verified": 674,
+  "entry_job_exit": 0,
+  "entry_observation_sha256": "2ccbcc10102d2f172db7921560ffeeb874d460bcb3715161bbbc27183878c57e",
+  "historical_regression": {
+    "javascript": 117,
+    "python": 1201,
+    "subtests": 1397
+  },
+  "independent_readback_exit": 0,
+  "installer_readiness": "HOLD",
+  "interactive_screen_observed": false,
+  "native_qualification": "HOLD",
+  "new_regression": "NOT_RUN",
+  "next_plan_sha256": "69a4db9ffcd5d09560ad63a206494b042f225c9a457ff4a6ec0cbdd1bde6006e",
+  "publication_allowed": false,
+  "remote_receipt_sha256": "ed1e52e28fef232f47d81ca860ae106d1fc405a72ffeb6a8305087e704de5a43",
+  "schema": "pve-toolkit/stage96bi3-terminal-entry-evidence/1",
+  "source_runtime_changed": false,
+  "terminal_bootstrap_observed": true
+}
