@@ -1,0 +1,32 @@
+{
+  "approval_consumed": true,
+  "base_commit": "a78081600f7209f6f0cadce4e014b2b2f79f2987",
+  "base_files_verified": 706,
+  "builder_qualified": false,
+  "clear_page_for_input": false,
+  "credential_created": false,
+  "date": "2026-12-09",
+  "derived_iso_created": false,
+  "files_sha256": {
+    "docs/QA_NATIVE_LAB_EULA_DISK_PAGE_OBSERVATION_V1.json": "a9bdb265300601e4ef82e7109911953989948edecdb74e3831eb8234c75d8220",
+    "docs/QA_NATIVE_LAB_UNATTENDED_INSTALL_REVIEW_V1.json": "870196db9fe5bf1b05edf7568af210d22a2fa94b24b3829086c14ff14420e634",
+    "docs/QA_UNATTENDED_INSTALL_FEASIBILITY_V1.md": "5515d2c4298d501ed63081ec7508a792b9aeb679e9f65ca3dead4fad989090e1"
+  },
+  "frame_hashes_verified": 10,
+  "installation_requested": false,
+  "live_exit": 0,
+  "live_job": "job_01M9DVYPZZ00C71G16B4AAD0DM",
+  "native_verified": false,
+  "new_full_python_regression": "NOT_RUN",
+  "new_js_regression": "NOT_RUN",
+  "observed_disk_page": true,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9DW3M46004H477EHTWBG9Y2",
+  "runner_synthetic_cases": 17,
+  "runner_synthetic_pass": 17,
+  "runtime_changed": false,
+  "schema": "pve-toolkit/qa-eula-page-execution-evidence/1",
+  "unique_frames": 6,
+  "vm_status": "stopped"
+}
