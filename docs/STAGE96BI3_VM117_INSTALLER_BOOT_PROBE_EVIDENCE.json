@@ -1,0 +1,31 @@
+{
+  "base_archive_byte_match": true,
+  "base_commit": "f5321f80364c7b6abbe1d219d29f2a81353c216c",
+  "base_files_verified": 671,
+  "base_git_fsck_pass": true,
+  "base_hash_manifest_verified": true,
+  "boot_menu": "PASS",
+  "full_isolation": "HOLD",
+  "historical_regression": {
+    "javascript_tests": 117,
+    "python_subtests": 1397,
+    "python_tests": 1201
+  },
+  "installer_runtime": "NOT_RUN",
+  "native_execution": "HOLD",
+  "new_regression": "NOT_RUN",
+  "next_plan_sha256": "8c75b35075abba5572eca44529915a7549a99d0403bdaef334a3ef53027acd93",
+  "next_plan_status": "PENDING_OWNER_APPROVAL",
+  "observation_sha256": "10244740f75f77f011ce9cb80d7bf8b7dc08a9dc3d8e03cbaaba7b8190227511",
+  "observed_internal_topology": "PASS_OBSERVATION_ONLY",
+  "one_start_stop": "PASS",
+  "original_remote_receipt_sha256": "2e55993e2acbfd1e33563b84af02ffd5e4ef86728726b2833cd6f5a7bdc21ee3",
+  "probe_exit": 0,
+  "probe_job": "job_01M9DQJ3CA001MZ9AYW38GTXQS",
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9DQMFFT004Y1FVX9F8YV3ZE",
+  "runtime_source_changed": false,
+  "schema": "pve-toolkit/stage-evidence/1",
+  "stage": "96B-I3 VM117 installer boot probe"
+}
