@@ -1,0 +1,62 @@
+{
+  "all_volumes_unchanged": true,
+  "attempt": 1,
+  "attempt_sha256": "37186dfe903f6957a81220fc83fad52ef77631465e5fd46b6eb2c0f9d26cb36c",
+  "config": {
+    "args": "-netdev hubport,id=pvetkqa117,hubid=117 -device virtio-net-pci,id=pvetkqa117nic,netdev=pvetkqa117,mac=02:00:00:00:01:17",
+    "balloon": 0,
+    "boot": "order=scsi0",
+    "cores": 2,
+    "digest": "d2938597fe5297e3d3ac8e912c72fd6768f5f3b5",
+    "ide2": "local:iso/proxmox-ve_9.3-1.iso,media=cdrom,size=1765698K",
+    "memory": "4096",
+    "meta": "creation-qemu=11.1.3,ctime=1796480910,rtime=1796480910541,uid=tw7yj3gmhursrylbj4pb",
+    "name": "pve-toolkit-qa",
+    "onboot": 0,
+    "ostype": "l26",
+    "protection": 1,
+    "scsi0": "local-lvm:vm-117-disk-0,size=32G",
+    "scsihw": "virtio-scsi-single",
+    "serial0": "socket",
+    "smbios1": "uuid=3e35fd31-87b8-46ff-a940-6a80f4bf6960",
+    "sockets": 1,
+    "vmgenid": "92a68333-bfbd-4d9f-88d3-e17b06f5d37c"
+  },
+  "config_sha256": "e7680ce0f8f1fcc08e314712dca7bf626fea04c57bf99338931191eef5cb442f",
+  "generated_argv_sha256": "90a2a70e82cbb322c7e4080612240cd0e7157e8efddd2abc5d5dc3e46adece47",
+  "generated_network_options": [
+    [
+      "-netdev",
+      "hubport,id=pvetkqa117,hubid=117"
+    ],
+    [
+      "-device",
+      "virtio-net-pci,id=pvetkqa117nic,netdev=pvetkqa117,mac=02:00:00:00:01:17"
+    ]
+  ],
+  "live_isolation_verified": false,
+  "media": {
+    "bytes": 1808074752,
+    "ctime_ns": 1795881949133579776,
+    "device": 64513,
+    "inode": 1729695,
+    "mtime_ns": 1795613230000000000,
+    "sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36"
+  },
+  "native_measurement_allowed": false,
+  "nodefaults": true,
+  "non_network_argv_unchanged": true,
+  "other_config_unchanged": true,
+  "pending_changes": false,
+  "plan_sha256": "a26b734298e31be6e0fb331fb5bd42f980d7f1a00c97f7dd0bbb856774689b22",
+  "previous_config_sha256": "6469d5e7cbd5f9962b4078989a3a814b896b89ee67f9c9b2a719ab730170e0f4",
+  "publication_allowed": false,
+  "schema": "pve-toolkit/lab-isolated-nic-result/1",
+  "scope": "ONE_PVETK_VM117_INTERNAL_NIC_CONFIGURATION_ONLY",
+  "status": "PASS",
+  "storage_config_unchanged": true,
+  "unrelated_configs_unchanged": true,
+  "utc": "2026-12-09T15:28:46.366299+00:00",
+  "vm_status": "stopped",
+  "vmid": 117
+}

@@ -1,0 +1,32 @@
+{
+  "active_tasks": [],
+  "config_sha256": "e7680ce0f8f1fcc08e314712dca7bf626fea04c57bf99338931191eef5cb442f",
+  "date": "2026-12-09",
+  "host": "proxmox",
+  "limits": [
+    "No live QEMU process or guest observation yet.",
+    "HMP topology is not proof of complete absence of host networking or guest packet isolation.",
+    "Booting signed installer executes code; possible guest disk writes, and force stop may damage disposable VM data.",
+    "Cooperative command limits and identity-checked cleanup do not guarantee an independent hard watchdog if the host or SSH process fails."
+  ],
+  "mem_available_kib": 21552876,
+  "native_measurement_allowed": false,
+  "observations": {
+    "hmp_cmd_available": true,
+    "qmp_socket": "/var/run/qemu-server/117.qmp",
+    "serial_unix_socket": true,
+    "start_timeout_option": true,
+    "stop_timeout_option": true,
+    "stopped": true,
+    "vnc_unix_socket": true
+  },
+  "parent_result_sha256": "3035bbdcdbb1f23150e33f35e74601f02eaffe87c5adda0b869db0ee1df05349",
+  "publication_allowed": false,
+  "schema": "pve-toolkit/lab-installer-probe-review/1",
+  "source_jobs": [
+    "job_01M9DPTPFB005WBJCN9BCNZZ6Q",
+    "job_01M9DPVMC900N3Q9ARKJT6NHK2"
+  ],
+  "status": "DESIGN_READY_RUNTIME_HOLD",
+  "vmid": 117
+}
