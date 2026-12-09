@@ -1,0 +1,32 @@
+{
+  "approval_consumed": true,
+  "base_commit": "ec98598f29a979ef82dc488c09ddffc0e2e79e01",
+  "base_files_verified": 757,
+  "base_manifest_entries_verified": 12,
+  "disk_install_requested": false,
+  "disk_page_observed": true,
+  "evidence_sha256": {
+    "QA_GRAPHICAL_DISK_OPTIONS_REVIEW_V1.md": "9812829d69a74e337615da9cf5111eb0a43f738f092c78fcd6ff366a54e7af8a",
+    "QA_NATIVE_LAB_GRAPHICAL_DISK_OPTIONS_REVIEW_V1.json": "e52e6a34812f65ac91cecb8db1583040ff2d5b11029eddad1c3116685a70cdc7",
+    "QA_NATIVE_LAB_GRAPHICAL_SPLIT_CLICK_OBSERVATION_V2.json": "0a26aeaf6e45d0749b17509450e5d9fe17f1ef3695853f8b510e920e988a31fe"
+  },
+  "frame_records_verified": 10,
+  "full_regression_repeated": false,
+  "hover_exit": 0,
+  "hover_job": "job_01M9E4WM9100PG0YWQ0BF9HTEK",
+  "initial_import_error_corrected": true,
+  "live_exit": 0,
+  "live_job": "job_01M9E4S35E004TRDZXGSKX364F",
+  "options_review_tests": 12,
+  "options_runner_ready": false,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9E4Z7QP0093ZT1R7K3T93DE",
+  "related_subtests_passed": 21,
+  "related_tests_passed": 24,
+  "runner_synthetic_tests_passed": 52,
+  "runtime_code_changed": false,
+  "schema": "pve-toolkit/qa-graphical-split-click-execution/2",
+  "unique_frames": 6,
+  "vm_stopped": true
+}
