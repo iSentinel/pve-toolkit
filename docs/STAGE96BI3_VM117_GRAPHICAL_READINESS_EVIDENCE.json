@@ -1,0 +1,26 @@
+{
+  "all_gateway_exits": 0,
+  "base_commit": "d423c9fe03cc02d6c62d1bbfe2b61a4a01ae0237",
+  "base_files_verified": 738,
+  "base_manifest_verified": 14,
+  "early_stop_job": "job_01M9E216DQ0020SZV7X4VQSG0B",
+  "files": {
+    "QA_GRAPHICAL_EULA_INTERACTION_REVIEW_V1.md": "5270a1f420e23764db8b4394a6928852fb4e3afefefc027c2518a178eb75e34e",
+    "QA_NATIVE_LAB_GRAPHICAL_EULA_INTERACTION_REVIEW_V1.json": "169e02ead60e7176d1cdbb9110df85c0bfc7b6122627d013e65ba8dbe216b106",
+    "QA_NATIVE_LAB_GRAPHICAL_READINESS_OBSERVATION_V1.json": "456dbeba729b33b442ec364e84e07bf9260173b3c5171aa5ce61462be7cb975c"
+  },
+  "frame_hashes_verified": 5,
+  "full_python": "NOT_RUN",
+  "graphical_disk_page_observed": false,
+  "graphical_job": "job_01M9E1XHYF00W8YKE36S7PB8TD",
+  "javascript": "NOT_RUN",
+  "new_tests_pass": 12,
+  "next_executable_plan_prepared": false,
+  "product_runtime_changed": false,
+  "publication_allowed": false,
+  "readback_job": "job_01M9E22QC200NQ3P258725C5BV",
+  "related_python_tests_pass": 44,
+  "runner_mock_cases_pass": 8,
+  "schema": "pve-toolkit/stage96bi3-graphical-readiness-evidence/1",
+  "vm_status": "stopped"
+}

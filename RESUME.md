@@ -1,25 +1,22 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 helper review / graphical draft
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 graphical readiness
 
-Base `6795eb33b9741a9a97d73c0e0dc872841e482a8f`, complete previous 10-file
-manifest, Git fsck, 730/730 tracked archive bytes. Static helper/marker and
-import observations via Gateway `job_01M9E1B2FC0096R6J2FV5XXRMV` and
-`job_01M9E1DTPP007JKC0AWBDJV813`, both exit 0 and cleanup. VM117 last
-observed stopped, config pin unchanged
-`db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f`.
-Original signed ISO remains on Proxmox. New held helper validator 11 tests;
-related regression 67 Python/75 subtests and 117 JS PASS. Full Python NOT_RUN.
+Base `d423c9fe03cc02d6c62d1bbfe2b61a4a01ae0237`, 14/14 manifest and
+738/738 archived tracked bytes. Graphical Readiness Probe V1 exact owner
+approval consumed (one attempt). `job_01M9E1XHYF00W8YKE36S7PB8TD`, early
+stop `job_01M9E216DQ0020SZV7X4VQSG0B`, independent readback
+`job_01M9E22QC200NQ3P258725C5BV`, all exit 0. Clear graphical EULA at
+60.11 s without visible KVM warning, stopped VM, five frame hashes verified.
+No EULA acceptance, mouse, disk or credential input. Original receipt
+SHA-256 `3004ee92127001bbe934d07dc27182130f870a607835a92c35134073100ecbdd`.
+Config pin `db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f`.
 
-Next: independent original-ISO Graphical Readiness Probe Plan V1, exact
-SHA-256 `e8a946be3ef18430bee3530a700bc8a8de6d7d1d785fc77b870e8f8b0668d9e6`,
-scope `ONE_PVETK_VM117_GRAPHICAL_READINESS_PROBE_ONLY`. Runner
-`318018a89ceb3969a4dc030c9091ca4391cda9ee98db05feddb1a1ff27b3b50d`,
-8 mocked gate tests PASS, execution NOT_RUN. Verify exact plan and all
-pinned evidence and runner/test bytes before separate explicit owner
-approval dispatch. One Enter on reviewed Graphical menu only, no EULA
-or installation, no additional input. See ROADMAP and engineering rules.
-
-Prior builder aggregate resource/deadline dispatch remains
-BLOCKED_BEFORE_JOB_ID_NOT_RUN. No retry or circumvention. Actual
-provider/helper loading, resource containment, independent hard watchdog,
-assistant compatibility, credential transport, installation, native
-qualification, rights and publication HOLD. Product runtime unchanged.
+Next: integrated graphical EULA-to-disk-page observation runner and exact
+new owner approval including EULA terms. Held interaction review drafted,
+12 new tests; related 44 Python tests and pinned menu 8/8 PASS. USB tablet
+present but actual pointer routing/coordinates unverified. No executable
+next plan yet. See ROADMAP, `docs/QA_GRAPHICAL_EULA_INTERACTION_REVIEW_V1.md`
+and engineering rules. Do not send any further guest input under the
+consumed approval. Full Python and new JS NOT_RUN. Builder aggregate test
+remains blocked without retry or circumvention. Full containment, hard
+watchdog, guest KVM, installation, native qualification, rights and
+publication HOLD. Product runtime unchanged.

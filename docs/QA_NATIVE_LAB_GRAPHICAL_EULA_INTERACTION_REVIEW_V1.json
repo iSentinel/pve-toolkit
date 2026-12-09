@@ -1,0 +1,36 @@
+{
+  "argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "click_allowed": false,
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "credential_input_allowed": false,
+  "disk_install_allowed": false,
+  "eula_acceptance_allowed": false,
+  "eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "execution_allowed": false,
+  "maximum_proposed_click_actions": 1,
+  "maximum_proposed_hover_actions": 1,
+  "observed_button_bounds": [
+    1191,
+    756,
+    1269,
+    790
+  ],
+  "parent_observation_sha256": "456dbeba729b33b442ec364e84e07bf9260173b3c5171aa5ce61462be7cb975c",
+  "proposed_hover_pixel": [
+    1230,
+    773
+  ],
+  "publication_allowed": false,
+  "reference_frame_sha256": "2c4d3204e055c3a4727f945f8a206e287eceacbbbd2440dc6be5ff95c21ef9b5",
+  "reference_height": 800,
+  "reference_width": 1280,
+  "require_current_absolute_mouse": true,
+  "require_durable_intent": true,
+  "require_exact_initial_frame": true,
+  "require_fresh_hover_frame": true,
+  "require_independent_hover_visual_review": true,
+  "require_new_owner_eula_acceptance": true,
+  "schema": "pve-toolkit/held-graphical-eula-interaction-review/1",
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "vmid": 117
+}
