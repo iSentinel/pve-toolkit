@@ -1,0 +1,20 @@
+{
+  "base_commit": "8edd0fd2f75ce7d1569880133e22f9bd3990f8f6",
+  "base_files_verified": 783,
+  "base_manifest_entries_verified": 13,
+  "full_regression_rerun": false,
+  "installation_allowed": false,
+  "live_exit": 0,
+  "live_job": "job_01M9E76SQ900DDDRCZ5QRMSD0Y",
+  "new_tests": 12,
+  "observation_sha256": "aba7c2d3fbdeb7948bfb6ef232109f067e8b8e6f89d5b8bf68bd83854477124a",
+  "profile_review_sha256": "04638d6c7f4de6b2aa12c319186b72be84584f886e5b2c16963faa19f0638118",
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9E7EE5Z00ABC7P1EA524KPH",
+  "related_python_subtests": 84,
+  "related_python_tests": 62,
+  "runner_synthetic_tests_passed": 104,
+  "runtime_code_changed": false,
+  "schema": "pve-toolkit/stage96bi3-regional-execution-profile-review-evidence/1"
+}

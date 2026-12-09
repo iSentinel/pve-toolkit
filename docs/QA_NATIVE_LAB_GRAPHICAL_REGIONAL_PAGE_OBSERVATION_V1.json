@@ -1,0 +1,147 @@
+{
+  "approval_consumed": true,
+  "argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "attempt_sha256": "1451a53c2861dfaff3e7339c56d939a77d5e2a27cf2e527046b410108228f4c8",
+  "attempts": 1,
+  "base_commit": "8edd0fd2f75ce7d1569880133e22f9bd3990f8f6",
+  "base_files_verified": 783,
+  "base_manifest_entries_verified": 13,
+  "click_timing": {
+    "press_ack_to_release_request_seconds": 0.154103,
+    "press_request_to_ack_seconds": 0.003339,
+    "release_request_to_ack_seconds": 0.003706
+  },
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "country_focused": true,
+  "credential_input_requested": false,
+  "disk_contents_unchanged_claimed": false,
+  "disk_install_requested": false,
+  "errors": [],
+  "eula_exact_elapsed_seconds": 45.85,
+  "eula_hover_review_exit": 0,
+  "eula_hover_review_job": "job_01M9E7AC8Y00PQN8E0S832JKA4",
+  "eula_intent_sha256": "0b9a17f37881dfae32b2444d751665911e76e66df8d3221ece83cae3503654d9",
+  "eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "exit_code": 0,
+  "filesystem_change_requested": false,
+  "frame_records_verified": 14,
+  "guest_nested_kvm_verified": false,
+  "hard_watchdog_verified": false,
+  "host": "proxmox",
+  "job": "job_01M9E76SQ900DDDRCZ5QRMSD0Y",
+  "live_isolation_verified": false,
+  "next_requested": true,
+  "observed_country_bounds": [
+    586,
+    613,
+    854,
+    647
+  ],
+  "observed_keyboard_bounds": [
+    586,
+    701,
+    854,
+    735
+  ],
+  "observed_next_bounds": [
+    1205,
+    756,
+    1269,
+    790
+  ],
+  "observed_timezone_bounds": [
+    586,
+    657,
+    854,
+    691
+  ],
+  "observed_values": {
+    "country": "",
+    "keyboard": "U.S. English",
+    "timezone": "Europe/Vienna"
+  },
+  "options_opened": false,
+  "original_receipt_local": false,
+  "page_frames": [
+    {
+      "bytes": 138858,
+      "elapsed_after_release_seconds": 2.085,
+      "height": 800,
+      "sha256": "d7d8234c98198525b33313d52e180d294a34f4ff5aee348baff2ea9c7a4d8c40",
+      "width": 1280
+    },
+    {
+      "bytes": 138858,
+      "elapsed_after_release_seconds": 8.131,
+      "height": 800,
+      "sha256": "d7d8234c98198525b33313d52e180d294a34f4ff5aee348baff2ea9c7a4d8c40",
+      "width": 1280
+    },
+    {
+      "bytes": 138858,
+      "elapsed_after_release_seconds": 20.098,
+      "height": 800,
+      "sha256": "d7d8234c98198525b33313d52e180d294a34f4ff5aee348baff2ea9c7a4d8c40",
+      "width": 1280
+    }
+  ],
+  "plan_sha256": "23b586afd8baeb695779a1776ee87e6bfd0bb5b0e670e60a9f8e66bfa6ba3d35",
+  "postconditions_verified": true,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9E7EE5Z00ABC7P1EA524KPH",
+  "regional_click_timing": {
+    "press_ack_to_release_request_seconds": 0.153638,
+    "press_request_to_ack_seconds": 0.00343,
+    "release_request_to_ack_seconds": 0.003414
+  },
+  "regional_edits_requested": false,
+  "regional_hover_frame_sha256": "ed689fc6d5f387a84c5e81c2fb97f66cfde58c2a2d562c43f490b7a8de0b2302",
+  "regional_hover_review_exit": 0,
+  "regional_hover_review_job": "job_01M9E7C4F700TFB5KSJQ7NHJWJ",
+  "regional_intent_sha256": "adcb2679122a71eca9c1a447f0dfd4ccc3d50f929ea64031b3da444b2d87ea7b",
+  "regional_page_clear": true,
+  "regional_page_frames": [
+    {
+      "bytes": 131636,
+      "elapsed_after_release_seconds": 2.087,
+      "height": 800,
+      "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+      "width": 1280
+    },
+    {
+      "bytes": 131636,
+      "elapsed_after_release_seconds": 8.086,
+      "height": 800,
+      "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+      "width": 1280
+    },
+    {
+      "bytes": 131636,
+      "elapsed_after_release_seconds": 20.095,
+      "height": 800,
+      "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+      "width": 1280
+    }
+  ],
+  "regional_page_observed": true,
+  "regional_page_title": "Location and Time Zone selection",
+  "remote_result": "/var/lib/vz/pve-toolkit-qa-admission/vm117-23b586af.result.json",
+  "result_sha256": "78ad53a353ed394990502ac79130ccf1b2831378a73aaf1affd3104e0992b1ad",
+  "runner_sha256": "c55967cf9f89c0233e061265589dac00317ad1f1e6601b630fc24c8acda752a7",
+  "runtime_code_changed": false,
+  "schema": "pve-toolkit/lab-graphical-regional-page-observation/1",
+  "status": "GRAPHICAL_REGIONAL_PAGE_OBSERVED_HELD",
+  "stop_verified": true,
+  "synthetic_tests_passed": 104,
+  "temporary_cleanup": true,
+  "transport_bytes": 39729,
+  "transport_inputs_verified": 13,
+  "transport_plain_bytes": 113548,
+  "transport_sha256": "7d5d896f021aee0feb63081e61ade7a11874558b259982e263642f3e4662fe5c",
+  "transport_verified": true,
+  "unique_frame_hashes": 8,
+  "visual_review_method": "assistant visual inspection of three returned PNG frames; independent receipt verification",
+  "vm_status": "stopped",
+  "vmid": 117
+}

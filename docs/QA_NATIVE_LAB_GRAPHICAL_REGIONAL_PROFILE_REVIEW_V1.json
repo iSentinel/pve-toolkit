@@ -1,0 +1,57 @@
+{
+  "argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "autocomplete_behavior_verified": false,
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "country_input_allowed": false,
+  "credential_input_allowed": false,
+  "disk_install_allowed": false,
+  "eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "execution_allowed": false,
+  "keyboard_change_allowed": false,
+  "next_allowed": false,
+  "observed_country_bounds": [
+    586,
+    613,
+    854,
+    647
+  ],
+  "observed_keyboard_bounds": [
+    586,
+    701,
+    854,
+    735
+  ],
+  "observed_timezone_bounds": [
+    586,
+    657,
+    854,
+    691
+  ],
+  "observed_values": {
+    "country": "",
+    "keyboard": "U.S. English",
+    "timezone": "Europe/Vienna"
+  },
+  "parent_observation_sha256": "aba7c2d3fbdeb7948bfb6ef232109f067e8b8e6f89d5b8bf68bd83854477124a",
+  "proposed_values": {
+    "country": "Ukraine",
+    "keyboard": "U.S. English",
+    "timezone": "Europe/Kyiv"
+  },
+  "publication_allowed": false,
+  "reference_frame_sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+  "reference_height": 800,
+  "reference_width": 1280,
+  "regional_edits_allowed": false,
+  "require_durable_intent": true,
+  "require_fresh_frame": true,
+  "require_independent_field_review": true,
+  "require_new_owner_approval": true,
+  "require_new_owner_eula_acceptance": true,
+  "require_post_edit_visual_review": true,
+  "schema": "pve-toolkit/held-graphical-regional-profile-review/1",
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "timezone_change_allowed": false,
+  "timezone_choice_verified": false,
+  "vmid": 117
+}
