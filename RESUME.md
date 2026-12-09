@@ -1,20 +1,21 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 full regression refresh
+# PVE Toolkit 0.1.0 — private Stage 96B-I3 click delivery reconciliation
 
-Base `55f85b99dea2ee601c034a7bfff8ed1d34cda6e1` verified: 12 manifest entries,
-749 archive bytes. Full local regression refreshed: 1280 Python tests, 1484
-subtests across 148 files, 117 JS tests; four initial group deadlines expired,
-then passed under longer bounded group deadlines. Pinned runner 34/34.
-Read-only Gateway `job_01M9E348EK004W9M0R8TZTV8C6` exit 0: stopped VM117,
-unchanged config, no active tasks, unused attempt. No runtime changes.
+Base `fc9cf165750db83e45ccc889ee8bbd946af0aa08` verified: 10 manifest entries,
+750 archive bytes, Git fsck, exact approved plan/runner and 34 synthetic cases.
+Graphical EULA V1 approval consumed once. `job_01M9E3VK4K00TNRHG8080HNY3Q`
+exit 2: exact EULA, confirmed current absolute tablet and visible hover, exclusive
+intent, click QMP return, no changed page. No repeat. Independent readback
+`job_01M9E41GMT00X8ZNGZ65GWZE4S` exit 0, ten frame records, five unique,
+stopped VM, unchanged observed config/argv/ISO/volume inventory/other configs
+and storage, no target runtime paths or temporary files. Guest EULA acceptance
+and disk page not verified. No disk or credential input. Original receipts
+retained on host; local summary only.
 
-Next: exact new owner approval including EULA acceptance for
-`docs/QA_NATIVE_LAB_GRAPHICAL_EULA_DISK_PAGE_OBSERVATION_PLAN_V1.json`
-SHA-256 `495674173ef96224901650bc3658f83092e474ed498197a56a2c52fea829b36a`,
-scope `ONE_PVETK_VM117_GRAPHICAL_EULA_DISK_PAGE_OBSERVATION_ONLY`,
-runner SHA-256 `129f3ba13e534e09b7cc5c6d908b06492356b3dbfec645cff8e4ba7ff793a228`.
-Plan and runner unchanged. Verify exact pins and rerun pinned tests at dispatch.
-Independent visual review of actual hover screenshot required before marker;
-no click if pointer not visible; no retry or rollback. No additional guest input,
-disk selection, installation or credentials in scope. Complete containment,
-watchdog, actual pointer, protected credentials, guest KVM, native qualification,
-rights and publication HOLD. Earlier blocked builder test not retried.
+Next: separate offline click delivery review and new runner design. Investigate
+separate bounded press/release as hypothesis; test all failure and replay paths.
+No executable new plan or new approval yet; never reuse consumed approval.
+See `docs/QA_GRAPHICAL_EULA_CLICK_DELIVERY_REVIEW_V1.md`. Historical full local
+regression 1280 Python/1484 subtests, 117 JS; no new full regression in this
+observation-only checkpoint. No runtime changes. Prior blocked builder test not
+retried. Complete containment, independent watchdog, protected credentials,
+installation, guest KVM, native qualification, rights and publication HOLD.
