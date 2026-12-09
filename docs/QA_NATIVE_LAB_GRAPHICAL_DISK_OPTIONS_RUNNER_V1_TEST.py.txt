@@ -1,0 +1,452 @@
+"""Test only the pinned menu gate with mocks; never execute the lab runner."""
+
+import ast
+import hashlib
+import textwrap
+from pathlib import Path
+
+PIN = "ccb6818a7b7df0483211b4eeaec21cb068963776541830fa812e9165e0b4a6db"
+RUNNER = Path(__file__).with_name(
+    "QA_NATIVE_LAB_GRAPHICAL_DISK_OPTIONS_RUNNER_V1.py.txt"
+)
+source = RUNNER.read_bytes()
+assert hashlib.sha256(source).hexdigest() == PIN
+src = source.decode("utf-8")
+tree = ast.parse(src)
+compile(tree, "graphical-eula-v2", "exec")
+
+
+def check_bindings() -> None:
+    """Reject top-level assignment or loop target shadowing a function."""
+    funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    bindings = []
+    for node in tree.body:
+        targets = []
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)):
+            targets = [node.target]
+        for target in targets:
+            bindings.extend(
+                x.id for x in ast.walk(target)
+                if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+            )
+    assert not funcs.intersection(bindings), funcs.intersection(bindings)
+
+
+def function_code(name: str):
+    """Compile one function definition without executing runner top level."""
+    node = next(
+        n for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == name
+    )
+    return compile(ast.Module(body=[node], type_ignores=[]), name, "exec")
+
+
+class Clock:
+    """Deterministic clock for the menu gate only."""
+
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def monotonic(self) -> float:
+        return self.t
+
+    def sleep(self, duration: float) -> None:
+        self.t += duration
+
+
+start = src.index("    # Only the known Graphical-highlighted default")
+end = src.index("    post_limit=", start)
+gate = compile(textwrap.dedent(src[start:end]), "menu-gate", "exec")
+
+
+def exercise(frames: list[str], deadline: int = 180,
+             fail: str | None = None, drift: bool = False) -> tuple:
+    """Run only reviewed selection logic with fake frames and QMP."""
+    clock = Clock()
+    calls = []
+    queue = list(frames)
+
+    def screen(name):
+        return {"sha256": queue.pop(0) if queue else "bad"}
+
+    def qmp(identity, command, args):
+        assert command == "send-key"
+        key = args["keys"][0]["data"]
+        calls.append(key)
+        if key == fail:
+            raise RuntimeError("injected QMP error")
+
+    env = {
+        "time": clock, "deadline": deadline, "identity": {}, "floor": 0,
+        "prior_screen": {"sha256": "g"},
+        "screen": screen, "same": lambda *a: None, "qmp": qmp,
+        "sha": lambda p: "drift" if drift else "c", "conf": None,
+        "plan": {"config_sha256": "c"}, "o": {}, "down": False,
+        "down_returned": False, "enter": False, "enter_returned": False,
+        "print": lambda *a, **kw: None,
+    }
+    exec(function_code("req"), env)
+    exec(function_code("send_menu_key"), env)
+    try:
+        exec(gate, env)
+    except RuntimeError:
+        pass
+    return calls, env["down_returned"], env["enter_returned"]
+
+
+def main() -> None:
+    """Check the exact template, then exercise eight synthetic paths, including direct key rejection."""
+    check_bindings()
+    print("COMPILE_AND_GLOBAL_FUNCTION_BINDING_PASS")
+    cases = [
+        ("exact_match", ["g", "g"], {}, (["ret"], False, True)),
+        ("wrong_default", ["bad"], {}, ([], False, False)),
+        ("fresh_drift", ["g", "bad"], {}, ([], False, False)),
+        ("deadline", ["g", "g"], {"deadline": 124}, ([], False, False)),
+        ("enter_qmp_error", ["g", "g"], {"fail": "ret"},
+         (["ret"], False, False)),
+        ("config_drift", ["g", "g"], {"drift": True}, ([], False, False)),
+        ("delayed_match", ["bad", "g", "g"], {}, (["ret"], False, True)),
+    ]
+    for name, frames, kwargs, expected in cases:
+        result = exercise(frames, **kwargs)
+        assert result == expected, (name, result)
+        print(name, result, "PASS")
+    calls = []
+    env = {"same": lambda *a: calls.append("identity"),
+           "qmp": lambda *a: calls.append("qmp")}
+    exec(function_code("req"), env)
+    exec(function_code("send_menu_key"), env)
+    try:
+        env["send_menu_key"]("down")
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("unapproved key not rejected")
+    assert calls == []
+    print("non_enter_key_rejected PASS")
+    print("SYNTHETIC_MENU_GATE_PASS 8/8")
+    test_pointer_gates()
+    test_event_wrappers()
+    test_page_observation()
+    test_options_gates()
+    test_options_events()
+    test_options_observation()
+    print("RUNNER_TEMPLATE_SHA256", PIN)
+
+
+def test_pointer_gates() -> None:
+    """Exercise exact extracted gates without executing any host operations."""
+    env = {}
+    for name in ('req', 'active_mouse', 'hover_gate', 'click_gate'):
+        exec(function_code(name), env)
+    mouse = dict(name='QEMU HID Tablet', index=1, current=True, absolute=True)
+    frame = dict(sha256='eula', width=1280, height=800)
+    hover = dict(sha256='hover', width=1280, height=800)
+    review = dict(decision='POINTER_ON_I_AGREE', frame_sha256='hover', mouse=mouse)
+    cases = [
+        ('mouse_exact', lambda: env['active_mouse']([mouse]), True),
+        ('mouse_relative', lambda: env['active_mouse']([dict(mouse, absolute=False)]), False),
+        ('mouse_ambiguous', lambda: env['active_mouse']([mouse, mouse]), False),
+        ('mouse_non_tablet', lambda: env['active_mouse']([dict(mouse, name='other')]), False),
+        ('mouse_inactive', lambda: env['active_mouse']([dict(mouse, current=False)]), False),
+    ]
+    for name, call, expected in cases:
+        check_outcome(name, call, expected)
+    for name, f, fresh, now, expected in [
+        ('hover_exact', frame, frame, 0, True),
+        ('hover_wrong_eula', dict(frame, sha256='bad'), frame, 0, False),
+        ('hover_wrong_dimensions', dict(frame, width=800), frame, 0, False),
+        ('hover_fresh_drift', frame, dict(frame, sha256='bad'), 0, False),
+        ('hover_deadline', frame, frame, 40, False),
+    ]:
+        calls = []
+        call = lambda: env['hover_gate'](f, 'eula', mouse, lambda _: fresh,
+                                        lambda _: calls.append('move'), lambda: now, 100)
+        check_outcome(name, call, expected)
+        assert calls == (['move'] if expected else [])
+    click_cases = [
+        ('click_exact', review, ['hover', 'hover'], 0, False, ['reserve', 'click']),
+        ('click_no_review', {}, ['hover', 'hover'], 0, False, []),
+        ('click_wrong_frame', dict(review, frame_sha256='bad'), ['hover', 'hover'], 0, False, []),
+        ('click_wrong_mouse', dict(review, mouse={}), ['hover', 'hover'], 0, False, []),
+        ('click_fresh_drift', review, ['bad'], 0, False, []),
+        ('click_intent_drift', review, ['hover', 'bad'], 0, False, ['reserve']),
+        ('click_deadline', review, ['hover', 'hover'], 80, False, []),
+        ('click_duplicate_intent', review, ['hover', 'hover'], 0, True, ['reserve']),
+    ]
+    for name, approval, hashes, now, fail_reserve, expected_calls in click_cases:
+        exercise_click(env, hover, mouse, name, approval, hashes, now,
+                       fail_reserve, expected_calls)
+    print('SYNTHETIC_POINTER_GATE_PASS 18/18')
+
+
+def check_outcome(name, call, expected):
+    """Assert a pure gate either returns or rejects."""
+    try:
+        call()
+        actual = True
+    except RuntimeError:
+        actual = False
+    assert actual == expected, name
+    print(name, 'PASS')
+
+
+def exercise_click(env, hover, mouse, name, approval, hashes, now,
+                   fail_reserve, expected_calls):
+    """Check click/intent ordering and absence of action on rejection."""
+    calls = []
+    queue = iter(hashes)
+
+    def reserve(*args):
+        calls.append('reserve')
+        if fail_reserve:
+            raise RuntimeError('intent exists')
+
+    def call():
+        env['click_gate'](hover, approval, mouse,
+                          lambda _: dict(hover, sha256=next(queue)), reserve,
+                          lambda _: calls.append('click'), lambda: now, 100)
+
+    check_outcome(name, call, 'click' in expected_calls)
+    assert calls == expected_calls, (name, calls)
+
+
+def make_env(mouse, failure=None, delay=0):
+    """Inject QMP, clock, identity and config checks; never access host."""
+    clock = Clock()
+    calls = []
+    counts = {'identity': 0, 'query': 0}
+
+    def same(*args):
+        counts['identity'] += 1
+        if failure == 'identity' and counts['identity'] == 2:
+            raise RuntimeError('identity drift')
+
+    def qmp(identity, command, args=None):
+        if command == 'query-mice':
+            counts['query'] += 1
+            if counts['query'] == 2:
+                clock.sleep(delay)
+                if failure == 'mouse':
+                    return [dict(mouse, absolute=False)]
+                if failure == 'query_error':
+                    raise RuntimeError('mouse query uncertain')
+            return [mouse]
+        assert command == 'input-send-event'
+        calls.append((clock.monotonic(), args))
+        event = args['events'][0]
+        phase = ('move' if event['type'] == 'abs' else
+                 'press' if event['data']['down'] else 'release')
+        if failure == phase:
+            raise RuntimeError('QMP delivery uncertain')
+
+    env = dict(identity={}, floor=0, qmp=qmp, time=clock, deadline=240,
+               same=same, input_guard=lambda m: None, conf=None,
+               sha=lambda p: 'drift' if failure == 'config' and counts['identity'] > 1 else 'c',
+               plan={'config_sha256': 'c'}, o={})
+    for flag in ('hover', 'click', 'press', 'release'):
+        env[flag+'_attempted'] = env[flag+'_returned'] = False
+    for name in ('req', 'active_mouse', 'move_once', 'click_once'):
+        exec(function_code(name), env)
+    return env, calls, clock
+
+
+def test_event_wrappers() -> None:
+    """Check single movement and separate press/release, including no replay."""
+    mouse = dict(name='QEMU HID Tablet', index=1, current=True, absolute=True)
+    move = {'events': [
+        {'type': 'abs', 'data': {'axis': 'x', 'value': 31512}},
+        {'type': 'abs', 'data': {'axis': 'y', 'value': 31701}}]}
+    for failure in (None, 'move'):
+        env, calls, _ = make_env(mouse, failure)
+        check_outcome('move_'+str(failure), lambda: env['move_once'](mouse), failure is None)
+        assert env['hover_attempted'] and env['hover_returned'] == (failure is None)
+        check_outcome('move_replay_'+str(failure), lambda: env['move_once'](mouse), False)
+        assert calls == [(0, move)]
+    cases = [
+        ('ok', None, 0, 240, (True, True, True, True), 2),
+        ('uncertain_press', 'press', 0, 240, (True, False, False, False), 1),
+        ('uncertain_release', 'release', 0, 240, (True, True, True, False), 2),
+        ('identity_drift', 'identity', 0, 240, (True, True, False, False), 1),
+        ('mouse_drift', 'mouse', 0, 240, (True, True, False, False), 1),
+        ('config_drift', 'config', 0, 240, (True, True, False, False), 1),
+        ('query_error', 'query_error', 0, 240, (True, True, False, False), 1),
+        ('late_release', None, 5, 240, (True, True, False, False), 1),
+        ('initial_deadline', None, 0, 35, (False, False, False, False), 0),
+        ('bounded_slow_query', None, 1, 240, (True, True, True, True), 2),
+    ]
+    for case in cases:
+        exercise_split(mouse, case)
+    print('SYNTHETIC_EVENT_WRAPPER_PASS 23/23')
+
+
+def exercise_split(mouse, case):
+    """Validate exact payloads, timing and separate uncertainty flags."""
+    name, failure, delay, deadline, expected, count = case
+    env, calls, clock = make_env(mouse, failure, delay)
+    env['deadline'] = deadline
+    check_outcome(name, lambda: env['click_once'](mouse), expected[-1])
+    flags = tuple(env[f] for f in ('press_attempted', 'press_returned',
+                                  'release_attempted', 'release_returned'))
+    assert flags == expected and env['click_returned'] == expected[-1]
+    assert len(calls) == count
+    for idx, (t, payload) in enumerate(calls):
+        assert payload == {'events': [{'type': 'btn', 'data': {
+            'button': 'left', 'down': idx == 0}}]}
+        if idx == 1:
+            assert 0.149 <= t-calls[0][0] <= 5
+    if count:
+        check_outcome(name+'_replay', lambda: env['click_once'](mouse), False)
+        assert len(calls) == count
+
+
+def test_page_observation():
+    """Verify nominal offsets and refuse captures outside remaining budget."""
+    env = {}
+    for name in ('req', 'observe_pages'):
+        exec(function_code(name), env)
+    for deadline, expected in ((100, [2, 8, 20]), (15, [2, 8]), (5, [])):
+        clock = Clock(); frames = []; emitted = []
+        def capture(name):
+            return {'name': name, 'sha256': 'unchanged'}
+        def run():
+            env['observe_pages'](capture, lambda n, f: emitted.append(n),
+                                 clock.monotonic, clock.sleep, deadline, frames)
+        check_outcome('observation_'+str(deadline), run, deadline == 100)
+        assert [f['elapsed_after_release_seconds'] for f in frames] == expected
+        assert emitted == ['PAGE'+str(i) for i in range(len(expected))]
+    print('SYNTHETIC_PAGE_OBSERVATION_PASS 3/3')
+
+
+def test_options_gates():
+    """Reject any unknown disk page or unbound Options approval."""
+    env = {'pin': 'plan', 'identity': {'pid': 7}}
+    for name in ('req', 'options_hover_gate', 'options_click_gate'):
+        exec(function_code(name), env)
+    mouse = dict(name='QEMU HID Tablet', index=1, current=True, absolute=True)
+    frame = dict(sha256='disk', width=1280, height=800)
+    cases = [
+        ('exact', [frame]*3, frame, 0, True),
+        ('partial', [frame]*2, frame, 0, False),
+        ('wrong_page', [frame]*2+[dict(frame, sha256='other')], frame, 0, False),
+        ('wrong_dimensions', [dict(frame, height=768)]*3, frame, 0, False),
+        ('drift', [frame]*3, dict(frame, sha256='other'), 0, False),
+        ('deadline', [frame]*3, frame, 110, False),
+    ]
+    for name, frames, fresh, now, ok in cases:
+        calls = []
+        def call():
+            env['options_hover_gate'](frames, 'disk', mouse, lambda _: fresh,
+                                      lambda _: calls.append('move'), lambda: now, 200)
+        check_outcome('options_hover_'+name, call, ok)
+        assert calls == (['move'] if ok else [])
+    exercise_options_review(env, mouse)
+    print('SYNTHETIC_OPTIONS_GATE_PASS 16/16')
+
+
+def exercise_options_review(env, mouse):
+    """Verify binding to this plan, incarnation and exact reviewed hover."""
+    hover = dict(sha256='hover', width=1280, height=800)
+    review = dict(decision='POINTER_ON_OPTIONS', frame_sha256='hover', mouse=mouse,
+                  plan_sha256='plan', identity={'pid': 7})
+    cases = [
+        ('exact', review, ['hover','hover'], 0, False, ['reserve','click']),
+        ('wrong_decision', dict(review, decision='POINTER_ON_I_AGREE'), ['hover'],0,False,[]),
+        ('wrong_plan', dict(review, plan_sha256='old'), ['hover'],0,False,[]),
+        ('wrong_identity', dict(review, identity={'pid': 8}), ['hover'],0,False,[]),
+        ('wrong_frame', dict(review, frame_sha256='bad'), ['hover'],0,False,[]),
+        ('wrong_mouse', dict(review, mouse={}), ['hover'],0,False,[]),
+        ('fresh_drift', review, ['bad'],0,False,[]),
+        ('intent_drift', review, ['hover','bad'],0,False,['reserve']),
+        ('duplicate_intent', review, ['hover'],0,True,['reserve']),
+        ('deadline', review, ['hover'],160,False,[]),
+    ]
+    for name, approval, hashes, now, fail, expected in cases:
+        calls=[]; queue=iter(hashes)
+        def reserve(*args):
+            calls.append('reserve')
+            if fail: raise RuntimeError('intent exists')
+        def call():
+            env['options_click_gate'](hover, approval, mouse,
+                lambda _: dict(hover,sha256=next(queue)), reserve,
+                lambda _: calls.append('click'), lambda: now, 200)
+        check_outcome('options_click_'+name,call,'click' in expected)
+        assert calls==expected
+
+
+def make_options_env(mouse, failure=None, delay=0):
+    """Reuse mocked host guards, not the real runner."""
+    env,calls,clock=make_env(mouse,failure,delay)
+    env['click_returned']=True
+    for flag in ('hover','press','release'):
+        env['options_'+flag+'_attempted']=env['options_'+flag+'_returned']=False
+    for name in ('move_options_once','click_options_once'):
+        exec(function_code(name),env)
+    return env,calls,clock
+
+
+def test_options_events():
+    """Ensure Options does not inherit EULA replay state or click coordinates."""
+    mouse=dict(name='QEMU HID Tablet',index=1,current=True,absolute=True)
+    payload={'events':[{'type':'abs','data':{'axis':'x','value':21648}},
+                       {'type':'abs','data':{'axis':'y','value':29445}}]}
+    for failure in (None,'move'):
+        env,calls,_=make_options_env(mouse,failure)
+        check_outcome('options_move_'+str(failure),lambda:env['move_options_once'](mouse),failure is None)
+        check_outcome('options_move_replay_'+str(failure),lambda:env['move_options_once'](mouse),False)
+        assert calls==[(0,payload)]
+        assert env['options_hover_attempted'] and env['options_hover_returned']==(failure is None)
+    env,calls,_=make_options_env(mouse)
+    env['click_returned']=False
+    check_outcome('options_before_eula',lambda:env['move_options_once'](mouse),False)
+    assert not calls
+    env,calls,_=make_options_env(mouse)
+    check_outcome('options_before_hover',lambda:env['click_options_once'](mouse),False)
+    assert not calls
+    for failure,delay,count,ok in ((None,0,2,True),('press',0,1,False),
+                                  ('release',0,2,False),('identity',0,1,False),
+                                  ('mouse',0,1,False),('config',0,1,False),
+                                  ('query_error',0,1,False),(None,5,1,False)):
+        exercise_options_events(mouse,failure,delay,count,ok)
+    print('SYNTHETIC_OPTIONS_EVENTS_PASS 22/22')
+
+
+def exercise_options_events(mouse,failure,delay,count,ok):
+    """Check exact events and no reattempt, including uncertain delivery."""
+    env,calls,_=make_options_env(mouse,failure,delay)
+    env['options_hover_returned']=True
+    check_outcome('options_split_'+str(failure)+'_'+str(delay),lambda:env['click_options_once'](mouse),ok)
+    assert len(calls)==count and env['options_release_returned']==ok
+    assert env['options_press_attempted']
+    assert env['options_press_returned']==(failure!='press')
+    assert env['options_release_attempted']==(count==2)
+    for idx,(t,payload) in enumerate(calls):
+        assert payload=={'events':[{'type':'btn','data':{'button':'left','down':idx==0}}]}
+        if idx: assert .15<=t-calls[0][0]<=5
+    check_outcome('options_split_replay_'+str(failure)+'_'+str(delay),lambda:env['click_options_once'](mouse),False)
+    assert len(calls)==count
+
+
+def test_options_observation():
+    """Require fixed capture names, offsets and bounded observation."""
+    env={}
+    for name in ('req','observe_options'):
+        exec(function_code(name),env)
+    for deadline,expected in ((100,[2,8,20]),(15,[2,8]),(5,[])):
+        clock=Clock(); frames=[]; emitted=[]; captured=[]
+        def capture(name):
+            captured.append(name)
+            return {'sha256':'page'}
+        check_outcome('options_observe_'+str(deadline),lambda:env['observe_options'](
+            capture,lambda n,f:emitted.append(n),clock.monotonic,clock.sleep,deadline,frames),deadline==100)
+        assert [f['elapsed_after_release_seconds'] for f in frames]==expected
+        assert captured==['options-page'+str(i) for i in range(len(expected))]
+        assert emitted==['OPTIONS_PAGE'+str(i) for i in range(len(expected))]
+    print('SYNTHETIC_OPTIONS_OBSERVATION_PASS 3/3')
+
+
+if __name__ == '__main__':
+    main()
