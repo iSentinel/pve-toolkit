@@ -1,0 +1,197 @@
+{
+  "approval_consumed": true,
+  "argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "attempt_sha256": "7e8a638ed8b155ae156e9f9dc28d83d0f5c2ca7c7db90b82bdff02f1a946dbc2",
+  "base_commit": "192ade2d92f90e0a2c86d73f1a1b723a5b153f93",
+  "click_timing": {
+    "press_ack_to_release_request_seconds": 0.153177,
+    "press_request_to_ack_seconds": 0.0041,
+    "release_request_to_ack_seconds": 0.003067
+  },
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "country_intent_created": false,
+  "country_keys_attempted": [],
+  "country_keys_returned": [],
+  "disk_contents_unchanged_claimed": false,
+  "errors": [
+    "OBSERVATION RuntimeError: no stable changed regional page"
+  ],
+  "eula_exact_elapsed_seconds": 61.28,
+  "eula_hover_review_job": "job_01M9E8E4HE00QWWTYA4RK7BGZD",
+  "eula_intent_sha256": "dcad8c269008a1a9f5cd48f393e368b424a1390e5ff98b658b3a2696a2c668fc",
+  "exit_code": 2,
+  "frame_records_verified": 14,
+  "hard_watchdog_verified": false,
+  "job": "job_01M9E8A23C00K4TRYZNTG74E05",
+  "live_isolation_verified": false,
+  "native_measurement_allowed": false,
+  "observed_values": {
+    "country": "",
+    "keyboard": "U.S. English",
+    "timezone": "Europe/Vienna"
+  },
+  "original_receipt_local": false,
+  "pixel_diff": {
+    "bbox": [
+      595,
+      621,
+      595,
+      637
+    ],
+    "channels": 3,
+    "count": 17,
+    "first": "2a405e105222b9ed726c836b7136ee28e8fcb19f80df7f328044d63bd2b1259b",
+    "height": 800,
+    "last": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+    "points": [
+      [
+        595,
+        621,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        622,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        623,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        624,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        625,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        626,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        627,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        628,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        629,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        630,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        631,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        632,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        633,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        634,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        635,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        636,
+        "ffffff",
+        "2e3436"
+      ],
+      [
+        595,
+        637,
+        "ffffff",
+        "2e3436"
+      ]
+    ],
+    "width": 1280
+  },
+  "pixel_diff_exit": 0,
+  "pixel_diff_job": "job_01M9E8MRYW00M7JHRA927X2504",
+  "plan_sha256": "95677d10eec4ff7aa12da6398456fee0c404e1e3abf2aa46498c7e3e8cb00179",
+  "postconditions_verified": true,
+  "publication_allowed": false,
+  "readback_exit": 0,
+  "readback_job": "job_01M9E8KAVN00WSS8H0W8X1Z8GH",
+  "regional_click_timing": {
+    "press_ack_to_release_request_seconds": 0.153681,
+    "press_request_to_ack_seconds": 0.002447,
+    "release_request_to_ack_seconds": 0.003737
+  },
+  "regional_hover_review_job": "job_01M9E8G2PT007GY6ENJTC4EJQ1",
+  "regional_intent_sha256": "e4a29c504d39007ff301bb67ec0c6732ed039170248d5c0b7ce83293721de452",
+  "regional_page_frames": [
+    {
+      "bytes": 131615,
+      "elapsed_after_release_seconds": 2.135,
+      "height": 800,
+      "sha256": "2a405e105222b9ed726c836b7136ee28e8fcb19f80df7f328044d63bd2b1259b",
+      "width": 1280
+    },
+    {
+      "bytes": 131615,
+      "elapsed_after_release_seconds": 8.138,
+      "height": 800,
+      "sha256": "2a405e105222b9ed726c836b7136ee28e8fcb19f80df7f328044d63bd2b1259b",
+      "width": 1280
+    },
+    {
+      "bytes": 131636,
+      "elapsed_after_release_seconds": 20.133,
+      "height": 800,
+      "sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+      "width": 1280
+    }
+  ],
+  "result_sha256": "620b1cb6008a99a8be0a1517b8de060bb491301110ae8c71e374702ad6d68a50",
+  "runner_sha256": "02d1c3b289960bf940bb8587f4a2ed2ed81e47114a497877e98615e30971d56a",
+  "schema": "pve-toolkit/lab-country-caret-observation/1",
+  "status": "RECONCILIATION_HOLD",
+  "stop_verified": true,
+  "unique_frame_hashes": 9,
+  "vm_status": "stopped",
+  "vmid": 117
+}
