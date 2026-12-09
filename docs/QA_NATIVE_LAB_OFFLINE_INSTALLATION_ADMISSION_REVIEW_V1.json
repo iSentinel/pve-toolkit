@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-09",
+  "disk_write_allowed": false,
+  "eula_accepted": false,
+  "execution_enabled": false,
+  "guest_nested_kvm_verified": false,
+  "iso_eula_bytes": 4468,
+  "iso_eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "iso_release": "Proxmox VE 9.3, 25.11.2026; Debian 13.8 Trixie",
+  "iso_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "parent_observation_sha256": "ebfde03fc0530003ad37eac36433793eec19a69b196bcdcaa96e66cd2e55b6ab",
+  "parent_receipt_sha256": "b55a81b8a27733c1d732da87b06d4f5dfa04161d42eab305f1774d4c0dc0e75f",
+  "proposed_parameters_not_approved": {
+    "credential_handling": "Require a vetted non-logging mechanism for a unique temporary lab root credential; no plaintext in command history, receipts, screenshots, project or chat.",
+    "filesystem": "ext4/LVM (subject to actual installer choices and verified capacity)",
+    "hostname": "pve-toolkit-qa.lab.invalid",
+    "network": "Documentation-only isolated subnet 192.0.2.0/24, proposed guest 192.0.2.117, gateway and DNS 192.0.2.1 only if installer requires fields; never connect to host network. Actual validation not run.",
+    "target": "Only local-lvm:vm-117-disk-0, 32 GiB, presented as the sole writable guest disk; verify identity and capacity in installer before selection"
+  },
+  "proposed_route": "One consolidated interactive offline installation cycle with independent visual gates before EULA acceptance, target selection and final write confirmation. No host package installation, no ISO modification, no external network. Prepare and validate exact runner before dispatch.",
+  "publication_allowed": false,
+  "read_only_jobs": [
+    {
+      "exit": 0,
+      "job": "job_01M9DT4HR800BAK7C9JW0M7SF4",
+      "observation": "isoinfo available; proxmox-auto-install-assistant, xorriso, 7z, bsdtar, unsquashfs absent"
+    },
+    {
+      "exit": 0,
+      "job": "job_01M9DT57B4005AF91BAKF6FMK1",
+      "observation": "ISO9660 PVE, 1593 paths, auto-installer-capable marker, embedded squashfs, debian/dists, EULA, boot kernel/initrd"
+    },
+    {
+      "exit": 0,
+      "job": "job_01M9DT5SPT00HYDMZHC0GRMK9G",
+      "observation": "Exact EULA hash/size and release notes obtained directly from ISO; VM stopped"
+    }
+  ],
+  "required_before_execution": [
+    "Owner explicitly reviews and accepts exact ISO EULA and authorizes destruction/partitioning of the sole disposable 32 GiB VM117 disk, including risk of incomplete cleanup.",
+    "Resolve exact installer fields, secure credential delivery, post-install boot/media sequence, deadlines and identity-scoped cleanup; validate full exact runner on mocked failure paths and pin its SHA-256.",
+    "Fresh stopped VM configuration, CPU receipt, previous result, exact ISO, target volume and absence of external backend or conflicting tasks.",
+    "No automatic retry, blind input, release/native workload or mutation outside VM117. Stop/reconcile uncertainty. Separate guest /dev/kvm and writable cgroup qualification after installation."
+  ],
+  "schema": "pve-toolkit/lab-offline-installation-admission-review/1",
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "vm_config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "vmid": 117
+}

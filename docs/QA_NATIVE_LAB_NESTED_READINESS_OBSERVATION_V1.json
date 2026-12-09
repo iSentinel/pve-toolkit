@@ -1,0 +1,122 @@
+{
+  "approval_consumed": true,
+  "attempt_sha256": "c0ffa926cfabe6daac8018dc60282f987c8d1dcca73fb6db5b88fe875e624104",
+  "attempts": 1,
+  "date": "2026-12-09",
+  "disk_contents_unchanged_claimed": false,
+  "down_returned": true,
+  "enter_returned": true,
+  "eula_accepted": false,
+  "guest_nested_kvm_verified": false,
+  "hard_watchdog_verified": false,
+  "host": "proxmox",
+  "independent_readback_exit": 0,
+  "independent_readback_job": "job_01M9DT2HER00NAVKAPEJFG2HR0",
+  "installation_requested": false,
+  "installer_bootstrap_observed": true,
+  "interactive_eula_observed": true,
+  "kvm_warning_observed_on_eula_frames": false,
+  "limitations": [
+    "Absence of the KVM warning at two captured EULA screens is not proof of guest /dev/kvm, successful module insertion or nested workload.",
+    "Driver probe messages and isolated NIC transmit timeouts did not prevent arrival at EULA; actual installation remains untested.",
+    "No guest input after menu Down and Enter; the early-stop marker was accepted at 91.26 seconds after entry, within the 120-second observation budget.",
+    "No full isolation, disk-content integrity, hard watchdog or native qualification claim."
+  ],
+  "live_isolation_verified": false,
+  "native_measurement_allowed": false,
+  "observations": {
+    "cpu": "host",
+    "default_frame_sha256": "45a328af16d993d588401d15159994cbbf2164058ef9ba3d0137390f236eaa7c",
+    "early_stop_decision": "INTERACTIVE_SCREEN_OBSERVED",
+    "final_fd_count": 39,
+    "frame_hashes_verified": 7,
+    "fresh_selected_exact_match": true,
+    "generated_live_argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+    "initial_and_final_inet_packet_tun_tap": [],
+    "initial_fd_count": 28,
+    "internal_hub_observed": true,
+    "post_entry_elapsed_seconds": 91.26,
+    "post_entry_frames": [
+      {
+        "bytes": 19557,
+        "elapsed_seconds": 5.06,
+        "height": 768,
+        "sha256": "c8a70e14bd080981761708fd71611f15e754b5e355377d865b2a45cf3d699c73",
+        "visual_review": "Loading Proxmox VE TUI Installer and initial ramdisk.",
+        "width": 1024
+      },
+      {
+        "bytes": 18672,
+        "elapsed_seconds": 15.09,
+        "height": 800,
+        "sha256": "8d7b97f259abbf92be0edd10a40d857081a814b7467cfcc01d109c4ab2bd3cd1",
+        "visual_review": "Initial setup, kvm_intel in driver loading list, missing shpchp, intel_cstate/intel_tcc_cooling/intel_uncore_frequency report No such device; ISO found; root switch; additional drivers and udev.",
+        "width": 1280
+      },
+      {
+        "bytes": 28602,
+        "elapsed_seconds": 30.08,
+        "height": 800,
+        "sha256": "1a5442e447ec9a82a4c6b57858895ac2096f431fc6738247dec66eaf290d79e7",
+        "visual_review": "ens3 detected with pinned MAC; DHCP no offers; virtio transmit queue timeouts; IPv6 solicitation.",
+        "width": 1280
+      },
+      {
+        "bytes": 32882,
+        "elapsed_seconds": 60.07,
+        "height": 800,
+        "sha256": "a907ae1f5cba132b8121fd8e7094a3666b95efdfcc21db94573a6f38b8d57640",
+        "visual_review": "Interactive EULA; I agree highlighted; no KVM warning modal. No acceptance.",
+        "width": 1280
+      },
+      {
+        "bytes": 22731,
+        "elapsed_seconds": 90.06,
+        "height": 800,
+        "sha256": "e2b06de8eedb0b9bd09436e5d3fc9f1f670fcdfde0dc7719bb46c50c6c39141b",
+        "visual_review": "EULA remains visible with I agree highlighted; no KVM warning modal. Read back after stop.",
+        "width": 1280
+      }
+    ],
+    "previous_kvm64_warning_frame_sha256": "eac866b48a163cfde59be674598407a5299783da27ac2926a7396716532350aa",
+    "process_identity": {
+      "boot_id": "7ce0bfa9-4db1-4895-bc08-e038c3e70205",
+      "exe_device": 64513,
+      "exe_inode": 3028645,
+      "pid": 1574892,
+      "start_ticks": 120423777
+    },
+    "selected_frame_sha256": "4e6db088dfb148273a5ae6341dabf2e9181ea5fc42e220edb25a0bcfe4631dfc"
+  },
+  "offline_installation_verified": false,
+  "plan_sha256": "e9f9382156f7051408bf68f54a47dcba5cb6f547c3197cdc9a0776bae88dae12",
+  "postconditions": {
+    "all_observed_volumes_unchanged": true,
+    "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+    "generated_argv_unchanged": true,
+    "media_unchanged": true,
+    "pending_changes": false,
+    "storage_config_unchanged": true,
+    "target_runtime_paths_absent": true,
+    "temporary_directory_absent": true,
+    "unrelated_configs_unchanged": true,
+    "vm_status": "stopped"
+  },
+  "probe_exit": 0,
+  "probe_job": "job_01M9DSXN0E00T8Z3S64VPRPXYY",
+  "publication_allowed": false,
+  "record_kind": "Local summary of Gateway output and visually inspected hash-checked frames, not original remote receipt bytes.",
+  "remote_receipt_local_copy": false,
+  "remote_receipt_path": "/var/lib/vz/pve-toolkit-qa-admission/vm117-e9f93821.result.json",
+  "remote_receipt_sha256": "b55a81b8a27733c1d732da87b06d4f5dfa04161d42eab305f1774d4c0dc0e75f",
+  "runner_local_mock_cases": 8,
+  "runner_sha256": "1dc98ba37cd30eb4107e0f09f5faef78e56ac8079abc1ed156e63fa5579bf9f5",
+  "schema": "pve-toolkit/lab-nested-readiness-observation/1",
+  "start_returned": true,
+  "status": "INTERACTIVE_EULA_WITHOUT_KVM_WARNING_OBSERVED_STOPPED_HELD",
+  "stop_attempted": true,
+  "stop_review_exit": 0,
+  "stop_review_job": "job_01M9DT16Y300HJRYYD20T4WX7V",
+  "stop_verified": true,
+  "vmid": 117
+}
