@@ -1,0 +1,60 @@
+{
+  "actual_assistant_executed": false,
+  "assistant_installed": false,
+  "assistant_iso_compatibility_verified": false,
+  "base_archive_files_verified": 715,
+  "base_commit": "4467b4f67046aa9231e70ef41cbf6a621b2199f1",
+  "base_manifest_verified": true,
+  "builder_qualified": false,
+  "caps_zero": true,
+  "credential_generated": false,
+  "derived_iso_created": false,
+  "elf_observation_job": "job_01M9DZYN3600CW310YA1Z2DZXA",
+  "executable_root_exit": 0,
+  "executable_root_job": "job_01M9DZWG9E0014CGS2KHAHHAWQ",
+  "failed_remount_jobs": [
+    {
+      "cleanup": true,
+      "exit": 32,
+      "job": "job_01M9DZT9HP00PTPFC4D46DNP7J"
+    },
+    {
+      "cleanup": true,
+      "exit": 32,
+      "job": "job_01M9DZV2N800EGCTNCRWR0VEAM"
+    }
+  ],
+  "full_python_regression": "NOT_RUN",
+  "gid_map": "0:65534:1",
+  "installation_allowed": false,
+  "iso_bytes": 1808074752,
+  "iso_readonly": true,
+  "iso_write_open_refused": true,
+  "javascript_tests": 117,
+  "native_measurement_allowed": false,
+  "network_loopback_only": true,
+  "no_new_privs": true,
+  "owned_cleanup_pass": true,
+  "private_root_exit": 0,
+  "private_root_job": "job_01M9DZR10D00C9YPQWJMSDEN7R",
+  "publication_allowed": false,
+  "python_files": 5,
+  "python_subtests": 88,
+  "python_tests": 41,
+  "resource_limits": {
+    "address_bytes": 134217728,
+    "cpu_seconds": 3,
+    "file_bytes": 1048576,
+    "nofile": 32,
+    "nproc": 16
+  },
+  "root_paths_absent": true,
+  "root_readonly_bind": true,
+  "schema": "pve-toolkit/qa-private-builder-root-evidence/1",
+  "static_libraries": 7,
+  "system_stat_executed": true,
+  "uid_map": "0:65534:1",
+  "vm117_config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "vm117_stopped": true,
+  "work_tmpfs_bytes": 8388608
+}
