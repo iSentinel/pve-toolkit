@@ -1,0 +1,201 @@
+{
+  "additional_next_allowed": false,
+  "allowed_empty_field_frames": {
+    "2a405e105222b9ed726c836b7136ee28e8fcb19f80df7f328044d63bd2b1259b": 131615,
+    "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0": 131636
+  },
+  "allowed_guest_input": [
+    "One Enter at exact reviewed graphical menu, one fixed absolute movement from exact reviewed EULA, no buttons during hover. Require exactly one current absolute tablet and query-commands capability.",
+    "After independently reviewed hover, exact plan/identity/frame/mouse binding, fresh equality, exclusive durable intent and fresh equality again: exactly one QMP left DOWN request and, only if it returns successfully, at least 150 ms delay and a fresh identity/config/current tablet check, one separate left UP request within 5 seconds of DOWN acknowledgement. No event replay; no UP after uncertain DOWN or drift. Explicit owner EULA acceptance mandatory.",
+    "Only after all three disk frames equal the verified V2 reference and EULA split click is acknowledged: one fixed movement to Next (1237,773), independent POINTER_ON_NEXT marker, fresh exact frame before and after exclusive regional intent, one separate DOWN/UP with at least 150 ms after DOWN ACK and maximum 5 s before UP request. Only the separately scoped country prefix input below may follow.",
+    "Only from three exact known raw empty Country phases at 2/8/20 s: first fixed lowercase u from the exact independently reviewed empty reference policy, fresh known raw empty SHA-256/size/dimensions before and after exclusive Country intent, allowing only the two pinned phases. Record the actual pre-intent frame/reference and post-intent frame. No external initial-focus marker. Later k and r each require independent semantic review of exact current prefix and focus plus two fresh exact frame comparisons. One QMP send-key request per letter with 100 ms requested hold. No selection, Enter, Tab, dropdown navigation, further Next or any other keys. Stop without further input on unexpected focus, autocomplete or uncertainty."
+  ],
+  "approval_status": "PENDING_OWNER_APPROVAL",
+  "argv_start": [
+    "qm",
+    "start",
+    "117",
+    "--timeout",
+    "30"
+  ],
+  "argv_stop": [
+    "qm",
+    "stop",
+    "117",
+    "--timeout",
+    "30"
+  ],
+  "caret_observation_sha256": "934bf155a5356cdcac92797e8760598a409e2b1016fd2f45ad4ea4316eadd8ac",
+  "caret_review_sha256": "e738441c2feebc8e22d26a7ec62be55bc87f66bc1abc958febb9079d68a6d725",
+  "cleanup_policy": "One identity-checked stop of only the VM started by this attempt including failed/uncertain press or release. No further guest input on error; no release on uncertain press, no retry/rollback/blind kill. Read-only reconcile if ownership uncertain. Clean only own temporary files and retain separate EULA and regional Next intents. Retain exclusive country intent; never replay any uncertain letter. Include the two initial-focus PNG filenames. Validate the entire owned temporary inventory and regular single-link file types before unlinking; reject unexpected entries and preserve them for reconciliation.",
+  "config_sha256": "db673f7fba37d9fd4ec103f7ac93f1731cb35ffce055910cd546e7efc955d62f",
+  "country_prefix_keys": [
+    "u",
+    "k",
+    "r"
+  ],
+  "country_selection_allowed": false,
+  "country_v1_attempt_sha256": "7e8a638ed8b155ae156e9f9dc28d83d0f5c2ca7c7db90b82bdff02f1a946dbc2",
+  "country_v1_eula_intent_sha256": "dcad8c269008a1a9f5cd48f393e368b424a1390e5ff98b658b3a2696a2c668fc",
+  "country_v1_plan_sha256": "95677d10eec4ff7aa12da6398456fee0c404e1e3abf2aa46498c7e3e8cb00179",
+  "country_v1_regional_intent_sha256": "e4a29c504d39007ff301bb67ec0c6732ed039170248d5c0b7ce83293721de452",
+  "country_v1_result_sha256": "620b1cb6008a99a8be0a1517b8de060bb491301110ae8c71e374702ad6d68a50",
+  "country_v2_attempt_sha256": "b2d5baf383da73289b452b1ade6603c199f34a01f73e0b9b0448d9275dda7c09",
+  "country_v2_eula_intent_sha256": "1e9ecfe2a7d310efb45646652a8c5f6be31070cbde283e67f53945019c40783b",
+  "country_v2_plan_sha256": "e4525f8104ee41b2a92882a7ab7f98ebd7350c2dcd792a8435453415030d2995",
+  "country_v2_regional_intent_sha256": "3c51bd9aa42436f6875774c8e82934931fa5ce723fd22cebdbcd099977406097",
+  "country_v2_result_sha256": "9f8b45c0a113c2015618ed90439ce05bc0fc7e3e9af856d04526f3ff9ab27d72",
+  "cpu_attempt_sha256": "b853fa19dfcecebf22a85bf15030857e3a6c789a69374b36458569bd0ecaebf3",
+  "cpu_plan_sha256": "e38780fe9076b9a1002463aac5710a28b18f3b1b7661d8a9226243466a02cd33",
+  "cpu_result_sha256": "211968b94af4c60a92c82f01b19e2246639f0e05c98307267f6536f9d7c7f56a",
+  "credential_input_allowed": false,
+  "denied": [
+    "Any input beyond reviewed boot/EULA/one disk Next, one exact-reference-gated first u and up to two separately visually reviewed prefix letters k/r; country selection, timezone/keyboard changes, additional Next, credentials, installation, disk changes, network/host/other VM changes, native measurements, publication, retry or rollback."
+  ],
+  "disk_install_allowed": false,
+  "eula_bytes": 4468,
+  "eula_sha256": "29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b",
+  "execution_enabled": false,
+  "expected_args": "-netdev hubport,id=pvetkqa117,hubid=117 -device virtio-net-pci,id=pvetkqa117nic,netdev=pvetkqa117,mac=02:00:00:00:01:17",
+  "expected_cpu": "host,+kvm_pv_eoi,+kvm_pv_unhalt",
+  "failed_v1_attempt_sha256": "b71dc8483716105402178cf4ca12732d5a36d3a634e871d9e41a07ab07d99d5f",
+  "failed_v1_intent_sha256": "7ad52d9b3fe1e7801b3f90266b2bd73a771a9e28bc62c54a71c959ef182f7f40",
+  "failed_v1_observation_sha256": "8ca53766d36f886f9c1122afaf49517e4571bc8777371b2d3f49cbe7d52c7591",
+  "failed_v1_plan_sha256": "495674173ef96224901650bc3658f83092e474ed498197a56a2c52fea829b36a",
+  "failed_v1_result_sha256": "ff0262633256d20b0e8ee817100e460bffba719995f200a88e8d4879e3fc8c59",
+  "filesystem_change_allowed": false,
+  "focus_timeout_observation_sha256": "23b27fee32788bf1d24288f550c34cf316bfc53e90355046202120dbb2ec76e5",
+  "generated_argv_sha256": "aba694a3525613ad90bbe9f365be7539ca1bde22cf5a10693635313c95ed8192",
+  "graphical_attempt_sha256": "b4a1a6d9db001aff8ec9862db2067313f945856b44e5631e2278b5cca8399da9",
+  "graphical_observation_sha256": "456dbeba729b33b442ec364e84e07bf9260173b3c5171aa5ce61462be7cb975c",
+  "graphical_result_sha256": "3004ee92127001bbe934d07dc27182130f870a607835a92c35134073100ecbdd",
+  "guest_nested_kvm_verified": false,
+  "held_review_sha256": "169e02ead60e7176d1cdbb9110df85c0bfc7b6122627d013e65ba8dbe216b106",
+  "host": "proxmox",
+  "initial_focus_review_sha256": "87012fc68ef520082dab84aed609cd1fd0af865573d5ef2905bfcc75e24fe258",
+  "iso_signature_result_sha256": "e5abd7b2fe3e047e314f0460af19742ad44c96e65c428243eed221a444271f58",
+  "keyboard_change_allowed": false,
+  "latest_eula_attempt_sha256": "a034f67ab97f8f50677969c1971fe6fb709b0510bb41f093a01d6f911ee361b1",
+  "latest_eula_intent_sha256": "399703294f80aa2ff6ed5421e92d600a90e49f3373360eade591dc01ae17982b",
+  "latest_eula_observation_sha256": "a9bdb265300601e4ef82e7109911953989948edecdb74e3831eb8234c75d8220",
+  "latest_eula_plan_sha256": "f2aa214e17f31eb46e1affd6aea2619571d0b19952aca43ad6b1154c022f03d5",
+  "latest_eula_result_sha256": "58c31e8b6dc330d005a8782aa0270afcf64942e79b2c83299ec09d5d1430216e",
+  "limits": {
+    "hard_watchdog_verified": false,
+    "hover_review_max_seconds": 65,
+    "later_country_review_max_seconds": 65,
+    "observation_budget_seconds": 480,
+    "outer_job_timeout_seconds": 660,
+    "post_entry_observation_budget_seconds": 120,
+    "start_timeout_seconds": 30,
+    "stop_timeout_seconds": 30
+  },
+  "live_isolation_verified": false,
+  "maximum_attempts": 1,
+  "media_bytes": 1808074752,
+  "media_sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36",
+  "native_measurement_allowed": false,
+  "next_allowed": false,
+  "observation": [
+    "Observe exact graphical EULA for at most 120 seconds after menu Enter. No alternative frame or pointer guess. Query current tablet, one movement to fixed absolute axes, capture hover.png; if unchanged or pointer cannot be independently visually confirmed over I agree, no click.",
+    "After independent EULA hover review (max 65 s), use separate EULA DOWN/UP with nominal 150 ms delay (inherited 149 ms lower timing gate), then capture disk frames at 2/8/20 s. Require all three frames to equal exact reviewed disk page.",
+    "After independent Next hover review (max 65 s), separate split click and capture at 2/8/20 s (+5 s maximum capture lateness). Require each frame to match a known raw empty Country phase (SHA-256, bytes, 1280x800), and exclude denied prior screen identities. Both phases independently observed to differ only by 17 caret pixels; no masking.",
+    "Initial u: exact known empty raw frame from previously visually reviewed reference, fresh known empty checks before and after exclusive durable intent; no external first-key marker. For later k/r, independent semantic review within 65 s, clamped by overall deadline, of exact expected prefix and focus; two exact fresh comparisons. No arbitrary pixel masking or equivalence for later prefixes. After each key observe at 2 s; final additional frames at 8/20 s after r ACK. Semantic result reviewed externally."
+  ],
+  "one_country_prefix_observation_only": true,
+  "one_regional_next_observation_only": true,
+  "options_attempt_sha256": "d3736a46ebee1f1e4d3d85e1ca0ef54efdded1a22cbec0ba117faa43901b90a5",
+  "options_eula_intent_sha256": "63c13af83ad20fcec67b862108a8c23ba1262eaac24fc9a25b5ad281e78f0943",
+  "options_intent_sha256": "c2ae6bf9dd8c660594487c6ebcaa00890857f7518dd05a0ff1ea02b562ac0ddd",
+  "options_observation_sha256": "8d1c741bef4e178ca60b6fc3ec98494fffe48ab8c0c108023eadbb72f9f3faba",
+  "options_plan_sha256": "2d71f6b4f6fa441e89a463573b950ebe25e42fd154155aa0b26c20e4a18c3714",
+  "options_result_sha256": "31fd3480c47d8b857f448c6e2042a4ef6f975d4adef6b6fd640d02008c343ab2",
+  "options_review_sha256": "e52e6a34812f65ac91cecb8db1583040ff2d5b11029eddad1c3116685a70cdc7",
+  "owner_eula_acceptance_required": true,
+  "parent_observation_sha256": "2ccbcc10102d2f172db7921560ffeeb874d460bcb3715161bbbc27183878c57e",
+  "parent_plan_sha256": "8c75b35075abba5572eca44529915a7549a99d0403bdaef334a3ef53027acd93",
+  "parent_result_sha256": "ed1e52e28fef232f47d81ca860ae106d1fc405a72ffeb6a8305087e704de5a43",
+  "postconditions": [
+    "Same stopped VM, observed config/argv/ISO/volumes/other configs/storage, no pending changes or target runtime paths; retain receipts and durable intent if created, clean only own temporary files.",
+    "Verify all current intents if created, raw frame bytes and exact stopped-host postconditions independently. Visually inspect prefix observations; QMP ACK is not proof of semantics or committed selection. No disk-content, guest KVM, full isolation, watchdog, installation or native admission claim."
+  ],
+  "preconditions": [
+    "Exact new owner approval and unused attempt; same PVE 9.3.x/QEMU 11.1.3 host; exact stopped VM config and parent receipt/observation/signature digests; no conflicting tasks or target process.",
+    "Exact signed ISO, volume inventory, available RAM >=8 GiB, exact generated argv, no pending settings and only pinned internal NIC; boot ide2; no configuration mutation. Verify previously reviewed frame hashes against hash-checked parent receipt.",
+    "Exclusive fsynced attempt before start. Use only scoped temporary observations and clean those files.",
+    "Verify exact CPU configuration attempt/result and prior readiness receipt; CPU host, generated CPU argument, host VMX/nested=Y and /dev/kvm. No host configuration mutation.",
+    "Explicit new owner acceptance of exact EULA and scope; immutable plan stays execution_enabled=false. Dispatch verifies exact bytes, including all evidence; no mutation before pinned runner preflight.",
+    "Verify exact runner, tests, sixteen evidence inputs and consumed Country V1/V2 receipts including PNG bytes; rerun 203 synthetic checks. Bind exact held initial-focus policy to stopped V2 timeout observation with no Country input or intent and both known empty phases. Dispatch exact globals pin, scope, raw, obs, sig, eula_obs, graph_obs, held_review, click_obs, split_obs, options_review, options_obs, regional_review, regional_obs, profile_review, caret_obs, caret_review, focus_obs, focus_review, owner_eula_sha256.",
+    "V3 was not dispatched; require all five V3 receipt/intent paths and temporary path absent during initial and final preflight. V3 is superseded, not reusable. New V4 owner approval required."
+  ],
+  "previous_readiness_result_sha256": "d57bab59a24a7861b9a58e37037417a06cce4c43f404c86b6986a8f28d0b571c",
+  "profile_review_sha256": "04638d6c7f4de6b2aa12c319186b72be84584f886e5b2c16963faa19f0638118",
+  "proposed_hover_pixel": [
+    1230,
+    773
+  ],
+  "proposed_qmp_absolute": [
+    31512,
+    31701
+  ],
+  "publication_allowed": false,
+  "regional_attempt_sha256": "1451a53c2861dfaff3e7339c56d939a77d5e2a27cf2e527046b410108228f4c8",
+  "regional_edits_allowed": false,
+  "regional_eula_intent_sha256": "0b9a17f37881dfae32b2444d751665911e76e66df8d3221ece83cae3503654d9",
+  "regional_hover_pixel": [
+    1237,
+    773
+  ],
+  "regional_next_intent_sha256": "adcb2679122a71eca9c1a447f0dfd4ccc3d50f929ea64031b3da444b2d87ea7b",
+  "regional_observation_sha256": "aba7c2d3fbdeb7948bfb6ef232109f067e8b8e6f89d5b8bf68bd83854477124a",
+  "regional_plan_sha256": "23b586afd8baeb695779a1776ee87e6bfd0bb5b0e670e60a9f8e66bfa6ba3d35",
+  "regional_qmp_absolute": [
+    31691,
+    31701
+  ],
+  "regional_result_sha256": "78ad53a353ed394990502ac79130ccf1b2831378a73aaf1affd3104e0992b1ad",
+  "regional_review_sha256": "9505871e8ae8bded24915af38cdc093f54aa903a546ff996333298c7aa426457",
+  "reviewed_default_frame_sha256": "45a328af16d993d588401d15159994cbbf2164058ef9ba3d0137390f236eaa7c",
+  "reviewed_disk_page_sha256": "d7d8234c98198525b33313d52e180d294a34f4ff5aee348baff2ea9c7a4d8c40",
+  "reviewed_graphical_eula_sha256": "2c4d3204e055c3a4727f945f8a206e287eceacbbbd2440dc6be5ff95c21ef9b5",
+  "reviewed_options_dialog_sha256": "e885327d3ebb25328fb9b18885cda7059f0abf7864795324a17e95a64fa1cb77",
+  "reviewed_regional_page_sha256": "922a9f4284cb2515658f832e3987994c6ec2ffce14b1ce90c326012a47f492a0",
+  "revision": 4,
+  "risks": [
+    "Explicit EULA acceptance; frame and input not atomic; pointer may not be visible or exact PNG may differ. Uncertain DOWN or identity/routing/deadline drift leaves possible pressed button until stop; no UP or replay in that case. Uncertain UP also no replay. Scheduling and QMP delays mean hold duration is not a hard bound. Bootstrap may write disposable disk; forced stop may damage guest data, host/Gateway failure may leave VM running. No independent hard watchdog.",
+    "Autocomplete may complete or change selection automatically, focus or pixels may drift between capture and input, keyboard input may be misrouted; QMP ACK is not guest delivery proof. No key replay. Fail closed and stop without further input on uncertainty.",
+    "Initial focus is inferred only from the two raw previously visually reviewed empty references; screenshot and input are not atomic. Later caret phases are unqualified; exact comparison can stop safely if blinking occurs between review and input. Review delivery may still time out; nominal 65 s later review budget and 480 s observation budget do not guarantee completion. No arbitrary masking and no retries.",
+    "V4 changes only local cleanup and adds unused V3 preflight checks. Cleanup can still fail on unexpected entries or host failure; never remove unexpected entries. Same guest-input scope and observation timing as V3."
+  ],
+  "runner_synthetic_validation_cases": 203,
+  "runner_synthetic_validation_job": null,
+  "runner_template": "docs/QA_NATIVE_LAB_GRAPHICAL_COUNTRY_PREFIX_RUNNER_V4.py.txt",
+  "runner_template_bytes": 64083,
+  "runner_template_sha256": "de5130498e77c02c756fb41bb71ba63bfbf433c2fd7e28278e1a911278087d63",
+  "runner_validation_source": "docs/QA_NATIVE_LAB_GRAPHICAL_COUNTRY_PREFIX_RUNNER_V4_TEST.py.txt",
+  "runner_validation_source_sha256": "8d85aab2accf6d922fa969b2d7fba98c2562ae3f8c7446a92bb5ecc7f96957d9",
+  "schema": "pve-toolkit/isolated-lab-graphical-country-prefix-observation-plan/4",
+  "scope": "ONE_PVETK_VM117_GRAPHICAL_COUNTRY_PREFIX_INITIAL_FOCUS_OBSERVATION_ONLY",
+  "split_click": {
+    "hold_seconds": 0.15,
+    "maximum_ack_to_release_request_seconds": 5,
+    "page_offsets_seconds": [
+      2,
+      8,
+      20
+    ],
+    "release_after_uncertain_press": false
+  },
+  "superseded_v3_plan_sha256": "31ca74f98075b11f31020cc0cda20be047891ff1d1139d8e4001c3e192ab66d1",
+  "timezone_change_allowed": false,
+  "transport_limits": {
+    "maximum_encoded_bytes": 65536,
+    "maximum_plain_bytes": 196608
+  },
+  "v2_attempt_sha256": "77fa85d7ea059a8187ee1d882a749db5e360b2b73bd0a1744065afa08575eb89",
+  "v2_intent_sha256": "e0f156028f002d47f5a53356124f11f087ab2cf57a7841082a98fc3ace17a02a",
+  "v2_observation_sha256": "0a26aeaf6e45d0749b17509450e5d9fe17f1ef3695853f8b510e920e988a31fe",
+  "v2_plan_sha256": "c7c642b69a2b1cf6191d68ee14d176eaa532c354d76b928e932ed04ada347394",
+  "v2_result_sha256": "445eb2a126c24d52476b6a3f9ba8b4ee4d4b9b1f8f629cddfdbae21dbbff3fcc",
+  "vmid": 117
+}
