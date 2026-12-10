@@ -1,0 +1,861 @@
+"""Test only the pinned menu gate with mocks; never execute the lab runner."""
+
+import ast
+import hashlib
+import textwrap
+from pathlib import Path
+
+PIN = "b2021d09ac41fbcd4722dcdf552e08a6356ed97bd9a19e0082a3d52ffa28cda4"
+RUNNER = Path(__file__).with_name(
+    "QA_NATIVE_LAB_GRAPHICAL_COUNTRY_PREFIX_RUNNER_V3.py.txt"
+)
+source = RUNNER.read_bytes()
+assert hashlib.sha256(source).hexdigest() == PIN
+src = source.decode("utf-8")
+tree = ast.parse(src)
+compile(tree, "graphical-eula-v2", "exec")
+
+
+def check_bindings() -> None:
+    """Reject top-level assignment or loop target shadowing a function."""
+    funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    bindings = []
+    for node in tree.body:
+        targets = []
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)):
+            targets = [node.target]
+        for target in targets:
+            bindings.extend(
+                x.id for x in ast.walk(target)
+                if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+            )
+    assert not funcs.intersection(bindings), funcs.intersection(bindings)
+
+
+def function_code(name: str):
+    """Compile one function definition without executing runner top level."""
+    node = next(
+        n for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == name
+    )
+    return compile(ast.Module(body=[node], type_ignores=[]), name, "exec")
+
+
+class Clock:
+    """Deterministic clock for the menu gate only."""
+
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def monotonic(self) -> float:
+        return self.t
+
+    def sleep(self, duration: float) -> None:
+        self.t += duration
+
+
+start = src.index("    # Only the known Graphical-highlighted default")
+end = src.index("    post_limit=", start)
+gate = compile(textwrap.dedent(src[start:end]), "menu-gate", "exec")
+
+
+def exercise(frames: list[str], deadline: int = 180,
+             fail: str | None = None, drift: bool = False) -> tuple:
+    """Run only reviewed selection logic with fake frames and QMP."""
+    clock = Clock()
+    calls = []
+    queue = list(frames)
+
+    def screen(name):
+        return {"sha256": queue.pop(0) if queue else "bad"}
+
+    def qmp(identity, command, args):
+        assert command == "send-key"
+        key = args["keys"][0]["data"]
+        calls.append(key)
+        if key == fail:
+            raise RuntimeError("injected QMP error")
+
+    env = {
+        "time": clock, "deadline": deadline, "identity": {}, "floor": 0,
+        "prior_screen": {"sha256": "g"},
+        "screen": screen, "same": lambda *a: None, "qmp": qmp,
+        "sha": lambda p: "drift" if drift else "c", "conf": None,
+        "plan": {"config_sha256": "c"}, "o": {}, "down": False,
+        "down_returned": False, "enter": False, "enter_returned": False,
+        "print": lambda *a, **kw: None,
+    }
+    exec(function_code("req"), env)
+    exec(function_code("send_menu_key"), env)
+    try:
+        exec(gate, env)
+    except RuntimeError:
+        pass
+    return calls, env["down_returned"], env["enter_returned"]
+
+
+def main() -> None:
+    """Check the exact template, then exercise eight synthetic paths, including direct key rejection."""
+    check_bindings()
+    print("COMPILE_AND_GLOBAL_FUNCTION_BINDING_PASS")
+    cases = [
+        ("exact_match", ["g", "g"], {}, (["ret"], False, True)),
+        ("wrong_default", ["bad"], {}, ([], False, False)),
+        ("fresh_drift", ["g", "bad"], {}, ([], False, False)),
+        ("deadline", ["g", "g"], {"deadline": 124}, ([], False, False)),
+        ("enter_qmp_error", ["g", "g"], {"fail": "ret"},
+         (["ret"], False, False)),
+        ("config_drift", ["g", "g"], {"drift": True}, ([], False, False)),
+        ("delayed_match", ["bad", "g", "g"], {}, (["ret"], False, True)),
+    ]
+    for name, frames, kwargs, expected in cases:
+        result = exercise(frames, **kwargs)
+        assert result == expected, (name, result)
+        print(name, result, "PASS")
+    calls = []
+    env = {"same": lambda *a: calls.append("identity"),
+           "qmp": lambda *a: calls.append("qmp")}
+    exec(function_code("req"), env)
+    exec(function_code("send_menu_key"), env)
+    try:
+        env["send_menu_key"]("down")
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("unapproved key not rejected")
+    assert calls == []
+    print("non_enter_key_rejected PASS")
+    print("SYNTHETIC_MENU_GATE_PASS 8/8")
+    test_pointer_gates()
+    test_event_wrappers()
+    test_page_observation()
+    test_regional_gates()
+    test_regional_events()
+    test_regional_observation()
+    test_regional_transition()
+    test_regional_intent()
+    test_country_gates()
+    test_country_delivery()
+    test_country_intent()
+    test_country_sequence()
+    test_caret_parent()
+    test_initial_focus_gate()
+    test_focus_parent()
+    test_later_review_budget()
+    print("RUNNER_TEMPLATE_SHA256", PIN)
+
+
+def test_pointer_gates() -> None:
+    """Exercise exact extracted gates without executing any host operations."""
+    env = {}
+    for name in ('req', 'active_mouse', 'hover_gate', 'click_gate'):
+        exec(function_code(name), env)
+    mouse = dict(name='QEMU HID Tablet', index=1, current=True, absolute=True)
+    frame = dict(sha256='eula', width=1280, height=800)
+    hover = dict(sha256='hover', width=1280, height=800)
+    review = dict(decision='POINTER_ON_I_AGREE', frame_sha256='hover', mouse=mouse)
+    cases = [
+        ('mouse_exact', lambda: env['active_mouse']([mouse]), True),
+        ('mouse_relative', lambda: env['active_mouse']([dict(mouse, absolute=False)]), False),
+        ('mouse_ambiguous', lambda: env['active_mouse']([mouse, mouse]), False),
+        ('mouse_non_tablet', lambda: env['active_mouse']([dict(mouse, name='other')]), False),
+        ('mouse_inactive', lambda: env['active_mouse']([dict(mouse, current=False)]), False),
+    ]
+    for name, call, expected in cases:
+        check_outcome(name, call, expected)
+    for name, f, fresh, now, expected in [
+        ('hover_exact', frame, frame, 0, True),
+        ('hover_wrong_eula', dict(frame, sha256='bad'), frame, 0, False),
+        ('hover_wrong_dimensions', dict(frame, width=800), frame, 0, False),
+        ('hover_fresh_drift', frame, dict(frame, sha256='bad'), 0, False),
+        ('hover_deadline', frame, frame, 40, False),
+    ]:
+        calls = []
+        call = lambda: env['hover_gate'](f, 'eula', mouse, lambda _: fresh,
+                                        lambda _: calls.append('move'), lambda: now, 100)
+        check_outcome(name, call, expected)
+        assert calls == (['move'] if expected else [])
+    click_cases = [
+        ('click_exact', review, ['hover', 'hover'], 0, False, ['reserve', 'click']),
+        ('click_no_review', {}, ['hover', 'hover'], 0, False, []),
+        ('click_wrong_frame', dict(review, frame_sha256='bad'), ['hover', 'hover'], 0, False, []),
+        ('click_wrong_mouse', dict(review, mouse={}), ['hover', 'hover'], 0, False, []),
+        ('click_fresh_drift', review, ['bad'], 0, False, []),
+        ('click_intent_drift', review, ['hover', 'bad'], 0, False, ['reserve']),
+        ('click_deadline', review, ['hover', 'hover'], 80, False, []),
+        ('click_duplicate_intent', review, ['hover', 'hover'], 0, True, ['reserve']),
+    ]
+    for name, approval, hashes, now, fail_reserve, expected_calls in click_cases:
+        exercise_click(env, hover, mouse, name, approval, hashes, now,
+                       fail_reserve, expected_calls)
+    print('SYNTHETIC_POINTER_GATE_PASS 18/18')
+
+
+def check_outcome(name, call, expected):
+    """Assert a pure gate either returns or rejects."""
+    try:
+        call()
+        actual = True
+    except RuntimeError:
+        actual = False
+    assert actual == expected, name
+    print(name, 'PASS')
+
+
+def exercise_click(env, hover, mouse, name, approval, hashes, now,
+                   fail_reserve, expected_calls):
+    """Check click/intent ordering and absence of action on rejection."""
+    calls = []
+    queue = iter(hashes)
+
+    def reserve(*args):
+        calls.append('reserve')
+        if fail_reserve:
+            raise RuntimeError('intent exists')
+
+    def call():
+        env['click_gate'](hover, approval, mouse,
+                          lambda _: dict(hover, sha256=next(queue)), reserve,
+                          lambda _: calls.append('click'), lambda: now, 100)
+
+    check_outcome(name, call, 'click' in expected_calls)
+    assert calls == expected_calls, (name, calls)
+
+
+def make_env(mouse, failure=None, delay=0):
+    """Inject QMP, clock, identity and config checks; never access host."""
+    clock = Clock()
+    calls = []
+    counts = {'identity': 0, 'query': 0}
+
+    def same(*args):
+        counts['identity'] += 1
+        if failure == 'identity' and counts['identity'] == 2:
+            raise RuntimeError('identity drift')
+
+    def qmp(identity, command, args=None):
+        if command == 'query-mice':
+            counts['query'] += 1
+            if counts['query'] == 2:
+                clock.sleep(delay)
+                if failure == 'mouse':
+                    return [dict(mouse, absolute=False)]
+                if failure == 'query_error':
+                    raise RuntimeError('mouse query uncertain')
+            return [mouse]
+        assert command == 'input-send-event'
+        calls.append((clock.monotonic(), args))
+        event = args['events'][0]
+        phase = ('move' if event['type'] == 'abs' else
+                 'press' if event['data']['down'] else 'release')
+        if failure == phase:
+            raise RuntimeError('QMP delivery uncertain')
+
+    env = dict(identity={}, floor=0, qmp=qmp, time=clock, deadline=240,
+               same=same, input_guard=lambda m: None, conf=None,
+               sha=lambda p: 'drift' if failure == 'config' and counts['identity'] > 1 else 'c',
+               plan={'config_sha256': 'c'}, o={})
+    for flag in ('hover', 'click', 'press', 'release'):
+        env[flag+'_attempted'] = env[flag+'_returned'] = False
+    for name in ('req', 'active_mouse', 'move_once', 'click_once'):
+        exec(function_code(name), env)
+    return env, calls, clock
+
+
+def test_event_wrappers() -> None:
+    """Check single movement and separate press/release, including no replay."""
+    mouse = dict(name='QEMU HID Tablet', index=1, current=True, absolute=True)
+    move = {'events': [
+        {'type': 'abs', 'data': {'axis': 'x', 'value': 31512}},
+        {'type': 'abs', 'data': {'axis': 'y', 'value': 31701}}]}
+    for failure in (None, 'move'):
+        env, calls, _ = make_env(mouse, failure)
+        check_outcome('move_'+str(failure), lambda: env['move_once'](mouse), failure is None)
+        assert env['hover_attempted'] and env['hover_returned'] == (failure is None)
+        check_outcome('move_replay_'+str(failure), lambda: env['move_once'](mouse), False)
+        assert calls == [(0, move)]
+    cases = [
+        ('ok', None, 0, 240, (True, True, True, True), 2),
+        ('uncertain_press', 'press', 0, 240, (True, False, False, False), 1),
+        ('uncertain_release', 'release', 0, 240, (True, True, True, False), 2),
+        ('identity_drift', 'identity', 0, 240, (True, True, False, False), 1),
+        ('mouse_drift', 'mouse', 0, 240, (True, True, False, False), 1),
+        ('config_drift', 'config', 0, 240, (True, True, False, False), 1),
+        ('query_error', 'query_error', 0, 240, (True, True, False, False), 1),
+        ('late_release', None, 5, 240, (True, True, False, False), 1),
+        ('initial_deadline', None, 0, 35, (False, False, False, False), 0),
+        ('bounded_slow_query', None, 1, 240, (True, True, True, True), 2),
+    ]
+    for case in cases:
+        exercise_split(mouse, case)
+    print('SYNTHETIC_EVENT_WRAPPER_PASS 23/23')
+
+
+def exercise_split(mouse, case):
+    """Validate exact payloads, timing and separate uncertainty flags."""
+    name, failure, delay, deadline, expected, count = case
+    env, calls, clock = make_env(mouse, failure, delay)
+    env['deadline'] = deadline
+    check_outcome(name, lambda: env['click_once'](mouse), expected[-1])
+    flags = tuple(env[f] for f in ('press_attempted', 'press_returned',
+                                  'release_attempted', 'release_returned'))
+    assert flags == expected and env['click_returned'] == expected[-1]
+    assert len(calls) == count
+    for idx, (t, payload) in enumerate(calls):
+        assert payload == {'events': [{'type': 'btn', 'data': {
+            'button': 'left', 'down': idx == 0}}]}
+        if idx == 1:
+            assert 0.149 <= t-calls[0][0] <= 5
+    if count:
+        check_outcome(name+'_replay', lambda: env['click_once'](mouse), False)
+        assert len(calls) == count
+
+
+def test_page_observation():
+    """Verify nominal offsets and refuse captures outside remaining budget."""
+    env = {}
+    for name in ('req', 'observe_pages'):
+        exec(function_code(name), env)
+    for deadline, expected in ((100, [2, 8, 20]), (15, [2, 8]), (5, [])):
+        clock = Clock(); frames = []; emitted = []
+        def capture(name):
+            return {'name': name, 'sha256': 'unchanged'}
+        def run():
+            env['observe_pages'](capture, lambda n, f: emitted.append(n),
+                                 clock.monotonic, clock.sleep, deadline, frames)
+        check_outcome('observation_'+str(deadline), run, deadline == 100)
+        assert [f['elapsed_after_release_seconds'] for f in frames] == expected
+        assert emitted == ['PAGE'+str(i) for i in range(len(expected))]
+    print('SYNTHETIC_PAGE_OBSERVATION_PASS 3/3')
+
+
+def test_regional_gates():
+    """Reject any unknown disk page or unbound Next approval."""
+    env = {'pin': 'plan', 'identity': {'pid': 7}}
+    for name in ('req', 'regional_hover_gate', 'regional_click_gate'):
+        exec(function_code(name), env)
+    mouse = dict(name='QEMU HID Tablet', index=1, current=True, absolute=True)
+    frame = dict(sha256='disk', width=1280, height=800)
+    cases = [
+        ('exact', [frame]*3, frame, 0, True),
+        ('partial', [frame]*2, frame, 0, False),
+        ('wrong_page', [frame]*2+[dict(frame, sha256='other')], frame, 0, False),
+        ('wrong_dimensions', [dict(frame, height=768)]*3, frame, 0, False),
+        ('drift', [frame]*3, dict(frame, sha256='other'), 0, False),
+        ('deadline', [frame]*3, frame, 110, False),
+    ]
+    for name, frames, fresh, now, ok in cases:
+        calls = []
+        def call():
+            env['regional_hover_gate'](frames, 'disk', mouse, lambda _: fresh,
+                                      lambda _: calls.append('move'), lambda: now, 200)
+        check_outcome('regional_hover_'+name, call, ok)
+        assert calls == (['move'] if ok else [])
+    exercise_regional_review(env, mouse)
+    print('SYNTHETIC_NEXT_GATE_PASS 16/16')
+
+
+def exercise_regional_review(env, mouse):
+    """Verify binding to this plan, incarnation and exact reviewed hover."""
+    hover = dict(sha256='hover', width=1280, height=800)
+    review = dict(decision='POINTER_ON_NEXT', frame_sha256='hover', mouse=mouse,
+                  plan_sha256='plan', identity={'pid': 7})
+    cases = [
+        ('exact', review, ['hover','hover'], 0, False, ['reserve','click']),
+        ('wrong_decision', dict(review, decision='POINTER_ON_I_AGREE'), ['hover'],0,False,[]),
+        ('wrong_plan', dict(review, plan_sha256='old'), ['hover'],0,False,[]),
+        ('wrong_identity', dict(review, identity={'pid': 8}), ['hover'],0,False,[]),
+        ('wrong_frame', dict(review, frame_sha256='bad'), ['hover'],0,False,[]),
+        ('wrong_mouse', dict(review, mouse={}), ['hover'],0,False,[]),
+        ('fresh_drift', review, ['bad'],0,False,[]),
+        ('intent_drift', review, ['hover','bad'],0,False,['reserve']),
+        ('duplicate_intent', review, ['hover'],0,True,['reserve']),
+        ('deadline', review, ['hover'],160,False,[]),
+    ]
+    for name, approval, hashes, now, fail, expected in cases:
+        calls=[]; queue=iter(hashes)
+        def reserve(*args):
+            calls.append('reserve')
+            if fail: raise RuntimeError('intent exists')
+        def call():
+            env['regional_click_gate'](hover, approval, mouse,
+                lambda _: dict(hover,sha256=next(queue)), reserve,
+                lambda _: calls.append('click'), lambda: now, 200)
+        check_outcome('regional_click_'+name,call,'click' in expected)
+        assert calls==expected
+
+
+def make_regional_env(mouse, failure=None, delay=0):
+    """Reuse mocked host guards, not the real runner."""
+    env,calls,clock=make_env(mouse,failure,delay)
+    env['click_returned']=True
+    for flag in ('hover','press','release'):
+        env['regional_'+flag+'_attempted']=env['regional_'+flag+'_returned']=False
+    for name in ('move_regional_once','click_regional_once'):
+        exec(function_code(name),env)
+    return env,calls,clock
+
+
+def test_regional_events():
+    """Ensure Next does not inherit EULA replay state or click coordinates."""
+    mouse=dict(name='QEMU HID Tablet',index=1,current=True,absolute=True)
+    payload={'events':[{'type':'abs','data':{'axis':'x','value':31691}},
+                       {'type':'abs','data':{'axis':'y','value':31701}}]}
+    for failure in (None,'move'):
+        env,calls,_=make_regional_env(mouse,failure)
+        check_outcome('regional_move_'+str(failure),lambda:env['move_regional_once'](mouse),failure is None)
+        check_outcome('regional_move_replay_'+str(failure),lambda:env['move_regional_once'](mouse),False)
+        assert calls==[(0,payload)]
+        assert env['regional_hover_attempted'] and env['regional_hover_returned']==(failure is None)
+    env,calls,_=make_regional_env(mouse)
+    env['click_returned']=False
+    check_outcome('regional_before_eula',lambda:env['move_regional_once'](mouse),False)
+    assert not calls
+    env,calls,_=make_regional_env(mouse)
+    check_outcome('regional_before_hover',lambda:env['click_regional_once'](mouse),False)
+    assert not calls
+    for failure,delay,count,ok in ((None,0,2,True),('press',0,1,False),
+                                  ('release',0,2,False),('identity',0,1,False),
+                                  ('mouse',0,1,False),('config',0,1,False),
+                                  ('query_error',0,1,False),(None,5,1,False)):
+        exercise_regional_events(mouse,failure,delay,count,ok)
+    print('SYNTHETIC_NEXT_EVENTS_PASS 22/22')
+
+
+def exercise_regional_events(mouse,failure,delay,count,ok):
+    """Check exact events and no reattempt, including uncertain delivery."""
+    env,calls,_=make_regional_env(mouse,failure,delay)
+    env['regional_hover_returned']=True
+    check_outcome('regional_split_'+str(failure)+'_'+str(delay),lambda:env['click_regional_once'](mouse),ok)
+    assert len(calls)==count and env['regional_release_returned']==ok
+    assert env['regional_press_attempted']
+    assert env['regional_press_returned']==(failure!='press')
+    assert env['regional_release_attempted']==(count==2)
+    for idx,(t,payload) in enumerate(calls):
+        assert payload=={'events':[{'type':'btn','data':{'button':'left','down':idx==0}}]}
+        if idx: assert .15<=t-calls[0][0]<=5
+    check_outcome('regional_split_replay_'+str(failure)+'_'+str(delay),lambda:env['click_regional_once'](mouse),False)
+    assert len(calls)==count
+
+
+def test_regional_observation():
+    """Require fixed capture names, offsets and bounded observation."""
+    env={}
+    for name in ('req','observe_regional'):
+        exec(function_code(name),env)
+    for deadline,expected in ((100,[2,8,20]),(15,[2,8]),(5,[])):
+        clock=Clock(); frames=[]; emitted=[]; captured=[]
+        def capture(name):
+            captured.append(name)
+            return {'sha256':'page'}
+        check_outcome('regional_observe_'+str(deadline),lambda:env['observe_regional'](
+            capture,lambda n,f:emitted.append(n),clock.monotonic,clock.sleep,deadline,frames),deadline==100)
+        assert [f['elapsed_after_release_seconds'] for f in frames]==expected
+        assert captured==['regional-page'+str(i) for i in range(len(expected))]
+        assert emitted==['NEXT_PAGE'+str(i) for i in range(len(expected))]
+    print('SYNTHETIC_NEXT_OBSERVATION_PASS 3/3')
+
+
+def test_regional_transition():
+    """Allow only the two known raw phases, with sizes and timing bounds."""
+    from itertools import product
+    env={'plan': {'allowed_empty_field_frames': {'off':131615,'on':131636}}}
+    for name in ('req','empty_country_frame','regional_transition'):
+        exec(function_code(name),env)
+    frames=[dict(sha256='on',bytes=131636,width=1280,height=800,
+                 elapsed_after_release_seconds=t) for t in (2,8,20)]
+    for phases in product(('off','on'),repeat=3):
+        data=[dict(f,sha256=h,bytes=env['plan']['allowed_empty_field_frames'][h])
+              for f,h in zip(frames,phases)]
+        check_outcome('caret_'+''.join(phases),lambda:env['regional_transition'](data,set()),True)
+    for label, data, denied in (
+        ('partial',frames[:2],set()),
+        ('unknown',frames[:2]+[dict(frames[2],sha256='other')],set()),
+        ('all_unknown',[dict(f,sha256='other') for f in frames],set()),
+        ('denied',frames,{'on'}),
+        ('dimensions',frames[:2]+[dict(frames[2],width=1024)],set()),
+        ('size',frames[:2]+[dict(frames[2],bytes=131615)],set()),
+        ('early',frames[:2]+[dict(frames[2],elapsed_after_release_seconds=19)],set()),
+        ('late',frames[:2]+[dict(frames[2],elapsed_after_release_seconds=26)],set())):
+        check_outcome('caret_'+label,lambda:env['regional_transition'](data,denied),False)
+    print('SYNTHETIC_NEXT_TRANSITION_PASS 16/16')
+
+
+def test_regional_intent():
+    """Verify exclusive separate intent, prohibited edits and failure gates."""
+    import json
+    from tempfile import TemporaryDirectory
+    mouse=dict(name='QEMU HID Tablet',index=1,current=True,absolute=True)
+    review=dict(decision='POINTER_ON_NEXT')
+    with TemporaryDirectory() as directory:
+        root=Path(directory); path=root/'regional-intent.json'
+        def store(target, data):
+            with target.open('x') as handle:
+                json.dump(data,handle)
+        env=dict(click_returned=True,regional_hover_returned=True,
+                 input_guard=lambda m:None,time=Clock(),deadline=240,
+                 pin='plan',sha=lambda f:f.name,attempt=root/'attempt',
+                 intent=root/'eula',identity={'pid':7},store=store,json=json,
+                 regional_intent=path,o={})
+        for name in ('req','reserve_regional'):
+            exec(function_code(name),env)
+        def reserve():env['reserve_regional']('hover',mouse,review)
+        env['click_returned']=False
+        check_outcome('intent_before_eula',reserve,False)
+        assert not path.exists()
+        env['click_returned']=True;env['regional_hover_returned']=False
+        check_outcome('intent_before_hover',reserve,False)
+        assert not path.exists()
+        env['regional_hover_returned']=True;env['deadline']=40
+        check_outcome('intent_deadline',reserve,False)
+        assert not path.exists()
+        env['deadline']=240
+        reserve();data=json.loads(path.read_text())
+        assert data['action']=='ONE_REGIONAL_NEXT_SPLIT_CLICK'
+        assert data['eula_intent_sha256']=='eula' and data['attempt_sha256']=='attempt'
+        assert data['frame_sha256']=='hover' and data['review']==review and data['mouse']==mouse
+        assert all(data[k] is False for k in ('additional_next_allowed',
+                   'regional_edits_allowed','filesystem_change_allowed','disk_install_allowed',
+                   'release_after_uncertain_press'))
+        assert env['o']['regional_intent_sha256']==path.name
+        print('regional_intent_exact PASS')
+        try:reserve()
+        except FileExistsError:pass
+        else:raise AssertionError('intent replay permitted')
+        assert json.loads(path.read_text())==data
+        print('regional_intent_replay PASS')
+    print('SYNTHETIC_NEXT_INTENT_PASS 5/5')
+
+
+def test_country_gates():
+    """Exercise focus-review binding, deadline and exact fresh frame gates."""
+    mouse=dict(index=3,name='tablet',absolute=True,current=True)
+    ident=dict(pid=7)
+    for label,index,edits,hashes,limit,ok,expected in (
+        ('first',0,{},['regional','regional'],100,True,['reserve',0]),
+        ('second',1,{},['prefix','prefix'],100,True,[1]),
+        ('third',2,{},['prefix','prefix'],100,True,[2]),
+        ('wrong_key',3,{},[],100,False,[]),
+        ('wrong_focus',0,{'decision':'OTHER'},[],100,False,[]),
+        ('wrong_prefix',1,{'expected_prefix':''},[],100,False,[]),
+        ('wrong_identity',0,{'identity':{}},[],100,False,[]),
+        ('wrong_mouse',0,{'mouse':{}},[],100,False,[]),
+        ('wrong_plan',0,{'plan_sha256':'bad'},[],100,False,[]),
+        ('wrong_step',0,{'step':1},[],100,False,[]),
+        ('fresh_drift',0,{},['other'],100,False,[]),
+        ('intent_drift',0,{},['regional','other'],100,False,['reserve']),
+        ('deadline',0,{},[],20,False,[]),
+        ('off_phase',0,{},['off','off'],100,True,['reserve',0]),
+        ('unknown_initial',0,{},['unknown'],100,False,[]),
+        ('empty_later',1,{},['regional'],100,False,[])):
+        h = 'off' if label=='off_phase' else 'unknown' if label=='unknown_initial' else 'regional' if index==0 or label=='empty_later' else 'prefix'
+        frame=dict(sha256=h,bytes={'regional':131636,'off':131615}.get(h,130000),width=1280,height=800)
+        env=dict(pin='plan',identity=ident,o={},plan={'allowed_empty_field_frames':{'regional':131636,'off':131615},'initial_focus_review_sha256':'reference'})
+        for name in ('req','empty_country_frame','initial_focus_reference','initial_country_gate','country_gate'):
+            exec(function_code(name),env)
+        review=dict(plan_sha256='plan',identity=ident,mouse=mouse,frame_sha256=h,
+                    step=index,expected_prefix='ukr'[:index],decision='COUNTRY_PREFIX_FOCUS_CONFIRMED')
+        if index==0:
+            review.update(decision='COUNTRY_INITIAL_EXACT_PRIOR_VISUAL_REFERENCE',reference_sha256='reference')
+        review.update(edits); calls=[]; queue=iter(hashes)
+        def capture(name):
+            value=next(queue)
+            return dict(sha256=value,bytes={'regional':131636,'off':131615}.get(value,130000),width=1280,height=800)
+        check_outcome('country_'+label,lambda:env['country_gate'](index,frame,review,mouse,
+                      capture,lambda *a:calls.append('reserve'),
+                      lambda i,m:calls.append(i),lambda:0,limit),ok)
+        assert calls==expected,(label,calls)
+    print('SYNTHETIC_COUNTRY_GATE_PASS 16/16')
+
+
+def test_country_delivery():
+    """Verify exact key payloads, ordered delivery and fail-closed replay."""
+    for label,idx,attempted,returned,fail,drift,ok,expected in (
+        ('u',0,[],[],False,False,True,['u']),
+        ('k',1,['u'],['u'],False,False,True,['k']),
+        ('r',2,['u','k'],['u','k'],False,False,True,['r']),
+        ('out_of_order',1,[],[],False,False,False,[]),
+        ('uncertain_prior',1,['u'],[],False,False,False,[]),
+        ('intent_drift',0,[],[],False,True,False,[]),
+        ('invalid_index',3,[],[],False,False,False,[]),
+        ('qmp_failure',0,[],[],True,False,False,['u'])):
+        calls=[]; prior=list(attempted)
+        def qmp(identity,cmd,args):
+            assert cmd=='send-key' and args['hold-time']==100
+            assert args['keys']==[{'type':'qcode','data':'ukr'[idx]}]
+            calls.append(args['keys'][0]['data'])
+            if fail:raise RuntimeError('uncertain delivery')
+        env=dict(regional_release_returned=True,country_attempted=attempted,
+                 country_returned=returned,sha=lambda p:'bad' if drift else 'intent',
+                 country_intent='path',o={'country_intent_sha256':'intent'},
+                 input_guard=lambda m:None,time=Clock(),deadline=100,identity={},qmp=qmp)
+        for name in ('req','send_country_once'):
+            exec(function_code(name),env)
+        check_outcome('country_delivery_'+label,lambda:env['send_country_once'](idx,{}),ok)
+        assert calls==expected and attempted==prior+expected
+        if fail:
+            check_outcome('country_uncertain_replay',lambda:env['send_country_once'](idx,{}),False)
+            assert calls==expected
+    print('SYNTHETIC_COUNTRY_DELIVERY_PASS 9/9')
+
+
+def test_country_intent():
+    """Reject prior-Next absence, repeat intent and non-empty input state."""
+    import json
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as directory:
+        path=Path(directory)/'country-intent.json'
+        def store(target,data):
+            with target.open('x') as handle:json.dump(data,handle)
+        env=dict(regional_release_returned=False,country_attempted=[],
+                 input_guard=lambda m:None,pin='plan',sha=lambda p:p.name,
+                 attempt=Path('attempt'),regional_intent=Path('regional'),
+                 identity={'pid':7},store=store,json=json,country_intent=path,o={})
+        for name in ('req','reserve_country'):
+            exec(function_code(name),env)
+        invoke=lambda:env['reserve_country']({'sha256':'frame'},{'decision':'focus'},{})
+        check_outcome('country_intent_before_next',invoke,False)
+        assert not path.exists()
+        env['regional_release_returned']=True;env['country_attempted']=['u']
+        check_outcome('country_intent_after_input',invoke,False)
+        assert not path.exists()
+        env['country_attempted']=[];invoke();data=json.loads(path.read_text())
+        assert data['keys']==['u','k','r'] and data['action']=='ONE_COUNTRY_PREFIX_UKR'
+        assert data['attempt_sha256']=='attempt' and data['regional_intent_sha256']=='regional'
+        assert data['frame_sha256']=='frame' and env['o']['country_intent_sha256']==path.name
+        assert all(data[k] is False for k in ('country_selection_allowed','timezone_change_allowed',
+                   'keyboard_change_allowed','additional_next_allowed','credential_input_allowed','disk_install_allowed'))
+        print('country_intent_exact PASS')
+        try:invoke()
+        except FileExistsError:pass
+        else:raise AssertionError('country intent replay')
+        assert json.loads(path.read_text())==data
+        print('country_intent_replay PASS')
+    print('SYNTHETIC_COUNTRY_INTENT_PASS 4/4')
+
+
+def test_country_sequence():
+    """Exercise per-step review with raw caret drift only between reviews."""
+    for label,ref,blocked,unchanged,expected in (
+        ('complete','ref',None,None,[0,1,2]),
+        ('mixed','off',None,None,[0,1,2]),
+        ('wrong_regional','wrong',None,None,[]),
+        ('focus_refused','ref',1,None,[0]),
+        ('no_change','ref',None,0,[0]),
+        ('second_focus_refused','ref',2,None,[0,1]),
+        ('empty_after_first','ref',None,0,[0]),
+        ('empty_before_second','ref',None,None,[0])):
+        clock=Clock();calls=[];events=[];reviews=[];state={'hash':'ref'}
+        def frame(name):
+            if name=='country-before0' and label=='mixed':state['hash']='off'
+            if name=='country-before1' and label=='empty_before_second':state['hash']='ref'
+            if name=='country-before1' and label=='mixed':state['hash']='prefix0-caret'
+            h=state['hash']
+            return dict(sha256=h,bytes={'ref':131636,'off':131615}.get(h,130000),width=1280,height=800)
+        def review(idx):
+            assert idx in (1,2)
+            reviews.append(idx)
+            if idx==blocked:raise RuntimeError('focus refused')
+            return {'step':idx}
+        def gate(idx,before,review,mouse,*args):
+            assert before['sha256']==state['hash'] and review=={'step':idx}
+            calls.append(idx)
+            if idx!=unchanged:state['hash']='prefix'+str(idx)
+            elif label=='empty_after_first':state['hash']='off'
+        env=dict(plan={'allowed_empty_field_frames':{'ref':131636,'off':131615}},o={},identity={},
+                 qmp=lambda *a:[{'name':'send-key'}],screen=frame,
+                 emit=lambda n,f:events.append(n),country_review_file=review,
+                 initial_focus_reference=lambda f,m:{'step':0},country_gate=gate,reserve_country=None,send_country_once=None,
+                 time=clock,deadline=100)
+        for name in ('req','empty_country_frame','observe_country_prefix'):
+            exec(function_code(name),env)
+        frames=[dict(sha256=ref,bytes={'ref':131636,'off':131615}.get(ref,130000),width=1280,height=800) for _ in range(3)]
+        check_outcome('country_sequence_'+label,lambda:env['observe_country_prefix'](
+            frames,{}),label in ('complete','mixed'))
+        assert calls==expected
+        if label in ('complete','mixed'):
+            assert reviews==[1,2]
+            assert [x['elapsed_after_ack_seconds'] for x in env['o']['country_final_frames']]==[2,8,20]
+            assert events==['COUNTRY_BEFORE0','COUNTRY_AFTER0','COUNTRY_BEFORE1',
+                            'COUNTRY_AFTER1','COUNTRY_BEFORE2','COUNTRY_AFTER2',
+                            'COUNTRY_FINAL8','COUNTRY_FINAL20']
+    print('SYNTHETIC_COUNTRY_SEQUENCE_PASS 8/8')
+
+
+def caret_parent_fixture(base):
+    """Create inert synthetic receipt/evidence bytes for the new preflight."""
+    import base64
+    import json
+    dig=lambda b:hashlib.sha256(b).hexdigest()
+    payloads=[b'caret-off',b'caret-on']
+    sizes={dig(b):len(b) for b in payloads}
+    frames=[dict(sha256=dig(b),bytes=len(b),width=1280,height=800,
+                 elapsed_after_release_seconds=t,base64=base64.b64encode(b).decode())
+            for b,t in zip((payloads[0],payloads[0],payloads[1]),(2,8,20))]
+    co=dict(plan_sha256='prior',approval_consumed=True,stop_verified=True,
+            postconditions_verified=True,country_keys_attempted=[],
+            country_keys_returned=[],country_intent_created=False,
+            errors=['OBSERVATION RuntimeError: no stable changed regional page'],
+            regional_page_frames=[{k:v for k,v in f.items() if k!='base64'} for f in frames])
+    prior=dict(plan_sha256='prior',status='RECONCILIATION_HOLD',errors=co['errors'],
+               stop_verified=True,country_keys_attempted=[],country_keys_returned=[],
+               postconditions={'config_sha256':'config'},observations={'regional_page_frames':frames})
+    for suffix,field in (('attempt','attempt_sha256'),('result','result_sha256'),
+                         ('eula-intent','eula_intent_sha256'),('regional-intent','regional_intent_sha256')):
+        path=base/('vm117-95677d10.'+suffix+'.json')
+        path.write_text(json.dumps(prior if suffix=='result' else {'kind':suffix}))
+        co[field]=dig(path.read_bytes())
+    raw=json.dumps(co).encode()
+    cr=dict(status='DRAFT_NOT_EXECUTABLE',parent_observation_sha256=dig(raw),allowed_empty_field_frames=sizes)
+    cr.update(dict.fromkeys(('execution_allowed','country_input_allowed','country_selection_allowed',
+              'timezone_change_allowed','keyboard_change_allowed','next_allowed','credential_input_allowed',
+              'disk_install_allowed','publication_allowed','arbitrary_masking_allowed','later_prefix_variants_verified'),False))
+    review=json.dumps(cr).encode()
+    plan=dict(caret_observation_sha256=dig(raw),caret_review_sha256=dig(review),
+              allowed_empty_field_frames=sizes,country_v1_plan_sha256='prior',config_sha256='config')
+    plan.update({'country_v1_'+k:v for k,v in co.items() if k.endswith('_sha256')})
+    return plan,raw,review,dig
+
+
+def test_caret_parent():
+    """Reject unbound evidence, consumed-receipt drift and prior input intent."""
+    import os
+    import json
+    import base64
+    from tempfile import TemporaryDirectory
+    for label in ('exact','observation_digest','review_digest','receipt_drift',
+                  'prior_intent','review_authority','phase_policy','prior_input'):
+        with TemporaryDirectory() as directory:
+            base=Path(directory)
+            plan,raw,review,dig=caret_parent_fixture(base)
+            if label=='observation_digest':raw+=b' '
+            if label=='review_digest':review+=b' '
+            if label=='receipt_drift':(base/'vm117-95677d10.result.json').write_text('{}')
+            if label=='prior_intent':(base/'vm117-95677d10.country-intent.json').touch()
+            if label=='review_authority':
+                data=json.loads(review);data['execution_allowed']=True
+                review=json.dumps(data).encode();plan['caret_review_sha256']=dig(review)
+            if label=='phase_policy':plan['allowed_empty_field_frames']={}
+            if label=='prior_input':
+                data=json.loads(raw);data['country_keys_attempted']=['u']
+                raw=json.dumps(data).encode();plan['caret_observation_sha256']=dig(raw)
+                data=json.loads(review);data['parent_observation_sha256']=dig(raw)
+                review=json.dumps(data).encode();plan['caret_review_sha256']=dig(review)
+            env=dict(base=base,plan=plan,caret_obs=raw,caret_review=review,
+                     dig=dig,sha=lambda p:dig(p.read_bytes()),json=json,os=os,base64=base64)
+            for name in ('req','empty_country_frame','regional_transition','verify_caret_parent'):
+                exec(function_code(name),env)
+            check_outcome('caret_parent_'+label,env['verify_caret_parent'],label=='exact')
+    print('SYNTHETIC_CARET_PARENT_PASS 8/8')
+
+
+def test_initial_focus_gate():
+    """Exercise known phase transitions and fail-closed gates without QMP."""
+    from itertools import product
+    cases=[(a,b,c,True,True,True,['reserve',0]) for a,b,c in product(('on','off'),repeat=3)]
+    cases.extend([('bad','on','on',False,True,True,[]),
+                  ('on','bad','on',False,True,True,[]),
+                  ('on','on','bad',False,True,True,['reserve']),
+                  ('on','on','off',False,False,True,[]),
+                  ('on','off','on',False,True,False,[])])
+    for idx,(a,b,c,ok,binding,deadline_ok,expected) in enumerate(cases):
+        env=dict(pin='plan',identity={'pid':7},o={},plan={'allowed_empty_field_frames':{'on':10,'off':11},'initial_focus_review_sha256':'review'})
+        for name in ('req','empty_country_frame','initial_focus_reference','initial_country_gate'):
+            exec(function_code(name),env)
+        def frame(h):return dict(sha256=h,bytes={'on':10,'off':11}.get(h,12),width=1280,height=800)
+        initial=frame(a);mouse={'index':3};calls=[];queue=iter((frame(b),frame(c)))
+        review=env['initial_focus_reference'](initial,mouse) if a!='bad' else {}
+        if not binding:review['reference_sha256']='bad'
+        def reserve(f,r,m):
+            assert f==frame(b) and r['frame_sha256']==b and m==mouse
+            calls.append('reserve')
+        check_outcome('initial_focus_'+str(idx),lambda:env['initial_country_gate'](
+            initial,review,mouse,lambda n:next(queue),reserve,lambda i,m:calls.append(i),lambda:0,100 if deadline_ok else 20),ok)
+        assert calls==expected,(idx,calls)
+        if ok:assert env['o']['initial_focus_gate']['after']==frame(c)
+    print('SYNTHETIC_INITIAL_FOCUS_PASS 13/13')
+
+
+def focus_parent_fixture(base):
+    """Build inert V2 timeout receipts and held initial-focus metadata."""
+    import base64,json
+    dig=lambda b:hashlib.sha256(b).hexdigest()
+    payloads=[b'off',b'on'];sizes={dig(b):len(b) for b in payloads}
+    frames=[dict(sha256=dig(b),bytes=len(b),width=1280,height=800,base64=base64.b64encode(b).decode(),elapsed_after_release_seconds=t) for b,t in zip((payloads[0],payloads[1],payloads[1]),(2,8,20))]
+    before={k:v for k,v in frames[1].items() if k!='elapsed_after_release_seconds'}
+    fo=dict(plan_sha256='v2',approval_consumed=True,stop_verified=True,postconditions_verified=True,country_before_visually_reviewed=True,country_keys_attempted=[],country_keys_returned=[],country_intent_created=False,focus_review_delivered=False,errors=['OBSERVATION RuntimeError: no country focus review'],regional_page_frames=[{k:v for k,v in f.items() if k!='base64'} for f in frames],country_before={k:v for k,v in before.items() if k!='base64'})
+    prior=dict(plan_sha256='v2',status='RECONCILIATION_HOLD',errors=fo['errors'],stop_verified=True,country_keys_attempted=[],country_keys_returned=[],postconditions={'config_sha256':'config'},observations={'regional_page_frames':frames,'country_steps':[{'index':0,'before':before}]})
+    for suffix,field in (('attempt','attempt_sha256'),('result','result_sha256'),('eula-intent','eula_intent_sha256'),('regional-intent','regional_intent_sha256')):
+        path=base/('vm117-e4525f81.'+suffix+'.json');path.write_text(json.dumps(prior if suffix=='result' else {'kind':suffix}));fo[field]=dig(path.read_bytes())
+    raw=json.dumps(fo).encode()
+    fr=dict(schema='pve-toolkit/held-country-initial-focus-review/1',status='DRAFT_NOT_EXECUTABLE',vmid=117,parent_observation_sha256=dig(raw),allowed_empty_field_frames=sizes,proposed_initial_key='u',proposed_initial_review='EXACT_PRIOR_VISUAL_REFERENCE')
+    fr.update(dict.fromkeys(('execution_allowed','country_input_allowed','country_selection_allowed','timezone_change_allowed','keyboard_change_allowed','next_allowed','credential_input_allowed','disk_install_allowed','publication_allowed','arbitrary_masking_allowed','autocomplete_verified','later_prefix_variants_verified'),False))
+    fr.update(dict.fromkeys(('require_new_owner_approval','require_new_owner_eula_acceptance','require_fresh_known_empty_frame_before_intent','require_fresh_known_empty_frame_after_intent','require_durable_intent','require_independent_later_prefix_review','require_exact_later_fresh_frame'),True))
+    review=json.dumps(fr).encode();plan=dict(focus_timeout_observation_sha256=dig(raw),initial_focus_review_sha256=dig(review),allowed_empty_field_frames=sizes,country_v2_plan_sha256='v2',config_sha256='config')
+    plan.update({'country_v2_'+k:v for k,v in fo.items() if k.endswith('_sha256')})
+    return plan,raw,review,dig
+
+
+def test_focus_parent():
+    """Reject altered policy, missing gates, receipt drift and previous input."""
+    import os,json,base64
+    from tempfile import TemporaryDirectory
+    labels=('exact','obs_digest','review_digest','receipt_drift','prior_intent','authority','gate','frame_drift','prior_input')
+    for label in labels:
+        with TemporaryDirectory() as directory:
+            base=Path(directory);plan,raw,review,dig=focus_parent_fixture(base)
+            if label=='obs_digest':raw+=b' '
+            if label=='review_digest':review+=b' '
+            if label=='receipt_drift':(base/'vm117-e4525f81.result.json').write_text('{}')
+            if label=='prior_intent':(base/'vm117-e4525f81.country-intent.json').touch()
+            if label in ('authority','gate'):
+                fr=json.loads(review);fr['execution_allowed' if label=='authority' else 'require_independent_later_prefix_review']=label=='authority';review=json.dumps(fr).encode();plan['initial_focus_review_sha256']=dig(review)
+            if label in ('frame_drift','prior_input'):
+                fo=json.loads(raw)
+                if label=='frame_drift':fo['country_before']['bytes']+=1
+                else:fo['country_keys_attempted']=['u']
+                raw=json.dumps(fo).encode();plan['focus_timeout_observation_sha256']=dig(raw)
+                fr=json.loads(review);fr['parent_observation_sha256']=dig(raw);review=json.dumps(fr).encode();plan['initial_focus_review_sha256']=dig(review)
+            env=dict(base=base,plan=plan,focus_obs=raw,focus_review=review,dig=dig,sha=lambda p:dig(p.read_bytes()),json=json,os=os,base64=base64)
+            for name in ('req','empty_country_frame','regional_transition','verify_initial_focus_policy','verify_focus_parent','verify_focus_frame'):
+                exec(function_code(name),env)
+            check_outcome('focus_parent_'+label,env['verify_focus_parent'],label=='exact')
+    print('SYNTHETIC_FOCUS_PARENT_PASS 9/9')
+
+
+def test_later_review_budget():
+    """No first-key marker and no unbounded wait for later reviews."""
+    import json,os,stat
+    from tempfile import TemporaryDirectory
+    for label,index,deadline,marker,ok,elapsed in (
+            ('initial_forbidden',0,200,False,False,0),
+            ('later_timeout',1,200,False,False,65),
+            ('deadline_clamp',2,50,False,False,20),
+            ('later_marker',1,200,True,True,0),
+            ('expired',2,30,True,False,0)):
+        with TemporaryDirectory() as directory:
+            td=Path(directory);clock=Clock()
+            if marker:
+                path=td/('country-review'+str(index)+'.json')
+                path.write_text('{}');path.chmod(0o600)
+            # Mock only owner metadata; files are created exclusively in this temp fixture.
+            class FixturePath:
+                def __init__(self,path):self.path=path
+                def __truediv__(self,name):return FixturePath(self.path/name)
+                def __fspath__(self):return str(self.path)
+                def lstat(self):
+                    from types import SimpleNamespace
+                    st=self.path.lstat()
+                    return SimpleNamespace(st_mode=st.st_mode,st_uid=0,st_nlink=st.st_nlink,st_size=st.st_size)
+                def read_text(self):return self.path.read_text()
+            env=dict(td=FixturePath(td),time=clock,deadline=deadline,plan={'limits':{'later_country_review_max_seconds':65}},os=os,stat=stat,json=json)
+            for name in ('req','country_review_file'):exec(function_code(name),env)
+            check_outcome('review_budget_'+label,lambda:env['country_review_file'](index),ok)
+            assert clock.t==elapsed,(label,clock.t)
+    print('SYNTHETIC_LATER_REVIEW_BUDGET_PASS 5/5')
+
+
+if __name__ == '__main__':
+    main()
