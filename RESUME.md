@@ -7,9 +7,12 @@ services listen on root-only Unix sockets instead of HTTPS ports. PVE files
 patched: `index.html.tpl`, `Nodes.pm`, and the `Qemu.pm` hook and guards
 (kept on purpose, known risk). Details: docs/NATIVE_API_INTEGRATION.md.
 
-Offline results: 1,369 Python tests, the only 37 failures need
+Offline results: 1,381 Python tests, the only 37 failures need
 `/proc/self/net/tcp6`, which this container lacks; 122 JavaScript tests
 pass; six private packages rebuild with 286 files and no collisions.
+
+Patches are idempotent and re-applied after PVE package updates through
+dpkg triggers, followed by a `pve-api-updates` reload.
 
 Generated UI bundles must be rebuilt with `python3 tools/build_ui_assets.py`
 after any UI source change.

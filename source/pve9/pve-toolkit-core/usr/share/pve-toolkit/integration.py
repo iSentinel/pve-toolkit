@@ -51,9 +51,6 @@ HTTP_BEGIN = "# >>> PVE-TOOLKIT request dispatcher"
 HTTP_END = "# <<< PVE-TOOLKIT request dispatcher"
 QEMU_BEGIN = "# >>> PVE-TOOLKIT VM pre-start hook"
 QEMU_END = "# <<< PVE-TOOLKIT VM pre-start hook"
-LEGACY_BLOCKS = ((SCAN, SCAN_BEGIN, SCAN_END), (HTTP, HTTP_BEGIN, HTTP_END))
-# Every PVE-owned file touched by install or remove, in snapshot order.
-PATCHED_FILES = (UI, NODES, QEMU, SCAN, HTTP)
 NATIVE_GUARDS = ("migrate_vm", "snapshot", "clone_vm", "rollback", "delsnapshot", "move_vm_disk", "remote_migrate_vm", "update_vm", "template")
 
 
@@ -299,7 +296,9 @@ def _nodes_block() -> str:
         "}",
         NODES_END,
     ]
-    return "\n".join(lines) + "\n\n"
+    # One trailing newline only: strip_block() removes exactly that much,
+    # so a later reinstall or removal never leaves extra empty lines.
+    return "\n".join(lines) + "\n"
 
 
 def _nodes_anchor(text: str) -> int:
@@ -324,9 +323,22 @@ def install_nodes(path: Path) -> None:
     write_atomic(path, text[:position] + _nodes_block() + text[position:])
 
 
+def _legacy_blocks() -> tuple:
+    """Return (file, begin marker, end marker) for blocks of old releases."""
+    return ((SCAN, SCAN_BEGIN, SCAN_END), (HTTP, HTTP_BEGIN, HTTP_END))
+
+
+def _patched_files() -> tuple:
+    """Return every PVE-owned file touched by install or remove.
+
+    The order is the snapshot order used by rollback.
+    """
+    return (UI, NODES, QEMU, SCAN, HTTP)
+
+
 def remove_legacy_hooks() -> None:
     """Remove Scan.pm and AnyEvent.pm blocks left by older releases."""
-    for path, begin, end in LEGACY_BLOCKS:
+    for path, begin, end in _legacy_blocks():
         remove(path, begin, end)
 
 
@@ -469,7 +481,7 @@ def verify_installed() -> None:
     for path, marker in checks:
         if _read_anchor(path).count(marker) != 1:
             raise RuntimeError(f"integration marker drift: {path}")
-    for path, marker, _end in LEGACY_BLOCKS:
+    for path, marker, _end in _legacy_blocks():
         if path.exists() and marker in _read_anchor(path):
             raise RuntimeError(f"legacy integration block still present: {path}")
     qemu = _read_anchor(QEMU)
@@ -517,8 +529,9 @@ def _prune_backups(keep: int = 5) -> None:
 
 def install_all() -> None:
     """Install all hooks transactionally and roll back on validation failure."""
-    _guard_orphan_temps(PATCHED_FILES)
-    snapshot = _snapshot(PATCHED_FILES)
+    paths = _patched_files()
+    _guard_orphan_temps(paths)
+    snapshot = _snapshot(paths)
     try:
         install_ui(UI)
         install_nodes(NODES)
@@ -536,8 +549,9 @@ def install_all() -> None:
 
 def remove_all() -> None:
     """Remove only Core-owned markers; package-owned modules stay untouched."""
-    _guard_orphan_temps(PATCHED_FILES)
-    snapshot = _snapshot(PATCHED_FILES)
+    paths = _patched_files()
+    _guard_orphan_temps(paths)
+    snapshot = _snapshot(paths)
     try:
         remove(UI, UI_BEGIN, UI_END)
         remove(NODES, NODES_BEGIN, NODES_END)

@@ -29,6 +29,33 @@ files stay in the rollback snapshot so that an upgrade can still be undone.
 The Nodes.pm block is wrapped in `eval`. A broken Toolkit module only prints
 a warning; `pvedaemon` and the rest of the PVE API keep working.
 
+## Proxmox VE updates
+
+Toolkit must keep working across every PVE update, and its patches must
+never make a PVE file grow.
+
+* **No growth.** Every block sits between fixed begin and end markers.
+  Install first removes any existing block, then inserts it once, so a
+  second install gives exactly the same bytes. Removal gives back the stock
+  bytes. A write that would grow a file by more than 1 MiB, or past the size
+  limit of that file, is refused before anything is written.
+* **Re-applied after updates.** `pve-toolkit-core/DEBIAN/triggers` watches
+  all three patched files. When `pve-manager` or `qemu-server` replaces one
+  of them, dpkg runs the Core `postinst` with `triggered`, which re-applies
+  the patch. It then activates PVE's own `pve-api-updates` trigger, so
+  `pve-manager` reloads `pvedaemon` and `pveproxy` at the end of the same
+  dpkg run and the restored patch is live.
+* **Unknown layout.** If an update changes a file so that the anchor is no
+  longer found, nothing is written and the refresh fails with a clear
+  message; the stock file stays intact.
+
+`tests/test_integration_idempotence.py` checks all of this with synthetic
+copies of the three files: repeated install, install after a simulated
+package update, removal, legacy cleanup, growth limits and trigger coverage.
+
+The refresh command itself stays held (`pve-toolkit-pve-refresh` and
+`integration.py` refuse to run) until the design is qualified on a lab node.
+
 ## How a request travels
 
 ```

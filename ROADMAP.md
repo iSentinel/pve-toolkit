@@ -583,5 +583,6 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] SR-IOV and Time Sync services moved from HTTPS ports 9876/9877 to root-only Unix sockets behind the native API. Own ticket/CSRF checks, peer proxies and their dependencies removed.
 - [x] UI calls go through one helper, `PVEToolkit.toolkitRequest`. Generated bundles are rebuilt by `tools/build_ui_assets.py` with a `--check` test.
 - [x] Kept by decision: `Qemu.pm` pre-start hook and nine operation guards (known upgrade risk).
-- [x] Offline: 1,369 Python tests (37 failures, all from the missing `/proc/self/net/tcp6` in the build container) and 122 JavaScript tests pass. Six private packages rebuild, 286 files, no collisions.
+- [x] Offline: 1,381 Python tests (37 failures, all from the missing `/proc/self/net/tcp6` in the build container) and 122 JavaScript tests pass. Six private packages rebuild, 286 files, no collisions.
+- [x] PVE update survival: patches are idempotent (repeat install gives identical bytes, removal gives stock bytes), dpkg triggers cover all three patched files and the triggered refresh reloads the PVE API through `pve-api-updates`. Covered by `tests/test_integration_idempotence.py`.
 - [ ] Qualify on a PVE 9.3 lab node: Nodes.pm anchor, pvedaemon reload, socket permissions, cluster forwarding. Installation and publication stay on hold.
