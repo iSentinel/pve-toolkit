@@ -536,3 +536,43 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Owner approved V3, but final pre-dispatch source review reproduced a deterministic cleanup allowlist omission for the two new initial-focus PNGs. V3 NOT RUN; approval unused and superseded. Read-only Gateway `job_01M9F15TM0005S0B75213DWKNB` exit 0, absent V3 artifacts, stopped VM and no active tasks.
 - [x] V4 fixes exact cleanup inventory, validates names and file types before deletion, checks V3 absence twice before start; no new guest actions or relaxed input gates. 203 synthetic and 111 related Python tests PASS. Strict 19-component payload validation PASS. See `docs/QA_GRAPHICAL_COUNTRY_CLEANUP_PREFLIGHT_V4.md`.
 - [ ] New exact owner approval and EULA consent for V4 `8e57cb776179f6a1102d3ce44daf311c41484b5c99634c632402a21a81331254`. Live V4 transport and observation NOT RUN. Do not dispatch V3. Country selection, timezone, credentials, network, install, full containment/watchdog, guest KVM, cgroup, native admission and publication HOLD.
+
+## Stage 96B-I3 — diagnostic report product-source adoption review
+- [x] Country prefix V4 consumed and observed ukr; country selection not performed. See historical result aa797f3f2b7737e2c8d26baa2c8030574f36e18bf562ee93f98a1e3e4b55d9eb. Country Selection V1 plan 63e9aa70010ea4db013e8e43f19b7c1996fa76f63031eafc816be01ff6c39f25 owner-approved, platform execution blocked before attempt; approval unused.
+- [x] Restore 817 tracked source files from exact V4 archive/bundle, Git fsck; restore diagnostic readback prototype, 19/19 manifest and 111 tests PASS.
+- [x] Adopt read-only diagnostic report contract into actual local source tree, document independent receipt ownership/pin boundary. 32 adjacent tests, 10 new tests and 3 interoperability scenarios PASS. See docs/QA_DIAGNOSTIC_REPORT_ADOPTION.md.
+- [ ] Operational producer/consumer wiring and independent durable receipt retention not qualified. Review existing product evidence consumers before considering any runtime change. No live dispatch, product runtime qualification, installation or publication. Platform block persists.
+
+## Stage 96B-I3 — diagnostic evidence consumer review
+- [x] Restore local diagnostic adoption checkpoint `97e1609`; 19/19 prototype manifest entries and 111 tests PASS.
+- [x] Inspect tracked QA and support evidence consumer references; new diagnostic contract has no operational consumer identified.
+- [x] Add bounded two-observation data-only diagnostic consumer with external context/receipt pins and held persistence, cleanup and completeness states. 73 contract tests (12 new), four synthetic interoperability scenarios PASS. See `docs/QA_DIAGNOSTIC_CONSUMER_REVIEW.md`.
+- [x] Read-only Gateway `job_01M9F6ZEMD00QE4AY5JG7YTSF1` exit 0: seven manifests, exact V1 plan/runner, VM117 stopped, six V1 receipts absent and no active tasks.
+- [ ] Operational acquisition and independently durable receipt retention not implemented or qualified. No live V1 dispatch; platform block unchanged. Native qualification, installer, runtime integration and publication HOLD. Avoid additional synthetic-only layers unless a concrete defect requires them.
+
+## Stage 96B-I3 — diagnostic local artifact acquisition review
+- [x] Restore `6baf16552a7cebda8cb1e925bf5f149f5d08ca40`, clean tree and Git fsck; parent patch and prototype archive digests match; prototype manifest 19/19 and 111 tests PASS.
+- [x] Implement explicit local read-only receipt/report CLI with bounded regular file reads, two metadata/content observations, supplied independent pins and held-only result. 79 product contract tests (14 new), five prototype interoperability cases PASS. See `docs/QA_DIAGNOSTIC_LOCAL_READBACK.md`.
+- [x] Read-only Gateway `job_01M9F77NFX00CC8TEGADVVH6FW` exit 0: seven manifests, exact V1 plan/runner, stopped VM117, six absent V1 receipts and no active tasks.
+- [ ] Actual operational producer and independently retained context/receipt pins not available in tracked product. Establish provenance and retention prerequisites before runtime integration. No live dispatch, native qualification, full product regression or publication. Platform block remains.
+
+## Stage 96B-I3 — operational evidence producer and retention boundary review
+- [x] Confirm checkpoint `215f332420496e6b785f83c49f251f6b8bd7f848`, patch and prototype archive SHA256, Git fsck, 19/19 prototype manifest entries and 111 prototype tests.
+- [x] Expanded selected offline regression: 205 product tests across 21 modules, all PASS. Not full product regression.
+- [x] Inspect existing product evidence producers and retention: QA writers explicitly held, core self-digest evidence format distinct, no operational diagnostic producer or independent pin store established. See `docs/QA_DIAGNOSTIC_OPERATIONAL_ADOPTION_REVIEW.md`.
+- [x] Read-only Gateway `job_01M9F7HWNV00VDHJN7DX5BGZBA` exit 0, seven manifests, exact plan/runner, stopped VM117, six absent V1 receipts, no active tasks.
+- [ ] Operational producer, independent pin retention, runtime integration, native selection/timezone qualification and publication remain HOLD. No further speculative synthetic layers. No repeated blocked dispatch.
+
+## Stage 96B-I3 — extended offline product regression
+- [x] Confirmed clean checkpoint `47cca82`, Git fsck, engineering rules and resume.
+- [x] Ran 446 QA tests (43 Python modules), 574 other product tests (71 Python modules), and 117 Node tests (13 JS files): 1,137 PASS, no skips or failures reported.
+- [x] Recorded explicit coverage, digests and remaining 42 Python modules in `docs/QA_EXTENDED_OFFLINE_REGRESSION_REVIEW.md`.
+- [x] Read-only Gateway `job_01M9F84Z6600PBJSBH4K28W3XM` exit 0: seven manifests, exact V1 plan/runner, stopped VM117, six absent receipts, no active tasks.
+- [ ] Qualify remaining local fixture modules; full product regression not yet complete. Operational producer, independent pin retention, runtime integration, native qualification and publication HOLD. No repeated blocked dispatch.
+
+## Stage 96B-I3 — complete local regression, 2026-12-13
+
+- [x] Restored fec144153d0590c571f1d64b5a04deda24fb05a6 from the verified bundle. All 817 files matched the tar archive. Applied five review patches in sequence.
+- [x] Ran 1,371 Python tests across all 156 modules, including 351 tests from the 42 deferred modules. All 117 JavaScript tests passed. No skips.
+- [x] Verified six reproducible private builds, 288 files and zero path collisions. No packages installed or retained.
+- [ ] Operational producer, independently retained pins, native qualification, licensing and publication remain open. Do not repeat blocked dispatch.

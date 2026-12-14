@@ -1,5 +1,19 @@
-# PVE Toolkit 0.1.0 — private Stage 96B-I3 Country V4 cleanup preflight
+# PVE Toolkit 0.1.0 — local regression complete, 2026-12-13
 
-Restored `cf56932f0a0f174d1d92270b415a7ce1032f1023`: 15/15 manifest, 813/813 byte-matched files, Git fsck and 186 V3 synthetic checks PASS. V3 owner approval received but NOT dispatched; deterministic cleanup defect reproduced locally. Gateway `job_01M9F15TM0005S0B75213DWKNB` exit 0 confirms stopped VM 117 and absent V3 receipt/intent/temp paths. V3 superseded; no attempt consumed. V4 corrects the exact cleanup allowlist, prevalidates complete inventory, and verifies unused V3 at initial and final preflight. Same guest input gates and limits. 203 synthetic checks, 111 related Python tests, strict 19-component local transport and structural audit PASS. Product runtime unchanged; full regression not rerun.
+Restored the V4 Git bundle at fec144153d0590c571f1d64b5a04deda24fb05a6
+and applied the five subsequent review patches locally. The previous 42-module
+gap in docs/QA_EXTENDED_OFFLINE_REGRESSION_REVIEW.md is now closed.
 
-Next: new exact owner approval for `8e57cb776179f6a1102d3ce44daf311c41484b5c99634c632402a21a81331254`, scope `ONE_PVETK_VM117_GRAPHICAL_COUNTRY_PREFIX_INITIAL_FOCUS_OBSERVATION_ONLY`, exact EULA SHA-256 `29d22bca021a8ab0f18b360137a69775026769a027c7ec8cd3b1d447b5cded5b`. Do not dispatch V3. See `docs/QA_GRAPHICAL_COUNTRY_CLEANUP_PREFLIGHT_V4.md`. No live V4 transport/input. Country selection, timezone, credentials, installation, full containment/watchdog, guest KVM, cgroup, native qualification and publication HOLD.
+Python 3.13.5, Loguru 0.8.0, Rich 15.0.0, cryptography 43.0.0, Node 24.24.0.
+The initial environment lacked dependencies, allowed group writes and blocked
+test sockets. The final run used a disposable copy, umask 022, disabled bytecode
+writes, local socket fixtures and disposable signing keys. All 1,371 Python
+and 117 JS tests passed. Six private packages reproduced. See ROADMAP.md.
+
+Gateway job job_01M9QAPNFT00428YAZD2CBQFQV verified seven manifests, the V1
+plan, runner and transport. VM 117 was stopped and six records absent.
+V4 prefix observation is complete. Do not replay V4 or retry blocked V1.
+
+Next dependency is an admitted operational report producer and independent
+retention of context and receipt pins. See docs/QA_DIAGNOSTIC_OPERATIONAL_ADOPTION_REVIEW.md.
+Keep installation, operational integration, native qualification and publication on hold.
