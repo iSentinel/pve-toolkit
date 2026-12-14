@@ -1,0 +1,230 @@
+"""Tests for the native PVE API methods of SR-IOV and Time Sync.
+
+The Perl modules are loaded with small stand-ins for the PVE base classes
+(see ``tests/perl_stubs``), so no Proxmox host is needed. The tests check:
+
+* every route has a known access level, a unique name and a node proxy;
+* path values never clash in the native path tree;
+* parameters reach the service with the right JSON types;
+* a real request travels from the Perl method to a Python socket service.
+"""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import unittest
+
+from test_module_socket_bridge import PACKAGES, bridge
+
+STUBS = Path(__file__).resolve().parent / 'perl_stubs'
+PERL_PATHS = [STUBS] + [
+    PACKAGES / f'pve-toolkit-{name}/usr/share/perl5'
+    for name in ('core', 'sriov', 'timesync')
+]
+MODULES = {
+    'sriov': 'PVE::API2::PVEToolkit::SRIOV',
+    'timesync': 'PVE::API2::PVEToolkit::TimeSync',
+}
+
+# Loads both modules and prints what they registered as JSON.
+LIST_ROUTES = r'''
+use JSON::PP;
+require PVE::API2::PVEToolkit::SRIOV;
+require PVE::API2::PVEToolkit::TimeSync;
+my @rows = map { {
+    class => $_->{class}, name => $_->{name}, path => $_->{path},
+    method => $_->{method}, protected => $_->{protected} // 0,
+    proxyto => $_->{proxyto} // '', permissions => $_->{permissions},
+    params => [sort keys %{$_->{parameters}->{properties} // {}}],
+} } @PVE::RESTHandler::REGISTERED;
+print JSON::PP->new->canonical->encode(\@rows);
+'''
+
+# Calls one registered method; prints its result or error as JSON.
+CALL_METHOD = r'''
+use JSON::PP;
+my ($class, $name, $socket, $param) = @ARGV;
+(my $file = "$class.pm") =~ s{::}{/}g;
+require $file;
+# Send every request to the test socket instead of the real one.
+my $real_call = \&PVE::PVEToolkit::Bridge::call;
+{ no warnings 'redefine';
+  *PVE::PVEToolkit::Bridge::call = sub { $real_call->($socket, $_[1]) }; }
+my ($method) = grep { ($_->{name} // '') eq $name }
+    @PVE::RESTHandler::REGISTERED;
+my $result = eval { $method->{code}->(decode_json($param)) };
+my $error = $@;
+$error = { code => $error->{code}, msg => $error->{msg} } if ref($error);
+print JSON::PP->new->canonical->allow_nonref->encode(
+    { result => $result, error => $error || undef });
+'''
+
+
+def perl(script, *args):
+    """Run a Perl snippet with the stand-ins and package module paths."""
+    command = ['perl'] + [f'-I{path}' for path in PERL_PATHS] + ['-e', script]
+    result = subprocess.run(
+        command + list(args),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    return json.loads(result.stdout)
+
+
+class RouteTables(unittest.TestCase):
+    """Static properties of every registered method."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = perl(LIST_ROUTES)
+
+    def test_both_modules_register_methods(self):
+        classes = {row['class'] for row in self.rows}
+        self.assertEqual(classes, set(MODULES.values()))
+
+    def test_names_are_unique_per_class(self):
+        for class_name in MODULES.values():
+            names = [
+                row['name'] for row in self.rows if row['class'] == class_name
+            ]
+            self.assertEqual(len(names), len(set(names)), class_name)
+
+    def test_service_methods_are_protected_and_proxied(self):
+        for row in self.rows:
+            if row['name'] == 'index':
+                continue
+            with self.subTest(name=row['name']):
+                self.assertEqual(row['protected'], 1)
+                self.assertEqual(row['proxyto'], 'node')
+                self.assertIn('node', row['params'])
+
+    def test_vm_routes_check_vm_privileges(self):
+        for row in self.rows:
+            if '{vmid}' not in row['path']:
+                continue
+            with self.subTest(path=row['path']):
+                text = json.dumps(row['permissions'])
+                self.assertIn('/vms/{vmid}', text)
+                self.assertIn('vmid', row['params'])
+                if row['method'] == 'POST':
+                    self.assertIn('VM.Config.HWType', text)
+                    self.assertIn('Sys.Modify', text)
+
+    def test_mutations_need_sys_modify(self):
+        # The Time Sync task method also starts read-only inspections, so it
+        # checks Sys.Modify in its code, only for the host change action.
+        for row in self.rows:
+            if (
+                row['method'] == 'POST'
+                and row['name'] != 'pve_toolkit_timesync_task'
+            ):
+                with self.subTest(path=row['path']):
+                    self.assertIn('Sys.Modify', json.dumps(row['permissions']))
+
+    def test_path_values_never_clash(self):
+        """The native API refuses two value names at one tree position."""
+        for class_name in MODULES.values():
+            seen = {}
+            for row in self.rows:
+                if row['class'] != class_name:
+                    continue
+                parts = row['path'].split('/')
+                for depth, part in enumerate(parts):
+                    if part.startswith('{'):
+                        key = '/'.join(parts[:depth])
+                        self.assertEqual(
+                            seen.setdefault(key, part), part, row['path']
+                        )
+
+    def test_services_know_every_route(self):
+        """Each native route starts with a path the service handles."""
+        for module, class_name in MODULES.items():
+            source = (
+                PACKAGES
+                / f'pve-toolkit-{module}/usr/lib/python3/dist-packages'
+                / f'pve_toolkit_{module}/api/application.py'
+            ).read_text()
+            for row in self.rows:
+                if row['class'] != class_name or row['name'] in (
+                    'index',
+                    'pve_toolkit_timesync_task',
+                ):
+                    continue
+                first = '/' + row['path'].split('/')[0]
+                with self.subTest(path=row['path']):
+                    self.assertIn(first, source)
+
+
+class ServiceRoundTrip(unittest.TestCase):
+    """A Perl method call reaches a Python socket service and returns."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.socket = str(Path(self.temp.name) / 'api.sock')
+        self.calls = []
+
+    def _serve(self, status, payload):
+        def dispatch(method, path, body, userid):
+            self.calls.append((method, path, body, userid))
+            return status, payload
+
+        server = bridge.make_server(self.socket, dispatch, os.geteuid())
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def _call(self, module, name, param):
+        return perl(
+            CALL_METHOD, MODULES[module], name, self.socket, json.dumps(param)
+        )
+
+    def test_post_body_types_and_identity(self):
+        self._serve(200, {'data': {'ok': 1}, 'confirm_token': 'abc'})
+        answer = self._call(
+            'sriov',
+            'sriov_post_vms_vmid_sriov_apply',
+            {
+                'node': 'n1',
+                'vmid': '101',
+                'vf_pcis': '0000:01:00.1,0000:01:00.2',
+                'confirm_token': 'abc',
+            },
+        )
+        self.assertIsNone(answer['error'])
+        self.assertEqual(
+            answer['result'], {'data': {'ok': 1}, 'confirm_token': 'abc'}
+        )
+        method, path, body, userid = self.calls[0]
+        self.assertEqual(
+            (method, path, userid),
+            ('POST', '/api/nodes/n1/v1/vms/101/sriov/apply', 'operator@pam'),
+        )
+        self.assertEqual(body['vf_pcis'], ['0000:01:00.1', '0000:01:00.2'])
+
+    def test_get_arguments_go_to_query(self):
+        self._serve(200, {'data': []})
+        self._call('timesync', 'timesync_vms', {'node': 'n1'})
+        self.assertEqual(
+            self.calls[0][:3], ('GET', '/api/nodes/n1/v1/vms', {})
+        )
+
+    def test_service_error_keeps_status(self):
+        self._serve(409, {'error': {'message': 'busy'}})
+        answer = self._call('timesync', 'timesync_status', {'node': 'n1'})
+        self.assertEqual(answer['error'], {'code': 409, 'msg': 'busy\n'})
+
+    def test_missing_service_is_503(self):
+        answer = self._call('timesync', 'timesync_status', {'node': 'n1'})
+        self.assertEqual(answer['error']['code'], 503)
+
+
+if __name__ == '__main__':
+    unittest.main()

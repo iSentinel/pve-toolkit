@@ -1,19 +1,24 @@
-# PVE Toolkit 0.1.0 — local regression complete, 2026-12-13
+# PVE Toolkit 0.1.0 — native API integration, 2026-12-14
 
-Restored the V4 Git bundle at fec144153d0590c571f1d64b5a04deda24fb05a6
-and applied the five subsequent review patches locally. The previous 42-module
-gap in docs/QA_EXTENDED_OFFLINE_REGRESSION_REVIEW.md is now closed.
+Stage 97 moved all Toolkit API calls to the native node API at
+`/nodes/{node}/toolkit/...`. PVE now does ticket, CSRF, TFA, token and
+privilege checks and forwards calls between nodes. The SR-IOV and Time Sync
+services listen on root-only Unix sockets instead of HTTPS ports. PVE files
+patched: `index.html.tpl`, `Nodes.pm`, and the `Qemu.pm` hook and guards
+(kept on purpose, known risk). Details: docs/NATIVE_API_INTEGRATION.md.
 
-Python 3.13.5, Loguru 0.8.0, Rich 15.0.0, cryptography 43.0.0, Node 24.24.0.
-The initial environment lacked dependencies, allowed group writes and blocked
-test sockets. The final run used a disposable copy, umask 022, disabled bytecode
-writes, local socket fixtures and disposable signing keys. All 1,371 Python
-and 117 JS tests passed. Six private packages reproduced. See ROADMAP.md.
+Offline results: 1,369 Python tests, the only 37 failures need
+`/proc/self/net/tcp6`, which this container lacks; 122 JavaScript tests
+pass; six private packages rebuild with 286 files and no collisions.
 
-Gateway job job_01M9QAPNFT00428YAZD2CBQFQV verified seven manifests, the V1
-plan, runner and transport. VM 117 was stopped and six records absent.
-V4 prefix observation is complete. Do not replay V4 or retry blocked V1.
+Generated UI bundles must be rebuilt with `python3 tools/build_ui_assets.py`
+after any UI source change.
 
-Next dependency is an admitted operational report producer and independent
-retention of context and receipt pins. See docs/QA_DIAGNOSTIC_OPERATIONAL_ADOPTION_REVIEW.md.
-Keep installation, operational integration, native qualification and publication on hold.
+Carried over from 2026-12-13: V4 prefix observation is complete; do not
+replay V4 or retry blocked V1. The QA dependency is still an admitted
+operational report producer and independent retention of context and receipt
+pins (docs/QA_DIAGNOSTIC_OPERATIONAL_ADOPTION_REVIEW.md).
+
+Next: qualify the new design on a PVE 9.3 lab node (Nodes.pm anchor,
+pvedaemon reload, socket permissions, cluster forwarding). Keep
+installation, removal, publication and QA campaign admission on hold.

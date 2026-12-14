@@ -1,4 +1,15 @@
-package PVE::API2::Storage::Scan;
+package PVE::API2::PVEToolkit;
+
+# Native API root of PVE Toolkit: /nodes/{node}/toolkit/...
+#
+# PVE Core loads this class with one line in PVE/API2/Nodes.pm (added and
+# removed by integration.py). Optional modules attach their own classes
+# below it when their package is installed:
+#   /nodes/{node}/toolkit/sriov         - PVE::API2::PVEToolkit::SRIOV
+#   /nodes/{node}/toolkit/timesync      - PVE::API2::PVEToolkit::TimeSync
+#   /nodes/{node}/toolkit/virtual-nvme  - PVE::API2::VirtualNVMe
+# A broken optional module only loses its own routes; the rest keeps working.
+
 use strict;
 use warnings;
 use JSON::PP qw(decode_json encode_json);
@@ -10,6 +21,8 @@ use PVE::AccessControl;
 use PVE::INotify;
 use PVE::ProcFSTools;
 
+use base qw(PVE::RESTHandler);
+
 my $DOCTOR = '/usr/sbin/pve-toolkit-doctor';
 my $PERF = '/usr/sbin/pve-toolkit-performance';
 my $QA_HELPER = '/usr/sbin/pve-toolkit-addon-qa';
@@ -20,45 +33,30 @@ my @MODULES = (
     { id => 'virtual-nvme', title => 'Virtual NVMe', package => 'pve-toolkit-vnvme' },
 );
 
+# Optional module classes: [URL part, Perl module file, Perl class].
+my @OPTIONAL_MODULES = (
+    ['sriov', 'PVE/API2/PVEToolkit/SRIOV.pm', 'PVE::API2::PVEToolkit::SRIOV'],
+    ['timesync', 'PVE/API2/PVEToolkit/TimeSync.pm', 'PVE::API2::PVEToolkit::TimeSync'],
+    ['virtual-nvme', 'PVE/API2/VirtualNVMe.pm', 'PVE::API2::VirtualNVMe'],
+);
+our @REGISTERED_MODULES;
 
-# Core owns the single PVE Storage/Scan.pm bootstrap. Optional PVE Toolkit modules
-# register their APIs from package-owned files so they no longer patch PVE core
-# files independently. A broken optional module must not take down the Suite API.
-sub _load_optional_module_apis {
-    my @loaders = (
-        # Native SAN routes replace the unqualified legacy storage API.
-        # Literal, reviewed require paths remain safe under native pvedaemon -T.
-        ['/usr/share/pve-toolkit/optional-api/TimeSyncTasks.pm',
-         sub { require '/usr/share/pve-toolkit/optional-api/TimeSyncTasks.pm'; }, 'Time Sync'],
-    );
-    for my $entry (@loaders) {
-        my ($path, $loader, $title) = @$entry;
-        next if !-f $path;
-        eval { $loader->(); 1 } or warn "PVE Toolkit: $title API registration failed: $@";
+# Attach every installed optional module below /nodes/{node}/toolkit.
+sub _register_optional_modules {
+    for my $entry (@OPTIONAL_MODULES) {
+        my ($path, $file, $class) = @$entry;
+        next if !-f "/usr/share/perl5/$file";
+        eval {
+            require $file;
+            __PACKAGE__->register_method({ subclass => $class, path => $path });
+            push @REGISTERED_MODULES, $path;
+            1;
+        } or warn "PVE Toolkit: $class API registration failed: $@";
     }
-
+    return;
 }
 
-_load_optional_module_apis();
-
-our $VIRTUAL_NVME_SCAN_REGISTERED = 0;
-
-sub _register_optional_virtual_nvme {
-    return if $VIRTUAL_NVME_SCAN_REGISTERED;
-    my $path = '/usr/share/perl5/PVE/API2/VirtualNVMe.pm';
-    return if !-f $path;
-    eval {
-        require PVE::API2::VirtualNVMe;
-        __PACKAGE__->register_method({
-            subclass => 'PVE::API2::VirtualNVMe',
-            path => 'virtual-nvme',
-        });
-        $VIRTUAL_NVME_SCAN_REGISTERED = 1;
-        1;
-    } or warn "PVE Toolkit: Virtual NVMe scan API registration failed: $@";
-}
-
-_register_optional_virtual_nvme();
+_register_optional_modules();
 
 sub _node { return get_standard_option('pve-node'); }
 
@@ -82,7 +80,7 @@ sub _node_execution_capabilities {
 }
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_node_capabilities', path => 'pve-toolkit-node-capabilities',
+    name => 'pve_toolkit_suite_node_capabilities', path => 'node-capabilities',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
@@ -95,12 +93,12 @@ sub _with_module_capabilities {
     for my $row (@{ $data->{modules} // [] }) {
         next if ($row->{id} // '') ne 'timesync';
         my ($class, $info);
-        eval { ($class, $info) = __PACKAGE__->find_handler('POST', 'pve-toolkit-timesync-task', {}); 1 };
+        eval { ($class, $info) = __PACKAGE__->find_handler('POST', 'timesync/task', {}); 1 };
         my $available = $class && ref($info) eq 'HASH'
             && ($info->{name} // '') eq 'pve_toolkit_timesync_task'
             && ($info->{method} // '') eq 'POST';
         $row->{task_api} = { available => $available ? JSON::PP::true : JSON::PP::false,
-            method => 'POST', path => 'pve-toolkit-timesync-task',
+            method => 'POST', path => 'timesync/task',
             probe => 'current-api-worker-registration', handler_executed => JSON::PP::false };
         if ($row->{package_installed} && !$available) {
             $row->{ready} = JSON::PP::false;
@@ -248,7 +246,7 @@ sub _source_path {
 # QA/support routes are Core-owned and always registered. The optional package
 # supplies only the helper and browser asset. This avoids runtime route drift.
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_status', path => 'pve-toolkit-qa-status',
+    name => 'pve_toolkit_suite_qa_status', path => 'qa-status',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
@@ -258,7 +256,7 @@ __PACKAGE__->register_method({
 
 # Actor is derived from the authenticated PVE session, never from client input.
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_context', path => 'pve-toolkit-qa-context',
+    name => 'pve_toolkit_suite_qa_context', path => 'qa-context',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => {
@@ -279,7 +277,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_prerequisites', path => 'pve-toolkit-qa-prerequisites',
+    name => 'pve_toolkit_suite_qa_prerequisites', path => 'qa-prerequisites',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
@@ -288,7 +286,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_automation_capabilities', path => 'pve-toolkit-qa-automation-capabilities',
+    name => 'pve_toolkit_suite_qa_automation_capabilities', path => 'qa-automation-capabilities',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
@@ -301,7 +299,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_start', path => 'pve-toolkit-qa-run-start',
+    name => 'pve_toolkit_suite_qa_start', path => 'qa-run-start',
     method => 'POST', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Modify']] },
     parameters => { additionalProperties => 0, properties => {
@@ -353,7 +351,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_job', path => 'pve-toolkit-qa-run-status',
+    name => 'pve_toolkit_suite_qa_job', path => 'qa-run-status',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => {
@@ -376,7 +374,7 @@ sub _qa_check_owner {
 }
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_reset', path => 'pve-toolkit-qa-campaign-reset',
+    name => 'pve_toolkit_suite_qa_reset', path => 'qa-campaign-reset',
     method => 'POST', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Modify']] },
     parameters => { additionalProperties => 0, properties => {
@@ -387,7 +385,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_cancel', path => 'pve-toolkit-qa-run-cancel',
+    name => 'pve_toolkit_suite_qa_cancel', path => 'qa-run-cancel',
     method => 'POST', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Modify']] },
     parameters => { additionalProperties => 0, properties => {
@@ -402,7 +400,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_archive', path => 'pve-toolkit-qa-cluster-archive',
+    name => 'pve_toolkit_suite_qa_archive', path => 'qa-cluster-archive',
     method => 'POST', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Syslog']] },
     parameters => { additionalProperties => 0, properties => {
@@ -425,7 +423,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_last', path => 'pve-toolkit-qa-last',
+    name => 'pve_toolkit_suite_qa_last', path => 'qa-last',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
@@ -434,7 +432,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_modules', path => 'pve-toolkit-modules', method => 'GET', protected => 1, proxyto => 'node',
+    name => 'pve_toolkit_suite_modules', path => 'modules', method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
     returns => { type => 'object', additionalProperties => 1 },
@@ -493,7 +491,7 @@ sub _ssh_fork_worker {
 
 # Directed root SSH checks are explicit Sys.Modify actions on both PVE nodes.
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_ssh_inventory', path => 'pve-toolkit-ssh-trust',
+    name => 'pve_toolkit_suite_ssh_inventory', path => 'ssh-trust',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
@@ -502,7 +500,7 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_ssh_probe', path => 'pve-toolkit-ssh-trust-check',
+    name => 'pve_toolkit_suite_ssh_probe', path => 'ssh-trust-check',
     method => 'POST', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Modify']] },
     parameters => { additionalProperties => 0, properties => {
@@ -528,7 +526,7 @@ __PACKAGE__->register_method({
 for my $action ('preview','repair','verify') {
     my $write = $action ne 'preview';
     __PACKAGE__->register_method({
-        name => "pve_toolkit_suite_ssh_repair_$action", path => "pve-toolkit-ssh-repair-$action",
+        name => "pve_toolkit_suite_ssh_repair_$action", path => "ssh-repair-$action",
         method => $write ? 'POST' : 'GET', protected => 1, proxyto => 'node',
         permissions => { check => ['perm','/nodes/{node}',[$write ? 'Sys.Modify' : 'Sys.Audit']] },
         parameters => {additionalProperties => 0,properties => {
@@ -557,7 +555,7 @@ for my $action ('preview','repair','verify') {
     });
 }
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_doctor', path => 'pve-toolkit-doctor', method => 'GET', protected => 1, proxyto => 'node',
+    name => 'pve_toolkit_suite_doctor', path => 'doctor', method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => { node => _node() } },
     returns => { type => 'object', additionalProperties => 1 },
@@ -568,7 +566,7 @@ __PACKAGE__->register_method({
 
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_logs', path => 'pve-toolkit-logs', method => 'GET', protected => 1, proxyto => 'node',
+    name => 'pve_toolkit_suite_logs', path => 'logs', method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Syslog']] },
     parameters => { additionalProperties => 0, properties => {
         node => _node(),
@@ -586,7 +584,7 @@ __PACKAGE__->register_method({
 
 
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_disk_usage', path=>'pve-toolkit-performance-disk-usage', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_disk_usage', path=>'performance-disk-usage', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit','Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{
         node=>_node(), path=>{type=>'string',optional=>1,default=>'/',maxLength=>4096},
@@ -597,45 +595,45 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_network_inventory', path=>'pve-toolkit-performance-network-inventory', method=>'GET', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_network_inventory', path=>'performance-network-inventory', method=>'GET', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node()}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{return _perf(['network-inventory'],45);},
 });
 
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_perf_interfaces', path=>'pve-toolkit-performance-interfaces', method=>'GET', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_perf_interfaces', path=>'performance-interfaces', method=>'GET', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node()}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{return _perf(['interfaces'],12);},
 });
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_pveperf', path=>'pve-toolkit-performance-pveperf', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_pveperf', path=>'performance-pveperf', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node(),path=>{type=>'string',optional=>1,default=>'/',maxLength=>4096}}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{my($p)=@_;return _perf(['pveperf-start','--path',$p->{path}],12);},
 });
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_iperf_start', path=>'pve-toolkit-performance-iperf-start', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_iperf_start', path=>'performance-iperf-start', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{expected_ifname=>{type=>'string',optional=>1,pattern=>'[A-Za-z0-9_.:-]{1,64}'},expected_fingerprint=>{type=>'string',optional=>1,pattern=>'[a-f0-9]{64}'},node=>_node(),bind=>{type=>'string',maxLength=>128},port=>{type=>'integer',optional=>1,default=>5201,minimum=>1024,maximum=>65535}}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{my($p)=@_;my@a=('iperf-server','--bind',$p->{bind},'--port',"$p->{port}");push@a,('--expected-ifname',$p->{expected_ifname}) if defined $p->{expected_ifname};push@a,('--expected-fingerprint',$p->{expected_fingerprint}) if defined $p->{expected_fingerprint};return _perf(\@a,55);},
 });
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_iperf_stop', path=>'pve-toolkit-performance-iperf-stop', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_iperf_stop', path=>'performance-iperf-stop', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node(),job=>{type=>'string',pattern=>'[a-f0-9]{32}'}}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{my($p)=@_;return _perf(['iperf-stop','--job',$p->{job}],10,0);},
 });
 
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_rdma_interfaces', path=>'pve-toolkit-performance-rdma-interfaces', method=>'GET', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_rdma_interfaces', path=>'performance-rdma-interfaces', method=>'GET', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Audit']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node()}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{return _perf(['rdma-interfaces'],12);},
 });
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_rdma_start', path=>'pve-toolkit-performance-rdma-start', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_rdma_start', path=>'performance-rdma-start', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{expected_ifname=>{type=>'string',optional=>1,pattern=>'[A-Za-z0-9_.:-]{1,64}'},expected_fingerprint=>{type=>'string',optional=>1,pattern=>'[a-f0-9]{64}'},
         node=>_node(), test=>{type=>'string',enum=>[qw(write_bw read_bw send_bw write_lat read_lat send_lat)]},
@@ -647,33 +645,48 @@ __PACKAGE__->register_method({
     code=>sub{my($p)=@_;my@a=('rdma-server','--test',$p->{test},'--device',$p->{device},'--ib-port',"$p->{ib_port}",'--bind',$p->{bind},'--port',"$p->{port}",'--duration',"$p->{duration}",'--size',"$p->{size}",'--qps',"$p->{qps}");push@a,'--rdma-cm' if $p->{rdma_cm};push@a,'--bidirectional' if $p->{bidirectional};push@a,'--reversed' if $p->{reversed};push@a,('--expected-ifname',$p->{expected_ifname}) if defined $p->{expected_ifname};push@a,('--expected-fingerprint',$p->{expected_fingerprint}) if defined $p->{expected_fingerprint};return _perf(\@a,55);},
 });
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_rdma_stop', path=>'pve-toolkit-performance-rdma-stop', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_rdma_stop', path=>'performance-rdma-stop', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node(),job=>{type=>'string',pattern=>'[a-f0-9]{32}'}}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{my($p)=@_;return _perf(['rdma-stop','--job',$p->{job}],10,0);},
 });
 
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_perf_job_status', path=>'pve-toolkit-performance-job-status', method=>'GET', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_perf_job_status', path=>'performance-job-status', method=>'GET', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node(),job=>{type=>'string',pattern=>'[a-f0-9]{32}'}}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{my($p)=@_;return _perf(['job-status','--job',$p->{job}],8,0);},
 });
 
 __PACKAGE__->register_method({
-    name=>'pve_toolkit_suite_perf_job_cancel', path=>'pve-toolkit-performance-job-cancel', method=>'POST', protected=>1, proxyto=>'node',
+    name=>'pve_toolkit_suite_perf_job_cancel', path=>'performance-job-cancel', method=>'POST', protected=>1, proxyto=>'node',
     permissions=>{check=>['perm','/nodes/{node}',['Sys.Modify']]},
     parameters=>{additionalProperties=>0,properties=>{node=>_node(),job=>{type=>'string',pattern=>'[a-f0-9]{32}'}}}, returns=>{type=>'object',additionalProperties=>1},
     code=>sub{my($p)=@_;return _perf(['job-cancel','--job',$p->{job}],8,0);},
 });
 
 __PACKAGE__->register_method({
-    name => 'pve_toolkit_suite_qa_archive_request', path => 'pve-toolkit-qa-archive-request-status',
+    name => 'pve_toolkit_suite_qa_archive_request', path => 'qa-archive-request-status',
     method => 'GET', protected => 1, proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Syslog']] },
     parameters => { additionalProperties => 0, properties => {node => _node(), request => {type => 'string', pattern => '[a-f0-9]{32}'}} },
     returns => {type => 'object', additionalProperties => 1},
     code => sub { my ($p)=@_; return _qa_run(['archive-request-status','--request',$p->{request}],60,0,0); },
+});
+
+# Directory index of /nodes/{node}/toolkit, as shown by pvesh and the API viewer.
+__PACKAGE__->register_method({
+    name => 'index', path => '', method => 'GET',
+    description => 'PVE Toolkit directory index.',
+    permissions => { user => 'all' },
+    parameters => { additionalProperties => 0, properties => { node => _node() } },
+    returns => { type => 'array', items => { type => 'object',
+        properties => { name => { type => 'string' } } },
+        links => [{ rel => 'child', href => '{name}' }] },
+    code => sub {
+        my @names = (qw(node-capabilities modules doctor logs ssh-trust), @REGISTERED_MODULES);
+        return [map { { name => $_ } } @names];
+    },
 });
 
 1;

@@ -144,15 +144,11 @@ class ReviewedRestoreAdmission(unittest.TestCase):
                 application.dispatch('POST', f'/api/nodes/{application.node}/v1/backups/restore', {}, user)
             self.assertEqual(error.exception.status, 409)
             acl.assert_not_called()
-        handler = Mock(app=application, path='/api/nodes/peer/v1/backups/restore')
-        handler._authenticate.return_value = user
-        handler._decode_json.return_value = {}
-        with patch.object(server, 'forward_to_peer') as peer:
-            server.SriovRequestHandler._handle(handler, 'POST')
-        peer.assert_not_called()
-        handler._send_json.assert_called_once()
-        self.assertEqual(handler._send_json.call_args.args[0], 409)
         application.jobs.submit.assert_not_called()
+        # The native API does not publish the legacy route at all.
+        from test_module_socket_bridge import PACKAGES
+        api = PACKAGES / 'pve-toolkit-sriov/usr/share/perl5/PVE/API2/PVEToolkit/SRIOV.pm'
+        self.assertNotIn("'backups/restore'", api.read_text())
 
     def test_worker_requires_exact_confirmed_scope(self):
         from test_sriov_retired_diagnostics import server

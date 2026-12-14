@@ -57,7 +57,7 @@ class LogBoundary(unittest.TestCase):
     def test_payload_no_history_file_or_rotation(self):
         """Core and Time Sync no longer ship the old log path."""
         root = fixture.ROOT / 'source/pve9'
-        paths = ['pve-toolkit-core/usr/share/perl5/PVE/API2/Storage/PVEToolkitScan.pm',
+        paths = ['pve-toolkit-core/usr/share/perl5/PVE/API2/PVEToolkit.pm',
                  'pve-toolkit-core/usr/share/pve-toolkit/suite_support.py',
                  'pve-toolkit-timesync/DEBIAN/postinst']
         for path in paths:

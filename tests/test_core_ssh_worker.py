@@ -5,10 +5,10 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCAN = next((ROOT / 'source').rglob('PVEToolkitScan.pm'))
+API = next((ROOT / 'source').rglob('API2/PVEToolkit.pm'))
 HARNESS = r'''
 BEGIN {
-    for my $module (qw(PVE/Cluster PVE/RPCEnvironment PVE/AccessControl PVE/INotify PVE/ProcFSTools PVE/Tools PVE/JSONSchema)) {
+    for my $module (qw(PVE/Cluster PVE/RPCEnvironment PVE/AccessControl PVE/INotify PVE/ProcFSTools PVE/Tools PVE/JSONSchema PVE/RESTHandler)) {
         $INC{"$module.pm"}=1;
     }
     package PVE::Tools;
@@ -18,7 +18,7 @@ BEGIN {
     package PVE::JSONSchema;
     use Exporter 'import'; our @EXPORT_OK=qw(get_standard_option);
     sub get_standard_option { {}; }
-    package PVE::API2::Storage::Scan;
+    package PVE::RESTHandler;
     sub register_method { $main::methods{$_[1]->{name}}=$_[1]; }
     package PVE::INotify; sub nodename { 'node1' }
     package PVE::ProcFSTools; sub read_proc_starttime { 123 }
@@ -43,7 +43,7 @@ our ($mode,$running,$worker,$task,$type,%methods,@checks,$called);
 my ($path,$action)=@ARGV; $mode=$ARGV[2];
 require $path;
 no warnings 'redefine';
-local *PVE::API2::Storage::Scan::_run_json=sub { $called++; return {ok=>1}; };
+local *PVE::API2::PVEToolkit::_run_json=sub { $called++; return {ok=>1}; };
 my $name=$action eq 'probe'?'pve_toolkit_suite_ssh_probe':"pve_toolkit_suite_ssh_repair_$action";
 my $p={node=>($mode eq 'source'?'wrong':'node1'),peer=>'node2',verifier=>'node2',expected=>'a'x64,confirmed=>1};
 $p->{peer}=$p->{verifier}='node1' if $mode eq 'same';
@@ -65,7 +65,7 @@ class SSHWorkerTests(unittest.TestCase):
     """Only a current authorized native worker may invoke the helper."""
 
     def run_fixture(self, action, mode):
-        result = subprocess.run(['perl', '-e', HARNESS, str(SCAN), action, mode],
+        result = subprocess.run(['perl', '-e', HARNESS, str(API), action, mode],
                                 capture_output=True, timeout=5, check=True)
         return json.loads(result.stdout)
 

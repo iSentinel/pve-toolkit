@@ -11,14 +11,12 @@
     "chronyc",
     "py3clean"
   ],
-  "depends": "python3 (>= 3.11), python3-minimal (>= 3.11), python3-loguru, python3-cryptography, pve-manager (>= 9.3), pve-manager (<< 10.0), qemu-server, pve-qemu-kvm, libpve-http-server-perl, libpve-access-control, libanyevent-http-perl, systemd, init-system-helpers (>= 1.51), chrony, perl, pve-toolkit-core (>= 0.1.0-1+pve9)",
+  "depends": "python3 (>= 3.11), python3-minimal (>= 3.11), python3-loguru, pve-manager (>= 9.3), pve-manager (<< 10.0), qemu-server, pve-qemu-kvm, libpve-http-server-perl, libpve-access-control, systemd, init-system-helpers (>= 1.51), chrony, perl, pve-toolkit-core (>= 0.1.0-1+pve9)",
   "perl": [
-    "AnyEvent::HTTP",
     "PVE::AccessControl"
   ],
   "python": [
     "loguru",
-    "cryptography",
     "pve_toolkit_timesync",
     "pve_toolkit_timesync.logs_support",
     "pve_toolkit_timesync.audit_log"

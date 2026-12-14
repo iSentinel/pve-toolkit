@@ -576,3 +576,12 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Ran 1,371 Python tests across all 156 modules, including 351 tests from the 42 deferred modules. All 117 JavaScript tests passed. No skips.
 - [x] Verified six reproducible private builds, 288 files and zero path collisions. No packages installed or retained.
 - [ ] Operational producer, independently retained pins, native qualification, licensing and publication remain open. Do not repeat blocked dispatch.
+
+## Stage 97 — native PVE API integration (P0)
+
+- [x] Toolkit API below `/nodes/{node}/toolkit` as native `PVE::RESTHandler` classes with documented privileges and `proxyto => 'node'`. One `Nodes.pm` registration replaces the `Scan.pm` and `AnyEvent.pm` hooks; old blocks are removed on install.
+- [x] SR-IOV and Time Sync services moved from HTTPS ports 9876/9877 to root-only Unix sockets behind the native API. Own ticket/CSRF checks, peer proxies and their dependencies removed.
+- [x] UI calls go through one helper, `PVEToolkit.toolkitRequest`. Generated bundles are rebuilt by `tools/build_ui_assets.py` with a `--check` test.
+- [x] Kept by decision: `Qemu.pm` pre-start hook and nine operation guards (known upgrade risk).
+- [x] Offline: 1,369 Python tests (37 failures, all from the missing `/proc/self/net/tcp6` in the build container) and 122 JavaScript tests pass. Six private packages rebuild, 286 files, no collisions.
+- [ ] Qualify on a PVE 9.3 lab node: Nodes.pm anchor, pvedaemon reload, socket permissions, cluster forwarding. Installation and publication stay on hold.

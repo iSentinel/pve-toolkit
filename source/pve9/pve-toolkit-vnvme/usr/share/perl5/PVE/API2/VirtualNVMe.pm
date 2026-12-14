@@ -1666,7 +1666,7 @@ sub register_into_nodes {
     $registered = 1;
 }
 
-# Core registers this class below /nodes/<node>/scan/virtual-nvme.
+# Core registers this class below /nodes/<node>/toolkit/virtual-nvme.
 # register_into_nodes() remains for explicit legacy recovery only.
 
 1;

@@ -71,7 +71,7 @@
             var suite = window.PVEToolkit;
             if (!suite || !suite.api || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(node) || node === 'localhost') { unavailable(tr('Choose an explicit node.')); return; }
             var permissionDone = false;
-            suite.api(node, 'pve-toolkit-node-capabilities', 'GET', {}, function (data) {
+            suite.api(node, 'node-capabilities', 'GET', {}, function (data) {
                 if (!live(generation) || settled || permissionDone) { return; } permissionDone = true;
                 if (!data || data.node !== node || data.schema !== 1 || data.scope !== 'selected-node' || data.read_only !== true || data.execution_rechecks_permissions !== true || !data.privileges || data.privileges['Sys.Audit'] !== true || typeof data.privileges['Sys.Modify'] !== 'boolean') { unavailable(tr('Invalid node permission observation.')); return; }
                 permission = data; permissionAt = performance.now(); complete();

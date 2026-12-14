@@ -1,12 +1,15 @@
 [Unit]
-Description=SR-IOV Proxmox integration daemon
+Description=PVE Toolkit SR-IOV service for the native PVE API
 After=pve-cluster.service
 Wants=pve-cluster.service
 
 [Service]
 Type=simple
 EnvironmentFile=-/etc/default/pve-toolkit-sriov
-ExecStart=/usr/bin/pve-toolkit-sriovd --host 127.0.0.1 --port $PVETK_SRIOV_PORT
+# Root-only Unix socket used by the native PVE API (pvedaemon).
+RuntimeDirectory=pve-toolkit-sriovd
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/pve-toolkit-sriovd --socket /run/pve-toolkit-sriovd/api.sock
 Restart=on-failure
 RestartSec=2
 NoNewPrivileges=no

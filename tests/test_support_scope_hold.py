@@ -31,9 +31,9 @@ class SupportScopeTests(unittest.TestCase):
                 call.assert_not_called()
 
     def test_broad_bundle_routes_and_download_controls_absent(self):
-        api = (SHARE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm').read_text()
+        api = (SHARE / 'perl5/PVE/API2/PVEToolkit.pm').read_text()
         ui = (SHARE / 'pve-manager/js/pve-toolkit-pve-diagnostics.js').read_text()
-        for token in ('pve-toolkit-support-bundle', 'pve-toolkit-support-cluster-bundle'):
+        for token in ('support-bundle', 'support-cluster-bundle'):
             self.assertNotIn(token, api)
             self.assertNotIn(token, ui)
         for token in ('downloadLast:function', 'collectClusterBundles:function', 'pollBundle:function'):

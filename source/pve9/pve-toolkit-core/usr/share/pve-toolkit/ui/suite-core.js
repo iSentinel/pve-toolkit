@@ -54,8 +54,8 @@
         var message = result && typeof result.message === 'string' ? result.message :
             [response && response.statusText, response && response.htmlStatus].join('\n');
         message = message.replace(/&amp;(?=#39;|#x27;|quot;)/gi, '&').replace(/&#39;|&#x27;|&quot;/gi, '"');
-        var route = message.match(/Method ['"]POST (\/nodes\/[^/'"\s]+\/scan\/[^/'"\s]+)['"] not implemented/i);
-        return !!route && route[1].split('/').pop() === endpoint;
+        var route = message.match(/Method ['"]POST \/nodes\/[^/'"\s]+\/toolkit\/([^'"\s]+)['"] not implemented/i);
+        return !!route && route[1] === endpoint;
     };
     S.diagnostic = function (value) { return window.PVEToolkitI18n && PVEToolkitI18n.diagnostic ? PVEToolkitI18n.diagnostic(value) : String(value === null || value === undefined ? '' : value); };
     S.apiErrorMessage = function (response, fallback) {
@@ -202,9 +202,61 @@
         S.nodeApiBackoff[node] = {failures:failures, status:status, until:Date.now() + delay};
         return true;
     };
+    // Path of a PVE Toolkit method in the native node API, for example
+    // /nodes/pve1/toolkit/modules or /nodes/pve1/toolkit/sriov/adapters.
+    S.toolkitPath = function (node, endpoint) {
+        return '/nodes/' + encodeURIComponent(node) + '/toolkit/' + endpoint;
+    };
+    // Form fields for a native API call. Lists are sent as one
+    // comma-separated value; the API splits them again.
+    S.toolkitParams = function (params) {
+        var out = {};
+        Ext.Object.each(S.compact(params), function (key, value) {
+            out[key] = Array.isArray(value) ? value.join(',') : value;
+        });
+        return out;
+    };
+    // Error object for a failed module call: message plus HTTP status,
+    // the node and the raw answer, so callers can show or inspect it.
+    S.toolkitError = function (node, status, message, body) {
+        var error = new Error(message);
+        error.status = Number(status) || 0;
+        error.httpStatus = error.status;
+        error.code = error.status === 200 ? 'invalid_response' : 'api_error';
+        error.node = node;
+        error.body = body;
+        return error;
+    };
+    // Call a module method of the native node API and return a Promise.
+    // "path" is relative to /nodes/{node}/toolkit/, e.g. 'sriov/status'.
+    // The Promise resolves with the module answer, which always has a
+    // "data" member (and sometimes more, such as "confirm_token").
+    S.toolkitRequest = function (node, path, method, params) {
+        return new Promise(function (resolve, reject) {
+            Proxmox.Utils.API2Request({
+                url: S.toolkitPath(node, path), method: method || 'GET',
+                params: S.toolkitParams(params), timeout: 60000,
+                success: function (r) {
+                    var answer = r && r.result && r.result.data;
+                    if (!answer || typeof answer !== 'object' || Array.isArray(answer) ||
+                        !Object.prototype.hasOwnProperty.call(answer, 'data')) {
+                        reject(S.toolkitError(node, 200, pvetkGettext('Invalid server response'), answer));
+                        return;
+                    }
+                    S.noteNodeApiSuccess(node);
+                    resolve(answer);
+                },
+                failure: function (r) {
+                    S.noteNodeApiFailure(node, r);
+                    reject(S.toolkitError(node, S.apiStatus(r),
+                        S.apiErrorMessage(r, pvetkGettext('Request failed')), r && r.result));
+                }
+            });
+        });
+    };
     S.api = function (node, endpoint, method, params, ok, fail, timeout) {
         Proxmox.Utils.API2Request({
-            url: '/nodes/' + encodeURIComponent(node) + '/scan/' + endpoint,
+            url: S.toolkitPath(node, endpoint),
             method: method || 'GET', params: S.compact(params), timeout: timeout || 30000,
             success: function (r) {
                 S.noteNodeApiSuccess(node);
@@ -325,7 +377,7 @@
         return parts.length ? '?' + parts.join('&') : '';
     };
     S.downloadUrl = function (node, endpoint, params) {
-        return '/api2/json/nodes/' + encodeURIComponent(node) + '/scan/' + endpoint + S.query(params);
+        return '/api2/json' + S.toolkitPath(node, endpoint) + S.query(params);
     };
     S.safeFilename = function (value) { return String(value || 'pve-toolkit-support.tar.gz').replace(/[\\/:*?"<>|]+/g, '_'); };
     S.saveBlob = function (blob, filename) {
@@ -491,7 +543,7 @@
             return;
         }
         S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
-        S.api(node, 'pve-toolkit-modules', 'GET', {}, function (data) {
+        S.api(node, 'modules', 'GET', {}, function (data) {
             var valid = !!data && Ext.isArray(data.modules), ids = Object.create(null);
             if (valid) { Ext.Array.each(data.modules, function (row) {
                 if (!row || typeof row.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(row.id) || ids[row.id]) { valid = false; return; }

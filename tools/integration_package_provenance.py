@@ -18,6 +18,7 @@ MAX_KEYRING = 1 << 20
 MAX_SIGNATURE = 64 << 10
 OWNERS = {
     '/usr/share/pve-manager/index.html.tpl': 'pve-manager',
+    '/usr/share/perl5/PVE/API2/Nodes.pm': 'pve-manager',
     '/usr/share/perl5/PVE/API2/Storage/Scan.pm': 'libpve-storage-perl',
     '/usr/share/perl5/PVE/APIServer/AnyEvent.pm': 'libpve-http-server-perl',
     '/usr/share/perl5/PVE/API2/Qemu.pm': 'qemu-server',

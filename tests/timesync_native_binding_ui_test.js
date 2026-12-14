@@ -13,17 +13,18 @@ const upid = 'UPID:pve01:00000001:100000002:00000003:pvetoolkittimesync:101:oper
 function fixture(value) {
     const P = {}, requests = [], watched = [];
     const suite = {api(n,r,m,p,success) { requests.push({n,r,m,p}); success({upid:value,task_id:id}); },
-        watchTask(n,u) { watched.push({n,u}); return Promise.resolve(); }};
-    vm.runInNewContext(fragment, {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},gettext:v=>v,
-        fetch(url, opts) { requests.push({url,opts}); return Promise.resolve({ok:true,status:200,text:()=>Promise.resolve('{"data":{}}')}); }});
+        watchTask(n,u) { watched.push({n,u}); return Promise.resolve(); },
+        toolkitRequest(n,path,m) { requests.push({n,path,m}); return Promise.resolve({data:{}}); }};
+    vm.runInNewContext(fragment, {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},gettext:v=>v});
     return {P,requests,watched};
 }
 test('native result GET uses the exact accepted UPID', async () => {
     const {P,requests,watched} = fixture(upid);
     await P.api.post('pve01','/vms/101/inspect',{});
     assert.equal(watched[0].u,upid);
-    assert.equal(requests[1].opts.method,'GET');
-    assert.equal(new URL('http://test'+requests[1].url).searchParams.get('upid'),upid);
+    assert.equal(requests[1].m,'GET');
+    assert.ok(requests[1].path.startsWith('timesync/tasks/'+id+'?'));
+    assert.equal(new URL('http://test/'+requests[1].path).searchParams.get('upid'),upid);
 });
 test('foreign or malformed native task acceptance never polls or retries', async () => {
     for (const bad of [upid.replace('pve01','other'),upid.replace(':101:',':102:'),
@@ -37,21 +38,23 @@ test('native binding fragment is in the packaged asset', () => assert.ok(asset.i
 test('missing native route never retries a direct HTTP operation', async () => {
     const P = {}, requests = [];
     const suite = {api(n,r,m,p,ok,fail) { requests.push(r); fail({status:404}); },
-        watchTask() { throw Error('unexpected watch'); }, missingTaskRoute() { return true; }};
-    vm.runInNewContext(fragment, {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},gettext:v=>v,
-        fetch() { throw Error('unexpected direct fetch'); }});
+        watchTask() { throw Error('unexpected watch'); }, missingTaskRoute() { return true; },
+        toolkitRequest() { throw Error('unexpected fallback request'); }};
+    vm.runInNewContext(fragment, {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},gettext:v=>v});
     await assert.rejects(P.api.post('pve01','/host/configure',{}));
-    assert.deepEqual(requests,['pve-toolkit-timesync-task']);
+    assert.deepEqual(requests,['timesync/task']);
 });
 test('missing native watcher refuses active inspection but permits inventory', async () => {
     const P = {}, requests = [];
-    vm.runInNewContext(fragment, {window:{PVEToolkitTimeSync:P},gettext:v=>v,
-        fetch(url,opts) { requests.push({url,opts}); return Promise.resolve({ok:true,status:200,text:()=>Promise.resolve('{"data":[]}')}); }});
+    // Core helper only: no native task runner or task watcher available.
+    const suite = {toolkitRequest(n,path,m) { requests.push({n,path,m}); return Promise.resolve({data:[]}); }};
+    vm.runInNewContext(fragment, {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},gettext:v=>v});
     await assert.rejects(P.api.get('pve01','/vms?inspect=1'));
     await assert.rejects(P.api.post('pve01','/vms/101/disable',{}));
     await assert.rejects(P.api.post('pve01','/unknown',{}));
     await P.api.get('pve01','/vms');
-    assert.equal(requests.length,1); assert.equal(requests[0].opts.method,'GET');
+    assert.equal(requests.length,1); assert.equal(requests[0].m,'GET');
+    assert.equal(requests[0].path,'timesync/vms');
 });
 test('held support archive routes never call native or direct APIs', async () => {
     const {P,requests,watched} = fixture(upid);
@@ -63,7 +66,7 @@ test('held support archive routes never call native or direct APIs', async () =>
     assert.ok(asset.includes(logs)); assert.ok(!logs.includes('/support/bundle'));
 });
 
-test('retired module log route never uses direct fetch', async () => {
+test('retired module log route never sends a request', async () => {
     const {P, requests, watched} = fixture(upid);
     await assert.rejects(P.api.get('pve01', '/logs?source=audit'));
     await assert.rejects(P.api.get('pve01', '/logs/download'));
