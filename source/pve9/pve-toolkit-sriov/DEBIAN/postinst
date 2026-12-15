@@ -18,6 +18,9 @@ if ! command -v mstfwmanager >/dev/null 2>&1 \
     echo 'pve-toolkit-sriov: optional online firmware manager is not installed; use the SR-IOV UI/CLI Install mlxup action when needed.'
 fi
 
+# Jobs, backups and recovery markers live here. The code never creates
+# this folder itself, so a node without it refused every restore.
+install -d -m 0700 -o root -g root /var/lib/pve-toolkit-sriov
 echo 'pve-toolkit-sriov: validating Proxmox integration'
 /usr/lib/pve-toolkit-sriov/pve-integration/install.sh
 echo 'pve-toolkit-sriov: reloading systemd configuration'

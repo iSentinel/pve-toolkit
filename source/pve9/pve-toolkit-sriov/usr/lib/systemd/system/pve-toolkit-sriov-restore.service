@@ -7,6 +7,10 @@ Before=pve-guests.service
 [Service]
 Type=oneshot
 EnvironmentFile=-/etc/default/pve-toolkit-sriov
+# State folder with jobs, backups and markers. systemd creates it when it
+# is missing, so the service also works on a node where it was never made.
+StateDirectory=pve-toolkit-sriov
+StateDirectoryMode=0700
 ExecStart=/usr/bin/pve-toolkit-sriovctl restore
 RemainAfterExit=yes
 
