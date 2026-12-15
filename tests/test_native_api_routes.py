@@ -143,6 +143,26 @@ class RouteTables(unittest.TestCase):
                             seen.setdefault(key, part), part, row['path']
                         )
 
+    def test_values_and_names_never_share_a_level(self):
+        """The native API refuses a value part next to fixed names.
+
+        PVE::RESTHandler stops with "path match error - regex and fixed
+        items" when, for example, "backups/{id}" and "backups/restore" are
+        both registered. The whole module then fails to load.
+        """
+        for class_name in MODULES.values():
+            levels = {}
+            for row in self.rows:
+                if row['class'] != class_name or not row['path']:
+                    continue
+                parts = row['path'].split('/')
+                for depth, part in enumerate(parts):
+                    key = '/'.join(parts[:depth])
+                    levels.setdefault(key, set()).add(part.startswith('{'))
+            for key, kinds in levels.items():
+                with self.subTest(module=class_name, level=key):
+                    self.assertEqual(len(kinds), 1, key)
+
     def test_services_know_every_route(self):
         """Each native route starts with a path the service handles."""
         for module, class_name in MODULES.items():
@@ -208,6 +228,12 @@ class ServiceRoundTrip(unittest.TestCase):
             ('POST', '/api/nodes/n1/v1/vms/101/sriov/apply', 'operator@pam'),
         )
         self.assertEqual(body['vf_pcis'], ['0000:01:00.1', '0000:01:00.2'])
+
+    def test_service_path_can_differ_from_native_path(self):
+        self._serve(200, {'data': {}})
+        self._call('sriov', 'sriov_get_backups_readiness_backup_id_',
+                   {'node': 'n1', 'backup_id': 'b-1'})
+        self.assertEqual(self.calls[0][1], '/api/nodes/n1/v1/backups/b-1/readiness')
 
     def test_get_arguments_go_to_query(self):
         self._serve(200, {'data': []})

@@ -3075,7 +3075,7 @@
             if (panel.destroyed || state.busy || !fresh() || !state.allowed || !record) { update(); return; }
             var id = record.get('id'), generation = state.generation, started = performance.now(), scope;
             state.busy = true; update();
-            S.api.get(node, '/backups/' + encodeURIComponent(id) + '/readiness').then(function (result) {
+            S.api.get(node, '/backups/readiness/' + encodeURIComponent(id)).then(function (result) {
                 if (!live(generation)) { return; }
                 var data = result.data;
                 if (!envelope(data) || data.actions.restore !== true || !validScope(data.scope,id) || !fresh()) {

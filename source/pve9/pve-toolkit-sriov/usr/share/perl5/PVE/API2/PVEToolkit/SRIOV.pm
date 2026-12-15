@@ -63,8 +63,12 @@ my @ROUTES = (
     _route('GET', 'cluster', 'node-read', 'Cluster nodes seen by the service.'),
     _route('GET', 'backups', 'node-read', 'Configuration snapshots.'),
     _route('GET', 'backups/readiness', 'node-read', 'Snapshot restore readiness.'),
-    _route('GET', 'backups/{backup_id}/readiness', 'node-read',
+    # PVE cannot mix a "{value}" part with fixed names (readiness, restore)
+    # at the same level, so the native path puts the id last. The service
+    # keeps its own path.
+    _route('GET', 'backups/readiness/{backup_id}', 'node-read',
         'Restore readiness for one snapshot.',
+        service_path => 'backups/{backup_id}/readiness',
         params => { backup_id => { type => 'string', pattern => '[A-Za-z0-9._-]{1,128}' } }),
     _route('GET', 'preflight', 'node-read', 'Host prerequisites.'),
     _route('GET', 'preflight/readiness', 'node-read', 'Host prerequisites and allowed actions.'),

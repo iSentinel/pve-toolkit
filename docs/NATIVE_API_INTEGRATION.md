@@ -149,6 +149,31 @@ in `pve_auth.py`, `PVE/PVEToolkit/Proxy.pm`, both module proxy modules,
 * `tests/toolkit_request_test.js`: the browser helper.
 * `tests/test_ui_assets_generated.py`: generated files match their sources.
 
+## Lab results on PVE 9.3.1 (2026-12-15)
+
+Nested lab node, packages built from this branch with the install holds
+removed in a local copy only.
+
+* The Nodes.pm, Qemu.pm and index.html.tpl blocks land at the expected
+  anchors; `pvedaemon` and `pveproxy` reload and serve `/nodes/{node}/toolkit`.
+* The SR-IOV class failed to load: PVE refuses a `{value}` path part next to
+  fixed names at the same level (`backups/{backup_id}/readiness` beside
+  `backups/readiness`). Fixed by the native path
+  `backups/readiness/{backup_id}` with a separate `service_path`; a route
+  test now checks this rule. The `eval` in Nodes.pm kept the rest of the
+  API working while the class was broken.
+* Sockets are `0600 root` in `0700` folders; no TCP listeners. Through
+  HTTPS: auditor ticket and token 200, no rights 403, no login 401, POST
+  without CSRF 401, `Sys.Modify` missing 403, service stopped 503.
+* Three refreshes and two Core reinstalls leave the patched files byte
+  for byte unchanged. `apt reinstall pve-manager qemu-server` restores the
+  same bytes through the trigger and reloads `pvedaemon`.
+* Purge returns all five PVE files to their original hashes.
+* `deferred_refresh.py` did not create its queue folder in `/run`; fixed.
+
+Not tested: cross-node forwarding (single node), Qemu.pm refusal path with
+a Virtual NVMe disk, browser UI rendering.
+
 ## Still open
 
 * No PVE 9.3 host has run this design. Qualify Nodes.pm anchor placement,

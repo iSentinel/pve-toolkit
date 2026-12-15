@@ -81,7 +81,9 @@ sub _escape {
 # Build the service path and the request body for one API call.
 sub build_request {
     my ($spec, $param) = @_;
-    my ($route, $used) = _expand_route($spec->{path}, $param);
+    # A route may name a different service path when the native path had
+    # to be arranged differently (see the SR-IOV backup readiness route).
+    my ($route, $used) = _expand_route($spec->{service_path} // $spec->{path}, $param);
     my %lists = map { $_ => 1 } @{$spec->{lists} // []};
     my %args;
     for my $name (sort keys %{$spec->{params} // {}}) {
