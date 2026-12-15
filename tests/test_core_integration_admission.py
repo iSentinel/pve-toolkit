@@ -181,7 +181,9 @@ class WorkerRaceTests(unittest.TestCase):
                 return 0
 
             applied = []
+            # LOCKS=(): never open the real APT/dpkg lock files.
             with patch.object(module, 'pending', side_effect=pending), \
+                    patch.object(module, 'LOCKS', ()), \
                     patch.object(module, 'toolkit_work_busy', return_value=False), \
                     patch.object(module, 'apply_requests', side_effect=apply):
                 self.assertEqual(module.worker_loop(), 0)
