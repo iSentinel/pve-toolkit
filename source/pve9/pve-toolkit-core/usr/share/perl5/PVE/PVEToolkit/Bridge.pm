@@ -18,17 +18,26 @@ package PVE::PVEToolkit::Bridge;
 use strict;
 use warnings;
 
+use IO::Handle;
 use IO::Select;
-use IO::Socket::UNIX;
 use JSON::PP;
-use Socket qw(SOCK_STREAM);
+use Socket qw(AF_UNIX SOCK_STREAM pack_sockaddr_un);
+use Time::HiRes qw(sleep time);
 
 use PVE::Exception qw(raise);
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::RPCEnvironment;
 
-# Seconds to wait for the whole answer from a service.
+# Seconds one whole call may take: connecting, sending and reading the
+# answer share this one limit, so a stuck service never holds a pvedaemon
+# worker for longer.
 our $TIMEOUT = 35;
+# Pause between two connection attempts while the service queue is full.
+my $RETRY_PAUSE = 0.05;
+# Error text once the request may already have reached the service. The
+# call is never repeated automatically, because a change may be running.
+my $NO_ANSWER = "Toolkit service did not answer in time. The action may still "
+    . "be running; check its state before trying again.\n";
 # Largest accepted answer, in bytes.
 our $MAX_RESPONSE = 8 * 1024 * 1024;
 
@@ -100,20 +109,56 @@ sub build_request {
     return { method => $spec->{method}, path => $path, body => \%args };
 }
 
-# Read one newline-terminated answer within the deadline.
-sub _read_line {
-    my ($socket) = @_;
+# Open a non-blocking connection to the service socket before $deadline.
+# A full service queue is retried until the deadline; nothing has been sent
+# at this point, so a later retry by the user is always safe.
+sub _connect {
+    my ($socket_path, $deadline) = @_;
+    socket(my $socket, AF_UNIX, SOCK_STREAM, 0)
+        or raise("Cannot create a local socket: $!\n", code => 500);
+    $socket->blocking(0);
+    my $address = pack_sockaddr_un($socket_path);
+    while (!connect($socket, $address)) {
+        last if $!{EISCONN};
+        my $waiting = $!{EAGAIN} || $!{EWOULDBLOCK} || $!{EINPROGRESS} || $!{EALREADY};
+        raise("Toolkit service is not running on this node\n", code => 503)
+            if !$waiting;
+        raise("Toolkit service is busy on this node; nothing was sent\n", code => 503)
+            if time() >= $deadline;
+        sleep($RETRY_PAUSE);
+    }
+    return $socket;
+}
+
+# Write the whole request before $deadline.
+sub _send {
+    my ($socket, $data, $deadline) = @_;
     my $select = IO::Select->new($socket);
-    my $deadline = time() + $TIMEOUT;
+    while (length($data)) {
+        my $left = $deadline - time();
+        raise($NO_ANSWER, code => 504) if $left <= 0 || !$select->can_write($left);
+        my $written = syswrite($socket, $data);
+        next if !defined($written) && ($!{EAGAIN} || $!{EWOULDBLOCK});
+        raise("Toolkit service write failed: $!\n", code => 502) if !defined($written);
+        substr($data, 0, $written, '');
+    }
+    return;
+}
+
+# Read one newline-terminated answer before $deadline.
+sub _read_line {
+    my ($socket, $deadline) = @_;
+    my $select = IO::Select->new($socket);
     my $buffer = '';
     while ($buffer !~ /\n/) {
         my $left = $deadline - time();
-        die "Toolkit service did not answer in time\n"
-            if $left <= 0 || !$select->can_read($left);
+        raise($NO_ANSWER, code => 504) if $left <= 0 || !$select->can_read($left);
         my $read = sysread($socket, $buffer, 65536, length($buffer));
-        die "Toolkit service read failed: $!\n" if !defined($read);
-        die "Toolkit service closed the connection\n" if $read == 0;
-        die "Toolkit service answer is too large\n" if length($buffer) > $MAX_RESPONSE;
+        next if !defined($read) && ($!{EAGAIN} || $!{EWOULDBLOCK});
+        raise("Toolkit service read failed: $!\n", code => 502) if !defined($read);
+        raise("Toolkit service closed the connection\n", code => 502) if $read == 0;
+        raise("Toolkit service answer is too large\n", code => 502)
+            if length($buffer) > $MAX_RESPONSE;
     }
     return $buffer;
 }
@@ -122,12 +167,12 @@ sub _read_line {
 # A service error becomes a native API error with the same HTTP status.
 sub call {
     my ($socket_path, $request) = @_;
-    my $socket = IO::Socket::UNIX->new(Type => SOCK_STREAM, Peer => $socket_path)
-        or raise("Toolkit service is not running on this node\n", code => 503);
-    print {$socket} $JSON->encode($request) . "\n"
-        or die "Toolkit service write failed: $!\n";
-    my $answer = eval { $JSON->decode(_read_line($socket)) };
+    my $deadline = time() + $TIMEOUT;
+    my $socket = _connect($socket_path, $deadline);
+    _send($socket, $JSON->encode($request) . "\n", $deadline);
+    my $line = _read_line($socket, $deadline);
     close($socket);
+    my $answer = eval { $JSON->decode($line) };
     raise("Invalid answer from Toolkit service: $@", code => 502)
         if $@ || ref($answer) ne 'HASH' || ref($answer->{payload}) ne 'HASH';
     my ($status, $payload) = ($answer->{status} // 500, $answer->{payload});

@@ -7,15 +7,20 @@ patches (``index.html.tpl``, ``Nodes.pm`` and ``Qemu.pm``). They check:
 * after a PVE package update replaces a file with the stock version,
   installing again gives the same bytes as the first install;
 * removing restores the stock bytes;
-* old blocks in ``Scan.pm`` and ``AnyEvent.pm`` are cleaned up;
+* old blocks in ``Scan.pm`` and ``AnyEvent.pm`` are cleaned up, and
+  the files return to the bytes PVE shipped, confirmed by the dpkg
+  checksum;
 * dpkg triggers cover every patched file, so updates re-apply the patch.
 """
 
+import hashlib
 from pathlib import Path
 import re
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from loguru import logger
 
 from test_runtime_scope import INTEGRATION
 
@@ -83,16 +88,38 @@ STOCK_QEMU = (
     "}\n\n1;\n"
 )
 
-LEGACY_SCAN = (
-    "package PVE::API2::Storage::Scan;\n1;\n\n"
-    "# PVE-TOOLKIT BEGIN\nold\n# PVE-TOOLKIT END\n"
-)
-LEGACY_HTTP = (
+STOCK_SCAN = "package PVE::API2::Storage::Scan;\n\nuse strict;\n\n1;\n"
+STOCK_HTTP = (
     "sub handle_request {\n"
-    "    # >>> PVE-TOOLKIT request dispatcher\n    old;\n"
-    "    # <<< PVE-TOOLKIT request dispatcher\n"
-    "    if ($path =~ m/^\\Q$base_uri\\E/) {\n    }\n}\n"
+    "    if ($path =~ m/^\\Q$base_uri\\E/) {\n    }\n}\n\n1;\n"
 )
+LEGACY_HTTP = STOCK_HTTP.replace(
+    "    if ($path",
+    "    # >>> PVE-TOOLKIT request dispatcher\n    old;\n"
+    "    # <<< PVE-TOOLKIT request dispatcher\n    if ($path",
+)
+
+
+def old_install_scan(text):
+    """Repeat what install_scan() of old releases did to Scan.pm.
+
+    It removed its block and then added an empty line plus a new block
+    at the end, so every install left one more empty line behind.
+    """
+    text = INTEGRATION.strip_block(
+        text, INTEGRATION.SCAN_BEGIN, INTEGRATION.SCAN_END
+    )
+    return (
+        f"{text}\n{INTEGRATION.SCAN_BEGIN}\nold\n{INTEGRATION.SCAN_END}\n"
+    )
+
+
+LEGACY_SCAN = old_install_scan(STOCK_SCAN)
+
+
+def md5(text):
+    """Return the checksum dpkg would record for this file text."""
+    return hashlib.md5(text.encode('utf-8')).hexdigest()
 
 
 class PatchFixture(unittest.TestCase):
@@ -117,13 +144,24 @@ class PatchFixture(unittest.TestCase):
         for name, value in (
             ('OPTIONAL_UI_DIR', base / 'js'),
             ('PLATFORM', base / 'platform.json'),
+            ('DPKG_INFO', base / 'dpkg'),
         ):
             patcher = patch.object(INTEGRATION, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        INTEGRATION.DPKG_INFO.mkdir()
+        self.write_md5sums('libpve-storage-perl', 'SCAN', md5(STOCK_SCAN))
+        self.write_md5sums('libpve-http-server-perl', 'HTTP', md5(STOCK_HTTP))
 
     def path(self, name):
         return self.files[name][0]
+
+    def write_md5sums(self, owner, name, digest):
+        """Write a dpkg checksum list with one file of a PVE package."""
+        relative = str(self.path(name)).lstrip('/')
+        (INTEGRATION.DPKG_INFO / f'{owner}.md5sums').write_text(
+            f'{digest}  {relative}\n'
+        )
 
     def install(self):
         """Run the three installers and the legacy cleanup."""
@@ -214,11 +252,8 @@ class Idempotence(PatchFixture):
 
     def test_legacy_blocks_are_removed(self):
         self.install()
-        self.assertEqual(
-            self.path('SCAN').read_text(),
-            'package PVE::API2::Storage::Scan;\n1;\n\n',
-        )
-        self.assertNotIn('PVE-TOOLKIT', self.path('HTTP').read_text())
+        self.assertEqual(self.path('SCAN').read_text(), STOCK_SCAN)
+        self.assertEqual(self.path('HTTP').read_text(), STOCK_HTTP)
 
     def test_unexpected_nodes_layout_is_refused(self):
         self.path('NODES').write_text('package Other;\n1;\n')
@@ -227,6 +262,82 @@ class Idempotence(PatchFixture):
         self.assertEqual(
             self.path('NODES').read_text(), 'package Other;\n1;\n'
         )
+
+    def test_empty_nodeinfo_is_refused(self):
+        """A registration after the next package is not used.
+
+        Here Nodeinfo exists but has no registration of its own. The
+        first one belongs to PVE::API2::Nodes, and putting the block
+        there would register /toolkit at the wrong API level.
+        """
+        text = STOCK_NODES.replace(
+            '__PACKAGE__->register_method({\n'
+            '    subclass => "PVE::API2::Hardware",\n'
+            "    path => 'hardware',\n"
+            '});\n\n',
+            '# __PACKAGE__->register_method( in a comment is ignored\n\n',
+        ).replace(
+            'package PVE::API2::Nodes;\n',
+            'package PVE::API2::Nodes;\n\n'
+            '__PACKAGE__->register_method({\n'
+            '    subclass => "PVE::API2::Nodes::Nodeinfo",\n'
+            "    path => '{node}',\n"
+            '});\n',
+        )
+        self.path('NODES').write_text(text)
+        with self.assertRaisesRegex(RuntimeError, 'left unchanged'):
+            INTEGRATION.install_nodes(self.path('NODES'))
+        self.assertEqual(self.path('NODES').read_text(), text)
+
+
+class LegacyCleanup(PatchFixture):
+    """Files patched by old releases return to the bytes PVE shipped."""
+
+    def setUp(self):
+        super().setUp()
+        self.warnings = []
+        handler = logger.add(self.warnings.append, level='WARNING')
+        self.addCleanup(logger.remove, handler)
+
+    def old_installs(self, count):
+        """Leave Scan.pm as an old release would after ``count`` installs."""
+        text = STOCK_SCAN
+        for _ in range(count):
+            text = old_install_scan(text)
+        self.path('SCAN').write_text(text)
+
+    def test_old_installs_restore_stock_scan(self):
+        for count in (1, 3):
+            with self.subTest(installs=count):
+                self.old_installs(count)
+                INTEGRATION.remove_legacy_hooks()
+                self.assertEqual(self.path('SCAN').read_text(), STOCK_SCAN)
+                self.assertEqual(self.warnings, [])
+
+    def test_cleanup_twice_changes_nothing(self):
+        self.old_installs(3)
+        INTEGRATION.remove_legacy_hooks()
+        before = self.path('SCAN').stat()
+        INTEGRATION.remove_legacy_hooks()
+        after = self.path('SCAN').stat()
+        self.assertEqual(self.path('SCAN').read_text(), STOCK_SCAN)
+        self.assertEqual(before.st_ino, after.st_ino)
+
+    def test_unknown_stock_keeps_empty_lines(self):
+        """Without a matching dpkg checksum no empty line is guessed away."""
+        md5sums = INTEGRATION.DPKG_INFO / 'libpve-storage-perl.md5sums'
+        for case in ('missing', 'mismatch'):
+            with self.subTest(checksum=case):
+                md5sums.unlink(missing_ok=True)
+                if case == 'mismatch':
+                    self.write_md5sums('libpve-storage-perl', 'SCAN', '0' * 32)
+                self.warnings.clear()
+                self.old_installs(3)
+                INTEGRATION.remove_legacy_hooks()
+                text = self.path('SCAN').read_text()
+                self.assertEqual(text, STOCK_SCAN + '\n' * 3)
+                self.assertEqual(len(self.warnings), 1)
+                self.assertIn('dpkg --verify', self.warnings[0])
 
 
 class UpdateTriggers(unittest.TestCase):

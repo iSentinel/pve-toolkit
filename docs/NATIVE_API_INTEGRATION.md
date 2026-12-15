@@ -26,8 +26,18 @@ all security work.
 upgrade, `integration.py install` removes the old blocks from them. Both
 files stay in the rollback snapshot so that an upgrade can still be undone.
 
+Old releases also left one extra empty line at the end of `Scan.pm` on every
+install. Those lines are removed only when the result has exactly the
+checksum that dpkg recorded for the original file
+(`/var/lib/dpkg/info/libpve-storage-perl.md5sums`). If that checksum is
+missing or does not match, only the old block is removed and a warning
+suggests `dpkg --verify libpve-storage-perl`.
+
 The Nodes.pm block is wrapped in `eval`. A broken Toolkit module only prints
-a warning; `pvedaemon` and the rest of the PVE API keep working.
+a warning; `pvedaemon` and the rest of the PVE API keep working. The block
+goes before the first `__PACKAGE__->register_method(` line of the
+`PVE::API2::Nodes::Nodeinfo` package. The search stops at the next `package`
+line, so the block can never end up in another package.
 
 ## Proxmox VE updates
 

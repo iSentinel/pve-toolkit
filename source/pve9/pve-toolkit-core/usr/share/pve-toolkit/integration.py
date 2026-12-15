@@ -16,6 +16,8 @@ import sys
 import tempfile
 import time
 
+from loguru import logger
+
 VERSION = "0.1.0"
 UI = Path("/usr/share/pve-manager/index.html.tpl")
 OPTIONAL_UI_DIR = Path("/usr/share/pve-manager/js")
@@ -25,6 +27,8 @@ SCAN = Path("/usr/share/perl5/PVE/API2/Storage/Scan.pm")
 HTTP = Path("/usr/share/perl5/PVE/APIServer/AnyEvent.pm")
 QEMU = Path("/usr/share/perl5/PVE/API2/Qemu.pm")
 PLATFORM = Path("/usr/share/pve-toolkit/platform.json")
+# dpkg keeps the checksums of every installed package file here.
+DPKG_INFO = Path("/var/lib/dpkg/info")
 BACKUP_ROOT = Path("/var/lib/pve-toolkit/integration-backups")
 MAX_BACKUP_BYTES = 512 * 1024 * 1024
 MAX_BACKUP_AGE = 30 * 24 * 60 * 60
@@ -135,6 +139,10 @@ ADAPTERS = {
              "nodes": r"^package PVE::API2::Nodes::Nodeinfo;\n",
              "qemu": r"^(?P<indent>[ \t]*)(?P<anchor>PVE::QemuServer::vm_start\([^\n]*\);)"},
 }
+# A Perl "package" line; it ends the package that came before it.
+NEXT_PACKAGE = re.compile(r"^package [\w:]+;", re.M)
+# A child API registration written at the start of its own line.
+NODES_REGISTRATION = re.compile(r"^__PACKAGE__->register_method\(", re.M)
 
 
 def strip_block(text: str, begin: str, end: str) -> str:
@@ -306,14 +314,24 @@ def _nodes_anchor(text: str) -> int:
 
     The block must sit in the PVE::API2::Nodes::Nodeinfo package, right
     before its first child registration, so it shares that package.
+    The search stops at the next "package" line: a registration found
+    after it belongs to another package and would put /toolkit at the
+    wrong level of the API. Only a line that starts with the
+    registration call counts, so comments and strings are ignored.
+    Without such a line nothing is written and the file stays as it is.
     """
     package = re.search(_adapter()["nodes"], text, re.M)
     if not package:
         raise RuntimeError("PVE Nodes.pm Nodeinfo package anchor not found")
-    first = text.find("__PACKAGE__->register_method(", package.end())
-    if first < 0:
-        raise RuntimeError("PVE Nodes.pm register_method anchor not found")
-    return first
+    # The Nodeinfo package ends where the next package starts.
+    following = NEXT_PACKAGE.search(text, package.end())
+    limit = following.start() if following else len(text)
+    first = NODES_REGISTRATION.search(text, package.end(), limit)
+    if not first:
+        raise RuntimeError(
+            "PVE Nodes.pm Nodeinfo has no register_method line; "
+            "the file was left unchanged")
+    return first.start()
 
 
 def install_nodes(path: Path) -> None:
@@ -324,8 +342,14 @@ def install_nodes(path: Path) -> None:
 
 
 def _legacy_blocks() -> tuple:
-    """Return (file, begin marker, end marker) for blocks of old releases."""
-    return ((SCAN, SCAN_BEGIN, SCAN_END), (HTTP, HTTP_BEGIN, HTTP_END))
+    """Return the blocks that old releases wrote into PVE files.
+
+    Each item is (file, begin marker, end marker, package that ships
+    the file). The package name tells where dpkg keeps the checksum of
+    the original file.
+    """
+    return ((SCAN, SCAN_BEGIN, SCAN_END, "libpve-storage-perl"),
+            (HTTP, HTTP_BEGIN, HTTP_END, "libpve-http-server-perl"))
 
 
 def _patched_files() -> tuple:
@@ -336,10 +360,74 @@ def _patched_files() -> tuple:
     return (UI, NODES, QEMU, SCAN, HTTP)
 
 
+def _dpkg_md5(path: Path, owner: str) -> str | None:
+    """Return the checksum dpkg recorded for one PVE file, or None.
+
+    dpkg writes one "<md5>  <path>" line per file of a package into
+    /var/lib/dpkg/info/<package>.md5sums. The path has no leading "/".
+    """
+    try:
+        lines = (DPKG_INFO / f"{owner}.md5sums").read_text().splitlines()
+    except OSError:
+        return None
+    wanted = str(path).lstrip("/")
+    for line in lines:
+        digest, _, name = line.partition("  ")
+        if name == wanted:
+            return digest
+    return None
+
+
+def _confirmed_stock(path: Path, text: str, owner: str) -> str | None:
+    """Return the text as PVE shipped it, or None if that is not certain.
+
+    Old releases put an empty line before their Scan.pm block on every
+    install, and strip_block() keeps those lines. Each shorter version
+    of the text (one trailing newline less each time) is compared with
+    the checksum dpkg recorded for the original file. Lines are never
+    dropped without that match, so nothing that belongs to PVE is lost.
+    """
+    stock = _dpkg_md5(path, owner)
+    if stock is None:
+        return None
+    candidate = text
+    while True:
+        data = candidate.encode("utf-8")
+        if hashlib.md5(data, usedforsecurity=False).hexdigest() == stock:
+            return candidate
+        if not candidate.endswith("\n\n"):
+            return None
+        candidate = candidate[:-1]
+
+
+def _remove_legacy_block(path: Path, begin: str, end: str, owner: str) -> None:
+    """Remove one old block and bring the file back to its original bytes.
+
+    The file is written only when something changes. When the original
+    bytes cannot be confirmed with the dpkg checksum, only the block is
+    removed and a warning tells the administrator to check the file.
+    """
+    if not path.exists():
+        return
+    current = _read_anchor(path)
+    text = strip_block(current, begin, end)
+    stock = _confirmed_stock(path, text, owner)
+    if stock is not None:
+        text = stock
+    elif text != current:
+        logger.warning(
+            "Removed the old PVE Toolkit block from {}, but could not "
+            "confirm the file matches the one shipped by {}. Empty lines "
+            "at its end were kept; 'dpkg --verify {}' shows if it differs.",
+            path, owner, owner)
+    if text != current:
+        write_atomic(path, text)
+
+
 def remove_legacy_hooks() -> None:
     """Remove Scan.pm and AnyEvent.pm blocks left by older releases."""
-    for path, begin, end in _legacy_blocks():
-        remove(path, begin, end)
+    for path, begin, end, owner in _legacy_blocks():
+        _remove_legacy_block(path, begin, end, owner)
 
 
 def _qemu_block(indent: str) -> str:
@@ -481,7 +569,7 @@ def verify_installed() -> None:
     for path, marker in checks:
         if _read_anchor(path).count(marker) != 1:
             raise RuntimeError(f"integration marker drift: {path}")
-    for path, marker, _end in _legacy_blocks():
+    for path, marker, _end, _owner in _legacy_blocks():
         if path.exists() and marker in _read_anchor(path):
             raise RuntimeError(f"legacy integration block still present: {path}")
     qemu = _read_anchor(QEMU)

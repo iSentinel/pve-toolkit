@@ -12,9 +12,11 @@ The Perl modules are loaded with small stand-ins for the PVE base classes
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 from test_module_socket_bridge import PACKAGES, bridge
@@ -46,9 +48,10 @@ print JSON::PP->new->canonical->encode(\@rows);
 # Calls one registered method; prints its result or error as JSON.
 CALL_METHOD = r'''
 use JSON::PP;
-my ($class, $name, $socket, $param) = @ARGV;
+my ($class, $name, $socket, $param, $timeout) = @ARGV;
 (my $file = "$class.pm") =~ s{::}{/}g;
 require $file;
+$PVE::PVEToolkit::Bridge::TIMEOUT = $timeout if defined($timeout);
 # Send every request to the test socket instead of the real one.
 my $real_call = \&PVE::PVEToolkit::Bridge::call;
 { no warnings 'redefine';
@@ -250,6 +253,64 @@ class ServiceRoundTrip(unittest.TestCase):
     def test_missing_service_is_503(self):
         answer = self._call('timesync', 'timesync_status', {'node': 'n1'})
         self.assertEqual(answer['error']['code'], 503)
+
+
+class ServiceTimeouts(unittest.TestCase):
+    """A stuck service never holds a pvedaemon worker past the limit."""
+
+    LIMIT = 1  # seconds, passed to the Perl call as its whole time limit
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.socket = str(Path(self.temp.name) / 'api.sock')
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(self.listener.close)
+        self.listener.bind(self.socket)
+
+    def _call(self):
+        """Call one read method and return (answer, seconds taken)."""
+        started = time.monotonic()
+        answer = perl(CALL_METHOD, MODULES['timesync'], 'timesync_status',
+                      self.socket, json.dumps({'node': 'n1'}),
+                      str(self.LIMIT))
+        return answer, time.monotonic() - started
+
+    def _fill_queue(self):
+        """Open connections nobody accepts until the queue is full."""
+        self.listener.listen(0)
+        for _ in range(64):
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.addCleanup(client.close)
+            client.setblocking(False)
+            try:
+                client.connect(self.socket)
+            except BlockingIOError:
+                return
+        self.fail('the socket queue never filled up')
+
+    def test_full_queue_fails_fast_without_sending(self):
+        self._fill_queue()
+        answer, seconds = self._call()
+        self.assertEqual(answer['error']['code'], 503)
+        self.assertIn('nothing was sent', answer['error']['msg'])
+        self.assertLess(seconds, self.LIMIT + 2)
+
+    def test_silent_service_times_out(self):
+        self.listener.listen(1)
+        accepted = []
+
+        def accept_and_wait():
+            connection, _ = self.listener.accept()
+            accepted.append(connection)
+
+        threading.Thread(target=accept_and_wait, daemon=True).start()
+        answer, seconds = self._call()
+        for connection in accepted:
+            connection.close()
+        self.assertEqual(answer['error']['code'], 504)
+        self.assertIn('check its state', answer['error']['msg'])
+        self.assertLess(seconds, self.LIMIT + 2)
 
 
 if __name__ == '__main__':
