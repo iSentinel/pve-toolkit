@@ -1,0 +1,35 @@
+#!/usr/bin/python3 -IB
+"""Run an explicit read-only operation from this package's own prefix."""
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]
+                       / "lib/python3/dist-packages"))
+
+
+def main() -> int:
+    """Forward only known subcommands and preserve their exit codes."""
+    from pve_toolkit_ups import ups_collect, ups_history
+    from pve_toolkit_ups import ups_inventory, ups_observation
+
+    commands = {
+        "collect": ups_collect.main,
+        "observe": ups_observation.main,
+        "inventory": ups_inventory.main,
+        "history": ups_history.main,
+    }
+    parser = argparse.ArgumentParser(
+        description="Read local NUT data, inspect mappings or review history.",
+        epilog="Use COMMAND --help for options. No UPS control is available.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("command", choices=commands)
+    args = parser.parse_args(sys.argv[1:2])
+    sys.argv = [f"{parser.prog} {args.command}", *sys.argv[2:]]
+    return commands[args.command]()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

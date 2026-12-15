@@ -812,6 +812,39 @@
             card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
     };
 
+    // The optional card is offered only for a ready node-local package.
+    S.upsAvailable = function (snapshot, node) {
+        var inv = snapshot.inventory[node], ups = inv && inv.modules && inv.modules.ups;
+        return !!(inv && inv.api && ups && ups.installed === true && ups.ready === true &&
+            ups.package === 'pve-toolkit-ups' && ups.version &&
+            snapshot.nodes.some(function (row) { return row.node === node && row.status === 'online'; }));
+    };
+
+    S.openUPS = function (owner) {
+        var node = owner.nodename, generation = owner.generation;
+        function current() {
+            return S.alive(owner) && owner.nodename === node && owner.generation === generation &&
+                !owner.pending && !owner.upsButton.hidden;
+        }
+        function failed() {
+            if (current()) { Ext.Msg.alert(pvetkGettext('Power Management'), pvetkGettext('Unavailable')); }
+        }
+        if (!current()) { return; }
+        S.loadScriptOnce('pve-toolkit-ups-ui', '/pve2/js/pve-toolkit-ups.js?ver=' +
+            encodeURIComponent(owner.upsVersion), function () {
+                if (!current()) { return; }
+                if (!window.PVEToolkitUPS) { failed(); return; }
+                if (S.alive(owner.upsWindow)) { owner.upsWindow.toFront(); return; }
+                owner.upsWindow = window.PVEToolkitUPS.open(node, S, pvetkGettext);
+            }, failed);
+    };
+
+    S.resetUPS = function (owner) {
+        if (S.alive(owner.upsWindow)) { owner.upsWindow.destroy(); }
+        owner.upsWindow = null;
+        if (S.alive(owner.upsButton)) { owner.upsButton.hide(); }
+    };
+
     Ext.define('PVEToolkit.Overview', {
         extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitOverview', border: false, layout: 'border',
         initComponent: function () {
@@ -838,10 +871,12 @@
             me.refreshButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
             me.detailsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('View details'), iconCls: 'fa fa-info-circle', disabled: true,
                 handler: function () { var selection = me.tabs.getActiveTab().getSelectionModel().getSelection(); if (selection.length) { me.showDetails(selection[0]); } }});
-            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton]};
+            me.upsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Power Management'),
+                hidden: true, iconCls: 'fa fa-plug', handler: function () { S.openUPS(me); }});
+            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton, me.upsButton]};
             me.items = [me.summary, me.tabs];
             me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.updateFreshness(); }, interval: 1000}); },
-                beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
+                beforedestroy: function () { S.resetUPS(me); me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
             Ext.panel.Panel.prototype.initComponent.call(me);
         },
         scopeText: function () { return !this.clusterScope && this.nodename ? pvetkGettext('Node') + ': ' + this.nodename : pvetkGettext('Datacenter'); },
@@ -861,6 +896,10 @@
         },
         renderPage: function (snapshot) {
             var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
+            if (!me.clusterScope && me.nodename && S.upsAvailable(snapshot, me.nodename)) {
+                me.upsVersion = snapshot.inventory[me.nodename].modules.ups.version;
+                me.upsButton.show();
+            }
             var rows = [], modules = [], visibility = [], counts = S.severityCounts(snapshot.alerts);
             function metric(value) { return value === null ? pvetkGettext('Unknown') : S.formatPct(value); }
             Ext.Array.each(snapshot.nodes, function (node) {
@@ -889,6 +928,7 @@
         },
         reload: function () {
             var me = this; if (me.pending) { return; }
+            S.resetUPS(me);
             var generation = ++me.generation; me.pending = true; me.sampleAt = null; me.refreshButton.setDisabled(true); me.detailsButton.setDisabled(true);
             Ext.Array.each(me.tabs.items.items, function (grid) { grid.store.removeAll(); });
             me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Loading'))); me.tabs.setLoading(true);

@@ -20,6 +20,41 @@ class CoreVendorBoundaryTests(unittest.TestCase):
     """Exercise positive and negative readiness without querying the host."""
 
     @patch.object(MODULES, 'package_inventory')
+    def test_optional_ups_assets(self, inventory):
+        """The optional view requires configured package status and files."""
+        states = {'pve-toolkit-ups': {'status': 'install ok installed',
+                                      'version': '0.1.0-1+pve9'}}
+        inventory.return_value = {'query_ok': True, 'states': states}
+        base = ROOT / 'addons/ups/pve-toolkit-ups'
+        for asset in MODULES.MODULE_ASSETS['ups']:
+            self.assertTrue((base / asset.lstrip('/')).is_file())
+        for present in (False, True):
+            with patch.object(Path, 'is_file', return_value=present):
+                rows = MODULES.inventory()['modules']
+                ups = next(row for row in rows if row['id'] == 'ups')
+                self.assertEqual(ups['ready'], present)
+
+    def test_incomplete_ups(self) -> None:
+        """A single missing module must prevent a false ready status."""
+        package = 'pve-toolkit-ups'
+        state = {'status': 'install ok installed', 'version': '0.1.0-1+pve9'}
+        snapshot = {'query_ok': True, 'states': {package: state}}
+        base = ROOT / 'addons/ups' / package
+        expected = {str(path.relative_to(base)) for path in base.rglob('*.py')}
+        assets = MODULES.MODULE_ASSETS['ups']
+        listed = {p[1:] for p in assets if p.endswith('.py')}
+        self.assertEqual(expected, listed)
+        for missing in assets:
+            with self.subTest(missing=missing), patch.object(
+                Path, 'is_file', autospec=True,
+                side_effect=lambda path: str(path) != missing,
+            ):
+                row = MODULES._module_row('ups', 'Power Management',
+                                          package, snapshot)
+                self.assertFalse(row['ready'])
+                self.assertIn(missing, row['readiness_reason'])
+
+    @patch.object(MODULES, 'package_inventory')
     @patch.object(Path, 'is_file', return_value=True)
     def test_configured_modules(self, is_file, inventory):
         inventory.return_value = {'query_ok': True, 'states': {

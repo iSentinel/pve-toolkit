@@ -44,7 +44,7 @@ class PrivateBuildTests(unittest.TestCase):
                 validate_tree(package)
 
     def test_all_existing_package_trees_are_admitted_for_build_only(self):
-        for scope in ('source/pve9', 'addons/qa'):
+        for scope in ('source/pve9', 'addons/qa', 'addons/ups'):
             for package in (ROOT / scope).iterdir():
                 validate_tree(package)
 

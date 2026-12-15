@@ -1,0 +1,271 @@
+/* UPS history export view and read-only node window. */
+(function (root) {
+    'use strict';
+
+    function validate(report) {
+        const info = report && report.diagnostics;
+        if (!report || report.schema !== 'ups-history-v1' || !info ||
+            info.maintenance_allowed !== false || info.shutdown_allowed !== false ||
+            !Array.isArray(info.findings) || !Array.isArray(report.samples) ||
+            !report.samples.length || report.samples.length > 1440) {
+            throw new Error('Unsupported UPS history');
+        }
+        const source = report.samples[0].source;
+        let last = '';
+        for (const row of report.samples) {
+            if (row.source !== source || !Array.isArray(row.events) ||
+                !Number.isFinite(Date.parse(row.time)) || row.time <= last ||
+                (row.snapshot !== null && !Array.isArray(row.snapshot.flags))) {
+                throw new Error('Invalid UPS sample');
+            }
+            last = row.time;
+        }
+    }
+
+    function utc(value) {
+        return new Date(value).toISOString().slice(0, 19).replace('T', ' ');
+    }
+
+    // Keep the horizontal distance proportional to elapsed time.
+    // A missing sample must leave a visible break in the line.
+    function trend(rows, field, unit, encode) {
+        const values = rows.map(row => row.snapshot?.[field]);
+        const known = values.filter(value => Number.isFinite(value) && value >= 0);
+        if (!known.length) {return '—';}
+        const top = Math.max(unit === '%' ? 100 : 1, ...known);
+        const start = Date.parse(rows[0].time);
+        const span = Date.parse(rows.at(-1).time) - start || 1;
+        let previous = null;
+        const points = [];
+        rows.forEach((row, i) => {
+            const value = values[i];
+            if (!Number.isFinite(value) || value < 0) {
+                previous = null;
+                return;
+            }
+            const stamp = Date.parse(row.time);
+            const x = 3 + 194 * (stamp - start) / span;
+            const y = 61 - 58 * (value / top);
+            const move = previous === null || stamp - previous > 180000 ||
+                row.events.includes('sampling_gap');
+            points.push((move ? 'M' : 'L') + x.toFixed(3) + ',' + y.toFixed(2));
+            if (move) {points.push('l0.01,0');}
+            previous = stamp;
+        });
+        const label = encode(Math.min(...known) + ' – ' + Math.max(...known) + ' ' + unit);
+        return '<svg width="100%" height="68" viewBox="0 0 200 64" ' +
+            'preserveAspectRatio="none" aria-hidden="true">' +
+            '<path d="M3 3H197 M3 32H197 M3 61H197" stroke="currentColor" opacity=".14"/>' +
+            '<path fill="none" stroke="Highlight" stroke-width="2" stroke-linecap="round" ' +
+            'vector-effect="non-scaling-stroke" d="' + points.join(' ') + '"/></svg>' + label;
+    }
+
+    function summary(report, t, encode) {
+        const rows = report.samples;
+        const latest = rows.at(-1);
+        const metrics = [
+            ['charge_percent', t('Battery charge'), '%'],
+            ['load_percent', t('Load'), '%'],
+            ['runtime_seconds', t('Runtime'), 's'],
+            ['input_volts', t('Input voltage'), 'V'],
+            ['output_volts', t('Output voltage'), 'V'],
+        ];
+        const cards = metrics.map(([key, title, unit]) => {
+            const value = latest.snapshot?.[key];
+            const text = Number.isFinite(value) ? value + ' ' + unit : '—';
+            return '<div class="pvetk-suite-module-card" style="min-width:165px;max-width:none">' +
+                encode(title) + '<div style="font-size:22px;line-height:32px;font-weight:600">' +
+                encode(text) + '</div>' + trend(rows, key, unit, encode) + '</div>';
+        });
+        const interval = utc(rows[0].time) + ' – ' + utc(latest.time) + ' UTC';
+        return {xtype: 'component', dock: 'top', padding: 12, maxHeight: 280,
+            scrollable: 'y', html: '<b>' + encode(t('Last reading')) + '</b> · ' +
+                encode(interval) + '<div class="pvetk-suite-cards" style="margin-top:10px">' +
+                cards.join('') + '</div>'};
+    }
+
+    function grid(title, fields, data, encode) {
+        const columns = Object.entries(fields).map(([name, text]) => ({
+            text, dataIndex: name, flex: name === 'time' ? 1.7 : 1,
+            minWidth: name === 'time' ? 172 : 108, cellWrap: true,
+            renderer: value => encode(String(value ?? '—')),
+        }));
+        return {
+            xtype: 'grid', title, columns,
+            store: {fields: Object.keys(fields), data},
+        };
+    }
+
+    // The caller provides the Toolkit translator and Ext.String.htmlEncode.
+    root.upsHistoryView = function (report, translate, encode) {
+        validate(report);
+        const rows = report.samples.slice().reverse().map(row => {
+            const sample = row.snapshot || {};
+            return {
+                time: utc(row.time), mode: sample.mode || translate('Unavailable'),
+                reason: (row.error || '').replaceAll('_', ' '),
+                flags: (sample.flags || []).join(' '), charge: sample.charge_percent,
+                load: sample.load_percent, runtime: sample.runtime_seconds,
+                input: sample.input_volts, output: sample.output_volts,
+                events: row.events.join(', ').replaceAll('_', ' '),
+            };
+        });
+        const t = translate;
+        const overview = [
+            [t('Source'), report.samples[0].source],
+            [t('Report time UTC'), utc(report.reported_at || report.samples.at(-1).time)],
+            [t('Recent at export'), report.recent_sample ? t('Yes') : t('No')],
+            [t('Driver freshness'), t('Unverified')],
+            [t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags],
+            [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],
+            [t('Maintenance and shutdown'), t('Disabled')],
+        ].map(([name, value]) => ({name, value}));
+        return {xtype: 'tabpanel', activeTab: 0, items: [
+            {...grid(t('Overview'), {name: t('Field'), value: t('Value')}, overview, encode),
+                dockedItems: [summary(report, t, encode)]},
+            grid(t('History'), {
+                time: t('Time UTC'), mode: t('Mode'), reason: t('Missing data'),
+                flags: t('Flags'),
+                charge: t('Charge %'), load: t('Load %'), runtime: t('Runtime s'),
+                input: t('Input V'), output: t('Output V'),
+            }, rows, encode),
+            grid(t('Events'), {time: t('Time UTC'), events: t('Events')},
+                rows.filter(row => row.events), encode),
+        ]};
+    };
+
+    // The host supplies the authenticated reader. Never keep a previous
+    // node's measurements visible while waiting for a new response.
+    root.upsHistoryController = function (read, display, translate, encode) {
+        let generation = 0;
+        let expiry;
+
+        function expire(requested, deadline) {
+            if (requested !== generation) {return;}
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) {
+                clear();
+            } else {
+                expiry = root.setTimeout(() => expire(requested, deadline), remaining);
+            }
+        }
+
+        function clear() {
+            generation += 1;
+            if (expiry !== undefined) {
+                root.clearTimeout(expiry);
+                expiry = undefined;
+            }
+            display(null);
+        }
+
+        async function refresh(node, device) {
+            clear();
+            const requested = generation;
+            try {
+                const report = await read(node, device);
+                if (requested !== generation || report.node !== node ||
+                    report.samples[0].source !== 'nut:' + device ||
+                    report.samples.length > 120 || report.recent_sample !== true ||
+                    !report.samples.at(-1).snapshot) {
+                    return false;
+                }
+                const age = Date.now() - Date.parse(report.samples.at(-1).time);
+                if (!Number.isFinite(age) || age < 0 || age >= 180000) {
+                    return false;
+                }
+                display(root.upsHistoryView(report, translate, encode));
+                expire(requested, Date.parse(report.samples.at(-1).time) + 180000);
+                return true;
+            } catch {
+                if (requested === generation) {
+                    clear();
+                }
+                return false;
+            }
+        }
+        return {clear, refresh};
+    };
+    function request(suite, node, device) {
+        return new Promise((resolve, reject) => {
+            suite.api(node, 'pve-toolkit-ups', 'GET', device ? {device} : {},
+                resolve, reject, 10000);
+        });
+    }
+
+    function devices(data, node) {
+        const names = data.devices;
+        if (data.schema !== 'ups-devices-v1' || data.node !== node ||
+            !Array.isArray(names) || names.length > 16 || new Set(names).size !== names.length ||
+            names.some(name => typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name))) {
+            throw new Error('Invalid device inventory');
+        }
+        return names;
+    }
+
+    function session(node, suite, t, body, picker) {
+        let generation = 0;
+        let preferred;
+        function display(config, message = 'No recent UPS reading') {
+            if (!suite.alive(body)) {return;}
+            body.removeAll(true);
+            body.add(config || {xtype: 'component', padding: 16,
+                html: Ext.String.htmlEncode(t(message))});
+        }
+        const controller = root.upsHistoryController(
+            (host, name) => request(suite, host, name), display, t, Ext.String.htmlEncode);
+        async function load(name) {
+            const ticket = ++generation;
+            if (name) {preferred = name;}
+            controller.clear();
+            picker.setDisabled(true);
+            picker.clearValue();
+            picker.getStore().removeAll();
+            body.setLoading(true);
+            try {
+                const names = devices(await request(suite, node), node);
+                if (ticket !== generation || !suite.alive(body)) {return;}
+                if (!names.length) {display(null, 'No recorded UPS devices'); return;}
+                picker.getStore().loadData(names.map(id => ({id})));
+                picker.setDisabled(false);
+                if (!preferred) {preferred = names[0];}
+                if (!names.includes(preferred)) {
+                    display(null, 'Selected UPS unavailable. Select another device.');
+                    return;
+                }
+                picker.setValue(preferred);
+                await controller.refresh(node, preferred);
+            } catch {
+                if (ticket === generation) {display(null, 'UPS inventory unavailable');}
+            } finally {
+                if (ticket === generation && suite.alive(body)) {body.setLoading(false);}
+            }
+        }
+        return {load, close() {generation++; controller.clear();}};
+    }
+
+    function open(node, suite, t) {
+        const picker = Ext.create('Ext.form.field.ComboBox', {
+            fieldLabel: t('UPS'), labelWidth: 35, width: 235,
+            queryMode: 'local', editable: false, forceSelection: true,
+            store: {fields: ['id'], data: []}, valueField: 'id', displayField: 'id',
+        });
+        const body = Ext.create('Ext.panel.Panel', {layout: 'fit', border: false});
+        const ui = session(node, suite, t, body, picker);
+        picker.on('select', () => ui.load(picker.getValue()));
+        const win = Ext.create('Ext.window.Window', {
+            title: Ext.String.htmlEncode(t('Power Management') + ' · ' + node),
+            width: Math.min(1150, Ext.getBody().getWidth() - 30),
+            height: Math.min(690, Ext.getBody().getHeight() - 30),
+            layout: 'fit', modal: true, maximizable: true, constrain: true,
+            items: [body], closeAction: 'destroy',
+            tbar: [picker, {text: t('Refresh'), iconCls: 'fa fa-refresh',
+                handler: () => ui.load(picker.getValue())}],
+            listeners: {afterrender: () => ui.load(null), beforedestroy: ui.close},
+        });
+        win.show();
+        return win;
+    }
+
+    root.PVEToolkitUPS = {open};
+}(window));

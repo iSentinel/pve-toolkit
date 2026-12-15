@@ -161,7 +161,8 @@ def _validate_anchor(path: Path) -> None:
 def _read_anchor(path: Path) -> str:
     """Read one validated PVE anchor without following a growth cascade."""
     _validate_anchor(path)
-    return path.read_text()
+    with path.open(encoding="utf-8", newline="") as source:
+        return source.read()
 
 
 def _validate_replacement(path: Path, text: str) -> None:
@@ -263,19 +264,31 @@ def _ui_block() -> str:
 def install_ui(path: Path) -> None:
     """Install browser assets required before native PVE menus are built."""
     text = strip_block(_read_anchor(path), UI_BEGIN, UI_END)
-    anchor = next((line for line in text.splitlines() if _adapter()["ui"] in line), None)
-    if not anchor:
-        raise RuntimeError("PVE UI bootstrap anchor not found")
-    write_atomic(path, text.replace(anchor, anchor + "\n" + _ui_block(), 1))
+    marker = _adapter()["ui"]
+    anchors = [line for line in text.splitlines(keepends=True)
+               if marker in line]
+    if len(anchors) != 1 or not anchors[0].endswith("\n"):
+        raise RuntimeError("expected one complete PVE UI bootstrap line")
+    anchor = anchors[0]
+    write_atomic(path, text.replace(anchor, anchor + _ui_block() + "\n", 1))
 
 
 def install_scan(path: Path) -> None:
-    """Install the single Storage/Scan API bootstrap."""
+    """Keep the final Perl success statement and its line endings intact."""
     text = strip_block(_read_anchor(path), SCAN_BEGIN, SCAN_END)
-    if "package PVE::API2::Storage::Scan" not in text:
+    final = re.search(r"(?m)^1;[ \t]*(?:\r?\n)*\Z", text)
+    if not final or "package PVE::API2::Storage::Scan;" not in text:
         raise RuntimeError("unexpected Storage/Scan.pm layout")
-    block = f"\n{SCAN_BEGIN}\neval {{ require PVE::API2::Storage::PVEToolkitScan; 1; }} or warn \"PVE Toolkit scan integration unavailable: $@\";\n{SCAN_END}\n"
-    write_atomic(path, text + block)
+    # Both line breaks belong to the removable block. An extra leading
+    # newline here would accumulate on every dpkg refresh.
+    block = (
+        f"{SCAN_BEGIN}\n"
+        "eval { require PVE::API2::Storage::PVEToolkitScan; 1; } "
+        'or warn "PVE Toolkit scan integration unavailable: $@";\n'
+        f"{SCAN_END}\n"
+    )
+    index = final.start()
+    write_atomic(path, text[:index] + block + text[index:])
 
 
 def _http_block(indent: str) -> str:

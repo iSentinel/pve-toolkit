@@ -1,0 +1,252 @@
+"""Record one UPS observation or read recent history from a private file."""
+
+import argparse
+import json
+import sqlite3
+import subprocess
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+
+from loguru import logger
+
+from . import ups_observation as ups
+from .ups_report import render
+
+KEEP = 1440
+GAP_SECONDS = 180
+APP_ID = 0x55505331
+DRIVER_ERRORS = {"driver_starting", "driver_stale", "driver_disconnected"}
+EVENT_FLAGS = {
+    "LB": "low_battery",
+    "CAL": "calibration",
+    "OVER": "overload",
+    "RB": "replace_battery",
+    "ALARM": "alarm",
+    "FSD": "forced_shutdown",
+}
+
+
+def connect(path: Path, writable: bool, *,
+            create: bool = True) -> sqlite3.Connection:
+    """Open a private history file, refusing unrelated databases."""
+    if path.is_symlink():
+        raise ValueError("refusing a symbolic link")
+    if writable and create and not path.exists():
+        path.touch(mode=0o600, exist_ok=False)
+    if not path.is_file():
+        raise ValueError("history must be a regular file")
+    mode = "rw" if writable else "ro"
+    uri = f"{path.absolute().as_uri()}?mode={mode}"
+    db = sqlite3.connect(uri, uri=True, timeout=2)
+    try:
+        db.execute("PRAGMA trusted_schema = OFF")
+        db.execute("PRAGMA foreign_keys = ON")
+        identity = db.execute("PRAGMA application_id").fetchone()[0]
+        if identity != APP_ID:
+            if not writable or not create or path.stat().st_size:
+                raise ValueError("unrecognized history database")
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("CREATE TABLE samples (stamp TEXT PRIMARY KEY, "
+                           "source TEXT NOT NULL, reading TEXT)")
+                db.execute(f"PRAGMA application_id = {APP_ID}")
+        return db
+    except Exception:
+        db.close()
+        raise
+
+
+def append(db: sqlite3.Connection, source: str, stamp: datetime,
+           reading: dict | None, reason: str | None = None) -> None:
+    """Keep a single chronological stream and trim it in one transaction."""
+    if stamp.utcoffset() is None:
+        raise ValueError("observation time requires a time zone")
+    instant = stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    data = json.dumps(reading, allow_nan=False) if reading else None
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        last = db.execute("SELECT stamp, source FROM samples "
+                          "ORDER BY stamp DESC LIMIT 1").fetchone()
+        if last and (last[1] != source or instant <= last[0]):
+            raise ValueError("device changed or time did not advance")
+        db.execute("INSERT INTO samples VALUES (?, ?, ?)",
+                   (instant, source, data))
+        if reason:
+            if reading is not None or reason not in DRIVER_ERRORS:
+                raise ValueError("invalid driver failure")
+            db.execute("CREATE TABLE IF NOT EXISTS driver_errors ("
+                       "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
+                       "ON DELETE CASCADE, reason TEXT NOT NULL)")
+            db.execute("INSERT INTO driver_errors VALUES (?, ?)",
+                       (instant, reason))
+        db.execute("DELETE FROM samples WHERE stamp IN "
+                   "(SELECT stamp FROM samples ORDER BY stamp DESC "
+                   "LIMIT -1 OFFSET ?)", (KEEP,))
+
+
+def changes(previous: dict | None, current: dict) -> list[str]:
+    """Compare consecutive readings without guessing mains availability."""
+    events = []
+    if previous and previous["mode"] != current["mode"]:
+        events.append("mode_" + current["mode"])
+    for flag, label in EVENT_FLAGS.items():
+        active = flag in current["flags"]
+        before = bool(previous and flag in previous["flags"])
+        if active != before:
+            events.append(label + ("_active" if active else "_cleared"))
+    return events
+
+
+def history_rows(db: sqlite3.Connection, limit: int) -> list[tuple]:
+    """Read one consistent window, including databases predating errors."""
+    has_errors = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' "
+        "AND name='driver_errors'"
+    ).fetchone()
+    if has_errors:
+        query = ("SELECT stamp, source, reading, reason FROM samples "
+                 "LEFT JOIN driver_errors USING(stamp) ")
+    else:
+        query = "SELECT stamp, source, reading, NULL FROM samples "
+    cursor = db.execute(query + "ORDER BY stamp DESC LIMIT ?", (limit,))
+    return cursor.fetchall()
+
+
+def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
+    """Break comparisons across missing data and long polling intervals."""
+    if not 1 <= limit <= KEEP:
+        raise ValueError("invalid history length")
+    rows = history_rows(db, limit)
+    result = []
+    previous = last = None
+    for stamp, source, data, reason in reversed(rows):
+        now = datetime.fromisoformat(stamp)
+        reading = json.loads(data) if data else None
+        # Older collectors could store a startup status as a reading.
+        if reading and "WAIT" in reading["flags"]:
+            reading, reason = None, "driver_starting"
+        elif reading and "STALE" in reading["flags"]:
+            reading, reason = None, "driver_stale"
+        events = []
+        if last and (now - last).total_seconds() > GAP_SECONDS:
+            events.append("sampling_gap")
+            previous = None
+        if reading is None:
+            if not last or previous or events:
+                events.append("unavailable")
+            if reason and (not result or result[-1]["error"] != reason):
+                events.append(reason)
+        else:
+            if last and result[-1]["snapshot"] is None:
+                events.append("communication_restored")
+            events.extend(changes(previous, reading))
+        result.append({"time": stamp, "source": source,
+                       "snapshot": reading, "events": events,
+                       "error": reason})
+        previous, last = reading, now
+    return result
+
+
+def diagnostics(rows: list[dict], recent: bool) -> dict:
+    """Summarize reported warnings without granting maintenance permission."""
+    findings = []
+    current = rows[-1]["snapshot"] if rows else None
+    if current is None:
+        findings.append("unavailable")
+        if rows and rows[-1].get("error"):
+            findings.append(rows[-1]["error"])
+    else:
+        if not recent:
+            findings.append("stale_or_future_sample")
+        if current["mode"] != "online":
+            findings.append("mode_" + current["mode"])
+        for flag, label in EVENT_FLAGS.items():
+            if flag in current["flags"]:
+                findings.append(label)
+        if "CHRG" in current["flags"]:
+            findings.append("charging")
+        if "DISCHRG" in current["flags"]:
+            findings.append("discharging")
+        for field in ("charge_percent", "runtime_seconds", "load_percent"):
+            if current.get(field) is None:
+                findings.append("missing_" + field)
+        if (current.get("load_percent") or 0) > 100:
+            findings.append("load_above_100_percent")
+    return {"findings": findings, "maintenance_allowed": False,
+            "shutdown_allowed": False}
+
+
+def report(rows: list[dict], now: datetime) -> dict:
+    """Mark missing, old and future observations as unusable."""
+    fresh = False
+    if rows and rows[-1]["snapshot"] is not None:
+        age = now - datetime.fromisoformat(rows[-1]["time"])
+        fresh = 0 <= age.total_seconds() <= GAP_SECONDS
+    return {"schema": "ups-history-v1", "recent_sample": fresh,
+            "reported_at": now.isoformat(), "samples": rows,
+            "driver_freshness_verified": False,
+            "diagnostics": diagnostics(rows, fresh)}
+
+
+def arguments() -> argparse.Namespace:
+    """Require an explicit source or an offline history request."""
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("database", type=Path, help="One file per UPS")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--ups", help="Record one local NUT observation")
+    group.add_argument("--simulate", choices=ups.SCENARIOS,
+                       help="Append one synthetic reading")
+    group.add_argument("--show", action="store_true", help="Read JSON history")
+    group.add_argument("--html", action="store_true", help="Read HTML history")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Print the plan without opening a database")
+    return parser.parse_args()
+
+
+def record(db: sqlite3.Connection, args: argparse.Namespace) -> bool:
+    """Record failures explicitly so old values cannot appear current."""
+    source = "simulator" if args.simulate else f"nut:{args.ups}"
+    existing = db.execute("SELECT source FROM samples LIMIT 1").fetchone()
+    if existing and existing[0] != source:
+        raise ValueError("history belongs to a different UPS")
+    reading = reason = None
+    try:
+        raw = (ups.simulate(args.simulate) if args.simulate
+               else ups.query(args.ups))
+        reading = ups.snapshot(raw)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        if isinstance(exc, ups.DriverUnavailable):
+            reason = exc.reason
+        logger.error("UPS unavailable ({})", ups.failure_reason(exc))
+    append(db, source, datetime.now(timezone.utc), reading, reason)
+    return reading is not None
+
+
+def main() -> int:
+    """Read offline or append exactly one sample per invocation."""
+    args = arguments()
+    writing = not (args.show or args.html)
+    try:
+        cmd = ups.command(args.ups) if args.ups is not None else None
+        if args.dry_run:
+            print(json.dumps({"write": writing, "command": cmd,
+                              "database": str(args.database)}))
+            return 0
+        with closing(connect(args.database, writing)) as db:
+            success = not writing or record(db, args)
+            rows = timeline(db, 2 if writing else KEEP)
+        now = datetime.now(timezone.utc)
+        result = report(rows[-1:] if writing else rows, now)
+        if args.html:
+            print(render(result))
+        else:
+            print(json.dumps(result))
+        return 0 if success else 1
+    except (OSError, ValueError, sqlite3.Error, KeyError, TypeError) as exc:
+        logger.error("History operation failed ({})", type(exc).__name__)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

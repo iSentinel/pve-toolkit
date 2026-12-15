@@ -18,7 +18,7 @@ class PackageContractTests(unittest.TestCase):
         self.assertTrue(report['package_metadata_complete'])
         self.assertEqual({row['version'] for row in report['packages']}, {'0.1.0-1+pve9'})
         self.assertFalse(report['apply_allowed'])
-        self.assertEqual(len(report['packages']), 6)
+        self.assertEqual(len(report['packages']), 7)
         self.assertEqual({row['target'] for row in report['packages']}, set(TARGETS))
         self.assertEqual(sum(row['scope'] == 'source/pve9' for row in report['packages']), 5)
 

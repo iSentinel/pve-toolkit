@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule observations for local UPS %i
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=60s
+AccuracySec=1s
+Unit=pve-toolkit-ups-collect@%i.service

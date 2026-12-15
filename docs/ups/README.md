@@ -1,0 +1,205 @@
+# Power Management for PVE Toolkit
+
+The optional [pve-toolkit-ups package](../../addons/ups/pve-toolkit-ups/)
+is admitted for private builds only. Its [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
+covers checks in an extracted archive. Do not install or publish the DEB.
+The repository commands below import the same package sources.
+
+## Single observations
+
+This development tool takes one UPS snapshot. It requires Python 3.13
+and the Toolkit development environment with Loguru. It does not install a
+service, configure a driver, open a serial port or control power.
+
+## Try it offline
+
+From the repository root, with the development environment active, run
+
+```sh
+python3 -B tools/ups_observation.py --help
+python3 -B tools/ups_observation.py --simulate online
+python3 -B tools/ups_observation.py --simulate low
+python3 -B tools/ups_observation.py --ups lab --dry-run
+```
+
+Other examples include `battery`, `recovery`, `overload` and `calibration`.
+Each example uses fixed values. A dry run shows the planned command
+without starting it.
+
+## Read an existing local NUT server
+
+Use this mode only when a local NUT server already monitors the UPS.
+Do not start a second driver for a device managed by another service.
+The optional [upsc client](https://networkupstools.org/docs/man/upsc.html)
+comes from the system's nut-client package. This tool neither bundles
+nor redistributes it. Review licensing before any future packaging.
+
+```sh
+python3 -B tools/ups_observation.py --list
+python3 -B tools/ups_observation.py --ups lab
+```
+
+Replace `lab` with a name from the list. The tool queries only 127.0.0.1.
+It limits the client to five seconds and 64 KiB of standard output.
+If a query fails, check that /usr/bin/upsc exists, the server is running
+and the device name is correct. The client recognizes the exact
+stale-data and disconnected-driver messages. Raw errors are discarded.
+
+## Read the report
+
+Standard output contains JSON. Loguru sends diagnostics to standard error.
+Exit 0 and PASS mean the operation succeeded. A UPS on low battery can
+still return PASS. Exit 1 means no usable result. Exit 2 indicates a
+command-line usage error.
+
+Check `source` and `dry_run` before interpreting the report. The UTC
+`reported_at` time records when the tool created the report. It cannot
+prove when the driver last sampled the device. Missing readings are null.
+Voltage is in volts, runtime in seconds, charge and load in percent.
+
+Read `flags` alongside `mode`. An online UPS can report an alarm.
+Battery operation during calibration does not establish a mains outage.
+Low battery remains visible even during calibration. No report permits
+automatic shutdown, battery tests, calibration or changes to settings.
+
+## Offline tests
+
+```sh
+python3 -B -m unittest tests.test_ups_observation
+```
+
+The tests use synthetic responses and temporary child processes.
+Real driver behavior, hardware and PVE integration remain unverified.
+
+## Record and review history
+
+Use a trusted private directory. Keep a separate file per device and
+a separate file for simulated data. Run the following in the development
+environment to simulate a short battery cycle.
+
+```sh
+python3 -B tools/ups_history.py --help
+python3 -B tools/ups_history.py demo.db --simulate online
+python3 -B tools/ups_history.py demo.db --simulate battery
+python3 -B tools/ups_history.py demo.db --simulate low
+python3 -B tools/ups_history.py demo.db --simulate recovery
+python3 -B tools/ups_history.py demo.db --show
+python3 -B tools/ups_history.py demo.db --html > demo.html
+```
+
+Open demo.html locally. Do not redirect output to the database itself.
+The HTML file contains no active scripts. It is a static report, so repeat
+the export to see later samples. Treat the report as private because it
+contains the local device name and operating history.
+
+To inspect the plan and collect one sample for an existing local UPS, run
+
+```sh
+python3 -B tools/ups_history.py lab.db --ups lab --dry-run
+python3 -B tools/ups_history.py lab.db --ups lab
+```
+
+Each write attempts one observation and returns the newest row. An
+unsuccessful query appends a missing reading and exits 1. A database or
+input error also exits 1 and may produce no JSON. Read requests never poll
+the UPS. No background job is installed. The file retains 1,440 samples,
+about one day at one-minute intervals. A gap over 180 seconds interrupts
+the charts and mode comparisons. The first visible sample establishes a
+baseline. Active warnings there may have started earlier.
+
+A recent report can still contain old driver data. Check the source,
+time, flags and findings. A communication recovery does not prove mains
+recovery. Diagnostic findings describe reported conditions only. Neither
+maintenance nor shutdown can be enabled from the report.
+
+## Scheduled collection preview
+
+Use the [private CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
+for the registration requirements and exit codes. Inspect a plan from the
+repository without reading a database or contacting NUT.
+
+```sh
+python3 -B -m tools.ups_runtime.ups_collect --help
+python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
+python3 -B -m unittest tests.test_ups_collect
+```
+
+The template polls one registered local device at a time. No timer is
+installed or enabled. A missing NUT driver connection appears as
+driver_disconnected. A stale reading appears as driver_stale. Both leave
+a gap in the chart. The next usable reading records communication_restored.
+See [integration details](INTEGRATION.md) and the [driver lab](LAB.md).
+
+## Development checks
+
+```sh
+python3 -B -m unittest tests.test_ups_history tests.test_ups_observation
+node --test tests/ups_view_ui_test.js
+```
+
+Numeric examples were adapted from the public
+[NUT device data library](https://networkupstools.org/ddl/APC/Smart-UPS_1500.html).
+The tests reconstruct selected fields. They do not replay complete captures.
+The [integration review](INTEGRATION.md) describes the offline ExtJS view
+and the remaining permission and packaging checks.
+
+## Replay a saved sample privately
+
+From the repository root, use a regular file containing one upsc listing
+or one commented NUT device library sample. Use a private directory.
+The file may contain a serial number, location and other private settings.
+Do not commit the file. Inspect the result before sharing it.
+
+```sh
+python3 -B tools/ups_observation.py --capture sample.dev
+```
+
+The command reads up to 64 KiB plus one byte to detect overflow. It skips
+comment lines and exports only status flags and supported measurements.
+It never starts a client or executes instructions from the file. The result
+is marked offline-capture. Its timestamp is the replay time.
+
+The collector treats WAIT as driver_starting and a stale response as
+driver_stale. Both record a missing reading. Existing histories remain
+readable. On a new driver error, SQLite adds a table for reasons. Expired
+samples and their reasons are removed together. Older WAIT and STALE
+snapshots are treated as missing on read without rewriting them.
+
+A successful recent poll only establishes when the client returned data.
+Driver freshness remains unverified even while the server reports OL.
+See [the NUT lab](LAB.md) for a repeatable test.
+
+```sh
+python3 -B -m unittest tests.test_ups_reader
+```
+
+## Check local serial mappings
+
+Run from the repository root using an existing NUT installation.
+The check uses two rounds, at most 16 NUT names and a shared 15-second
+client budget. It does not open a serial port, list unrelated processes,
+change driver settings or start services.
+
+```sh
+python3 -B -m tools.ups_inventory --help
+python3 -B -m tools.ups_inventory --dry-run
+python3 -B -m tools.ups_inventory
+```
+
+It compares the driver and port reported by each local device. It uses
+Linux device numbers for ttyS, ttyUSB and ttyACM character devices,
+including links under /dev/serial/by-id and /dev/serial/by-path.
+Repeated unresolved paths are also flagged. The JSON includes local UPS
+names but omits driver ports, serial numbers and resolved paths.
+
+| Result | Meaning |
+| --- | --- |
+| PASS, exit 0 | Both rounds found distinct, resolved serial mappings. |
+| REVIEW, exit 1 | A duplicate, unsupported port, missing reading or simulator needs review. |
+| FAIL, exit 1 | Discovery failed, the list was empty or oversized, or mappings changed. |
+
+A unique mapping does not establish exclusive access. Another daemon can
+still hold a port. Direct USB selection, network devices and automatic
+port selection cannot be verified this way. No result enables maintenance.
+The [NUT lab](LAB.md) verifies that a simulated driver requires review.
+See [browser checks](BROWSER.md) for the ExtJS preview.

@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = sorted((ROOT / 'source/pve9').iterdir()) + sorted((ROOT / 'addons/qa').iterdir())
+PACKAGES = sorted((ROOT / 'source/pve9').iterdir())
+PACKAGES += sorted((ROOT / 'addons').glob('*/*'))
 PAYLOAD = {p.relative_to(package).as_posix() for package in PACKAGES
            for p in package.rglob('*') if p.is_file() and 'DEBIAN' not in p.parts}
 
@@ -51,7 +52,9 @@ class NamespacePayloadTests(unittest.TestCase):
                                      module.relative_to(base).as_posix())
 
     def test_no_standard_runtime_legacy_platform_literal(self):
-        for package in PACKAGES[:-1]:
+        for package in PACKAGES:
+            if package.name == "pve-toolkit-addon-qa":
+                continue  # The isolated QA archive retains disabled fixtures.
             for p in package.rglob('*'):
                 if p.is_file() and p.suffix in ('.py', '.js', '.pm', '.sh', '.json'):
                     self.assertNotIn('pve8', p.read_text().lower(), str(p))

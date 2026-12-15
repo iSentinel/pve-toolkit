@@ -1,5 +1,21 @@
 # PVE Toolkit 0.1.0 — private development checkpoint
 
-Target: Proxmox VE 9.3. Five standard packages and one optional QA package.
+Target: Proxmox VE 9.3. Five standard packages and two optional packages (QA and UPS).
 Installation, removal, publication and QA campaign admission remain on hold.
 See ROADMAP.md, RESUME.md and docs/PVE93_NATIVE_REVIEW.md for current scope and qualification.
+
+[Power Management development tools](docs/ups/README.md) provide offline
+examples, local NUT observation, inactive collection templates and a
+node history view. See the [private integration review](docs/ups/INTEGRATION.md).
+
+The optional UPS package uses a local NUT server, a separate history
+per device and a node-scoped Sys.Audit check. Try the simulator from the
+repository root with Python 3.13 and Loguru.
+
+```sh
+python3 -B tools/ups_observation.py --simulate online
+python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
+```
+
+See [the lab guide](docs/ups/LAB.md) for isolated driver and timer tests.
+No standard installer profile includes UPS. No power control is provided.

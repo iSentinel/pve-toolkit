@@ -3,7 +3,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = list((ROOT / 'source/pve9').iterdir()) + list((ROOT / 'addons/qa').iterdir())
+PACKAGES = sorted((ROOT / 'source/pve9').iterdir())
+PACKAGES += sorted((ROOT / 'addons').glob('*/*'))
 
 
 class PrivateLifecycleHoldTests(unittest.TestCase):

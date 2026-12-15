@@ -28,6 +28,8 @@ sub _load_optional_module_apis {
     my @loaders = (
         # Native SAN routes replace the unqualified legacy storage API.
         # Literal, reviewed require paths remain safe under native pvedaemon -T.
+        ['/usr/share/pve-toolkit/optional-api/UPSHistory.pm',
+         sub { require '/usr/share/pve-toolkit/optional-api/UPSHistory.pm'; }, 'Power Management'],
         ['/usr/share/pve-toolkit/optional-api/TimeSyncTasks.pm',
          sub { require '/usr/share/pve-toolkit/optional-api/TimeSyncTasks.pm'; }, 'Time Sync'],
     );
@@ -93,6 +95,18 @@ __PACKAGE__->register_method({
 sub _with_module_capabilities {
     my ($data) = @_;
     for my $row (@{ $data->{modules} // [] }) {
+        if (($row->{id} // '') eq 'ups') {
+            my ($class, $info);
+            eval { ($class, $info) = __PACKAGE__->find_handler('GET', 'pve-toolkit-ups', {}); 1 };
+            if (!$class || ref($info) ne 'HASH'
+                    || ($info->{name} // '') ne 'pve_toolkit_ups_history'
+                    || ($info->{method} // '') ne 'GET') {
+                $row->{ready} = JSON::PP::false;
+                $row->{state} = 'error';
+                $row->{readiness_reason} = 'UPS history API is not registered';
+            }
+            next;
+        }
         next if ($row->{id} // '') ne 'timesync';
         my ($class, $info);
         eval { ($class, $info) = __PACKAGE__->find_handler('POST', 'pve-toolkit-timesync-task', {}); 1 };

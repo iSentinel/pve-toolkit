@@ -1,6 +1,6 @@
 # PVE Toolkit 0.1.0 — development roadmap
 
-Target: Proxmox VE 9.3, Debian 13. Five standard packages and one optional QA package.
+Target: Proxmox VE 9.3, Debian 13. Five standard packages and two optional packages (QA and UPS).
 Private development only. Installation, removal, publication and QA campaign admission are HOLD.
 
 ## Current source and architecture
@@ -576,3 +576,21 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Ran 1,371 Python tests across all 156 modules, including 351 tests from the 42 deferred modules. All 117 JavaScript tests passed. No skips.
 - [x] Verified six reproducible private builds, 288 files and zero path collisions. No packages installed or retained.
 - [ ] Operational producer, independently retained pins, native qualification, licensing and publication remain open. Do not repeat blocked dispatch.
+
+## Optional UPS monitoring for PVE 9.3
+
+- [x] Add a private, read-only add-on for an existing local NUT server.
+  Keep all standard installer profiles unchanged and lifecycle guards active.
+  See [the UPS guide](docs/ups/README.md).
+- [x] Record a bounded history per device, export offline reports and
+  distinguish stale data, driver disconnects and communication recovery.
+  Exercise the inactive timer templates in an isolated Debian guest.
+- [x] Read history through a protected, fixed GET route using the selected
+  node's Sys.Audit permission. Test synthetic users, restricted tokens,
+  optional package absence and native PVE method registration.
+- [x] Use the existing Core integration and dpkg trigger. Test repeated
+  application, upstream replacement and byte-exact removal on copies.
+- [x] Check the Ext JS view using a local browser and simulated API calls.
+- [ ] Qualify actual PVE login, mixed-node asset delivery, package upgrade
+  and purge on an approved lab. Verify physical device ownership and loss
+  of communication. Installation and release remain on hold.

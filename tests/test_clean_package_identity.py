@@ -16,11 +16,12 @@ class CleanPackageIdentityTests(unittest.TestCase):
     def test_package_identity(self):
         controls = list(ROOT.glob('source/**/DEBIAN/control'))
         controls += list(ROOT.glob('addons/**/DEBIAN/control'))
-        self.assertEqual(len(controls), 6)
+        self.assertEqual(len(controls), 7)
         self.assertEqual({re.search(r'^Package: (.+)$', p.read_text(), re.M)[1]
                           for p in controls}, {
             'pve-toolkit-core', 'pve-toolkit-storage', 'pve-toolkit-sriov',
             'pve-toolkit-timesync', 'pve-toolkit-vnvme', 'pve-toolkit-addon-qa',
+            'pve-toolkit-ups',
         })
         for control in controls:
             with self.subTest(path=control):

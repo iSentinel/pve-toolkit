@@ -1,0 +1,45 @@
+# PVE Toolkit UPS
+
+Private prototype. Package installation, removal and publication are held.
+The executable is intended for checks in an extracted private archive.
+It starts no service and never controls a UPS. The matching Core
+build supports an optional node overview window and native GET handler.
+The handler reads private local history only. No background collector
+is configured. Native PVE qualification is pending.
+
+Use the following commands from the extracted archive root in an environment
+with Python 3.11 or later and Loguru.
+
+```sh
+usr/bin/pve-toolkit-ups --help
+usr/bin/pve-toolkit-ups observe --simulate low
+usr/bin/pve-toolkit-ups inventory --dry-run
+usr/bin/pve-toolkit-ups collect --ups lab --dry-run
+usr/bin/pve-toolkit-ups history demo.db --simulate online
+usr/bin/pve-toolkit-ups history demo.db --show
+usr/bin/pve-toolkit-ups history demo.db --html > report.html
+```
+
+Live observation requires an existing /usr/bin/upsc and local NUT server.
+Check the existing driver before considering any configuration change.
+Do not start multiple drivers for the same device. Use a private directory
+and one history file per device. PASS describes the observation only.
+A recent poll does not prove a fresh reading from the physical UPS.
+
+## Scheduled observations
+
+The archive includes inactive systemd templates. No schedule is enabled.
+Keep them inactive during private review. Static checks and isolated
+collector tests are possible without installing or starting any unit.
+
+Each instance selects one local NUT name. The collector needs an existing
+/var/lib/pve-toolkit-ups/NAME.db created by an explicit history observation
+for that same NUT device. The directory must have mode 0700 and the file
+must have mode 0600. Both must belong to the service account. The collector
+refuses empty, simulated, linked or mixed histories. It never starts a driver.
+
+A dry run shows the command without opening the directory. An actual poll
+returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
+reading was recorded. FAIL and exit 1 mean collection failed. A busy
+collector does not wait or append another sample. Exit 2 indicates invalid
+command syntax. A disconnected driver does not prove loss of mains power.

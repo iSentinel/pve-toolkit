@@ -1,0 +1,140 @@
+# Run from repository root. --native uses an extracted PVE Perl library.
+use strict;
+use warnings;
+use Test::More;
+use JSON::PP qw(encode_json);
+
+
+BEGIN {
+    for my $name (qw(INotify RPCEnvironment Tools API2/Storage/Scan)) {
+        $INC{"PVE/$name.pm"} = __FILE__;
+    }
+    if (@ARGV && $ARGV[0] eq '--native') {
+        require PVE::RESTHandler;
+        require PVE::Cmd;
+        @PVE::API2::Storage::Scan::ISA = ('PVE::RESTHandler');
+    } else {
+        $INC{'PVE/JSONSchema.pm'} = __FILE__;
+    }
+}
+
+package PVE::INotify;
+sub nodename { return 'pve1' }
+
+package PVE::RPCEnvironment;
+our ($user, $allowed, $checks, $revoke, $change);
+sub get { return bless {}, __PACKAGE__ }
+sub get_user { return $change && $checks ? 'another@pve' : $user }
+sub check {
+    my ($self, $actor, $path, $roles) = @_;
+    die "incorrect permission check" unless $actor eq $user
+        && $path eq '/nodes/pve1' && "@$roles" eq 'Sys.Audit';
+    ++$checks;
+    return $allowed && !($revoke && $checks > 1);
+}
+
+package PVE::Tools;
+our ($calls, $failure);
+sub import { no warnings 'once'; *PVEToolkitUPSHistory::run_command = \&run_command }
+sub run_command {
+    my ($cmd, %opts) = @_;
+    ++$calls;
+    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z}
+        && $opts{timeout} == 6;
+    die "private diagnostic" if $failure eq 'client';
+    return $opts{outfunc}->('x' x 131073) if $failure eq 'size';
+    return $opts{outfunc}->('{}') if $failure eq 'invalid';
+    if (@ARGV && $ARGV[0] eq '--native') {
+        my $script = <<'PY';
+import os, sys
+from pathlib import Path
+sys.path.insert(0, os.getcwd())
+from tools.ups_runtime import ups_api
+ups_api.socket.gethostname = lambda: "pve1.example"
+ups_api.DIRECTORY = Path(sys.argv.pop(1))
+raise SystemExit(ups_api.main())
+PY
+        my ($folder) = $ARGV[1] =~ m{\A(/tmp/ups-route-[a-zA-Z0-9_-]+)\z};
+        die "fixture directory required" unless $folder;
+        return PVE::Cmd::run(['/usr/bin/python3', '-IB', '-c', $script,
+            $folder, @$cmd[4 .. $#$cmd]], %opts);
+    }
+    my $result = @$cmd == 6
+        ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'] }
+        : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
+    $opts{outfunc}->(JSON::PP::encode_json($result));
+}
+
+package main;
+my $class = 'PVE::API2::Storage::Scan';
+my $info;
+my $native = @ARGV && $ARGV[0] eq '--native';
+unless ($native) {
+    no warnings 'once';
+    *PVE::JSONSchema::import = sub {
+        *PVEToolkitUPSHistory::get_standard_option = sub { return { type => 'string' } };
+    };
+    *PVE::API2::Storage::Scan::register_method = sub { $info = $_[1] };
+}
+require './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
+if ($native) {
+    ($class, $info) = $class->find_handler('GET', 'pve-toolkit-ups', {});
+    ok($class && $info, 'native GET registered');
+    for my $verb (qw(POST PUT DELETE)) {
+        ok(!$class->find_handler($verb, 'pve-toolkit-ups', {}), "no $verb");
+    }
+}
+is($info->{method}, 'GET', 'only GET');
+is($info->{proxyto}, 'node', 'target selected node');
+ok($info->{protected}, 'protected handler');
+is_deeply($info->{permissions}{check}, ['perm', '/nodes/{node}', ['Sys.Audit']], 'node ACL');
+is($info->{parameters}{additionalProperties}, 0, 'no additional parameters');
+
+sub request {
+    my ($params) = @_;
+    $PVE::RPCEnvironment::checks = 0;
+    return $native ? $class->handle($info, $params, 1) : $info->{code}->($params);
+}
+
+$PVE::Tools::calls = 0;
+$PVE::Tools::failure = '';
+$PVE::RPCEnvironment::user = 'observer@pve!restricted';
+$PVE::RPCEnvironment::allowed = 0;
+ok(!eval { request({node => 'pve1'}); 1 }, 'permission denied');
+$PVE::RPCEnvironment::allowed = 1;
+for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path => '/tmp'},
+                {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'}) {
+    ok(!eval { request($params); 1 }, 'invalid scope');
+}
+is($PVE::Tools::calls, 0, 'denied requests never start helper');
+is_deeply(request({node => 'pve1'})->{devices}, ['lab'], 'list devices');
+my $report = request({node => 'pve1', device => 'lab'});
+is($report->{samples}[0]{source}, 'nut:lab', 'read scoped history');
+is($PVE::RPCEnvironment::checks, 2, 'rechecked before response');
+if ($native && ($ARGV[2] // '') eq '--serial') {
+    my @stale = grep { ($_->{error} // '') eq 'driver_stale' } @{$report->{samples}};
+    ok(@stale && !grep({ defined($_->{snapshot}) } @stale), 'no data during serial silence');
+    if (($ARGV[3] // '') eq '--reconnect') {
+        my @lost = grep { ($_->{error} // '') eq 'driver_disconnected' } @{$report->{samples}};
+        ok(@lost && !grep({ defined($_->{snapshot}) } @lost), 'no data after driver exit');
+        my @restored = grep { grep { $_ eq 'communication_restored' } @{$_->{events}} }
+            @{$report->{samples}};
+        ok(@restored >= 2, 'both recoveries retained');
+    }
+    my $last = $report->{samples}[-1];
+    ok(grep({ $_ eq 'communication_restored' } @{$last->{events}}), 'serial recovery event');
+    is($last->{snapshot}{input_volts}, 230, 'recovered input voltage');
+    is($last->{snapshot}{load_percent}, 35, 'recovered load');
+}
+$PVE::RPCEnvironment::revoke = 1;
+ok(!eval { request({node => 'pve1'}); 1 }, 'late denial');
+$PVE::RPCEnvironment::revoke = 0;
+$PVE::RPCEnvironment::change = 1;
+ok(!eval { request({node => 'pve1'}); 1 }, 'changed identity');
+$PVE::RPCEnvironment::change = 0;
+for my $failure (qw(size client invalid)) {
+    $PVE::Tools::failure = $failure;
+    eval { request({node => 'pve1'}); };
+    like($@, qr/^UPS history unavailable/, 'generic failure');
+}
+done_testing();

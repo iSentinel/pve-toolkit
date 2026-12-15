@@ -1,0 +1,141 @@
+/* Verify view configuration without registering a module in Proxmox. */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const window = {setTimeout, clearTimeout};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
+    'utf8'), {window});
+const view = data => window.upsHistoryView(data, x => x,
+    x => x.replaceAll('<', '&lt;'));
+
+function fixture() {
+    return {
+        schema: 'ups-history-v1', recent_sample: false,
+        diagnostics: {maintenance_allowed: false, shutdown_allowed: false,
+            findings: ['unavailable']},
+        samples: [
+            {time: '2026-01-01T00:00:00Z', source: 'simulator',
+                snapshot: {mode: 'battery', flags: ['OB'], input_volts: 0}, events: []},
+            {time: '2026-01-01T00:01:00Z', source: 'simulator',
+                snapshot: null, events: ['unavailable']},
+        ],
+    };
+}
+
+test('three static tabs, newest first, missing and zero distinct', () => {
+    const tabs = view(fixture()).items;
+    assert.equal(tabs.length, 3);
+    assert.equal(tabs[0].store.data[2].value, 'No');
+    assert.equal(tabs[1].store.data[0].mode, 'Unavailable');
+    assert.equal(tabs[2].store.data.length, 1);
+    const column = tabs[1].columns.find(c => c.dataIndex === 'input');
+    assert.equal(column.renderer(0), '0');
+    assert.equal(column.renderer(null), '—');
+    assert.equal(column.renderer('<tag>'), '&lt;tag>');
+});
+
+test('invalid or mixed reports are rejected', () => {
+    for (const change of [
+        data => { data.samples.reverse(); },
+        data => { data.samples[1].source = 'nut:lab'; },
+        data => { data.diagnostics.shutdown_allowed = true; },
+        data => { data.samples = []; },
+        data => { data.schema = 'unknown'; },
+    ]) {
+        const report = fixture();
+        change(report);
+        assert.throws(() => view(report));
+    }
+});
+
+test('stale driver reason is visible even on repeated missing rows', () => {
+    const report = fixture();
+    report.samples[1].error = 'driver_stale';
+    report.samples[1].events = [];
+    const tabs = view(report).items;
+    assert.equal(tabs[1].store.data[0].reason, 'driver stale');
+    assert.equal(tabs[0].store.data[3].value, 'Unverified');
+});
+
+function live(node) {
+    const report = fixture();
+    report.node = node;
+    report.recent_sample = true;
+    report.samples.pop();
+    report.samples[0].source = 'nut:lab';
+    report.samples[0].time = new Date(Date.now() - 1000).toISOString();
+    return report;
+}
+
+test('late responses cannot replace another node or a cleared panel', async () => {
+    let resolve;
+    const pending = new Promise(done => { resolve = done; });
+    const read = node => node === 'a' ? pending : live(node);
+    const log = [];
+    const ui = window.upsHistoryController(read, x => log.push(x), String, String);
+    const first = ui.refresh('a', 'lab');
+    assert.equal(await ui.refresh('b', 'lab'), true);
+    assert.equal(log.at(-1).xtype, 'tabpanel');
+    ui.clear();
+    resolve(live('a'));
+    assert.equal(await first, false);
+    assert.equal(log.at(-1), null);
+});
+
+test('refusal, age and device mismatch clear the previous report', async () => {
+    for (const read of [
+        () => { throw new Error('Access denied'); },
+        () => live('other'),
+        () => ({...live('a'), recent_sample: false}),
+        () => {
+            const report = live('a');
+            report.samples[0].source = 'nut:other';
+            return report;
+        },
+        () => {
+            const report = live('a');
+            report.samples[0].time = '2001-01-01T00:00:00Z';
+            return report;
+        },
+    ]) {
+        let visible = {};
+        const ui = window.upsHistoryController(read, x => { visible = x; }, String, String);
+        assert.equal(await ui.refresh('a', 'lab'), false);
+        assert.equal(visible, null);
+    }
+});
+
+test('charts preserve a missing interval and format timestamps in UTC', () => {
+    const report = fixture();
+    report.samples.push({...report.samples[0], time: '2026-01-01T00:02:00Z'});
+    const config = view(report);
+    const html = config.items[0].dockedItems[0].html;
+    assert.match(html.replaceAll(" ", ""), /M3\.000,61\.00l0\.01,0M197\.000,61\.00/);
+    assert.equal(config.items[1].store.data[0].time, '2026-01-01 00:02:00');
+});
+
+test('live display expires without another refresh', async () => {
+    const report = live('pve');
+    const deadline = Date.parse(report.samples[0].time) + 180000;
+    let callback;
+    const context = {
+        setTimeout: fn => {callback = fn; return 1;},
+        clearTimeout: () => {},
+    };
+    let now = deadline - 10000;
+    class Clock extends Date {
+        static now() {return now;}
+    }
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
+        'utf8'), {window: context, Date: Clock});
+    let visible;
+    const ui = context.upsHistoryController(() => report, x => {visible = x;}, String, String);
+    assert.equal(await ui.refresh('pve', 'lab'), true);
+    assert.ok(visible);
+    now = deadline;
+    callback();
+    assert.equal(visible, null);
+});

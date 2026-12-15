@@ -20,6 +20,19 @@ MODULE_ASSETS = {
                   '/usr/share/pve-manager/js/pve-toolkit-storage.js'),
     'sriov': ('/usr/bin/pve-toolkit-sriovctl', '/usr/bin/pve-toolkit-sriovd'),
     'timesync': ('/usr/bin/pve-toolkit-timesyncd',),
+    'ups': (
+        '/usr/share/pve-toolkit/optional-api/UPSHistory.pm',
+        '/usr/share/pve-manager/js/pve-toolkit-ups.js',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/__init__.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_api.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_collect.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_history.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_inventory.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_observation.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_reader.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_report.py',
+        '/usr/bin/pve-toolkit-ups',
+    ),
     'virtual-nvme': ('/usr/bin/pve-toolkit-vnvme',),
 }
 
@@ -55,6 +68,10 @@ def inventory() -> dict:
     rows = []
     for module_id, title, package in MODULES:
         rows.append(_module_row(module_id, title, package, snapshot))
+    # Do not advertise an optional package on nodes without it.
+    if 'pve-toolkit-ups' in snapshot.get('states', {}):
+        rows.append(_module_row('ups', 'Power Management',
+                                'pve-toolkit-ups', snapshot))
     core_observed = package_status('pve-toolkit-core', snapshot)
     core = core_observed['version'] if core_observed['query_ok'] and core_observed['status'] in CONFIGURED_STATES else ''
     return dict(ok=True, core_version=core.split('-')[0],

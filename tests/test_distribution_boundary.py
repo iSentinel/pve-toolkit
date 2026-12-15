@@ -21,9 +21,9 @@ class DistributionBoundaryTests(unittest.TestCase):
             self.assertIn(package.name, {'pve-toolkit-core', 'pve-toolkit-storage',
                 'pve-toolkit-sriov', 'pve-toolkit-timesync', 'pve-toolkit-vnvme'})
 
-    def test_only_qa_addon_tree(self):
+    def test_only_qa_and_ups_addon_trees(self):
         self.assertEqual({p.name for p in (ROOT / 'addons').iterdir()},
-                         {'qa'})
+                         {'qa', 'ups'})
         for addon in (ROOT / 'addons').iterdir():
             self.assertEqual(len(list(addon.glob('*/DEBIAN/control'))), 1)
 
@@ -52,6 +52,7 @@ class DistributionBoundaryTests(unittest.TestCase):
             for line in control.read_text().splitlines():
                 if line.startswith(('Depends:', 'Recommends:', 'Pre-Depends:')):
                     self.assertNotIn('pve-toolkit-addon-qa', line.lower())
+                    self.assertNotIn('pve-toolkit-ups', line.lower())
 
     def test_qa_no_vendor_addon_recommendation(self):
         control = next((ROOT / 'addons/qa').glob('*/DEBIAN/control'))

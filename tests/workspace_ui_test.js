@@ -140,3 +140,33 @@ test('coalesced waiters receive the same validated state and rows', () => {
     assert.equal(second.rows[0].node,'node1');
     assert.equal(S.clusterNodeRows[0].node,'newer');
 });
+
+test('UPS button requires a ready optional package on the selected online node', () => {
+    const {S} = fixture();
+    const ups = {package: 'pve-toolkit-ups', ready: true, installed: true, version: '0.1.0'};
+    const snapshot = {inventory: {a: {api: true, modules: {ups}}},
+        nodes: [{node: 'a', status: 'online'}]};
+    assert.equal(S.upsAvailable(snapshot, 'a'), true);
+    assert.equal(S.upsAvailable(snapshot, 'b'), false);
+    for (const change of [{ready: false}, {installed: false}, {version: ''}, {package: 'other'}]) {
+        snapshot.inventory.a.modules.ups = {...ups, ...change};
+        assert.equal(S.upsAvailable(snapshot, 'a'), false);
+    }
+    snapshot.inventory.a.modules.ups = ups;
+    snapshot.nodes[0].status = 'offline';
+    assert.equal(S.upsAvailable(snapshot, 'a'), false);
+    delete snapshot.inventory.a.modules.ups;
+    snapshot.nodes[0].status = 'online';
+    assert.equal(S.upsAvailable(snapshot, 'a'), false);
+});
+
+test('superseded UPS asset completion cannot open a window', () => {
+    const {S} = fixture();
+    let finish;
+    S.loadScriptOnce = (id, url, done) => {finish = done;};
+    const owner = {nodename: 'a', generation: 3, upsButton: {hidden: false}};
+    S.openUPS(owner);
+    owner.generation++;
+    finish();
+    assert.equal(owner.upsWindow, undefined);
+});
