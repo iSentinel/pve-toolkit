@@ -171,8 +171,20 @@ removed in a local copy only.
 * Purge returns all five PVE files to their original hashes.
 * `deferred_refresh.py` did not create its queue folder in `/run`; fixed.
 
-Not tested: cross-node forwarding (single node), Qemu.pm refusal path with
-a Virtual NVMe disk, browser UI rendering.
+Two-node cluster `pvetk-lab` (second nested node, 2026-12-15):
+
+* `/nodes/{other}/toolkit/...` is forwarded both ways; ticket and API token
+  200, no rights 403.
+* Live migration with local disks failed for every VM: the pre-start hook
+  ran on the target node, where the VM config does not exist yet. The hook
+  now gets `$migratedfrom` and returns early; migration works both ways.
+  VMs with Virtual NVMe disks are still refused by the `migrate_vm` guard.
+* After purge and a new install the SR-IOV and Time Sync services stayed
+  disabled, because postrm never cleared the deb-systemd-helper state.
+  Both postrm scripts now do this on purge.
+
+Not tested: Qemu.pm refusal path with a Virtual NVMe disk, browser UI
+rendering, quorum with one node down (no QDevice yet).
 
 ## Still open
 

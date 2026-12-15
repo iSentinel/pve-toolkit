@@ -156,6 +156,19 @@ class Idempotence(PatchFixture):
                 INTEGRATION.native_guard_valid(qemu, action), action
             )
 
+    def test_pre_start_hook_knows_incoming_migration(self):
+        """On a migration target the VM config is still on the source node.
+
+        The hook gets ``$migratedfrom`` and returns before it reads the
+        config; otherwise every live migration fails (seen in the lab).
+        """
+        self.install()
+        block = self.path('QEMU').read_text().split(INTEGRATION.QEMU_BEGIN)[1]
+        self.assertIn('before_start($vmid, $migratedfrom)', block)
+        hook = (CORE / 'usr/share/perl5/PVE/PVEToolkit/QemuHook.pm').read_text()
+        body = hook.split('sub before_start {')[1].split('\n}')[0]
+        self.assertLess(body.index('$migratedfrom'), body.index('require'))
+
     def test_nodes_block_sits_in_nodeinfo_package(self):
         self.install()
         text = self.path('NODES').read_text()

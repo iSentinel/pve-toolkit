@@ -344,7 +344,7 @@ def remove_legacy_hooks() -> None:
 
 def _qemu_block(indent: str) -> str:
     """Return a minimal call into the package-owned pre-start adapter."""
-    line = ("eval { require PVE::PVEToolkit::QemuHook; PVE::PVEToolkit::QemuHook::before_start($vmid); 1; } "
+    line = ("eval { require PVE::PVEToolkit::QemuHook; PVE::PVEToolkit::QemuHook::before_start($vmid, $migratedfrom); 1; } "
             "or die \"PVE Toolkit pre-start hook failed for VM $vmid: $@\";")
     return f"{indent}{QEMU_BEGIN}\n{indent}{line}\n{indent}{QEMU_END}\n"
 
