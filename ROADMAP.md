@@ -583,8 +583,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 
 - [x] PRV-1: commit metadata rule in ENGINEERING_RULES.md, `CLAUDE.md` pointer, commit-msg hook `tools/git-hooks/commit-msg` and approved identities in `tools/privacy_policy.json`.
 - [x] PRV-2: `tools/privacy_audit.py` with tests (`tests/test_privacy_audit.py`), pinned gitleaks 8.30.1 and `.gitleaks.toml`. Checks commit metadata, all files of HEAD, all file versions in the selected history (including later removed ones and link targets) and pull request text in CI; private file names are reported as neutral ids. Full history of all refs: PASS with gitleaks 0 findings; 59 commits before the baseline `d746763` use legacy identities (warning only; blocked on newer commits). See docs/PRIVACY_AUDIT.md.
-- [ ] PRV-3: owner decision about the two historical commits with session links (listed as exceptions until 2027-03-31). History rewrite only with separate approval.
-- [ ] PRV-4: license and rights inventory for every shipped component; package `copyright` files. Owner input required.
+- [ ] PRV-3: owner approved removing session links (2026-12-15). They exist only on the PR 1 branch; its owner rewrites the commit messages, then the policy exceptions are removed.
+- [ ] PRV-4: deferred until publication (private repository, packages not distributed). Recommended license if all code is project-authored: AGPL-3.0-or-later, matching Proxmox VE; component origin must be confirmed first. The release check keeps failing without package `copyright` files.
 - [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.
 - [ ] PRV-6: package scan works (`scan --build-debs`); all six packages currently FAIL only because `copyright` files are missing (blocked by PRV-4).
 - [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml`. Not yet run on GitHub; a release receipt needs PRV-3, PRV-4 and PRV-6.
