@@ -194,6 +194,9 @@ test('device list tells an empty node from unreadable histories', () => {
     const some = list(['lab'], 1);
     assert.deepEqual([...some.names], ['lab']);
     assert.equal(some.message, '');
+    assert.equal(some.skipped, 1);
+    assert.equal(list(['lab'], 0).skipped, 0);
+    assert.equal(list(['lab'], 15).skipped, 15);
     assert.equal(list([], 0).message, 'No recorded UPS devices');
     assert.equal(list([], 2).message, 'UPS history is unavailable');
     for (const bad of [undefined, -1, 1.5, '1', 16]) {

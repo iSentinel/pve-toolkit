@@ -148,7 +148,9 @@ the previous samples. The device list leaves out a device whose history
 window cannot be read, is busy, or was not checked within 3 seconds, and
 still shows the others. The list reports only how many devices were left
 out, so the view can say "UPS history is unavailable" instead of "No
-recorded UPS devices". The helper log names the skipped device.
+recorded UPS devices". When only some histories are unavailable, the toolbar
+shows their count. The remaining devices stay selectable. Refresh clears
+the count when all histories recover or access is denied.
 
 A missing NUT driver connection appears as
 driver_disconnected. A stale reading appears as driver_stale. Both leave

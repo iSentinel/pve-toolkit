@@ -230,10 +230,28 @@
         if (!names.length) {
             message = skipped ? 'UPS history is unavailable' : 'No recorded UPS devices';
         }
-        return {names, message};
+        return {names, message, skipped};
     };
 
-    function session(node, suite, t, body, picker) {
+    // Clear the previous count before a request that may be denied.
+    function resetDevices(picker, notice) {
+        notice.setText('');
+        picker.setDisabled(true);
+        picker.clearValue();
+        picker.getStore().removeAll();
+    }
+
+    // Keep readable devices selectable even if other histories are missing.
+    function showDevices(picker, notice, names, skipped, t) {
+        if (skipped) {
+            const label = t('Unavailable histories') + ': ' + skipped;
+            notice.setText(Ext.String.htmlEncode(label));
+        }
+        picker.getStore().loadData(names.map(id => ({id})));
+        picker.setDisabled(false);
+    }
+
+    function session(node, suite, t, body, picker, notice) {
         let generation = 0;
         let preferred;
         function display(config, message = 'No recent UPS reading') {
@@ -248,16 +266,14 @@
             const ticket = ++generation;
             if (name) {preferred = name;}
             controller.clear();
-            picker.setDisabled(true);
-            picker.clearValue();
-            picker.getStore().removeAll();
+            resetDevices(picker, notice);
             body.setLoading(true);
             try {
-                const {names, message} = root.upsDeviceInventory(await request(suite, node), node);
+                const data = await request(suite, node);
+                const {names, message, skipped} = root.upsDeviceInventory(data, node);
                 if (ticket !== generation || !suite.alive(body)) {return;}
                 if (message) {display(null, message); return;}
-                picker.getStore().loadData(names.map(id => ({id})));
-                picker.setDisabled(false);
+                showDevices(picker, notice, names, skipped, t);
                 if (!preferred) {preferred = names[0];}
                 if (!names.includes(preferred)) {
                     display(null, 'Selected UPS unavailable. Select another device.');
@@ -281,7 +297,8 @@
             store: {fields: ['id'], data: []}, valueField: 'id', displayField: 'id',
         });
         const body = Ext.create('Ext.panel.Panel', {layout: 'fit', border: false});
-        const ui = session(node, suite, t, body, picker);
+        const notice = Ext.create('Ext.toolbar.TextItem', {text: ''});
+        const ui = session(node, suite, t, body, picker, notice);
         picker.on('select', () => ui.load(picker.getValue()));
         const win = Ext.create('Ext.window.Window', {
             title: Ext.String.htmlEncode(t('Power Management') + ' · ' + node),
@@ -290,7 +307,7 @@
             layout: 'fit', modal: true, maximizable: true, constrain: true,
             items: [body], closeAction: 'destroy',
             tbar: [picker, {text: t('Refresh'), iconCls: 'fa fa-refresh',
-                handler: () => ui.load(picker.getValue())}],
+                handler: () => ui.load(picker.getValue())}, notice],
             listeners: {afterrender: () => ui.load(null), beforedestroy: ui.close},
         });
         win.show();

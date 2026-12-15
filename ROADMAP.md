@@ -615,6 +615,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [x] Use the existing Core integration and dpkg trigger. Test repeated
   application, upstream replacement and byte-exact removal on copies.
 - [x] Check the Ext JS view using a local browser and simulated API calls.
+- [x] Show the count of unavailable UPS histories alongside the working
+  device selector. Clear the count on recovery or access denial.
 - [x] Compare the selected node's UPS script with the file served by the
   web node. Test missing files, different builds with the same version
   and retry after failure in a local browser.
