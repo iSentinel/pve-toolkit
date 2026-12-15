@@ -27,9 +27,12 @@ EVENT_FLAGS = {
 }
 
 
-def connect(path: Path, writable: bool, *,
-            create: bool = True) -> sqlite3.Connection:
-    """Open a private history file, refusing unrelated databases."""
+def connect(path: Path, writable: bool, *, create: bool = True,
+            busy: float = 2.0) -> sqlite3.Connection:
+    """Open a private history file, refusing unrelated databases.
+
+    busy is how many seconds to wait while another process holds a lock.
+    """
     if path.is_symlink():
         raise ValueError("refusing a symbolic link")
     if writable and create and not path.exists():
@@ -38,7 +41,7 @@ def connect(path: Path, writable: bool, *,
         raise ValueError("history must be a regular file")
     mode = "rw" if writable else "ro"
     uri = f"{path.absolute().as_uri()}?mode={mode}"
-    db = sqlite3.connect(uri, uri=True, timeout=2)
+    db = sqlite3.connect(uri, uri=True, timeout=busy)
     try:
         db.execute("PRAGMA trusted_schema = OFF")
         db.execute("PRAGMA foreign_keys = ON")

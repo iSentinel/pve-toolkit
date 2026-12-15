@@ -138,7 +138,19 @@ python3 -B -m unittest tests.test_ups_collect
 ```
 
 The template polls one registered local device at a time. No timer is
-installed or enabled. A missing NUT driver connection appears as
+installed or enabled. The timer template has no `[Install]` section, so a
+timer started by hand does not come back after a reboot. Scheduling will
+add `WantedBy=timers.target` once it is qualified.
+
+If the collector stops in the middle of a write, the web view reports the
+history as unavailable. The next collection repairs the file and restores
+the previous samples. The device list leaves out a device whose history
+window cannot be read, is busy, or was not checked within 3 seconds, and
+still shows the others. The list reports only how many devices were left
+out, so the view can say "UPS history is unavailable" instead of "No
+recorded UPS devices". The helper log names the skipped device.
+
+A missing NUT driver connection appears as
 driver_disconnected. A stale reading appears as driver_stale. Both leave
 a gap in the chart. The next usable reading records communication_restored.
 See [integration details](INTEGRATION.md) and the [driver lab](LAB.md).
@@ -147,6 +159,7 @@ See [integration details](INTEGRATION.md) and the [driver lab](LAB.md).
 
 ```sh
 python3 -B -m unittest tests.test_ups_history tests.test_ups_observation
+python3 -B -m unittest tests.test_ups_limits tests.test_ups_recovery
 node --test tests/ups_view_ui_test.js
 ```
 

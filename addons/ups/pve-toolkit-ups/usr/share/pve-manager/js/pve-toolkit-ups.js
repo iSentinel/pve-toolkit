@@ -2,12 +2,19 @@
 (function (root) {
     'use strict';
 
+    // Shared limits. tests/test_ups_limits.py checks that they match the
+    // Python helper and the Perl route, so change them in all places.
+    const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+    const MAX_DEVICES = 16;
+    const MAX_SAMPLES = 120;
+    const KEEP_SAMPLES = 1440;
+
     function validate(report) {
         const info = report && report.diagnostics;
         if (!report || report.schema !== 'ups-history-v1' || !info ||
             info.maintenance_allowed !== false || info.shutdown_allowed !== false ||
             !Array.isArray(info.findings) || !Array.isArray(report.samples) ||
-            !report.samples.length || report.samples.length > 1440) {
+            !report.samples.length || report.samples.length > KEEP_SAMPLES) {
             throw new Error('Unsupported UPS history');
         }
         const source = report.samples[0].source;
@@ -150,7 +157,7 @@
     // An unavailable poll can be recent. Its charts remain historical and
     // the measurement cards must never reuse values from a previous poll.
     function liveDeadline(report, node, device) {
-        if (report.node !== node || report.samples.length > 120 ||
+        if (report.node !== node || report.samples.length > MAX_SAMPLES ||
             report.samples[0].source !== 'nut:' + device) {return null;}
         const latest = report.samples.at(-1);
         if (report.recent_sample !== (latest.snapshot !== null)) {return null;}
@@ -207,15 +214,24 @@
         });
     }
 
-    function devices(data, node) {
+    // Check the device list. "unavailable" counts devices whose history
+    // cannot be read now, so an empty node and unreadable histories get
+    // different messages.
+    root.upsDeviceInventory = function (data, node) {
         const names = data.devices;
+        const skipped = data.unavailable;
         if (data.schema !== 'ups-devices-v1' || data.node !== node ||
-            !Array.isArray(names) || names.length > 16 || new Set(names).size !== names.length ||
-            names.some(name => typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name))) {
+            !Array.isArray(names) || names.length > MAX_DEVICES || new Set(names).size !== names.length ||
+            names.some(name => typeof name !== 'string' || !NAME.test(name)) ||
+            !Number.isInteger(skipped) || skipped < 0 || names.length + skipped > MAX_DEVICES) {
             throw new Error('Invalid device inventory');
         }
-        return names;
-    }
+        let message = '';
+        if (!names.length) {
+            message = skipped ? 'UPS history is unavailable' : 'No recorded UPS devices';
+        }
+        return {names, message};
+    };
 
     function session(node, suite, t, body, picker) {
         let generation = 0;
@@ -237,9 +253,9 @@
             picker.getStore().removeAll();
             body.setLoading(true);
             try {
-                const names = devices(await request(suite, node), node);
+                const {names, message} = root.upsDeviceInventory(await request(suite, node), node);
                 if (ticket !== generation || !suite.alive(body)) {return;}
-                if (!names.length) {display(null, 'No recorded UPS devices'); return;}
+                if (message) {display(null, message); return;}
                 picker.getStore().loadData(names.map(id => ({id})));
                 picker.setDisabled(false);
                 if (!preferred) {preferred = names[0];}

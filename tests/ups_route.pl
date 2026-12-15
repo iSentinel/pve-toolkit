@@ -35,6 +35,7 @@ sub check {
 
 package PVE::Tools;
 our ($calls, $failure);
+my $skipped = 0;
 sub import { no warnings 'once'; *PVEToolkitUPSHistory::run_command = \&run_command }
 sub run_command {
     my ($cmd, %opts) = @_;
@@ -44,6 +45,7 @@ sub run_command {
     die "private diagnostic" if $failure eq 'client';
     return $opts{outfunc}->('x' x 131073) if $failure eq 'size';
     return $opts{outfunc}->('{}') if $failure eq 'invalid';
+    $skipped = {count => 1, negative => -1, large => 16, text => '1x'}->{$failure} // 0;
     if (@ARGV && $ARGV[0] eq '--native') {
         my $script = <<'PY';
 import os, sys
@@ -60,7 +62,8 @@ PY
             $folder, @$cmd[4 .. $#$cmd]], %opts);
     }
     my $result = @$cmd == 6
-        ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'] }
+        ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'],
+            unavailable => $skipped }
         : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
     $opts{outfunc}->(JSON::PP::encode_json($result));
 }
@@ -108,6 +111,15 @@ for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path 
 }
 is($PVE::Tools::calls, 0, 'denied requests never start helper');
 is_deeply(request({node => 'pve1'})->{devices}, ['lab'], 'list devices');
+unless ($native) {
+    $PVE::Tools::failure = 'count';
+    is(request({node => 'pve1'})->{unavailable}, 1, 'count skipped devices');
+    for my $bad (qw(negative large text)) {
+        $PVE::Tools::failure = $bad;
+        ok(!eval { request({node => 'pve1'}); 1 }, "reject $bad skipped count");
+    }
+    $PVE::Tools::failure = '';
+}
 my $report = request({node => 'pve1', device => 'lab'});
 is($report->{samples}[0]{source}, 'nut:lab', 'read scoped history');
 is($PVE::RPCEnvironment::checks, 2, 'rechecked before response');

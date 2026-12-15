@@ -72,7 +72,8 @@ function transport({report, digest}) {
     window.Proxmox = {Utils: {API2Request(req) {
         window.requests.push([req.method, req.url, req.params.device || 'list']);
         if (window.denied) {req.failure({status: 403}); return;}
-        const data = {schema: 'ups-devices-v1', node, devices: window.names || ['lab-a', 'lab-b']};
+        const data = {schema: 'ups-devices-v1', node, devices: window.names || ['lab-a', 'lab-b'],
+            unavailable: 0};
         if (req.params.device) {
             const delta = Date.now() - Date.parse(report.samples.at(-1).time) - 1000;
             const samples = report.samples.map(row => ({...row,
