@@ -5,6 +5,8 @@ name: Privacy audit
 
 on:
   pull_request:
+    # "edited" re-checks the pull request title and description after changes.
+    types: [opened, edited, synchronize, reopened]
   push:
     branches: ['**']
   schedule:
@@ -52,6 +54,13 @@ jobs:
 
       - name: Test the audit tool
         run: PYTHONPATH=.:tools python -m pytest -p no:cacheprovider -q tests/test_privacy_audit.py
+
+      - name: Check the pull request title and description
+        if: github.event_name == 'pull_request'
+        run: |
+          # The text goes through a file and is never printed to the log.
+          python -c 'import json, os, sys; pr = json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]; sys.stdout.write((pr["title"] or "") + "\n\n" + (pr["body"] or "") + "\n")' > "$RUNNER_TEMP/pr-text.txt"
+          python tools/privacy_audit.py message --label 'pull request' "$RUNNER_TEMP/pr-text.txt"
 
       - name: Choose what to check
         id: scope

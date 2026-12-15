@@ -84,8 +84,17 @@ class RuleTests(unittest.TestCase):
         check = self.policy.check_identity
         self.assertEqual(check('noreply@anthropic.com', 'c'), [])
         self.assertEqual(check('1+user@users.noreply.github.com', 'c'), [])
-        self.assertEqual(check('qa@localhost', 'c')[0].severity, 'warn')
-        self.assertEqual(check(PERSONAL, 'c')[0].rule, 'identity-unknown')
+        self.assertEqual(check('qa@localhost', 'c', True)[0].severity, 'warn')
+        self.assertEqual(check('qa@localhost', 'c')[0].rule, 'identity-unknown')
+        self.assertEqual(check(PERSONAL, 'c', True)[0].rule, 'identity-unknown')
+
+    def test_email_in_name_is_found(self):
+        self.assertIn('personal-email', self.rules('docs/' + PERSONAL, 'name'))
+
+    def test_private_name_is_replaced_by_neutral_id(self):
+        where = self.policy.safe_where(HOME)
+        self.assertTrue(where.startswith('path-sha256:'))
+        self.assertEqual(self.policy.safe_where('docs/a.md'), 'docs/a.md')
 
 
 class PolicyTests(unittest.TestCase):
@@ -124,21 +133,34 @@ class PolicyTests(unittest.TestCase):
 class MessageCommandTests(unittest.TestCase):
     """The commit-msg hook command."""
 
-    def check(self, text: str) -> tuple[int, str]:
+    def check(self, text: str, *options: str) -> tuple[int, str]:
         """Write ``text`` as a commit message and check it."""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'MSG'
             path.write_text(text, encoding='utf-8')
-            return run_main('message', str(path))
+            return run_main('message', *options, str(path))
 
     def test_session_trailer_blocks_without_printing_it(self):
         code, log = self.check('Fix\n\n' + TRAILER + '\n')
         self.assertEqual(code, 1)
         self.assertNotIn(SESSION_URL, log)
 
+    def test_pr_text_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'PR'
+            path.write_text('Title\n\n' + SESSION_URL + '\n')
+            code, log = run_main('message', '--label', 'pull request', str(path))
+        self.assertEqual(code, 1)
+        self.assertIn('pull request:3', log)
+        self.assertNotIn(SESSION_URL, log)
+
     def test_clean_message_and_comments_pass(self):
-        code, _ = self.check('Fix\n# ' + TRAILER + '\n')
+        code, _ = self.check('Fix\n# ' + TRAILER + '\n', '--strip-comments')
         self.assertEqual(code, 0)
+
+    def test_comment_lines_count_without_option(self):
+        code, _ = self.check('Title\n## ' + SESSION_URL + '\n')
+        self.assertEqual(code, 1)
 
 
 class ScanCommandTests(unittest.TestCase):
@@ -186,6 +208,71 @@ class ScanCommandTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(report['findings'][0]['rule'], 'github-token')
         self.assertNotIn(TOKEN, json.dumps(report) + log)
+
+    def assert_hidden(self, value: str, report: dict, log: str) -> None:
+        """Check that ``value`` is in neither the report nor the log."""
+        self.assertNotIn(value, json.dumps(report) + log)
+
+    def test_private_file_name_is_not_printed(self):
+        name = 'backup/home/' + 'jdoe/notes.txt'
+        (self.root / 'backup/home/jdoe').mkdir(parents=True)
+        self.commit(name, TOKEN.encode())
+        code, report, log = self.scan()
+        self.assertEqual(code, 1)
+        self.assertEqual({f['rule'] for f in report['findings']},
+                         {'home-path', 'github-token'})
+        files = [f for f in report['findings']
+                 if not f['where'].startswith('commit:')]
+        self.assertTrue(files)
+        self.assertTrue(all(f['where'].startswith('path-sha256:') for f in files))
+        self.assert_hidden('jdoe', report, log)
+
+    def test_email_in_file_name_fails(self):
+        self.commit('mail-' + PERSONAL, b'neutral\n')
+        code, report, log = self.scan()
+        self.assertEqual(code, 1)
+        self.assertEqual(report['findings'][0]['rule'], 'personal-email')
+        self.assert_hidden(PERSONAL, report, log)
+
+    def test_removed_private_data_in_history_is_found(self):
+        self.commit('a.txt', ('path ' + HOME + '\n').encode())
+        self.commit('a.txt', b'clean\n')
+        code, report, log = self.scan()
+        self.assertEqual((code, report['status']), (1, 'FAIL'))
+        [finding] = report['findings']
+        self.assertEqual(finding['rule'], 'home-path')
+        self.assertRegex(finding['where'], r'^a\.txt@[0-9a-f]{12}$')
+        self.assert_hidden(HOME, report, log)
+
+    def test_link_target_is_checked_without_following_it(self):
+        (self.root / 'link').symlink_to('/home/' + 'jdoe/missing-target')
+        git(self.root, 'add', 'link')
+        git(self.root, 'commit', '-q', '-m', 'add link')
+        code, report, _ = self.scan()
+        self.assertEqual(code, 1)
+        self.assertEqual(report['findings'][0]['where'], 'link')
+
+    def test_old_identity_only_allowed_on_old_commits(self):
+        self.commit('a.txt', b'1\n', email='qa@localhost')
+        data = policy_data()
+        head = subprocess.run(['git', '-C', str(self.root), 'rev-parse', 'HEAD'],
+                              capture_output=True, text=True).stdout.strip()
+        data['identities']['legacy_baselines'] = [head]
+        policy = self.root.parent / 'policy.json'
+        policy.write_text(json.dumps(data))
+        code, report, _ = self.scan_with(policy)
+        self.assertEqual(code, 0)
+        self.commit('b.txt', b'2\n', email='qa@localhost')
+        code, report, _ = self.scan_with(policy)
+        rules = sorted(f['rule'] for f in report['findings'])
+        self.assertEqual((code, rules), (1, ['identity-legacy', 'identity-unknown']))
+
+    def scan_with(self, policy: Path) -> tuple[int, dict, str]:
+        """Run ``scan`` with another policy file."""
+        report = self.root.parent / 'report.json'
+        code, log = run_main('--policy', str(policy), 'scan', '--root',
+                             str(self.root), '--report', str(report))
+        return code, json.loads(report.read_text()), log
 
     def test_shallow_clone_is_an_error(self):
         self.commit('a.txt', b'1\n')
@@ -246,6 +333,15 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual({item.rule for item in found},
                          {'session-url', 'license-missing'})
         self.assertEqual(len(record['sha256']), 64)
+
+    def test_link_target_in_package_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / 'tree' / 'usr'
+            tree.mkdir(parents=True)
+            (tree / 'link').symlink_to('/home/' + 'jdoe/missing')
+            deb = self.build(Path(tmp), {})
+            _, found = scan_deb(deb, Policy(policy_data()))
+        self.assertIn('home-path', {item.rule for item in found})
 
     def test_clean_package_with_copyright_passes(self):
         files = {'usr/share/doc/demo/copyright': b'License: example\n',

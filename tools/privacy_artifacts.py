@@ -18,12 +18,12 @@ from typing import Any, Iterator
 
 if __package__:
     from .package_contract import describe
-    from .privacy_rules import AuditError, Finding, Policy, read_bounded_gzip
+    from .privacy_rules import AuditError, Finding, Policy
     from .private_build_check import build, run
     from .private_payload_audit import member_name
 else:
     from package_contract import describe
-    from privacy_rules import AuditError, Finding, Policy, read_bounded_gzip
+    from privacy_rules import AuditError, Finding, Policy
     from private_build_check import build, run
     from private_payload_audit import member_name
 
@@ -65,6 +65,9 @@ def deb_members(deb: Path, limits: dict[str, int]) -> Iterator[tuple[str, bytes]
                     raise AuditError(f'{deb.name}: unsafe file name') from error
                 if member.isfile():
                     yield f'{part}/{name}', archive.extractfile(member).read()
+                elif member.issym() or member.islnk():
+                    # A link holds only its target text; check that text.
+                    yield f'{part}/{name}', member.linkname.encode()
 
 
 def package_name(members: dict[str, bytes]) -> str:
@@ -73,14 +76,6 @@ def package_name(members: dict[str, bytes]) -> str:
         if line.startswith(b'Package:'):
             return line.split(b':', 1)[1].strip().decode('ascii', 'replace')
     raise AuditError('package has no Package field')
-
-
-def scan_member(policy: Policy, where: str, name: str, data: bytes) -> list[Finding]:
-    """Search one file from a package, unpacking ``.gz`` files first."""
-    findings = policy.scan_text(name.encode(), 'name', where)
-    if name.endswith('.gz'):
-        data = read_bounded_gzip(data, policy.limits['max_file_bytes'])
-    return findings + policy.scan_text(data, 'content', where)
 
 
 def scan_deb(deb: Path, policy: Policy) -> tuple[dict[str, Any], list[Finding]]:
@@ -92,11 +87,13 @@ def scan_deb(deb: Path, policy: Policy) -> tuple[dict[str, Any], list[Finding]]:
     members = dict(deb_members(deb, policy.limits))
     name = package_name(members)
     findings = []
+    label = policy.safe_where(deb.name)
     for member, data in members.items():
-        findings += scan_member(policy, f'{deb.name}:{member}', member, data)
+        findings += policy.scan_file(f'{label}:{member}', data)
     if f'data/usr/share/doc/{name}/copyright' not in members:
-        findings.append(Finding('license-missing', 'block', deb.name))
-    record = {'name': deb.name, 'package': name, 'files': len(members),
+        findings.append(Finding('license-missing', 'block', label))
+    record = {'name': label, 'package': policy.safe_where(name),
+              'files': len(members),
               'sha256': hashlib.sha256(deb.read_bytes()).hexdigest()}
     return record, [item for item in findings if not policy.allowed(item)]
 

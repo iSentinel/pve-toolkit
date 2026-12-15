@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import datetime
 import gzip
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -92,6 +93,7 @@ class Policy:
             identities = data['identities']
             self.approved = [re.compile(p) for p in identities['approved']]
             self.legacy = {email.lower() for email in identities['legacy']}
+            self.legacy_baselines = list(identities['legacy_baselines'])
             self.limits = data['limits']
             self.gitleaks = data['gitleaks']
             self.exceptions = self._active_exceptions(
@@ -144,40 +146,61 @@ class Policy:
     def scan_text(self, data: bytes, target: str, where: str) -> list[Finding]:
         """Search text with every rule that applies to ``target``.
 
-        ``target`` is ``message``, ``content`` or ``name``. Matches covered by
-        an exception are left out.
+        ``target`` is ``message``, ``content`` or ``name``. E-mail addresses
+        are checked for every target. Matches covered by an exception are
+        left out.
         """
-        found = []
-        for rule in self.rules:
-            if target in rule.targets:
-                for match in rule.pattern.finditer(data):
-                    found.append(Finding(rule.id, rule.severity, where,
-                                         line_of(data, match.start())))
-        if target in ('message', 'content'):
-            found.extend(self._emails(data, where))
+        found = [Finding(rule, severity, where, line_of(data, offset))
+                 for rule, severity, offset in self._matches(data, target)]
         return [item for item in found if not self.allowed(item)]
 
-    def _emails(self, data: bytes, where: str) -> list[Finding]:
-        """Report e-mail addresses whose domain is not on the allowed list."""
-        found = []
+    def _matches(self, data: bytes, target: str) -> list[tuple[str, str, int]]:
+        """Return ``(rule, severity, offset)`` for every match in ``data``."""
+        found = [(rule.id, rule.severity, match.start())
+                 for rule in self.rules if target in rule.targets
+                 for match in rule.pattern.finditer(data)]
         for match in EMAIL.finditer(data):
             domain = match.group(1).decode('ascii', 'replace').lower()
             if not any(domain == ok or domain.endswith('.' + ok)
                        for ok in self.email_domains):
-                found.append(Finding('personal-email', 'block', where,
-                                     line_of(data, match.start())))
+                found.append(('personal-email', 'block', match.start()))
         return found
 
-    def check_identity(self, email: str, where: str) -> list[Finding]:
+    def safe_where(self, name: str) -> str:
+        """Return ``name``, or a neutral id when the name holds private data.
+
+        Reports and logs show the place of a finding. When the file name
+        itself is private, printing it would leak it, so a short SHA-256
+        based id is shown instead. The same name always gives the same id.
+        """
+        if self._matches(name.encode(), 'name'):
+            return 'path-sha256:' + hashlib.sha256(name.encode()).hexdigest()[:16]
+        return name
+
+    def scan_file(self, name: str, data: bytes, suffix: str = '') -> list[Finding]:
+        """Check a file name and its contents (``.gz`` files are unpacked).
+
+        ``suffix`` is added to the place, for example ``@<commit>``.
+        """
+        where = self.safe_where(name) + suffix
+        found = self.scan_text(name.encode(), 'name', where)
+        if name.endswith('.gz'):
+            data = read_bounded_gzip(data, self.limits['max_file_bytes'])
+        return found + self.scan_text(data, 'content', where)
+
+    def check_identity(self, email: str, where: str,
+                       old_commit: bool = False) -> list[Finding]:
         """Check a commit author or committer e-mail address.
 
-        Approved project identities pass. Old project identities give a
-        warning. Anything else, such as a personal address, blocks.
+        Approved project identities pass. Old project identities give only a
+        warning, and only on old commits (``old_commit``, see
+        ``identities.legacy_baselines``). Anything else blocks, such as a
+        personal address or an old identity on a new commit.
         """
         email = email.strip().lower()
         if any(pattern.fullmatch(email) for pattern in self.approved):
             return []
-        if email in self.legacy:
+        if email in self.legacy and old_commit:
             finding = Finding('identity-legacy', 'warn', where)
         else:
             finding = Finding('identity-unknown', 'block', where)

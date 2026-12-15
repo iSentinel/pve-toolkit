@@ -582,7 +582,7 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 Based on the external privacy audit of `d746763`. These steps do not touch the VM qualification environment.
 
 - [x] PRV-1: commit metadata rule in ENGINEERING_RULES.md, `CLAUDE.md` pointer, commit-msg hook `tools/git-hooks/commit-msg` and approved identities in `tools/privacy_policy.json`.
-- [x] PRV-2: `tools/privacy_audit.py` with tests (`tests/test_privacy_audit.py`), pinned gitleaks 8.30.1 and `.gitleaks.toml`. Full history of all refs: PASS with gitleaks 0 findings; 59 commits use legacy identities (warning only). See docs/PRIVACY_AUDIT.md.
+- [x] PRV-2: `tools/privacy_audit.py` with tests (`tests/test_privacy_audit.py`), pinned gitleaks 8.30.1 and `.gitleaks.toml`. Checks commit metadata, all files of HEAD, all file versions in the selected history (including later removed ones and link targets) and pull request text in CI; private file names are reported as neutral ids. Full history of all refs: PASS with gitleaks 0 findings; 59 commits before the baseline `d746763` use legacy identities (warning only; blocked on newer commits). See docs/PRIVACY_AUDIT.md.
 - [ ] PRV-3: owner decision about the two historical commits with session links (listed as exceptions until 2027-03-31). History rewrite only with separate approval.
 - [ ] PRV-4: license and rights inventory for every shipped component; package `copyright` files. Owner input required.
 - [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.

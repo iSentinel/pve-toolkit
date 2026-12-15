@@ -79,6 +79,9 @@
       "pve-toolkit@localhost",
       "qa@local.invalid",
       "qa@localhost"
+    ],
+    "legacy_baselines": [
+      "d74676358bf4b3b26a5e832884c159a5d38cabaa"
     ]
   },
   "exceptions": [

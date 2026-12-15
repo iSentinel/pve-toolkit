@@ -10,13 +10,26 @@ repository, its Git history or the built packages. It looks for:
   project domains);
 - personal home folders such as `/home/<name>/` or `C:\Users\<name>`;
 - commit authors and committers that are not approved project identities;
+- every file of `HEAD` and every file version that the selected commits
+  added or changed, also when a later commit removed it again. Everything
+  is read from Git objects, so link targets are checked as text and links
+  are never followed;
 - with gitleaks: secrets anywhere in the selected history, including files
   that were deleted later;
 - in built packages: all of the above inside every packed file, plus the
   required `usr/share/doc/<package>/copyright` file.
 
-Reports and logs show only the rule name and the place (file and line, or
-commit). The found value itself is never printed.
+Reports and logs show only the rule name and the place (file and line,
+`file@commit` for an older version, or `commit:<sha>`). The found value
+itself is never printed. When a file name itself contains private data, the
+place is shown as a neutral id `path-sha256:<16 hex>` (the first 16 hex
+digits of the SHA-256 of the path). To find the file locally:
+
+```sh
+git ls-files | while read -r f; do
+  printf '%s %s\n' "$(printf '%s' "$f" | sha256sum | cut -c1-16)" "$f"
+done | grep '^<16 hex>'
+```
 
 ## Requirements
 
@@ -34,7 +47,9 @@ Turn on the commit message check once per clone:
 git config core.hooksPath tools/git-hooks
 ```
 
-Git will then refuse a commit whose message contains private data. The same
+Git will then refuse a commit whose message contains private data. The hook
+runs `privacy_audit.py message --strip-comments`; without that option `#`
+lines are checked too (as needed for pull request text). The same
 rule runs in CI, so skipping the hook does not skip the check.
 
 Check the current branch, all of its history and the tracked files:
@@ -88,8 +103,10 @@ All rules live in `tools/privacy_policy.json`:
   `example.invalid` and `lists.proxmox.com`;
 - `identities.approved`: commit identities for new work
   (`*@pve-toolkit.invalid`, the GitHub noreply address, `noreply@anthropic.com`);
-- `identities.legacy`: older project identities. They only give a warning,
-  and new commits should not use them;
+- `identities.legacy`: older project identities. They give only a warning,
+  and only on commits that are reachable from a commit listed in
+  `identities.legacy_baselines` (the audit baseline `d746763`). On any newer
+  commit they block;
 - `exceptions`: reviewed exceptions for one rule at one exact place. Each one
   needs a reason, an owner and a `review_by` date. After that date the
   exception stops working and the finding comes back.
@@ -105,7 +122,9 @@ exception for SHA-256 digests and public key fingerprints in QA evidence JSON.
 `.github/workflows/privacy-audit.yml` runs the tests for this tool and the
 audit with the pinned, checksum-verified gitleaks:
 
-- pull requests: the commits of the pull request;
+- pull requests: the commits of the pull request, plus the pull request
+  title and description (also after each edit). The text is passed through
+  a file and never printed;
 - pushes: the newly pushed commits;
 - every Monday and on manual start: all commits of all branches;
 - manual start with `release`: also builds and checks all packages.

@@ -5,4 +5,4 @@
 # Turn it on once per clone:  git config core.hooksPath tools/git-hooks
 # CI repeats the same check, so skipping the hook does not skip the rule.
 root="$(git rev-parse --show-toplevel)" || exit 2
-exec python3 "$root/tools/privacy_audit.py" message "$1"
+exec python3 "$root/tools/privacy_audit.py" message --strip-comments "$1"

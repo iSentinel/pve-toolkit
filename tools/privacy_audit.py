@@ -2,8 +2,9 @@
 """Check the repository, its Git history and built packages for private data.
 
 Commands:
-  message FILE   check one commit message (used by the commit-msg Git hook)
-  scan           check commits, tracked files, secrets and optional packages
+  message FILE   check one commit message (commit-msg Git hook) or PR text
+  scan           check commits, files in HEAD and in the selected history,
+                 secrets and optional packages
 
 Exit codes:
   0  PASS   nothing blocking was found
@@ -29,72 +30,14 @@ from loguru import logger
 
 if __package__:
     from .privacy_artifacts import built_debs, scan_deb
-    from .privacy_rules import (DEFAULT_POLICY, AuditError, Finding, Policy,
-                                read_bounded_gzip)
+    from .privacy_git import check_commits, check_content, git
+    from .privacy_rules import DEFAULT_POLICY, AuditError, Finding, Policy
 else:
     from privacy_artifacts import built_debs, scan_deb
-    from privacy_rules import (DEFAULT_POLICY, AuditError, Finding, Policy,
-                               read_bounded_gzip)
+    from privacy_git import check_commits, check_content, git
+    from privacy_rules import DEFAULT_POLICY, AuditError, Finding, Policy
 
 EXIT_CODES = {'PASS': 0, 'FAIL': 1, 'ERROR': 2}
-# Separators used in "git log" output: NUL between fields, RS between commits.
-LOG_FORMAT = '--format=%H%x00%ae%x00%ce%x00%B%x1e'
-
-
-def git(root: Path, *args: str) -> bytes:
-    """Run a read-only Git command in ``root`` and return its output."""
-    try:
-        return subprocess.run(['git', '-C', str(root), *args], check=True,
-                              capture_output=True, timeout=300).stdout
-    except (OSError, subprocess.SubprocessError) as error:
-        raise AuditError(f'git {args[0]} failed') from error
-
-
-def check_commits(root: Path, policy: Policy, revisions: list[str]) -> list[Finding]:
-    """Check author, committer and message of every selected commit.
-
-    A shallow clone is refused, because older commits would be skipped
-    without anyone noticing.
-    """
-    if git(root, 'rev-parse', '--is-shallow-repository').strip() == b'true':
-        raise AuditError('shallow clone: fetch the full history first')
-    findings = []
-    for record in git(root, 'log', LOG_FORMAT, *revisions).split(b'\x1e'):
-        if not record.strip():
-            continue
-        sha, author, committer, message = record.strip().split(b'\x00', 3)
-        where = 'commit:' + sha.decode()
-        for email in {author.decode(), committer.decode()}:
-            findings += policy.check_identity(email, where)
-        findings += policy.scan_text(message, 'message', where)
-    return findings
-
-
-def check_file(root: Path, name: str, policy: Policy) -> list[Finding]:
-    """Check the name and contents of one tracked file.
-
-    Links are skipped because Git stores only their target text.
-    Files larger than the limit stop the audit.
-    """
-    path = root / name
-    findings = policy.scan_text(name.encode(), 'name', name)
-    if path.is_symlink() or not path.is_file():
-        return findings
-    if path.stat().st_size > policy.limits['max_file_bytes']:
-        raise AuditError(f'{name}: file is larger than the audit limit')
-    data = path.read_bytes()
-    if name.endswith('.gz'):
-        data = read_bounded_gzip(data, policy.limits['max_file_bytes'])
-    return findings + policy.scan_text(data, 'content', name)
-
-
-def check_tree(root: Path, policy: Policy) -> list[Finding]:
-    """Check every file that Git tracks in the working tree."""
-    names = git(root, 'ls-files', '-z').decode('utf-8').split('\0')
-    findings = []
-    for name in filter(None, names):
-        findings += check_file(root, name, policy)
-    return findings
 
 
 def find_gitleaks(choice: str | None) -> str | None:
@@ -119,11 +62,13 @@ def gitleaks_version(binary: str, policy: Policy) -> str:
     return version
 
 
-def run_gitleaks(root: Path, binary: str, revisions: list[str]) -> list[Finding]:
+def run_gitleaks(root: Path, binary: str, revisions: list[str],
+                 policy: Policy) -> list[Finding]:
     """Search the selected commits for secrets with gitleaks.
 
     ``--redact`` keeps secrets out of its report; we also drop the secret
-    fields and keep only rule, file, commit and line.
+    fields and keep only rule, file, commit and line. A private file name
+    is replaced by a neutral id.
     """
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / 'gitleaks.json'
@@ -138,7 +83,8 @@ def run_gitleaks(root: Path, binary: str, revisions: list[str]) -> list[Finding]
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             raise AuditError('gitleaks scan failed') from error
     return [Finding('gitleaks:' + row['RuleID'], 'block',
-                    f"{row['File']}@{row['Commit'][:12]}", row['StartLine'])
+                    policy.safe_where(row['File']) + '@' + row['Commit'][:12],
+                    row['StartLine'])
             for row in rows]
 
 
@@ -199,7 +145,7 @@ def secret_check(args: argparse.Namespace, policy: Policy,
         return
     report['tools']['gitleaks'] = gitleaks_version(binary, policy)
     add_check(report, 'secret_scan',
-              run_gitleaks(args.root, binary, revisions_for(args)))
+              run_gitleaks(args.root, binary, revisions_for(args), policy))
 
 
 def run_scan(args: argparse.Namespace) -> dict[str, Any]:
@@ -207,9 +153,12 @@ def run_scan(args: argparse.Namespace) -> dict[str, Any]:
     policy = Policy.load(args.policy)
     report = new_report(args, args.root)
     try:
+        revisions = revisions_for(args)
         add_check(report, 'git_metadata',
-                  check_commits(args.root, policy, revisions_for(args)))
-        add_check(report, 'tracked_files', check_tree(args.root, policy))
+                  check_commits(args.root, policy, revisions))
+        current, older = check_content(args.root, policy, revisions)
+        add_check(report, 'tracked_files', current)
+        add_check(report, 'history_files', older)
         secret_check(args, policy, report)
         if args.deb or args.build_debs or args.release:
             add_check(report, 'artifact_privacy',
@@ -252,15 +201,20 @@ def command_scan(args: argparse.Namespace) -> int:
 
 
 def command_message(args: argparse.Namespace) -> int:
-    """Check one commit message file; Git comment lines are ignored."""
+    """Check one commit message or PR text file.
+
+    With ``--strip-comments`` the ``#`` lines that Git adds are ignored.
+    """
     try:
         policy = Policy.load(args.policy)
         lines = args.file.read_bytes().splitlines(keepends=True)
     except (AuditError, OSError) as error:
         logger.error('Commit message check failed: {}', error)
         return EXIT_CODES['ERROR']
-    text = b''.join(line for line in lines if not line.startswith(b'#'))
-    findings = policy.scan_text(text, 'message', 'commit message')
+    if args.strip_comments:
+        lines = [line for line in lines if not line.startswith(b'#')]
+    text = b''.join(lines)
+    findings = policy.scan_text(text, 'message', args.label)
     log_findings([item.to_dict() for item in findings])
     if any(item.severity == 'block' for item in findings):
         logger.error('Remove the private data listed above and commit again.')
@@ -275,8 +229,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--policy', type=Path, default=DEFAULT_POLICY,
                         help='policy file (default: tools/privacy_policy.json)')
     commands = parser.add_subparsers(dest='command', required=True)
-    message = commands.add_parser('message', help='check one commit message file')
+    message = commands.add_parser(
+        'message', help='check one commit message or pull request text file')
     message.add_argument('file', type=Path)
+    message.add_argument('--label', default='commit message',
+                         help='name of the text in the log (default: commit message)')
+    message.add_argument('--strip-comments', action='store_true',
+                         help='ignore lines starting with "#" (Git comments)')
     message.set_defaults(handler=command_message)
     scan = commands.add_parser('scan', help='check repository, history, packages')
     scan.add_argument('--root', type=Path, default=Path('.'),
