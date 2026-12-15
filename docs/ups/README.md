@@ -229,3 +229,9 @@ still hold a port. Direct USB selection, network devices and automatic
 port selection cannot be verified this way. No result enables maintenance.
 The [NUT lab](LAB.md) verifies that a simulated driver requires review.
 See [browser checks](BROWSER.md) for the ExtJS preview.
+
+## Migration notes
+
+The node view now uses GET /nodes/{node}/toolkit/ups. Core registers the
+route through Nodes.pm. Blank lines left after `1;` in Storage/Scan.pm
+by earlier Core builds remain until libpve-storage-perl replaces the file.
