@@ -71,7 +71,7 @@ jobs:
                git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             args="--range $BEFORE..$GITHUB_SHA"
           else
-            git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+            # fetch-depth 0 above already fetched every branch.
             args="--all-refs"
           fi
           if [ "$RELEASE" = true ]; then
