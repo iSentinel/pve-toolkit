@@ -48,3 +48,16 @@ selection, switch to a second device, removal of that selection, simulated
 HTTP 403 and parent destruction. It checks that only the exact node-local
 GET route was requested. The additional node-preview.png uses synthetic
 samples with times shifted to the test clock. No live PVE data is shown.
+
+## Mixed builds and driver loss
+
+The test returns HTTP 404 and then a different JavaScript file at the
+same local URL. It verifies that Chrome refuses both attempts, never
+executes the substituted script and sends no UPS API request. It retries
+with the matching file. A second synthetic node later declares a different
+digest with the same package version. The cached window must stay closed.
+
+A simulated driver disconnect checks all five current values, the reason
+in History and the subsequent recovery. The optional output directory
+also receives driver-disconnected.png. These checks use local files and
+intercepted responses. Actual cluster delivery still requires a PVE lab.

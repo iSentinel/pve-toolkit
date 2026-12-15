@@ -60,6 +60,16 @@
             'vector-effect="non-scaling-stroke" d="' + points.join(' ') + '"/></svg>' + label;
     }
 
+    function pollLabel(row, t) {
+        if (row.snapshot) {return t('Last reading');}
+        switch (row.error) {
+            case 'driver_disconnected': return t('UPS driver disconnected');
+            case 'driver_starting': return t('UPS driver starting');
+            case 'driver_stale': return t('UPS driver data stale');
+            default: return t('UPS reading unavailable');
+        }
+    }
+
     function summary(report, t, encode) {
         const rows = report.samples;
         const latest = rows.at(-1);
@@ -79,8 +89,11 @@
         });
         const interval = utc(rows[0].time) + ' – ' + utc(latest.time) + ' UTC';
         return {xtype: 'component', dock: 'top', padding: 12, maxHeight: 280,
-            scrollable: 'y', html: '<b>' + encode(t('Last reading')) + '</b> · ' +
-                encode(interval) + '<div class="pvetk-suite-cards" style="margin-top:10px">' +
+            scrollable: 'y', html: '<div style="display:flex;flex-wrap:wrap;gap:6px 24px">' +
+                '<span role="status"><b>' + encode(pollLabel(latest, t)) + '</b> · ' +
+                encode(utc(latest.time)) + ' UTC</span><span>' + encode(t('Chart period')) +
+                ' · ' + encode(interval) + '</span></div>' +
+                '<div class="pvetk-suite-cards" style="margin-top:10px">' +
                 cards.join('') + '</div>'};
     }
 
@@ -114,7 +127,7 @@
         const overview = [
             [t('Source'), report.samples[0].source],
             [t('Report time UTC'), utc(report.reported_at || report.samples.at(-1).time)],
-            [t('Recent at export'), report.recent_sample ? t('Yes') : t('No')],
+            [t('Recent measurement'), report.recent_sample ? t('Yes') : t('No')],
             [t('Driver freshness'), t('Unverified')],
             [t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags],
             [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],
@@ -134,8 +147,19 @@
         ]};
     };
 
-    // The host supplies the authenticated reader. Never keep a previous
-    // node's measurements visible while waiting for a new response.
+    // An unavailable poll can be recent. Its charts remain historical and
+    // the measurement cards must never reuse values from a previous poll.
+    function liveDeadline(report, node, device) {
+        if (report.node !== node || report.samples.length > 120 ||
+            report.samples[0].source !== 'nut:' + device) {return null;}
+        const latest = report.samples.at(-1);
+        if (report.recent_sample !== (latest.snapshot !== null)) {return null;}
+        const stamp = Date.parse(latest.time);
+        const age = Date.now() - stamp;
+        return age >= 0 && age < 180000 ? stamp + 180000 : null;
+    }
+
+    // Clear the old node's data before reading another device.
     root.upsHistoryController = function (read, display, translate, encode) {
         let generation = 0;
         let expiry;
@@ -152,10 +176,8 @@
 
         function clear() {
             generation += 1;
-            if (expiry !== undefined) {
-                root.clearTimeout(expiry);
-                expiry = undefined;
-            }
+            if (expiry !== undefined) {root.clearTimeout(expiry);}
+            expiry = undefined;
             display(null);
         }
 
@@ -164,28 +186,20 @@
             const requested = generation;
             try {
                 const report = await read(node, device);
-                if (requested !== generation || report.node !== node ||
-                    report.samples[0].source !== 'nut:' + device ||
-                    report.samples.length > 120 || report.recent_sample !== true ||
-                    !report.samples.at(-1).snapshot) {
-                    return false;
-                }
-                const age = Date.now() - Date.parse(report.samples.at(-1).time);
-                if (!Number.isFinite(age) || age < 0 || age >= 180000) {
-                    return false;
-                }
+                if (requested !== generation) {return false;}
+                const deadline = liveDeadline(report, node, device);
+                if (!deadline) {return false;}
                 display(root.upsHistoryView(report, translate, encode));
-                expire(requested, Date.parse(report.samples.at(-1).time) + 180000);
+                expire(requested, deadline);
                 return true;
             } catch {
-                if (requested === generation) {
-                    clear();
-                }
+                if (requested === generation) {clear();}
                 return false;
             }
         }
         return {clear, refresh};
     };
+
     function request(suite, node, device) {
         return new Promise((resolve, reject) => {
             suite.api(node, 'pve-toolkit-ups', 'GET', device ? {device} : {},
@@ -267,5 +281,6 @@
         return win;
     }
 
-    root.PVEToolkitUPS = {open};
+    // Core checks that the executing script came from its verified load.
+    root.PVEToolkitUPS = {open, integrity: root.document?.currentScript?.integrity};
 }(window));

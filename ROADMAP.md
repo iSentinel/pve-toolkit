@@ -591,6 +591,11 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Use the existing Core integration and dpkg trigger. Test repeated
   application, upstream replacement and byte-exact removal on copies.
 - [x] Check the Ext JS view using a local browser and simulated API calls.
+- [x] Compare the selected node's UPS script with the file served by the
+  web node. Test missing files, different builds with the same version
+  and retry after failure in a local browser.
+- [x] Keep history visible after a recent failed poll, clear current values
+  and test driver recovery, report expiry and access denial.
 - [ ] Qualify actual PVE login, mixed-node asset delivery, package upgrade
   and purge on an approved lab. Verify physical device ownership and loss
   of communication. Installation and release remain on hold.

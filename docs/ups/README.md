@@ -5,6 +5,19 @@ is admitted for private builds only. Its [CLI guide](../../addons/ups/pve-toolki
 covers checks in an extracted archive. Do not install or publish the DEB.
 The repository commands below import the same package sources.
 
+## Reading the node window
+
+Open Power Management on a ready node and select a recorded device.
+Refresh to request the latest history. A disconnected, starting or stale
+driver leaves the five current values blank. The charts and event list
+keep earlier measurements. The heading shows the time of the latest poll
+and a separate time range for the charts. All times are UTC.
+
+If the window cannot load the matching interface, verify that the web node
+and the selected node have identical UPS browser files. Reload the page
+after the files match. A missing permission or an expired poll clears the
+display. No history is fetched from a different node as a fallback.
+
 ## Single observations
 
 This development tool takes one UPS snapshot. It requires Python 3.13

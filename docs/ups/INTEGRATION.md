@@ -61,14 +61,24 @@ The GET route remains read-only and does not require an active timer.
 
 The Power Management button is hidden unless an online node reports the
 configured UPS package, its runtime assets and the registered GET handler.
-The button loads the optional JavaScript through the Toolkit loader.
-The PVE web node must also be able to serve that asset. Mixed installations
-and cached UI versions require separate cluster testing.
+The selected node reports a SHA-256 digest of its UPS JavaScript file.
+Missing, empty, redirected or oversized files (over 256 KiB) prevent
+readiness. The browser requests the file from the web node with that
+digest in the cache key and the script integrity attribute. A matching
+version string alone cannot identify the file across private rebuilds.
+
+One page can use one verified UPS build. A missing or mismatched file
+blocks the view before it can request any UPS history. If the browser
+already loaded another build, check both packages and reload the page
+after aligning them. This detects inconsistent deployment. It does not
+establish the origin of a package or grant any API rights.
 
 The device picker refreshes inventory before requesting history. It clears
 old content on refresh and rejects late responses. When a selected device
-disappears, the user must select another device. Live values expire after
-180 seconds. The timestamp records a poll, not guaranteed driver freshness.
+disappears, the user must select another device. A recent poll with no
+data shows the driver condition, blank current values and historical
+charts. Both normal and unavailable reports expire 180 seconds after
+the last poll. The poll time cannot establish driver freshness.
 Closing the window or refreshing the parent clears the displayed data.
 
 ## Offline checks

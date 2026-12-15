@@ -139,3 +139,51 @@ test('live display expires without another refresh', async () => {
     callback();
     assert.equal(visible, null);
 });
+
+test('a missing poll keeps the history and leaves every current value blank', async () => {
+    for (const [error, label] of [
+        ['driver_disconnected', 'UPS driver disconnected'],
+        ['driver_starting', 'UPS driver starting'],
+        ['driver_stale', 'UPS driver data stale'],
+        [null, 'UPS reading unavailable'],
+    ]) {
+        const report = live('a');
+        report.recent_sample = false;
+        report.samples.push({source: 'nut:lab', time: new Date().toISOString(),
+            snapshot: null, error, events: ['unavailable']});
+        let visible;
+        const ui = window.upsHistoryController(() => report, x => {visible = x;}, String, String);
+        try {
+            assert.equal(await ui.refresh('a', 'lab'), true);
+            const html = visible.items[0].dockedItems[0].html;
+            assert.ok(html.includes(label));
+            assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
+            assert.equal(visible.items[1].store.data[1].input, 0);
+            assert.equal(visible.items[2].store.data[0].events, 'unavailable');
+            report.recent_sample = true;
+            assert.equal(await ui.refresh('a', 'lab'), false);
+            assert.equal(visible, null);
+        } finally {ui.clear();}
+    }
+});
+
+test('an expired, future or wrong-device outage never reveals history', async () => {
+    for (const change of [
+        row => {row.time = new Date(Date.now() - 181000).toISOString();},
+        row => {row.time = new Date(Date.now() + 60000).toISOString();},
+        row => {row.source = 'nut:other';},
+    ]) {
+        const report = live('a');
+        const latest = report.samples[0];
+        latest.snapshot = null;
+        latest.error = 'driver_stale';
+        report.recent_sample = false;
+        change(latest);
+        let visible;
+        const ui = window.upsHistoryController(() => report, x => {visible = x;}, String, String);
+        try {
+            assert.equal(await ui.refresh('a', 'lab'), false);
+            assert.equal(visible, null);
+        } finally {ui.clear();}
+    }
+});

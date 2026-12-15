@@ -1,10 +1,13 @@
 """Offline regressions for the first Core and installer decoupling slice."""
+import base64
+import hashlib
 import importlib
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARE = ROOT / 'source/pve9/pve-toolkit-core/usr/share'
@@ -20,7 +23,7 @@ class CoreVendorBoundaryTests(unittest.TestCase):
     """Exercise positive and negative readiness without querying the host."""
 
     @patch.object(MODULES, 'package_inventory')
-    def test_optional_ups_assets(self, inventory):
+    def test_optional_ups_assets(self, inventory) -> None:
         """The optional view requires configured package status and files."""
         states = {'pve-toolkit-ups': {'status': 'install ok installed',
                                       'version': '0.1.0-1+pve9'}}
@@ -28,11 +31,62 @@ class CoreVendorBoundaryTests(unittest.TestCase):
         base = ROOT / 'addons/ups/pve-toolkit-ups'
         for asset in MODULES.MODULE_ASSETS['ups']:
             self.assertTrue((base / asset.lstrip('/')).is_file())
-        for present in (False, True):
-            with patch.object(Path, 'is_file', return_value=present):
-                rows = MODULES.inventory()['modules']
-                ups = next(row for row in rows if row['id'] == 'ups')
-                self.assertEqual(ups['ready'], present)
+        script = base / 'usr/share/pve-manager/js/pve-toolkit-ups.js'
+        digest = hashlib.sha256(script.read_bytes()).digest()
+        expected = 'sha256-' + base64.b64encode(digest).decode('ascii')
+        with patch.object(MODULES, 'Path', side_effect=lambda name:
+                          base / name.lstrip('/')):
+            rows = MODULES.inventory()['modules']
+            ups = next(row for row in rows if row['id'] == 'ups')
+            self.assertTrue(ups['ready'])
+            self.assertEqual(ups['ui_integrity'], expected)
+
+    def test_ups_unreadable_script(self) -> None:
+        """An unreadable UI must fail only the optional module."""
+        package = 'pve-toolkit-ups'
+        state = {'status': 'install ok installed', 'version': '0.1.0-1+pve9'}
+        snapshot = {'query_ok': True, 'states': {package: state}}
+        with (patch.object(Path, 'is_file', return_value=True),
+              patch.object(MODULES, '_ups_integrity', side_effect=OSError)):
+            row = MODULES._module_row('ups', 'Power Management',
+                                      package, snapshot)
+        self.assertFalse(row['ready'])
+        self.assertEqual(row['state'], 'error')
+        self.assertNotIn('ui_integrity', row)
+
+    def test_ups_asset_limits(self) -> None:
+        """Reject empty, oversized and redirected scripts."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'ui.js'
+            for data in (b'', b'x' * (256 * 1024 + 1)):
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    MODULES._ups_integrity(path)
+            link = path.with_suffix('.link')
+            link.symlink_to(path)
+            path.write_bytes(b'valid')
+            with self.assertRaises(ValueError):
+                MODULES._ups_integrity(link)
+
+    def test_ups_asset_transition(self) -> None:
+        """Record a UI rebuild once, even if the version did not change."""
+        support = Mock()
+        row = dict(id='ups', title='Power Management', state='ready',
+                   ready=True, version='1', readiness_reason='',
+                   ui_integrity='first')
+        data = dict(node='lab', modules=[row], core_package_version='1')
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(MODULES, 'STATE', Path(folder) / 'inventory.json'),
+              patch.dict(sys.modules, {'suite_support': support})):
+            MODULES.record_inventory(data)
+            MODULES.record_inventory(data)
+            self.assertEqual(support.log_event.call_count, 1)
+            row['ui_integrity'] = 'second'
+            MODULES.record_inventory(data)
+            self.assertEqual(support.log_event.call_count, 2)
+            change = support.log_event.call_args.kwargs
+            self.assertEqual(change['previous']['ui_integrity'], 'first')
+            self.assertEqual(change['current']['ui_integrity'], 'second')
 
     def test_incomplete_ups(self) -> None:
         """A single missing module must prevent a false ready status."""
@@ -106,14 +160,17 @@ class CoreVendorBoundaryTests(unittest.TestCase):
     def test_api_registration(self):
         api = SHARE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm'
         import re
-        self.assertEqual(set(re.findall(r"id => '([^']+)'", api.read_text().split('my @MODULES = (', 1)[1].split(');', 1)[0])), EXPECTED)
+        entries = api.read_text().split('my @MODULES = (', 1)[1]
+        names = re.findall(r"id => '([^']+)'", entries.split(');', 1)[0])
+        self.assertEqual(set(names), EXPECTED)
 
     def test_support_inventory(self):
         import ast
         tree = ast.parse((CORE / 'suite_support.py').read_text())
         packages = next(ast.literal_eval(node.value) for node in tree.body
                         if isinstance(node, ast.Assign) and any(
-                            isinstance(target, ast.Name) and target.id == 'PACKAGES'
+                            isinstance(target, ast.Name)
+                            and target.id == 'PACKAGES'
                             for target in node.targets))
         self.assertEqual(set(packages), EXPECTED)
 

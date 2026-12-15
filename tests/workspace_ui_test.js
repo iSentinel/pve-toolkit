@@ -8,7 +8,7 @@ const test = require('node:test');
 const share = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
 const core = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-core.js'), 'utf8');
 const generated = fs.readFileSync(path.join(share, 'pve-manager/js/pve-toolkit.js'), 'utf8');
-function fixture() {
+function fixture(document) {
     const classes = {};
     const window = {};
     const deferred = [];
@@ -16,8 +16,8 @@ function fixture() {
         Array: {each: (rows, callback) => rows.forEach(callback)},
         defer: callback => deferred.push(callback),
         String: {htmlEncode: value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}};
-    vm.runInNewContext(core, {window, Ext, gettext: value => value});
-    return {S: window.PVEToolkit, classes, deferred};
+    vm.runInNewContext(core, {window, document, Ext, gettext: value => value});
+    return {S: window.PVEToolkit, classes, deferred, window, Ext};
 }
 function snapshot(overrides = {}) {
     return {state: 'Partial', nodes: [{}, {}], observedNodes: 1, cpu: 25, ram: 40, storage: 50, ...overrides};
@@ -141,14 +141,17 @@ test('coalesced waiters receive the same validated state and rows', () => {
     assert.equal(S.clusterNodeRows[0].node,'newer');
 });
 
+const uiIntegrity = 'sha256-' + 'A'.repeat(43) + '=';
+
 test('UPS button requires a ready optional package on the selected online node', () => {
     const {S} = fixture();
-    const ups = {package: 'pve-toolkit-ups', ready: true, installed: true, version: '0.1.0'};
+    const ups = {package: 'pve-toolkit-ups', ui_integrity: uiIntegrity, ready: true, installed: true, version: '0.1.0'};
     const snapshot = {inventory: {a: {api: true, modules: {ups}}},
         nodes: [{node: 'a', status: 'online'}]};
     assert.equal(S.upsAvailable(snapshot, 'a'), true);
     assert.equal(S.upsAvailable(snapshot, 'b'), false);
-    for (const change of [{ready: false}, {installed: false}, {version: ''}, {package: 'other'}]) {
+    for (const change of [{ready: false}, {installed: false}, {version: ''}, {package: 'other'},
+        {ui_integrity: undefined}, {ui_integrity: 'sha256-bad'}]) {
         snapshot.inventory.a.modules.ups = {...ups, ...change};
         assert.equal(S.upsAvailable(snapshot, 'a'), false);
     }
@@ -164,9 +167,41 @@ test('superseded UPS asset completion cannot open a window', () => {
     const {S} = fixture();
     let finish;
     S.loadScriptOnce = (id, url, done) => {finish = done;};
-    const owner = {nodename: 'a', generation: 3, upsButton: {hidden: false}};
+    const owner = {nodename: 'a', generation: 3, upsIntegrity: uiIntegrity, upsButton: {hidden: false}};
     S.openUPS(owner);
     owner.generation++;
     finish();
     assert.equal(owner.upsWindow, undefined);
+});
+
+test('a loaded UPS script cannot serve a different build with the same version', () => {
+    const existing = {integrity: uiIntegrity, getAttribute: () => '1'};
+    const {S, Ext, window} = fixture({getElementById: () => existing});
+    let opened = 0, refused = 0;
+    Ext.Msg = {alert() {refused++;}};
+    window.PVEToolkitUPS = {integrity: uiIntegrity, open() {opened++;}};
+    const owner = {generation: 1, upsButton: {hidden: false}, upsVersion: '1'};
+    S.openUPS({...owner, nodename: 'a', upsIntegrity: uiIntegrity});
+    S.openUPS({...owner, nodename: 'b', upsIntegrity: uiIntegrity.replace('A', 'B')});
+    assert.equal(opened, 1);
+    assert.equal(refused, 1);
+});
+
+test('a stale global or an unsupported browser cannot open the UPS view', () => {
+    const document = {getElementById: () => null, createElement: () => ({})};
+    const {S, Ext, window} = fixture(document);
+    let refused = 0;
+    Ext.Msg = {alert() {refused++;}};
+    window.PVEToolkitUPS = {open() {assert.fail('used stale global');}};
+    const owner = {nodename: 'a', generation: 1, upsButton: {hidden: false},
+        upsVersion: '1', upsIntegrity: uiIntegrity};
+    S.openUPS(owner);
+    assert.equal(refused, 1);
+    S.loadScriptOnce = (id, url, done, fail, integrity) => {
+        assert.equal(integrity, uiIntegrity);
+        assert.ok(url.includes(encodeURIComponent(integrity)));
+        done();
+    };
+    S.openUPS(owner);
+    assert.equal(refused, 2);
 });

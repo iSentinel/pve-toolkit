@@ -4,6 +4,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {createHash} = require('node:crypto');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
 
@@ -13,7 +14,11 @@ const files = {
     '/pve2/css/pve-toolkit.css': path.join(core, 'pve-manager/css/pve-toolkit.css'),
     '/view.js': path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
 };
-files['/pve2/js/pve-toolkit-ups.js'] = files['/view.js'];
+const upsAsset = '/pve2/js/pve-toolkit-ups.js';
+files[upsAsset] = files['/view.js'];
+function integrity() {
+    return 'sha256-' + createHash('sha256').update(fs.readFileSync(files[upsAsset])).digest('base64');
+}
 const html = `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="/ext/theme-crisp/resources/theme-crisp-all.css">
 <script src="/ext/ext-all.js"></script>
@@ -60,7 +65,7 @@ async function mount(page, report) {
 }
 
 // Simulate only the transport and inventory. Use the real Toolkit overview.
-function transport(report) {
+function transport({report, digest}) {
     const node = 'lab-node';
     const suite = window.PVEToolkit;
     window.requests = [];
@@ -74,20 +79,71 @@ function transport(report) {
                 source: 'nut:' + req.params.device,
                 time: new Date(Date.parse(row.time) + delta).toISOString()}));
             Object.assign(data, report, {node, samples, reported_at: new Date().toISOString()});
+            if (window.outage) {
+                samples.push({time: data.reported_at, source: 'nut:' + req.params.device,
+                    error: 'driver_disconnected', events: ['unavailable', 'driver_disconnected'],
+                    snapshot: null});
+                data.recent_sample = false;
+                data.diagnostics = {...report.diagnostics, findings: ['unavailable', 'driver_disconnected']};
+            }
         }
         req.success({result: {data}});
     }}};
-    const ups = {ready: true, installed: true, package: 'pve-toolkit-ups', version: '0.1.0'};
-    suite.loadSnapshot = done => done(suite.buildSnapshot(
-        [{node, type: 'node', status: 'online', maxcpu: 4, cpu: 0.2, mem: 4, maxmem: 10}],
-        [{node, api: true, core: suite.version, modules: {ups}}]));
-    window.preview.removeAll(true);
-    window.overview = window.preview.add({xtype: 'pveToolkitOverview', nodename: node});
+    window.selectNode = (name, hash) => {
+        const ups = {ready: true, installed: true, package: 'pve-toolkit-ups',
+            version: '0.1.0', ui_integrity: hash};
+        suite.loadSnapshot = done => done(suite.buildSnapshot(
+            [{node: name, type: 'node', status: 'online', maxcpu: 4, cpu: 0.2, mem: 4, maxmem: 10}],
+            [{node: name, api: true, core: suite.version, modules: {ups}}]));
+        window.preview.removeAll(true);
+        window.overview = window.preview.add({xtype: 'pveToolkitOverview', nodename: name});
+    };
+    window.selectNode(node, digest);
+}
+
+async function refuseAsset(page) {
+    const before = await page.evaluate(() => window.requests.length);
+    await page.getByRole('button', {name: 'Power Management'}).click();
+    const message = page.getByText(/Cannot load the matching UPS interface/);
+    await message.waitFor();
+    assert.equal(await page.evaluate(() => window.requests.length), before);
+    await page.getByRole('button', {name: 'OK', exact: true}).click();
+    await message.waitFor({state: 'hidden'});
+}
+
+async function checkAsset(page) {
+    // The preview already loaded a global. Neither a missing file nor a
+    // different build from the web node may fall back to that global.
+    const url = 'https://ups.invalid' + upsAsset + '?*';
+    await page.route(url, route => route.fulfill({status: 404}), {times: 1});
+    await refuseAsset(page);
+    await page.route(url, route => route.fulfill({contentType: 'application/javascript',
+        body: 'window.unexpectedScriptRan = true;'}), {times: 1});
+    await refuseAsset(page);
+    assert.equal(await page.evaluate(() => window.unexpectedScriptRan), undefined);
+    await page.getByRole('button', {name: 'Power Management'}).click();
+}
+
+async function checkOutage(page, panel, output) {
+    await page.evaluate(() => {window.outage = true;});
+    await panel.getByRole('button', {name: 'Refresh'}).click();
+    await panel.getByText('UPS driver disconnected', {exact: true}).waitFor();
+    const cards = panel.locator('.pvetk-suite-module-card');
+    assert.equal(await cards.count(), 5);
+    for (const card of await cards.all()) {
+        assert.equal(await card.locator('div').first().innerText(), '—');
+    }
+    if (output) {await page.screenshot({path: path.join(output, 'driver-disconnected.png')});}
+    await panel.getByRole('tab', {name: 'History'}).click();
+    await panel.getByText('driver disconnected', {exact: true}).first().waitFor();
+    await page.evaluate(() => {window.outage = false;});
+    await panel.getByRole('button', {name: 'Refresh'}).click();
+    await panel.getByText('Last reading', {exact: true}).waitFor();
 }
 
 async function checkNode(page, report, output) {
-    await page.evaluate(transport, report);
-    await page.getByRole('button', {name: 'Power Management'}).click();
+    await page.evaluate(transport, {report, digest: integrity()});
+    await checkAsset(page);
     const panel = page.locator('.x-window:visible').first();
     await panel.getByText('nut:lab-a', {exact: true}).waitFor();
     await panel.locator('.x-form-arrow-trigger').click();
@@ -95,6 +151,7 @@ async function checkNode(page, report, output) {
         page.locator('.x-boundlist-item').filter({hasText: 'lab-b'})).first().click();
     await panel.getByText('nut:lab-b', {exact: true}).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'node-preview.png')});}
+    await checkOutage(page, panel, output);
     await page.evaluate(() => {window.names = ['lab-a'];});
     await panel.getByRole('button', {name: 'Refresh'}).click();
     await panel.getByText('Selected UPS unavailable. Select another device.').waitFor();
@@ -104,13 +161,17 @@ async function checkNode(page, report, output) {
     await panel.getByText('UPS inventory unavailable').waitFor();
     assert.equal(await panel.locator('svg').count(), 0);
     const requests = await page.evaluate(() => window.requests);
-    assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'list', 'lab-b', 'list', 'list']);
+    assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'list', 'lab-b',
+        'list', 'lab-b', 'list', 'lab-b', 'list', 'list']);
     for (const [method, url] of requests) {
         assert.equal(method, 'GET');
         assert.equal(url, '/nodes/lab-node/scan/pve-toolkit-ups');
     }
     await page.evaluate(() => window.overview.destroy());
     await panel.waitFor({state: 'detached'});
+    // Another node may report a different build with the same package version.
+    await page.evaluate(() => window.selectNode('lab-second', 'sha256-' + 'A'.repeat(43) + '='));
+    await refuseAsset(page);
 }
 
 async function check(page, options, report) {
@@ -166,7 +227,7 @@ async function main() {
             serviceWorkers: 'block'});
         page.setDefaultTimeout(6000);
         await check(page, values, report);
-        console.log(JSON.stringify({result: 'PASS', tabs: 3, installed: false}));
+        console.log(JSON.stringify({result: 'PASS', tabs: 3, mixedBuild: true, outage: true, installed: false}));
     } finally {
         await browser.close();
     }

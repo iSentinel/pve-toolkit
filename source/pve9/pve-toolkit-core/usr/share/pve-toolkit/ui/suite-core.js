@@ -381,11 +381,21 @@
                 S.number((S.modules[right] || {}).order);
         });
     };
-    S.loadScriptOnce = function (id, url, ok, fail) {
+    S.loadScriptOnce = function (id, url, ok, fail, integrity) {
         var existing = document.getElementById(id), script = existing, timer;
+        // A single tab can only use one implementation of a global module.
+        if (integrity && existing && existing.integrity !== integrity) {
+            fail();
+            return;
+        }
         if (existing && existing.getAttribute('data-loaded') === '1') { ok(); return; }
         if (!script) {
-            script = document.createElement('script'); script.id = id; script.src = url; script.async = false;
+            script = document.createElement('script');
+            if (integrity) {
+                if (!('integrity' in script)) { fail(); return; }
+                script.integrity = integrity;
+            }
+            script.id = id; script.src = url; script.async = false;
         }
         function cleanup() {
             window.clearTimeout(timer);
@@ -817,31 +827,38 @@
         var inv = snapshot.inventory[node], ups = inv && inv.modules && inv.modules.ups;
         return !!(inv && inv.api && ups && ups.installed === true && ups.ready === true &&
             ups.package === 'pve-toolkit-ups' && ups.version &&
+            typeof ups.ui_integrity === 'string' && /^sha256-[A-Za-z0-9+/]{43}=$/.test(ups.ui_integrity) &&
             snapshot.nodes.some(function (row) { return row.node === node && row.status === 'online'; }));
     };
 
     S.openUPS = function (owner) {
-        var node = owner.nodename, generation = owner.generation;
+        var node = owner.nodename, generation = owner.generation, integrity = owner.upsIntegrity;
         function current() {
             return S.alive(owner) && owner.nodename === node && owner.generation === generation &&
-                !owner.pending && !owner.upsButton.hidden;
+                owner.upsIntegrity === integrity && !owner.pending && !owner.upsButton.hidden;
         }
         function failed() {
-            if (current()) { Ext.Msg.alert(pvetkGettext('Power Management'), pvetkGettext('Unavailable')); }
+            if (current()) {
+                Ext.Msg.alert(pvetkGettext('Power Management'), pvetkGettext(
+                    'Cannot load the matching UPS interface. Check the web node and selected node packages, then reload this page.'));
+            }
         }
-        if (!current()) { return; }
-        S.loadScriptOnce('pve-toolkit-ups-ui', '/pve2/js/pve-toolkit-ups.js?ver=' +
-            encodeURIComponent(owner.upsVersion), function () {
-                if (!current()) { return; }
-                if (!window.PVEToolkitUPS) { failed(); return; }
-                if (S.alive(owner.upsWindow)) { owner.upsWindow.toFront(); return; }
-                owner.upsWindow = window.PVEToolkitUPS.open(node, S, pvetkGettext);
-            }, failed);
+        if (!current() || !integrity) { return; }
+        var url = '/pve2/js/pve-toolkit-ups.js?ver=' + encodeURIComponent(owner.upsVersion) +
+            '&integrity=' + encodeURIComponent(integrity);
+        S.loadScriptOnce('pve-toolkit-ups-ui', url, function () {
+            if (!current()) { return; }
+            var ui = window.PVEToolkitUPS;
+            if (!ui || ui.integrity !== integrity || typeof ui.open !== 'function') { failed(); return; }
+            if (S.alive(owner.upsWindow)) { owner.upsWindow.toFront(); return; }
+            owner.upsWindow = ui.open(node, S, pvetkGettext);
+        }, failed, integrity);
     };
 
     S.resetUPS = function (owner) {
         if (S.alive(owner.upsWindow)) { owner.upsWindow.destroy(); }
         owner.upsWindow = null;
+        owner.upsIntegrity = null;
         if (S.alive(owner.upsButton)) { owner.upsButton.hide(); }
     };
 
@@ -897,7 +914,9 @@
         renderPage: function (snapshot) {
             var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
             if (!me.clusterScope && me.nodename && S.upsAvailable(snapshot, me.nodename)) {
-                me.upsVersion = snapshot.inventory[me.nodename].modules.ups.version;
+                var ups = snapshot.inventory[me.nodename].modules.ups;
+                me.upsVersion = ups.version;
+                me.upsIntegrity = ups.ui_integrity;
                 me.upsButton.show();
             }
             var rows = [], modules = [], visibility = [], counts = S.severityCounts(snapshot.alerts);

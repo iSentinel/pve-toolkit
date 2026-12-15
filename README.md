@@ -19,3 +19,7 @@ python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
 
 See [the lab guide](docs/ups/LAB.md) for isolated driver and timer tests.
 No standard installer profile includes UPS. No power control is provided.
+
+The node window checks that the web node serves the selected node's UPS
+browser build. Recent driver failures leave current values blank while
+preserving the history. See [the node window guide](docs/ups/README.md#reading-the-node-window).
