@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -70,6 +71,49 @@ class IntegrationMainTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
 
 
+class SnapshotTests(unittest.TestCase):
+    """A failed change restores the PVE files; the copy is kept if that fails."""
+
+    def setUp(self):
+        self.module = load('integration')
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.snapshot = Path(self.temp.name) / 'snapshot'
+
+    def make_snapshot(self, paths):
+        """Stand-in for _snapshot(): only creates the folder."""
+        self.snapshot.mkdir()
+        return self.snapshot
+
+    def run_failing(self, function, step, restore_error=None):
+        """Run install_all() or remove_all() with a failing step."""
+        restore = patch.object(self.module, '_restore', side_effect=restore_error)
+        with patch.object(self.module, '_patched_files', return_value=()), \
+                patch.object(self.module, '_guard_orphan_temps'), \
+                patch.object(self.module, '_snapshot', side_effect=self.make_snapshot), \
+                patch.object(self.module, step, side_effect=OSError('step failed')), \
+                restore as restored:
+            with self.assertRaises(Exception) as error:
+                getattr(self.module, function)()
+        restored.assert_called_once_with(self.snapshot)
+        return error.exception
+
+    def test_restored_snapshot_is_deleted(self):
+        for function, step in (('install_all', 'install_ui'), ('remove_all', 'remove')):
+            with self.subTest(function=function):
+                error = self.run_failing(function, step)
+                self.assertIsInstance(error, OSError)
+                self.assertFalse(self.snapshot.exists())
+
+    def test_snapshot_kept_when_restore_fails(self):
+        for function, step in (('install_all', 'install_ui'), ('remove_all', 'remove')):
+            with self.subTest(function=function):
+                error = self.run_failing(function, step, OSError('disk full'))
+                self.assertIn(str(self.snapshot), str(error))
+                self.assertTrue(self.snapshot.is_dir())
+                self.snapshot.rmdir()
+
+
 class DeferredMainTests(unittest.TestCase):
     """deferred_refresh.py dispatches each option to one function."""
 
@@ -110,6 +154,41 @@ class DeferredMainTests(unittest.TestCase):
                 self.assertEqual(self.call('--check-jobs'), 2)
 
 
+class WorkerRaceTests(unittest.TestCase):
+    """A request written while another worker holds the lock is not lost."""
+
+    def test_request_during_last_check_is_run(self):
+        module = load('deferred_refresh')
+        with tempfile.TemporaryDirectory() as tmp:
+            module.QUEUE = Path(tmp)
+            request = module.QUEUE / 'request-late.json'
+            real_pending = module.pending
+            second = []
+
+            def pending(quarantine=True):
+                rows = real_pending(quarantine)
+                if not second:
+                    # Second request arrives after the first worker found an
+                    # empty queue; its own worker cannot get the lock.
+                    request.write_text(json.dumps({'units': ['pveproxy.service']}))
+                    second.append(module.worker_loop())
+                return rows
+
+            def apply(rows):
+                for path, _units in rows:
+                    path.unlink()
+                applied.extend(units for _path, units in rows)
+                return 0
+
+            applied = []
+            with patch.object(module, 'pending', side_effect=pending), \
+                    patch.object(module, 'toolkit_work_busy', return_value=False), \
+                    patch.object(module, 'apply_requests', side_effect=apply):
+                self.assertEqual(module.worker_loop(), 0)
+        self.assertEqual(second, [0])
+        self.assertEqual(applied, [['pveproxy.service']])
+
+
 class WrapperTests(unittest.TestCase):
     """pve-toolkit-pve-refresh calls the right helper for each option."""
 
@@ -121,8 +200,9 @@ class WrapperTests(unittest.TestCase):
             (root / name).write_text(RECORDER)
         self.record = root / 'calls.jsonl'
         self.wrapper = root / 'pve-toolkit-pve-refresh'
-        text = WRAPPER.read_text().replace('/usr/share/pve-toolkit', str(root))
-        self.wrapper.write_text(text.replace('/usr/bin/python3', sys.executable))
+        # Quote both paths: a folder name may contain spaces.
+        text = WRAPPER.read_text().replace('/usr/share/pve-toolkit', shlex.quote(str(root)))
+        self.wrapper.write_text(text.replace('/usr/bin/python3', shlex.quote(sys.executable)))
 
     def run_wrapper(self, *args):
         """Return (exit code, recorded helper calls)."""

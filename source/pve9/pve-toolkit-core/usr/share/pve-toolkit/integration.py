@@ -684,6 +684,21 @@ def _prune_backups(keep: int = 5) -> None:
             kept_bytes += size
 
 
+def _restore_or_keep(snapshot: Path) -> None:
+    """Put the saved PVE files back after a failed change.
+
+    The snapshot folder is deleted only when every file was restored. If
+    restoring fails too, the folder stays, so the files can be copied back
+    by hand, and the error names the folder.
+    """
+    try:
+        _restore(snapshot)
+    except Exception as exc:
+        raise RuntimeError(f"restoring the PVE files failed ({exc}); "
+                           f"the saved copies are kept in {snapshot}") from exc
+    shutil.rmtree(snapshot, ignore_errors=True)
+
+
 def install_all() -> None:
     """Install all hooks transactionally and roll back on validation failure."""
     paths = _patched_files()
@@ -697,10 +712,7 @@ def install_all() -> None:
         remove_legacy_hooks()
         verify_installed()
     except Exception:
-        try:
-            _restore(snapshot)
-        finally:
-            shutil.rmtree(snapshot, ignore_errors=True)
+        _restore_or_keep(snapshot)
         raise
     _prune_backups()
 
@@ -718,10 +730,9 @@ def remove_all() -> None:
         write_atomic(QEMU, _strip_native_guards(_read_anchor(QEMU)))
         remove(VZDUMP, VZDUMP_BEGIN, VZDUMP_END)
     except Exception:
-        _restore(snapshot)
+        _restore_or_keep(snapshot)
         raise
-    finally:
-        shutil.rmtree(snapshot, ignore_errors=True)
+    shutil.rmtree(snapshot, ignore_errors=True)
 
 
 def rollback_latest() -> None:

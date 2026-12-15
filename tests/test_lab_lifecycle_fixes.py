@@ -49,7 +49,7 @@ class DeferredRefreshLockTests(unittest.TestCase):
     def test_busy_toolkit_task_does_not_take_the_locks(self):
         """While a Toolkit task runs, the worker waits without any lock."""
         module = self.module
-        with patch.object(module, 'pending', side_effect=[self.rows, []]), \
+        with patch.object(module, 'pending', side_effect=[self.rows, [], []]), \
                 patch.object(module, 'suite_tasks_busy', return_value=['x']), \
                 patch.object(module, 'record_status'), \
                 patch.object(module, 'transaction_locks') as locks, \

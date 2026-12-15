@@ -240,14 +240,29 @@ def worker():
 
 
 def worker_loop():
-    # Each independently started worker waits here. Concurrent requests coalesce;
-    # a late request cannot be lost while a previous worker is exiting.
+    """Run queued requests until the queue is empty or the deadline passes.
+
+    Only one worker runs the queue at a time (worker.lock). A worker that
+    finds the lock taken exits at once: request() writes its file before it
+    starts a worker, so the lock holder sees that file when it looks at the
+    queue again after it has released the lock.
+    """
+    deadline = time.monotonic() + 7200
+    while True:
+        rc = locked_pass(deadline)
+        if rc is None:
+            return 0  # the lock holder checks the queue again after release
+        if rc or not pending(quarantine=False):
+            return rc
+
+
+def locked_pass(deadline):
+    """Run the queue under worker.lock; return None if another worker has it."""
     with (QUEUE / 'worker.lock').open('a+') as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return 0
-        deadline = time.monotonic() + 7200
+            return None
         while time.monotonic() < deadline:
             rows = pending()
             if not rows:
