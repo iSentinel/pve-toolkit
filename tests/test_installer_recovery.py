@@ -50,11 +50,19 @@ class InventoryTests(unittest.TestCase):
         cases = ([[('libx', OK, '1'), ('libx', HALF, '1')], 0],
                  [[('libx', OK)], 0],
                  [[('', OK, '1')], 0],
-                 [[('libx', OK, '1')], 1])
+                 [[('libx', OK, '1')], 1],
+                 [[], 0],
+                 [[('libx', 'install ok broken', '1')], 0],
+                 [[('libx', 'install ok', '1')], 0],
+                 [[('libx', OK, '')], 0])
         for lines, code in cases:
             with self.subTest(lines=lines, code=code):
                 with self.assertRaises(RuntimeError):
                     self.inventory(lines, code)
+
+    def test_not_installed_row_needs_no_version(self):
+        rows = self.inventory([('libx', OK, '1'), ('liby', 'purge ok not-installed', '')])
+        self.assertEqual(rows['liby'], ('purge ok not-installed', ''))
 
     def test_audit_names_keep_architecture(self):
         known = {'libx:i386', CORE}

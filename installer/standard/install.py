@@ -168,10 +168,32 @@ def _dpkg_inventory() -> dict[str, tuple[str, str]]:
     rows: dict[str, tuple[str, str]] = {}
     for line in result.stdout.splitlines():
         fields = line.split("\t")
-        if len(fields) != 3 or not fields[0] or not fields[1] or fields[0] in rows:
+        if (len(fields) != 3 or not fields[0] or fields[0] in rows
+                or not _valid_status_row(*fields[1:])):
             raise RuntimeError("dpkg-query inventory has a malformed or repeated row: " + line)
         rows[fields[0]] = (fields[1], fields[2])
+    if not rows:
+        raise RuntimeError("dpkg-query inventory is empty")
     return rows
+
+
+# The three words of a dpkg status: what is wanted, error flag, state.
+DPKG_WANT = {"unknown", "install", "hold", "deinstall", "purge"}
+DPKG_ERROR = {"ok", "reinstreq"}
+DPKG_STATE = {"not-installed", "config-files", "half-installed", "unpacked",
+              "half-configured", "triggers-awaited", "triggers-pending", "installed"}
+
+
+def _valid_status_row(status: str, version: str) -> bool:
+    """Return True for a well-formed dpkg status with a version where one is due.
+
+    Only a package that is not installed at all may have no version.
+    """
+    words = status.split(" ")
+    if len(words) != 3 or words[0] not in DPKG_WANT or words[1] not in DPKG_ERROR \
+            or words[2] not in DPKG_STATE:
+        return False
+    return bool(version) or words[2] == "not-installed"
 
 
 USABLE_DPKG_STATES = {
