@@ -18,6 +18,26 @@ and the selected node have identical UPS browser files. Reload the page
 after the files match. A missing permission or an expired poll clears the
 display. No history is fetched from a different node as a fallback.
 
+## Battery operation
+
+The node overview uses the last 120 polls. Offline JSON and HTML exports
+use up to 1,440 retained polls. The summary covers only the displayed
+window. A response to a single write covers just that one observation.
+
+The JSON field `battery_summary` includes the number of observed periods
+(`periods`), battery readings (`samples`), elapsed seconds between
+consecutive battery readings (`observed_seconds`) and the lowest recorded
+charge during those readings (`minimum_charge_percent`). Zero charge is a
+measurement. An unknown charge or duration appears as null in JSON and a
+dash in the interface.
+
+A missing reading, a gap longer than 180 seconds, a different mode or
+calibration ends a period. For example, readings on battery at 12:01 and
+12:02 followed by an online reading at 12:03 contribute 60 seconds. A
+single battery reading counts as a period with unknown duration. No time
+is added before the first or after the last battery reading. These numbers
+cannot establish how long mains power was absent or predict runtime.
+
 ## Single observations
 
 This development tool takes one UPS snapshot. It requires Python 3.13

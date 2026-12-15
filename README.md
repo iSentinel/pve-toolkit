@@ -27,6 +27,9 @@ python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
 See [the lab guide](docs/ups/LAB.md) for isolated driver and timer tests.
 No standard installer profile includes UPS. No power control is provided.
 
+The UPS overview and exports summarize battery operation in the displayed
+history. See [how observed time is calculated](docs/ups/README.md#battery-operation).
+
 If some UPS histories cannot be read, the toolbar shows how many are
 unavailable. You can still select devices with readable histories.
 

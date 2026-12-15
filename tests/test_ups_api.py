@@ -48,6 +48,21 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn(str(self.folder), json.dumps([names, report]))
         self.assertEqual(original, self.path.read_bytes())
 
+    def test_battery_summary_window(self) -> None:
+        """Exclude old low readings trimmed from the node API window."""
+        start = datetime.now(timezone.utc) + timedelta(seconds=1)
+        with closing(history.connect(self.path, True)) as db:
+            for index in range(121):
+                stamp = start + timedelta(seconds=index)
+                state = "battery" if index else "low"
+                history.append(db, "nut:lab", stamp,
+                               ups.snapshot(ups.simulate(state)))
+        report = api.response("pve1", "lab")
+        self.assertEqual(report["battery_summary"], {
+            "periods": 1, "samples": 120, "observed_seconds": 119,
+            "minimum_charge_percent": 65,
+        })
+
     def test_refuse_wrong_target(self) -> None:
         """Reject foreign nodes and path-like names before lookup."""
         with patch.object(api, "inventory") as listing:

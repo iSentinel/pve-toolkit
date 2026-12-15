@@ -622,6 +622,9 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   and retry after failure in a local browser.
 - [x] Keep history visible after a recent failed poll, clear current values
   and test driver recovery, report expiry and access denial.
+- [x] Summarize observed battery periods, sample count, elapsed intervals
+  and lowest charge in the node window and offline exports. Test isolated
+  samples, calibration, missing polls and the 120-sample API boundary.
 - [ ] Qualify actual PVE login, mixed-node asset delivery, package upgrade
   and purge on an approved lab. Verify physical device ownership and loss
   of communication. Installation and release remain on hold.

@@ -203,3 +203,15 @@ test('device list tells an empty node from unreadable histories', () => {
         assert.throws(() => list(['lab'], bad), /Invalid device inventory/);
     }
 });
+
+test('battery summary distinguishes isolated observations and zero charge', () => {
+    const report = fixture();
+    const fields = () => new Map(view(report).items[0].store.data.map(row => [row.name, row.value]));
+    assert.equal(fields().has('Observed battery time'), false);
+    report.battery_summary = {periods: 1, samples: 1, observed_seconds: null,
+        minimum_charge_percent: 0};
+    assert.equal(fields().get('Observed battery time'), '—');
+    assert.equal(fields().get('Minimum charge on battery'), '0 %');
+    report.battery_summary.observed_seconds = 120;
+    assert.equal(fields().get('Observed battery time'), '120 s');
+});

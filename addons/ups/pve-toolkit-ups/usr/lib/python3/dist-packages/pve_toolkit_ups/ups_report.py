@@ -96,6 +96,18 @@ def event_table(rows: list[dict]) -> str:
     <tbody>{''.join(lines)}</tbody></table></section>"""
 
 
+def battery_section(summary: dict) -> str:
+    """Keep historical battery use separate from the latest measurements."""
+    seconds = display(summary["observed_seconds"], "s")
+    charge = display(summary["minimum_charge_percent"], "%")
+    return f"""<section><h2>Battery operation in this window</h2>
+    <p>Periods: {summary['periods']} · Samples: {summary['samples']} ·
+    Observed time: {seconds} · Minimum charge: {charge}</p>
+    <small>Only intervals between consecutive battery readings count.
+    Calibration and gaps are excluded. Mains outage duration is unknown.
+    </small></section>"""
+
+
 def render(report: dict) -> str:
     """Label synthetic data and separate old readings from current reports."""
     rows = report["samples"]
@@ -127,7 +139,8 @@ def render(report: dict) -> str:
         "</strong></article>" for key, title, unit, _ in METRICS
     )
     charts = "".join(graph(rows, *metric) for metric in METRICS)
-    return (header + f'<div class="grid">{cards}</div>' + charts
+    return (header + f'<div class="grid">{cards}</div>'
+            + battery_section(report["battery_summary"]) + charts
             + event_table(rows) + "<footer>Report times do not establish "
             "driver freshness. Gaps over 180 seconds break the charts."
             "</footer></main></html>")

@@ -116,6 +116,19 @@
         };
     }
 
+    // Older saved reports may not include a battery summary.
+    function batteryRows(data, t) {
+        if (!data) {return [];}
+        const seconds = data.observed_seconds;
+        const charge = data.minimum_charge_percent;
+        return [
+            [t('Battery periods in chart'), data.periods],
+            [t('Battery samples outside calibration'), data.samples],
+            [t('Observed battery time'), seconds == null ? '—' : seconds + ' s'],
+            [t('Minimum charge on battery'), charge == null ? '—' : charge + ' %'],
+        ];
+    }
+
     // The caller provides the Toolkit translator and Ext.String.htmlEncode.
     root.upsHistoryView = function (report, translate, encode) {
         validate(report);
@@ -139,6 +152,7 @@
             [t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags],
             [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],
             [t('Maintenance and shutdown'), t('Disabled')],
+            ...batteryRows(report.battery_summary, t),
         ].map(([name, value]) => ({name, value}));
         return {xtype: 'tabpanel', activeTab: 0, items: [
             {...grid(t('Overview'), {name: t('Field'), value: t('Value')}, overview, encode),

@@ -5,7 +5,7 @@ import json
 import sqlite3
 import subprocess
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from loguru import logger
@@ -180,6 +180,41 @@ def diagnostics(rows: list[dict], recent: bool) -> dict:
             "shutdown_allowed": False}
 
 
+def battery_summary(rows: list[dict]) -> dict:
+    """Describe battery readings in this window without inferring outages.
+
+    A single observation identifies a period but cannot establish its
+    duration. Only add time between consecutive battery readings from
+    the same stream. Never extend the final reading to the report time.
+    """
+    periods = samples = 0
+    minimum = previous = None
+    elapsed = timedelta()
+    for row in rows:
+        reading = row["snapshot"]
+        if (not reading or reading["mode"] != "battery"
+                or "CAL" in reading["flags"]):
+            previous = None
+            continue
+        stamp = datetime.fromisoformat(row["time"])
+        if previous is None or row["source"] != previous[0]:
+            periods += 1
+        else:
+            interval = stamp - previous[1]
+            if 0 < interval.total_seconds() <= GAP_SECONDS:
+                elapsed += interval
+            else:
+                periods += 1
+        samples += 1
+        previous = (row["source"], stamp)
+        charge = reading.get("charge_percent")
+        if charge is not None and (minimum is None or charge < minimum):
+            minimum = charge
+    return {"periods": periods, "samples": samples,
+            "observed_seconds": elapsed.total_seconds() or None,
+            "minimum_charge_percent": minimum}
+
+
 def report(rows: list[dict], now: datetime) -> dict:
     """Mark missing, old and future observations as unusable."""
     fresh = False
@@ -189,6 +224,7 @@ def report(rows: list[dict], now: datetime) -> dict:
     return {"schema": "ups-history-v1", "recent_sample": fresh,
             "reported_at": now.isoformat(), "samples": rows,
             "driver_freshness_verified": False,
+            "battery_summary": battery_summary(rows),
             "diagnostics": diagnostics(rows, fresh)}
 
 

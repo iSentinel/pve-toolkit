@@ -196,6 +196,8 @@ async function check(page, options, report) {
         assert.ok(text.includes(['simulator', 'online', 'low battery'][index]));
         if (index === 0) {
             assert.equal(await grid.locator('.pvetk-suite-module-card svg').count(), 5);
+            assert.ok(text.includes('Observed battery time'));
+            assert.ok(text.includes('Minimum charge on battery'));
         }
         if (index === 1) {
             const cell = grid.locator('.x-grid-cell-inner').first();

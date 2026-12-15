@@ -26,6 +26,14 @@ Do not start multiple drivers for the same device. Use a private directory
 and one history file per device. PASS describes the observation only.
 A recent poll does not prove a fresh reading from the physical UPS.
 
+## Battery history
+
+Use `history demo.db --show` or `history demo.db --html` to review
+battery periods and minimum charge. Only time between consecutive battery
+readings counts. Calibration, missing polls and gaps over 180 seconds
+interrupt a period. An isolated reading has unknown duration. This summary
+does not establish mains outage duration.
+
 ## Scheduled observations
 
 The archive includes inactive systemd templates. No schedule is enabled.

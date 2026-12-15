@@ -41,6 +41,54 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(result["load_percent"], float(load))
             self.assertEqual(result["input_volts"], float(voltage))
 
+    def test_battery_summary(self) -> None:
+        """Count only observed intervals, including the exact gap limit."""
+        for second, state in ((0, "online"), (10, "battery"), (190, "low"),
+                              (200, "recovery"), (210, "battery"),
+                              (215, "battery")):
+            self.add(second, state)
+        rows = history.timeline(self.db)
+        report = history.report(rows, self.start + timedelta(hours=1))
+        self.assertEqual(report["battery_summary"], {
+            "periods": 2, "samples": 4, "observed_seconds": 185,
+            "minimum_charge_percent": 8,
+        })
+        page = render(report)
+        self.assertIn("Observed time: 185 s", page)
+        self.assertIn("Minimum charge: 8 %", page)
+
+    def test_isolated_battery_readings(self) -> None:
+        """Do not bridge calibration, missed polls or gaps over 180 s."""
+        for second, state in ((0, "battery"), (30, "calibration"),
+                              (50, "low"), (60, None), (90, "battery"),
+                              (271, "battery")):
+            self.add(second, state)
+        result = history.battery_summary(history.timeline(self.db))
+        self.assertEqual(result["periods"], 4)
+        self.assertEqual(result["samples"], 4)
+        self.assertIsNone(result["observed_seconds"])
+
+    def test_battery_charge_zero(self) -> None:
+        """A missing charge is unknown, while zero is a real minimum."""
+        self.add(0, "low")
+        self.add(1, "low")
+        rows = history.timeline(self.db)
+        rows[0]["snapshot"]["charge_percent"] = None
+        rows[1]["snapshot"]["charge_percent"] = 0
+        key = "minimum_charge_percent"
+        self.assertIsNone(history.battery_summary(rows[:1])[key])
+        self.assertEqual(history.battery_summary(rows)[key], 0)
+
+    def test_no_battery_readings(self) -> None:
+        """No battery measurements means no measured duration or charge."""
+        self.add(0, "online")
+        self.add(5, "calibration")
+        for rows in ([], history.timeline(self.db)):
+            self.assertEqual(history.battery_summary(rows), {
+                "periods": 0, "samples": 0, "observed_seconds": None,
+                "minimum_charge_percent": None,
+            })
+
     def test_sequence(self) -> None:
         """Track recovery and warnings without classifying an outage."""
         states = ("online", "battery", "low", "recovery")
