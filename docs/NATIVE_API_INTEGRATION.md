@@ -239,8 +239,12 @@ Lab run of these fixes on both cluster nodes (2026-12-15):
 * `vzdump` of the Virtual NVMe VM was **not** refused: it started the VM
   without the pre-start hook, saved only `scsi0` and reported success.
   Fixed by the backup guard in `PVE/VZDump/QemuServer.pm` (see the table
-  above), with tests in `tests/test_backup_guard.py`. Not yet repeated on
-  the lab node.
+  above), with tests in `tests/test_backup_guard.py`. Lab check on
+  qemu-server 9.2.24: the anchor is found once in `prepare()`; vzdump of
+  the Virtual NVMe VM is refused from the CLI, the API and a scheduled job
+  (job ends with errors), a normal VM still backs up, three reinstalls and
+  `apt install --reinstall qemu-server` give the same bytes, purge gives the
+  stock bytes, and doctor reports `backup_guard`.
 
 Not tested: browser UI rendering.
 
@@ -251,7 +255,5 @@ Not tested: browser UI rendering.
 * `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
   `Nodes.pm` yet.
 * `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.
-* The backup guard anchor (`my $conf = $self->{vmlist}->{$vmid} = ...` in
-  `prepare()`) is taken from qemu-server master; confirm it on 9.3.1.
 * The snapshot and clone refusal text mentions "Offline transfers", which
   does not fit these actions.
