@@ -14,3 +14,24 @@ and privileges and forwards the call to the right node. The
 `pve-toolkit-sriovd` service then receives the call on a Unix socket in
 `/run/pve-toolkit-sriovd/` that only root can open. The service opens no
 network port. Run `pve-toolkit-sriovd --help` for its options.
+
+## State folder
+
+Jobs, backups and recovery markers are kept in `/var/lib/pve-toolkit-sriov`.
+The package creates this folder (owner root, mode 0700) when it is missing.
+An existing folder is never changed: the install stops with a message when
+it is a link or a file, belongs to another user, or can be written by group
+or others.
+
+If the folder is deleted later, the SR-IOV services do not create it again,
+and `pve-toolkit-sriov-restore` fails with "Job parent directory
+unavailable". Check why it was deleted, then create it again and start the
+restore once:
+
+```sh
+install -d -m 0700 -o root -g root /var/lib/pve-toolkit-sriov
+systemctl reset-failed pve-toolkit-sriov-restore
+systemctl restart pve-toolkit-sriov-restore
+```
+
+`apt-get install --reinstall pve-toolkit-sriov` creates it as well.
