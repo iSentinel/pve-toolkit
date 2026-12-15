@@ -16,13 +16,19 @@ import sys
 import tempfile
 import time
 
+from loguru import logger
+
 VERSION = "0.1.0"
 UI = Path("/usr/share/pve-manager/index.html.tpl")
 OPTIONAL_UI_DIR = Path("/usr/share/pve-manager/js")
+NODES = Path("/usr/share/perl5/PVE/API2/Nodes.pm")
+# Files patched by older releases. They are only cleaned on install/remove.
 SCAN = Path("/usr/share/perl5/PVE/API2/Storage/Scan.pm")
 HTTP = Path("/usr/share/perl5/PVE/APIServer/AnyEvent.pm")
 QEMU = Path("/usr/share/perl5/PVE/API2/Qemu.pm")
 PLATFORM = Path("/usr/share/pve-toolkit/platform.json")
+# dpkg keeps the checksums of every installed package file here.
+DPKG_INFO = Path("/var/lib/dpkg/info")
 BACKUP_ROOT = Path("/var/lib/pve-toolkit/integration-backups")
 MAX_BACKUP_BYTES = 512 * 1024 * 1024
 MAX_BACKUP_AGE = 30 * 24 * 60 * 60
@@ -35,11 +41,15 @@ INTEGRATION_LOCK = Path("/run/lock/pve-toolkit-integration.lock")
 LOCK_TIMEOUT = 60
 ANCHOR_LIMITS = {
     UI: 8 * 1024 * 1024,
+    NODES: 8 * 1024 * 1024,
     SCAN: 8 * 1024 * 1024,
     HTTP: 16 * 1024 * 1024,
     QEMU: 32 * 1024 * 1024,
 }
 UI_BEGIN, UI_END = "<!-- PVE-TOOLKIT BEGIN -->", "<!-- PVE-TOOLKIT END -->"
+NODES_BEGIN = "# >>> PVE-TOOLKIT node API"
+NODES_END = "# <<< PVE-TOOLKIT node API"
+# Marker blocks written by older releases into Scan.pm and AnyEvent.pm.
 SCAN_BEGIN, SCAN_END = "# PVE-TOOLKIT BEGIN", "# PVE-TOOLKIT END"
 HTTP_BEGIN = "# >>> PVE-TOOLKIT request dispatcher"
 HTTP_END = "# <<< PVE-TOOLKIT request dispatcher"
@@ -125,9 +135,14 @@ def _install_native_guards(text):
         text = text[:position] + block + text[position:]
     return text
 ADAPTERS = {
-    "pve9": {"ui": "pvemanagerlib.js", "http": r"^(?P<indent>[ \t]*)if \(\$path =~ m/\^\\Q\$base_uri\\E/\) \{",
+    "pve9": {"ui": "pvemanagerlib.js",
+             "nodes": r"^package PVE::API2::Nodes::Nodeinfo;\n",
              "qemu": r"^(?P<indent>[ \t]*)(?P<anchor>PVE::QemuServer::vm_start\([^\n]*\);)"},
 }
+# A Perl "package" line; it ends the package that came before it.
+NEXT_PACKAGE = re.compile(r"^package [\w:]+;", re.M)
+# A child API registration written at the start of its own line.
+NODES_REGISTRATION = re.compile(r"^__PACKAGE__->register_method\(", re.M)
 
 
 def strip_block(text: str, begin: str, end: str) -> str:
@@ -269,36 +284,155 @@ def install_ui(path: Path) -> None:
     write_atomic(path, text.replace(anchor, anchor + "\n" + _ui_block(), 1))
 
 
-def install_scan(path: Path) -> None:
-    """Install the single Storage/Scan API bootstrap."""
-    text = strip_block(_read_anchor(path), SCAN_BEGIN, SCAN_END)
-    if "package PVE::API2::Storage::Scan" not in text:
-        raise RuntimeError("unexpected Storage/Scan.pm layout")
-    block = f"\n{SCAN_BEGIN}\neval {{ require PVE::API2::Storage::PVEToolkitScan; 1; }} or warn \"PVE Toolkit scan integration unavailable: $@\";\n{SCAN_END}\n"
-    write_atomic(path, text + block)
+def _nodes_block() -> str:
+    """Return the node API registration block for Nodes.pm.
+
+    The block adds one child path, /nodes/{node}/toolkit, the same way
+    PVE registers its own children such as "hardware" or "disks". A broken
+    or missing toolkit module only prints a warning, so pvedaemon still
+    starts and the rest of the PVE API keeps working.
+    """
+    lines = [
+        NODES_BEGIN,
+        "if (eval { require PVE::API2::PVEToolkit; 1 }) {",
+        "    __PACKAGE__->register_method({",
+        "        subclass => 'PVE::API2::PVEToolkit',",
+        "        path => 'toolkit',",
+        "    });",
+        "} else {",
+        "    warn \"PVE Toolkit node API unavailable: $@\";",
+        "}",
+        NODES_END,
+    ]
+    # One trailing newline only: strip_block() removes exactly that much,
+    # so a later reinstall or removal never leaves extra empty lines.
+    return "\n".join(lines) + "\n"
 
 
-def _http_block(indent: str) -> str:
-    """Return a minimal call into the package-owned HTTP adapter."""
-    lines = [HTTP_BEGIN,
-             "my $pvetk_handled = eval { require PVE::PVEToolkit::Proxy; PVE::PVEToolkit::Proxy::handle($self, $reqstate, $method, $r->uri, $path); };",
-             "die \"PVE Toolkit proxy error: $@\" if $@; return if $pvetk_handled;",
-             HTTP_END]
-    return "\n".join(indent + line for line in lines) + "\n"
+def _nodes_anchor(text: str) -> int:
+    """Return where the node API block goes inside Nodes.pm.
+
+    The block must sit in the PVE::API2::Nodes::Nodeinfo package, right
+    before its first child registration, so it shares that package.
+    The search stops at the next "package" line: a registration found
+    after it belongs to another package and would put /toolkit at the
+    wrong level of the API. Only a line that starts with the
+    registration call counts, so comments and strings are ignored.
+    Without such a line nothing is written and the file stays as it is.
+    """
+    package = re.search(_adapter()["nodes"], text, re.M)
+    if not package:
+        raise RuntimeError("PVE Nodes.pm Nodeinfo package anchor not found")
+    # The Nodeinfo package ends where the next package starts.
+    following = NEXT_PACKAGE.search(text, package.end())
+    limit = following.start() if following else len(text)
+    first = NODES_REGISTRATION.search(text, package.end(), limit)
+    if not first:
+        raise RuntimeError(
+            "PVE Nodes.pm Nodeinfo has no register_method line; "
+            "the file was left unchanged")
+    return first.start()
 
 
-def install_http(path: Path) -> None:
-    """Install one minimal dispatcher before API/static path branching."""
-    text = strip_block(_read_anchor(path), HTTP_BEGIN, HTTP_END)
-    text, match = _normalize_anchor_indent(text, _adapter()["http"], "AnyEvent.pm")
-    if not match or text.rfind("sub handle_request", 0, match.start()) < 0:
-        raise RuntimeError("PVE AnyEvent handle_request adapter anchor not found")
-    write_atomic(path, text[:match.start()] + _http_block(match.group("indent")) + text[match.start():])
+def install_nodes(path: Path) -> None:
+    """Install the single /nodes/{node}/toolkit API registration."""
+    text = strip_block(_read_anchor(path), NODES_BEGIN, NODES_END)
+    position = _nodes_anchor(text)
+    write_atomic(path, text[:position] + _nodes_block() + text[position:])
+
+
+def _legacy_blocks() -> tuple:
+    """Return the blocks that old releases wrote into PVE files.
+
+    Each item is (file, begin marker, end marker, package that ships
+    the file). The package name tells where dpkg keeps the checksum of
+    the original file.
+    """
+    return ((SCAN, SCAN_BEGIN, SCAN_END, "libpve-storage-perl"),
+            (HTTP, HTTP_BEGIN, HTTP_END, "libpve-http-server-perl"))
+
+
+def _patched_files() -> tuple:
+    """Return every PVE-owned file touched by install or remove.
+
+    The order is the snapshot order used by rollback.
+    """
+    return (UI, NODES, QEMU, SCAN, HTTP)
+
+
+def _dpkg_md5(path: Path, owner: str) -> str | None:
+    """Return the checksum dpkg recorded for one PVE file, or None.
+
+    dpkg writes one "<md5>  <path>" line per file of a package into
+    /var/lib/dpkg/info/<package>.md5sums. The path has no leading "/".
+    """
+    try:
+        lines = (DPKG_INFO / f"{owner}.md5sums").read_text().splitlines()
+    except OSError:
+        return None
+    wanted = str(path).lstrip("/")
+    for line in lines:
+        digest, _, name = line.partition("  ")
+        if name == wanted:
+            return digest
+    return None
+
+
+def _confirmed_stock(path: Path, text: str, owner: str) -> str | None:
+    """Return the text as PVE shipped it, or None if that is not certain.
+
+    Old releases put an empty line before their Scan.pm block on every
+    install, and strip_block() keeps those lines. Each shorter version
+    of the text (one trailing newline less each time) is compared with
+    the checksum dpkg recorded for the original file. Lines are never
+    dropped without that match, so nothing that belongs to PVE is lost.
+    """
+    stock = _dpkg_md5(path, owner)
+    if stock is None:
+        return None
+    candidate = text
+    while True:
+        data = candidate.encode("utf-8")
+        if hashlib.md5(data, usedforsecurity=False).hexdigest() == stock:
+            return candidate
+        if not candidate.endswith("\n\n"):
+            return None
+        candidate = candidate[:-1]
+
+
+def _remove_legacy_block(path: Path, begin: str, end: str, owner: str) -> None:
+    """Remove one old block and bring the file back to its original bytes.
+
+    The file is written only when something changes. When the original
+    bytes cannot be confirmed with the dpkg checksum, only the block is
+    removed and a warning tells the administrator to check the file.
+    """
+    if not path.exists():
+        return
+    current = _read_anchor(path)
+    text = strip_block(current, begin, end)
+    stock = _confirmed_stock(path, text, owner)
+    if stock is not None:
+        text = stock
+    elif text != current:
+        logger.warning(
+            "Removed the old PVE Toolkit block from {}, but could not "
+            "confirm the file matches the one shipped by {}. Empty lines "
+            "at its end were kept; 'dpkg --verify {}' shows if it differs.",
+            path, owner, owner)
+    if text != current:
+        write_atomic(path, text)
+
+
+def remove_legacy_hooks() -> None:
+    """Remove Scan.pm and AnyEvent.pm blocks left by older releases."""
+    for path, begin, end, owner in _legacy_blocks():
+        _remove_legacy_block(path, begin, end, owner)
 
 
 def _qemu_block(indent: str) -> str:
     """Return a minimal call into the package-owned pre-start adapter."""
-    line = ("eval { require PVE::PVEToolkit::QemuHook; PVE::PVEToolkit::QemuHook::before_start($vmid); 1; } "
+    line = ("eval { require PVE::PVEToolkit::QemuHook; PVE::PVEToolkit::QemuHook::before_start($vmid, $migratedfrom); 1; } "
             "or die \"PVE Toolkit pre-start hook failed for VM $vmid: $@\";")
     return f"{indent}{QEMU_BEGIN}\n{indent}{line}\n{indent}{QEMU_END}\n"
 
@@ -431,10 +565,13 @@ def _perl_check(path: Path) -> None:
 
 def verify_installed() -> None:
     """Verify marker count, adapter placement, and Perl syntax."""
-    checks = ((UI, UI_BEGIN), (SCAN, SCAN_BEGIN), (HTTP, HTTP_BEGIN), (QEMU, QEMU_BEGIN))
+    checks = ((UI, UI_BEGIN), (NODES, NODES_BEGIN), (QEMU, QEMU_BEGIN))
     for path, marker in checks:
         if _read_anchor(path).count(marker) != 1:
             raise RuntimeError(f"integration marker drift: {path}")
+    for path, marker, _end, _owner in _legacy_blocks():
+        if path.exists() and marker in _read_anchor(path):
+            raise RuntimeError(f"legacy integration block still present: {path}")
     qemu = _read_anchor(QEMU)
     for action in NATIVE_GUARDS:
         begin, finish = _native_guard_markers(action)
@@ -442,13 +579,9 @@ def verify_installed() -> None:
             raise RuntimeError("native operation guard drift: " + action)
     if not pre_start_valid(qemu):
         raise RuntimeError("VM pre-start hook placement drift")
-    http = _read_anchor(HTTP)
-    branch = re.search(_adapter()["http"], http, re.M)
-    if not branch or http.index(HTTP_BEGIN) > branch.start():
-        raise RuntimeError("PVE Toolkit HTTP hook is after PVE API/static branching")
-    for path in (SCAN, HTTP, QEMU):
+    for path in (NODES, QEMU):
         _perl_check(path)
-    _perl_check(Path("/usr/share/perl5/PVE/PVEToolkit/Proxy.pm"))
+    _perl_check(Path("/usr/share/perl5/PVE/API2/PVEToolkit.pm"))
     _perl_check(Path("/usr/share/perl5/PVE/PVEToolkit/QemuHook.pm"))
 
 
@@ -484,14 +617,14 @@ def _prune_backups(keep: int = 5) -> None:
 
 def install_all() -> None:
     """Install all hooks transactionally and roll back on validation failure."""
-    paths = (UI, SCAN, HTTP, QEMU)
+    paths = _patched_files()
     _guard_orphan_temps(paths)
     snapshot = _snapshot(paths)
     try:
         install_ui(UI)
-        install_scan(SCAN)
-        install_http(HTTP)
+        install_nodes(NODES)
         install_qemu(QEMU)
+        remove_legacy_hooks()
         verify_installed()
     except Exception:
         try:
@@ -504,13 +637,13 @@ def install_all() -> None:
 
 def remove_all() -> None:
     """Remove only Core-owned markers; package-owned modules stay untouched."""
-    paths = (UI, SCAN, HTTP, QEMU)
+    paths = _patched_files()
     _guard_orphan_temps(paths)
     snapshot = _snapshot(paths)
     try:
         remove(UI, UI_BEGIN, UI_END)
-        remove(SCAN, SCAN_BEGIN, SCAN_END)
-        remove(HTTP, HTTP_BEGIN, HTTP_END)
+        remove(NODES, NODES_BEGIN, NODES_END)
+        remove_legacy_hooks()
         remove(QEMU, QEMU_BEGIN, QEMU_END)
         write_atomic(QEMU, _strip_native_guards(_read_anchor(QEMU)))
     except Exception:

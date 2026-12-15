@@ -31,7 +31,7 @@ class PrivateLifecycleHoldTests(unittest.TestCase):
                     self.assertEqual(lines[2], '[ "${1:-}" = abort-install ] && exit 0')
 
     def test_core_no_legacy_storage_loader(self):
-        path = next((ROOT / 'source').rglob('PVEToolkitScan.pm'))
+        path = next((ROOT / 'source').rglob('API2/PVEToolkit.pm'))
         self.assertNotIn('require PVE::API2::Storage::PVEToolkitNvmfScan', path.read_text())
 
     def test_direct_legacy_registration_removed(self):

@@ -126,7 +126,7 @@ def inspect(q):
     deadline = time.monotonic() + 35
     states = {}
     for node in nodes:
-        state = api(q, node, 'pve-toolkit-qa-status', deadline)
+        state = api(q, node, 'qa-status', deadline)
         meta = state.get('compatibility', {})
         if not meta.get('ok'):
             raise RuntimeError(f'{node}: matching QA runtime is not ready')
@@ -143,7 +143,7 @@ def terminal(q, record, states, deadline, allow_missing=False):
             if allow_missing:
                 continue
             raise RuntimeError(f'{node}: previous round was not started; finish or reset it first')
-        job = api(q, node, 'pve-toolkit-qa-run-status', deadline, ['--job', entry['job']])
+        job = api(q, node, 'qa-run-status', deadline, ['--job', entry['job']])
         if job.get('job') != entry['job'] or job.get('campaign_id') != record['campaign'] or job.get('admission_round') != record['round']:
             raise RuntimeError(f'{node}: unknown launch outcome or mismatched retained job; never replay')
         q.validate_provenance(record['compatibility'], job.get('compatibility', {}), node)
@@ -169,7 +169,7 @@ def policy_control(q,policy,old,campaign,attempt,advance,states,nodes,deadline,p
     operation="capture-evidence"
     if advance:
         entry=old.get("jobs",{}).get(nodes[0],{})
-        report=api(q,nodes[0],'pve-toolkit-qa-run-status',deadline,['--job',entry.get('job','')]).get('qualification',{})
+        report=api(q,nodes[0],'qa-run-status',deadline,['--job',entry.get('job','')]).get('qualification',{})
         action=report.get('automation_next') or {}
         if action.get('schema')!='pve-toolkit/qa-automation/2' or action.get('resource_scope')!=policy['resources']:
             raise ValueError("Current node-side typed preparation action is unknown")

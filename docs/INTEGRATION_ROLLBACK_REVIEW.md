@@ -102,3 +102,14 @@ Valid-Until, compressed-index acquisition, actual installed version and anchor
 readback, unsupported archive formats and foreign writer exclusion. No remote
 package, keyring, host anchor or APT metadata was accessed in this session.
 Runtime trees and admission remain unchanged. No package installation or repair.
+
+## Stage 97 — native node API footprint
+
+The integration now edits three PVE-owned anchors: `index.html.tpl`,
+`API2/Nodes.pm` (one `/nodes/{node}/toolkit` registration) and `API2/Qemu.pm`.
+`Storage/Scan.pm` and `APIServer/AnyEvent.pm` are only cleaned of blocks left
+by older releases. All five files are captured in the snapshot, in this order:
+`index.html.tpl`, `Nodes.pm`, `Qemu.pm`, `Scan.pm`, `AnyEvent.pm`.
+`tools/integration_rollback_contract.py` follows the same order (`0.bak` to
+`4.bak`). The public CLI admission is unchanged and still refuses all actions.
+See `docs/NATIVE_API_INTEGRATION.md`.

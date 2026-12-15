@@ -70,7 +70,7 @@ class NativeTaskBinding(unittest.TestCase):
 
     def test_worker_callback_passes_native_upid(self):
         file = fixture.ROOT / ('source/pve9/pve-toolkit-timesync/usr/share/'
-                              'pve-toolkit/optional-api/TimeSyncTasks.pm')
+                              'perl5/PVE/API2/PVEToolkit/TimeSync.pm')
         text = file.read_text()
         self.assertIn("fork_worker('pvetoolkittimesync'", text)
         self.assertIn('my ($worker_upid) = @_;', text)

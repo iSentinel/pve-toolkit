@@ -22,6 +22,7 @@ MIN_INSTALL_FREE = 1024 * 1024 * 1024
 ORPHAN_TEMP_BLOCK_BYTES = 512 * 1024 * 1024
 PVE_ANCHOR_LIMITS = {
     Path('/usr/share/pve-manager/index.html.tpl'): 8 * 1024 * 1024,
+    Path('/usr/share/perl5/PVE/API2/Nodes.pm'): 8 * 1024 * 1024,
     Path('/usr/share/perl5/PVE/API2/Storage/Scan.pm'): 8 * 1024 * 1024,
     Path('/usr/share/perl5/PVE/APIServer/AnyEvent.pm'): 16 * 1024 * 1024,
     Path('/usr/share/perl5/PVE/API2/Qemu.pm'): 32 * 1024 * 1024,

@@ -27,7 +27,7 @@ class PerformanceStateBoundary(unittest.TestCase):
 
     def test_api_and_capabilities_are_retired(self):
         """No API registration or granted capability for old cleanup."""
-        source = (CORE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm').read_text()
+        source = (CORE / 'perl5/PVE/API2/PVEToolkit.pm').read_text()
         for token in ('performance-disk-cleanup', 'cleanup_preview', 'cleanup_apply'):
             self.assertNotIn(token, source)
 
@@ -227,9 +227,9 @@ class PerformancePollingBoundary(unittest.TestCase):
 
     def test_network_start_routes_and_dispatch_are_held(self):
         """Old client-only API and CLI cannot submit work."""
-        source = (CORE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm').read_text()
+        source = (CORE / 'perl5/PVE/API2/PVEToolkit.pm').read_text()
         for route in ('iperf-run', 'rdma-run'):
-            self.assertNotIn("path=>'pve-toolkit-performance-" + route + "'", source)
+            self.assertNotIn("path=>'performance-" + route + "'", source)
         commands = [
             ['iperf-client-start', '--server', '127.0.0.1', '--bind', '127.0.0.1'],
             ['rdma-client-start', '--server', '127.0.0.1', '--bind', '127.0.0.1',
@@ -266,17 +266,17 @@ class PerformancePollingBoundary(unittest.TestCase):
 
     def test_api_passes_authenticated_principal_and_current_acl(self):
         """No owner is supplied by an API parameter; status retains current ACL."""
-        source = (CORE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm').read_text()
+        source = (CORE / 'perl5/PVE/API2/PVEToolkit.pm').read_text()
         helper = source.split('sub _perf {', 1)[1].split('\n}', 1)[0]
         self.assertIn('PVE::RPCEnvironment::get()->get_user()', helper)
         self.assertIn("[$PERF, '--owner', $actor, @$args]", helper)
-        status = source.split("path=>'pve-toolkit-performance-job-status'", 1)[1]
+        status = source.split("path=>'performance-job-status'", 1)[1]
         self.assertIn("['Sys.Modify']", status.split('parameters=>', 1)[0])
 
     def test_disk_scan_start_matches_status_authority(self):
         """Avoid creating jobs for users unable to observe their results."""
-        source = (CORE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm').read_text()
-        route = source.split("path=>'pve-toolkit-performance-disk-usage'", 1)[1]
+        source = (CORE / 'perl5/PVE/API2/PVEToolkit.pm').read_text()
+        route = source.split("path=>'performance-disk-usage'", 1)[1]
         self.assertIn("['Sys.Audit','Sys.Modify']", route.split('parameters=>', 1)[0])
         self.assertIn('disk_scan => ($audit && $modify)', source)
         self.assertIn('job_status => $modify', source)

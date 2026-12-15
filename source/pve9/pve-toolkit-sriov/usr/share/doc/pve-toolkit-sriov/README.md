@@ -5,3 +5,12 @@ Private development checkpoint, target 0.1.0. Historical product-specific instru
 The current baseline is Proxmox VE 9.3. Use native SAN inventory, storage and task workflows for supported operations. Toolkit-specific extensions require independent compatibility, ownership and permission checks.
 
 The five standard packages and optional QA package are not qualified for deployment. Installation, removal, publication and QA campaign admission remain on hold. See the development roadmap and resume record in the source checkpoint. Current operational instructions will be added after the corresponding functionality is qualified.
+
+## How this package connects to Proxmox VE
+
+The SR-IOV pages and `pvesh` use the native node API at
+`/nodes/{node}/toolkit/sriov/...`. Proxmox VE checks the login, API token
+and privileges and forwards the call to the right node. The
+`pve-toolkit-sriovd` service then receives the call on a Unix socket in
+`/run/pve-toolkit-sriovd/` that only root can open. The service opens no
+network port. Run `pve-toolkit-sriovd --help` for its options.

@@ -223,6 +223,8 @@ def request(units):
     if not Path('/run/systemd/system').is_dir():
         print('PVE Toolkit: service refresh deferred until boot (systemd is not running).')
         return 0
+    # /run is empty after every boot and no unit creates the queue folder.
+    QUEUE.mkdir(mode=0o700, exist_ok=True)
     token = uuid.uuid4().hex
     path = QUEUE / ('request-' + token + '.json')
     temporary = path.with_suffix('.tmp')
