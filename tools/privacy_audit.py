@@ -28,6 +28,9 @@ from typing import Any
 
 from loguru import logger
 
+# Do not leave Python cache folders in the checked repository.
+sys.dont_write_bytecode = True
+
 if __package__:
     from .privacy_artifacts import built_debs, scan_deb
     from .privacy_git import check_commits, check_content, git
