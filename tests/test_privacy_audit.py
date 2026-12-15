@@ -244,6 +244,20 @@ class ScanCommandTests(unittest.TestCase):
         self.assertRegex(finding['where'], r'^a\.txt@[0-9a-f]{12}$')
         self.assert_hidden(HOME, report, log)
 
+    def test_unchanged_file_is_reported_once(self):
+        self.commit('a.txt', TOKEN.encode())
+        code, report, _ = self.scan()
+        self.assertEqual(code, 1)
+        self.assertEqual([f['where'] for f in report['findings']], ['a.txt'])
+
+    def test_old_name_after_rename_is_reported(self):
+        self.commit('old.txt', TOKEN.encode())
+        git(self.root, 'mv', 'old.txt', 'new.txt')
+        git(self.root, 'commit', '-q', '-m', 'rename')
+        _, report, _ = self.scan()
+        places = sorted(f['where'].split('@')[0] for f in report['findings'])
+        self.assertEqual(places, ['new.txt', 'old.txt'])
+
     def test_link_target_is_checked_without_following_it(self):
         (self.root / 'link').symlink_to('/home/' + 'jdoe/missing-target')
         git(self.root, 'add', 'link')

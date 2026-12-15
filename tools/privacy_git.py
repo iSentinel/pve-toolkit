@@ -162,11 +162,13 @@ def check_content(root: Path, policy: Policy,
                   revisions: list[str]) -> tuple[list[Finding], list[Finding]]:
     """Check current files, then older versions from the selected history.
 
-    Versions that are also in ``HEAD`` are checked only once, as current files.
+    A version that ``HEAD`` still has under the same path is checked only
+    once, as a current file. The same contents under an older name (for
+    example before a rename) are reported for that old name.
     """
     current = head_entries(root)
-    in_head = {entry.blob for entry in current}
-    older, seen = [], set(in_head)
+    seen = {(entry.blob, entry.path) for entry in current}
+    older = []
     for entry in history_entries(root, revisions):
         if (entry.blob, entry.path) not in seen:
             seen.add((entry.blob, entry.path))
