@@ -9,6 +9,12 @@ use PVE::RPCEnvironment;
 use PVE::Tools qw(run_command);
 use PVE::API2::Storage::Scan ();
 
+# Shared limits. tests/test_ups_limits.py checks that they match the
+# Python helper and the browser view, so change them in all places.
+my $NAME = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';
+my $MAX_DEVICES = 16;
+my $MAX_SAMPLES = 120;
+
 # Keep the RPC identity intact, including a scoped token's suffix.
 sub _authorize {
     my ($node, $expected) = @_;
@@ -43,12 +49,12 @@ sub _read {
     if (defined($device)) {
         my $rows = $data->{samples};
         die "Invalid UPS history\n" if ref($rows) ne 'ARRAY' || !@$rows
-            || @$rows > 120 || grep { ref($_) ne 'HASH'
+            || @$rows > $MAX_SAMPLES || grep { ref($_) ne 'HASH'
             || ($_->{source} // '') ne "nut:$device" } @$rows;
     } else {
         my $names = $data->{devices};
-        die "Invalid UPS inventory\n" if ref($names) ne 'ARRAY' || @$names > 16
-            || grep { !defined($_) || ref($_) || !/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z/ } @$names;
+        die "Invalid UPS inventory\n" if ref($names) ne 'ARRAY' || @$names > $MAX_DEVICES
+            || grep { !defined($_) || ref($_) || !/\A$NAME\z/ } @$names;
     }
     return $data;
 }
@@ -60,7 +66,7 @@ sub _history {
     die "Explicit node required\n" if !$node || $node eq 'localhost';
     my $device;
     if (exists($param->{device})) {
-        ($device) = ($param->{device} // '') =~ /\A([A-Za-z0-9][A-Za-z0-9_.-]{0,63})\z/;
+        ($device) = ($param->{device} // '') =~ /\A($NAME)\z/;
         die "Invalid UPS name\n" if !defined($device);
     }
     my $caller = _authorize($node);
@@ -77,7 +83,7 @@ PVE::API2::Storage::Scan->register_method({
     parameters => { additionalProperties => 0, properties => {
         node => get_standard_option('pve-node'),
         device => { type => 'string', optional => 1, maxLength => 64,
-            pattern => '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' },
+            pattern => "^$NAME\$" },
     } },
     returns => { type => 'object', additionalProperties => 1 },
     code => \&_history,

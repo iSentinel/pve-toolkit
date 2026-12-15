@@ -61,9 +61,26 @@ def response(node: str, device: str | None) -> dict:
         if device not in files:
             raise ValueError("unknown local UPS")
         return read_window(files[device], node, device)
-    for name, path in files.items():
+    readable = [name for name, path in files.items()
+                if _readable(path, node, name)]
+    return {"schema": "ups-devices-v1", "node": node,
+            "devices": sorted(readable)}
+
+
+def _readable(path: Path, node: str, name: str) -> bool:
+    """Check one device so a damaged history cannot hide the others.
+
+    Unsafe permissions are not caught here: they still stop the whole
+    request, because they may mean someone tampered with the directory.
+    """
+    try:
         read_window(path, node, name, limit=1)
-    return {"schema": "ups-devices-v1", "node": node, "devices": sorted(files)}
+    except (ValueError, sqlite3.Error, KeyError, TypeError) as exc:
+        # Leave the device out of the list and say why in the log.
+        logger.warning("UPS {} skipped: history unreadable ({})",
+                       name, type(exc).__name__)
+        return False
+    return True
 
 
 def main() -> int:

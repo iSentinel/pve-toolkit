@@ -2,12 +2,19 @@
 (function (root) {
     'use strict';
 
+    // Shared limits. tests/test_ups_limits.py checks that they match the
+    // Python helper and the Perl route, so change them in all places.
+    const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+    const MAX_DEVICES = 16;
+    const MAX_SAMPLES = 120;
+    const KEEP_SAMPLES = 1440;
+
     function validate(report) {
         const info = report && report.diagnostics;
         if (!report || report.schema !== 'ups-history-v1' || !info ||
             info.maintenance_allowed !== false || info.shutdown_allowed !== false ||
             !Array.isArray(info.findings) || !Array.isArray(report.samples) ||
-            !report.samples.length || report.samples.length > 1440) {
+            !report.samples.length || report.samples.length > KEEP_SAMPLES) {
             throw new Error('Unsupported UPS history');
         }
         const source = report.samples[0].source;
@@ -150,7 +157,7 @@
     // An unavailable poll can be recent. Its charts remain historical and
     // the measurement cards must never reuse values from a previous poll.
     function liveDeadline(report, node, device) {
-        if (report.node !== node || report.samples.length > 120 ||
+        if (report.node !== node || report.samples.length > MAX_SAMPLES ||
             report.samples[0].source !== 'nut:' + device) {return null;}
         const latest = report.samples.at(-1);
         if (report.recent_sample !== (latest.snapshot !== null)) {return null;}
@@ -210,8 +217,8 @@
     function devices(data, node) {
         const names = data.devices;
         if (data.schema !== 'ups-devices-v1' || data.node !== node ||
-            !Array.isArray(names) || names.length > 16 || new Set(names).size !== names.length ||
-            names.some(name => typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name))) {
+            !Array.isArray(names) || names.length > MAX_DEVICES || new Set(names).size !== names.length ||
+            names.some(name => typeof name !== 'string' || !NAME.test(name))) {
             throw new Error('Invalid device inventory');
         }
         return names;

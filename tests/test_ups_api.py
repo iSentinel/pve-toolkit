@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -94,8 +95,22 @@ class RouteTests(unittest.TestCase):
     def test_wrong_source(self) -> None:
         """A renamed history cannot masquerade as a different device."""
         self.path.rename(self.folder / "other.db")
+        self.assertEqual(api.response("pve1", None)["devices"], [])
         with self.assertRaises(ValueError):
-            api.response("pve1", None)
+            api.response("pve1", "other")
+
+    def test_damaged_device_keeps_others(self) -> None:
+        """One empty or damaged history must not hide the other devices."""
+        empty = self.folder / "empty.db"
+        with closing(history.connect(empty, True)):
+            pass
+        broken = self.folder / "broken.db"
+        broken.write_bytes(b"not a database")
+        broken.chmod(0o600)
+        self.assertEqual(api.response("pve1", None)["devices"], ["lab"])
+        for name in ("empty", "broken"):
+            with self.assertRaises((ValueError, sqlite3.Error)):
+                api.response("pve1", name)
 
     def test_handler(self) -> None:
         """Optionally use extracted PVE modules and the real Python helper."""

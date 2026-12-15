@@ -141,6 +141,9 @@ Every inserted line belongs to the marked block. Repeated refreshes no
 longer add a blank line per pass. The UI adapter requires a single complete
 bootstrap line. Unexpected layouts stop the update. Lifecycle scripts and
 host refresh entry points retain the private checkpoint refusal.
+Blank lines that the old version already added after `1;` stay in place.
+They are harmless and disappear at the next libpve-storage-perl update,
+which replaces the file.
 
 For an offline check, provide trusted extracted package trees. Set
 PVE_UPS_TEST_PERL to the shared usr/share/perl5 directory containing
