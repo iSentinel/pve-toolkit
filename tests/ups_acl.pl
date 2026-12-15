@@ -76,7 +76,7 @@ sub expect_access {
     local *PVEToolkitUPSHistory::run_command = sub {
         my ($cmd, %options) = @_;
         ++$calls;
-        $options{outfunc}->('{"node":"pve1","schema":"ups-devices-v1","devices":["lab"]}');
+        $options{outfunc}->('{"node":"pve1","schema":"ups-devices-v1","devices":["lab"],"unavailable":0}');
     };
     my $declared = eval {
         $rpc->check_api2_permissions($route->{permissions}, $actor, { node => 'pve1' });

@@ -142,8 +142,12 @@ class RouteTests(unittest.TestCase):
     def test_oversized_number_keeps_others(self) -> None:
         """A number too large to check hides only its own device."""
         path = self.add_device("huge")
-        self.damage(path, json.dumps({"charge_percent": 10 ** 351}))
+        reading = ups.snapshot(ups.simulate("online"))
+        reading["charge_percent"] = 10 ** 351
+        self.damage(path, json.dumps(reading))
         self.assert_only_lab(1, "huge")
+        with self.assertRaises(OverflowError):
+            api.response("pve1", "huge")
 
     def test_damage_inside_window(self) -> None:
         """Listing checks the whole window, not only the newest sample."""
@@ -163,6 +167,22 @@ class RouteTests(unittest.TestCase):
         started = time.monotonic()
         self.assert_only_lab(3)
         self.assertLess(time.monotonic() - started, api.LIST_BUDGET + 1)
+
+    def test_busy_devices_before_last(self) -> None:
+        """With 16 devices, a good one sorted last is still listed."""
+        self.path.rename(self.folder / "zz.db")
+        with closing(sqlite3.connect(self.folder / "zz.db")) as db, db:
+            db.execute("UPDATE samples SET source = 'nut:zz'")
+        for number in range(api.MAX_DEVICES - 1):
+            db = sqlite3.connect(self.add_device(f"busy-{number:02}"),
+                                 isolation_level=None)
+            db.execute("BEGIN EXCLUSIVE")
+            self.addCleanup(db.close)
+        started = time.monotonic()
+        listing = api.response("pve1", None)
+        self.assertLess(time.monotonic() - started, api.LIST_BUDGET + 1)
+        self.assertEqual(listing["devices"], ["zz"])
+        self.assertEqual(listing["unavailable"], api.MAX_DEVICES - 1)
 
     def test_time_budget(self) -> None:
         """Devices not checked before the budget ends count as unavailable."""

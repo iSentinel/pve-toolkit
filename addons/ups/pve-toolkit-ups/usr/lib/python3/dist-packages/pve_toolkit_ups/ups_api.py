@@ -83,24 +83,51 @@ def device_list(node: str, files: dict[str, Path]) -> dict:
     error texts of skipped devices leave this function.
     """
     deadline = time.monotonic() + LIST_BUDGET
-    readable = []
+    readable, waiting = [], []
+    # First look at every device without waiting, so busy histories early
+    # in the list cannot use up the time that later devices need.
     for name, path in sorted(files.items()):
-        if time.monotonic() < deadline and _readable(path, node, name):
+        if time.monotonic() >= deadline:
+            break
+        state = _check(path, node, name, 0)
+        if state == "ok":
             readable.append(name)
-    return {"schema": "ups-devices-v1", "node": node, "devices": readable,
+        elif state == "busy":
+            waiting.append(name)
+    # Then give each busy history a short wait while time remains.
+    for name in waiting:
+        if (time.monotonic() < deadline
+                and _check(files[name], node, name, LIST_BUSY) == "ok"):
+            readable.append(name)
+    return {"schema": "ups-devices-v1", "node": node,
+            "devices": sorted(readable),
             "unavailable": len(files) - len(readable)}
 
 
-def _readable(path: Path, node: str, name: str) -> bool:
-    """Read the same window as a direct request, waiting only briefly."""
+def _check(path: Path, node: str, name: str, busy: float) -> str:
+    """Read the same window as a direct request.
+
+    Returns "ok", "busy" when another process holds the history, or
+    "bad" when the history cannot be read.
+    """
     try:
-        read_window(path, node, name, busy=LIST_BUSY)
+        read_window(path, node, name, busy=busy)
+    except sqlite3.OperationalError as exc:
+        # The low byte of the SQLite code is the basic error kind.
+        if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) == sqlite3.SQLITE_BUSY:
+            return "busy"
+        _skipped(name, exc)
+        return "bad"
     except UNREADABLE as exc:
-        # Leave the device out of the list and say why in the log.
-        logger.warning("UPS {} skipped: history unreadable ({})",
-                       name, type(exc).__name__)
-        return False
-    return True
+        _skipped(name, exc)
+        return "bad"
+    return "ok"
+
+
+def _skipped(name: str, error: Exception) -> None:
+    """Say in the log which device was left out of the list and why."""
+    logger.warning("UPS {} skipped: history unreadable ({})",
+                   name, type(error).__name__)
 
 
 def main() -> int:
