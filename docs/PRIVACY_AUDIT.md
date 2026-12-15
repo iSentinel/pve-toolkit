@@ -140,5 +140,7 @@ The job only has read access. The JSON report is kept for 14 days.
 - IP addresses are not checked automatically, because many private addresses
   in this project are real runtime settings. Use documentation ranges
   (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) for examples.
-- The two historical commits with session links (audit finding PRIV-01) are
-  listed as exceptions until the owner decides about them (ROADMAP PRV-3).
+- The session links found by the audit (PRIV-01) were removed from the
+  PR 1 branch history on 2026-12-15 with the owner's approval. GitHub may
+  keep the old commits reachable by their SHA for some time; only GitHub
+  Support can remove them completely.
