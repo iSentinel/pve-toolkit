@@ -21,6 +21,7 @@ all security work.
 | `/usr/share/pve-manager/index.html.tpl` | `<script>` and `<link>` tags | Loads the Toolkit UI. No native alternative. |
 | `/usr/share/perl5/PVE/API2/Nodes.pm` | one block that registers `/nodes/{node}/toolkit` | Same mechanism PVE uses for its own children (`hardware`, `disks`). No native alternative. |
 | `/usr/share/perl5/PVE/API2/Qemu.pm` | pre-start hook and nine operation guards | **Known risk, kept on purpose.** PVE hookscripts cannot refuse migration, snapshot, clone and similar actions before they start. |
+| `/usr/share/perl5/PVE/VZDump/QemuServer.pm` | one backup guard at the start of `prepare()` | **Known risk, kept on purpose.** vzdump saves only the disks in the VM config, so a backup of a Virtual NVMe VM would silently miss that disk. A vzdump hook script can be replaced per job or by `--script`; the guard cannot. |
 
 `Storage/Scan.pm` and `APIServer/AnyEvent.pm` are no longer patched. On
 upgrade, `integration.py install` removes the old blocks from them. Both
@@ -193,8 +194,59 @@ Two-node cluster `pvetk-lab` (second nested node, 2026-12-15):
   disabled, because postrm never cleared the deb-systemd-helper state.
   Both postrm scripts now do this on purge.
 
-Not tested: Qemu.pm refusal path with a Virtual NVMe disk, browser UI
-rendering, quorum with one node down (no QDevice yet).
+Follow-up fixes for the single-node findings (offline tests in
+`tests/test_lab_lifecycle_fixes.py`, not yet repeated on the lab node):
+
+* Right after an install the deferred refresh held the APT/dpkg locks, so
+  `apt-get` without a lock timeout failed. The worker now checks Toolkit
+  jobs and tasks before it takes the locks, and reloads `pvedaemon`,
+  `pveproxy`, `pvestatd` and `pvescheduler` with `reload-or-try-restart`
+  like pve-manager does, instead of a full restart. SR-IOV package installs
+  wait up to 10 minutes for the lock (`DPkg::Lock::Timeout=600`).
+* Core postrm removes `/usr/share/pve-toolkit/__pycache__` and the empty
+  folder on remove and purge. Each worker deletes its own script copy in
+  `/run/pve-toolkit-deferred-refresh/` when it exits.
+* The package builder sets file modes (0644, or 0755 for executables), so
+  a checkout made with umask 002 builds the same packages.
+
+Lab run of these fixes on both cluster nodes (2026-12-15):
+
+* umask 002 checkout: `tools/private_build_check.py` passes and gives the
+  same archive hashes as a umask 022 checkout; DEB entries are 0644/0755.
+* `apt-get` without a lock timeout, started again and again right after
+  the install: at most one attempt hit the lock, during the 4-5 seconds the
+  worker reloads the services. `pvedaemon` and `pveproxy` were reloaded,
+  not restarted, and `/nodes/{node}/toolkit` answered afterwards.
+* Purge leaves no `/usr/share/pve-toolkit` and no new worker copy in
+  `/run`; the five patched PVE files match the dpkg md5sums again.
+* Qemu.pm guards with a hand-made Virtual NVMe VM: start, migrate (offline
+  and online), snapshot, rollback, delsnapshot, clone, move disk, template
+  and deleting the backing `unused0` are refused with a clear message. A
+  normal VM still starts and live-migrates both ways.
+* Upgrade from the `stage96bb3` Core after three of its installs (each one
+  added a byte to Scan.pm): Scan.pm and AnyEvent.pm are byte-identical to
+  the stock packages again and stay so after two reinstalls.
+* Service calls with a frozen (SIGSTOP) SR-IOV service: two Bridge.pm bugs
+  were found and fixed, with tests in `tests/test_native_api_routes.py`:
+  * The 35-second limit was longer than the 30 seconds pveproxy waits for
+    pvedaemon, so users got a bare HTTP 596. The limit is now 25 seconds
+    and the call ends with the 504 message.
+  * A signal to the pvedaemon worker (a daemon reload) ended the wait at
+    once with a false 504. The wait now goes on after EINTR.
+  POST calls were sent once and never repeated. Calls that wait for a free
+  pvedaemon worker can still get pveproxy's 596 after 30 seconds.
+
+* `vzdump` of the Virtual NVMe VM was **not** refused: it started the VM
+  without the pre-start hook, saved only `scsi0` and reported success.
+  Fixed by the backup guard in `PVE/VZDump/QemuServer.pm` (see the table
+  above), with tests in `tests/test_backup_guard.py`. Lab check on
+  qemu-server 9.2.24: the anchor is found once in `prepare()`; vzdump of
+  the Virtual NVMe VM is refused from the CLI, the API and a scheduled job
+  (job ends with errors), a normal VM still backs up, three reinstalls and
+  `apt install --reinstall qemu-server` give the same bytes, purge gives the
+  stock bytes, and doctor reports `backup_guard`.
+
+Not tested: browser UI rendering.
 
 ## Still open
 
@@ -203,3 +255,5 @@ rendering, quorum with one node down (no QDevice yet).
 * `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
   `Nodes.pm` yet.
 * `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.
+* The snapshot and clone refusal text mentions "Offline transfers", which
+  does not fit these actions.

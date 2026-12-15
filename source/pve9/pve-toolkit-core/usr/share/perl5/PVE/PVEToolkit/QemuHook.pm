@@ -18,6 +18,20 @@ sub before_start {
     return 1;
 }
 
+# Called by vzdump before it backs up a VM. vzdump saves only the disks
+# listed in the VM config, so the data of a Virtual NVMe disk would be
+# missing from the backup while the job still reports success. Refuse
+# the backup of such a VM with a clear message instead.
+sub guard_backup {
+    my ($vmid) = @_;
+    return 1 if !-f $VNVME_ACTIVATION;
+    require PVE::VirtualNVMe::Activation;
+    return 1 if !PVE::VirtualNVMe::Activation::vm_has_virtual_nvme($vmid);
+    die "Backup of VM $vmid is refused: it has custom Virtual NVMe disks, "
+        . "and vzdump cannot include their data. Backups of such VMs stay "
+        . "held until Virtual NVMe backup is qualified.\n";
+}
+
 sub guard_native {
     my ($action, $param) = @_;
     return 1 if !-f $VNVME_ACTIVATION;

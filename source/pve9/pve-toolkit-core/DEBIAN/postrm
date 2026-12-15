@@ -10,4 +10,11 @@ if [ "${1:-}" = purge ]; then
         /var/tmp/pve-toolkit-performance \
         /var/lib/pve-toolkit
 fi
+if [ "${1:-}" = remove ] || [ "${1:-}" = purge ]; then
+    # Python writes bytecode to /usr/share/pve-toolkit/__pycache__ whenever
+    # a Core script runs. dpkg does not know these files, so the folder used
+    # to stay behind after removal. Only Core ships Python files there.
+    rm -rf /usr/share/pve-toolkit/__pycache__
+    rmdir /usr/share/pve-toolkit 2>/dev/null || true
+fi
 exit 0

@@ -81,6 +81,10 @@ COMMANDS = {
         "grep", "-nE", "PVE-TOOLKIT VM pre-start hook|PVE-TOOLKIT native guard",
         "/usr/share/perl5/PVE/API2/Qemu.pm",
     ],
+    "pve-backup-integration.txt": [
+        "grep", "-nE", "PVE-TOOLKIT backup guard",
+        "/usr/share/perl5/PVE/VZDump/QemuServer.pm",
+    ],
     "lsblk.json.txt": ["lsblk", "-J", "-b", "-o", "NAME,KNAME,PATH,TYPE,SIZE,WWN,SERIAL,VENDOR,MODEL,FSTYPE,PKNAME,MOUNTPOINTS"],
     "pvs.json.txt": ["pvs", "--reportformat", "json", "-o", "pv_name,pv_uuid,vg_name,vg_uuid,pv_size,pv_free"],
     "vgs.json.txt": ["vgs", "--reportformat", "json", "-o", "vg_name,vg_uuid,pv_count,vg_missing_pv_count"],

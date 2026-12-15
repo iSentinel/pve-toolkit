@@ -11,10 +11,12 @@ import tempfile
 
 if __package__:
     from .package_contract import describe
-    from .private_build_check import EPOCH, build, run, validate_tree
+    from .private_build_check import (EPOCH, build, package_mode, run,
+                                      validate_tree)
 else:
     from package_contract import describe
-    from private_build_check import EPOCH, build, run, validate_tree
+    from private_build_check import (EPOCH, build, package_mode, run,
+                                     validate_tree)
 
 
 def payload_paths(package: Path) -> dict[str, Path]:
@@ -69,7 +71,8 @@ def member_name(member: tarfile.TarInfo) -> str:
 def compare_member(archive: tarfile.TarFile, member: tarfile.TarInfo,
                    path: Path) -> None:
     """Require expected type, mode, ownership, timestamp and exact file bytes."""
-    mode = 0o755 if path.is_dir() else path.stat().st_mode & 0o777
+    # The builder sets 0644/0755 itself, whatever the checkout umask was.
+    mode = package_mode(path)
     if (member.uid != 0 or member.gid != 0 or member.mode != mode
             or member.mtime != int(EPOCH)):
         raise ValueError('archive metadata mismatch')

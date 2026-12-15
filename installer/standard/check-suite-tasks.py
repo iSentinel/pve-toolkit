@@ -19,6 +19,9 @@ LOCKS = tuple(Path(path) for path in ('/var/lib/dpkg/lock-frontend', '/var/lib/d
                                       '/var/cache/apt/archives/lock', '/var/lib/apt/lists/lock'))
 ALLOWED = {'pvedaemon.service', 'pveproxy.service', 'pvestatd.service', 'pvescheduler.service',
            'pve-ha-lrm.service', 'pve-ha-crm.service', 'lvm2-monitor.service', 'pve-toolkit-sriovd.service'}
+# PVE daemons that load new code on reload (see service_action()).
+RELOAD_UNITS = {'pvedaemon.service', 'pveproxy.service', 'pvestatd.service',
+                'pvescheduler.service'}
 
 @contextmanager
 def transaction_locks(paths=None):
@@ -143,31 +146,55 @@ def suite_tasks_busy():
     return busy
 
 
+def toolkit_work_busy(rows):
+    """Return True while Toolkit jobs or tasks must not see a service restart.
+
+    These checks call pvesh and can take several seconds. They run before
+    the APT/dpkg locks are taken, so that apt-get started by the
+    administrator right after an install is not refused because of them.
+    """
+    units = {unit for _, services in rows for unit in services}
+    if 'pve-toolkit-sriovd.service' in units and sriov_jobs_busy():
+        record_status('blocked-sriov-job', recovery='Wait for the active SR-IOV job to finish')
+        return True
+    if {'pvedaemon.service', 'pveproxy.service', 'pvestatd.service'} & units:
+        try:
+            busy = suite_tasks_busy()
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            record_status('blocked-task-check', recovery=str(exc))
+            return True
+        if busy:
+            record_status('blocked-suite-task', upids=busy, recovery='Wait for native Suite tasks to finish; do not delete operation markers')
+            return True
+    return False
+
+
+def service_action(unit):
+    """Return the systemctl action used to make a unit load the new code.
+
+    The PVE API daemons re-execute themselves on reload, which is much
+    faster than a full restart and keeps the dpkg lock busy for a shorter
+    time. pve-manager uses the same action after its own updates. Other
+    units keep the plain restart and its handling of disabled units.
+    """
+    return 'reload-or-try-restart' if unit in RELOAD_UNITS else 'restart'
+
+
 def apply_requests(rows):
+    """Reload or restart the queued services; the caller holds the locks."""
     audit = subprocess.run(['dpkg', '--audit'], capture_output=True, text=True, timeout=60)
     if audit.returncode or audit.stdout.strip() or audit.stderr.strip():
         print('Deferred refresh blocked: dpkg requires recovery. Run dpkg --configure -a, then request the refresh again.', flush=True)
         record_status('blocked-dpkg', recovery='dpkg --configure -a; pve-toolkit-pve-refresh')
         return 1
     units = sorted({unit for _, services in rows for unit in services})
-    if 'pve-toolkit-sriovd.service' in units and sriov_jobs_busy():
-        record_status('blocked-sriov-job', recovery='Wait for the active SR-IOV job to finish')
-        return 1
-    if {'pvedaemon.service', 'pveproxy.service', 'pvestatd.service'} & set(units):
-        try:
-            busy = suite_tasks_busy()
-        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            record_status('blocked-task-check', recovery=str(exc))
-            return 1
-        if busy:
-            record_status('blocked-suite-task', upids=busy, recovery='Wait for native Suite tasks to finish; do not delete operation markers')
-            return 1
     print('APT/dpkg locks acquired; refreshing: ' + ', '.join(units), flush=True)
     completed = set()
     failed = []
     for unit in units:
         try:
-            result = subprocess.run(['deb-systemd-invoke', 'restart', unit], timeout=300, check=False)
+            command = ['deb-systemd-invoke', service_action(unit), unit]
+            result = subprocess.run(command, timeout=300, check=False)
             if result.returncode:
                 failed.append(unit)
             else:
@@ -193,7 +220,26 @@ def apply_requests(rows):
     print('Deferred refresh complete.', flush=True)
     return 0
 
+def remove_worker_copy(script=None):
+    """Delete the copy of this script that request() put in the queue folder.
+
+    Python has already read the file, so the running worker is not affected.
+    The installed script in /usr/share/pve-toolkit is never touched.
+    """
+    script = Path(__file__).resolve() if script is None else script
+    if script.parent == QUEUE and script.name.startswith('worker-'):
+        script.unlink(missing_ok=True)
+
+
 def worker():
+    """Run queued requests, then remove this worker's script copy from /run."""
+    try:
+        return worker_loop()
+    finally:
+        remove_worker_copy()
+
+
+def worker_loop():
     # Each independently started worker waits here. Concurrent requests coalesce;
     # a late request cannot be lost while a previous worker is exiting.
     with (QUEUE / 'worker.lock').open('a+') as handle:
@@ -206,6 +252,9 @@ def worker():
             rows = pending()
             if not rows:
                 return 0
+            if toolkit_work_busy(rows):
+                time.sleep(30)
+                continue
             with transaction_locks() as ready:
                 if ready:
                     rc = apply_requests(rows)
@@ -238,6 +287,7 @@ def request(units):
                              '--unit=' + unit, '--property=Type=exec',
                              '/usr/bin/python3', str(script), '--worker'], check=False)
     if result.returncode:
+        remove_worker_copy(script)
         print('PVE Toolkit: could not schedule deferred refresh; request retained: ' + str(path), flush=True)
     else:
         print('PVE Toolkit: service refresh queued after APT/dpkg; journalctl -u ' + unit, flush=True)

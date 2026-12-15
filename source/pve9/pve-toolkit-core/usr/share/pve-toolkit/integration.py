@@ -26,6 +26,8 @@ NODES = Path("/usr/share/perl5/PVE/API2/Nodes.pm")
 SCAN = Path("/usr/share/perl5/PVE/API2/Storage/Scan.pm")
 HTTP = Path("/usr/share/perl5/PVE/APIServer/AnyEvent.pm")
 QEMU = Path("/usr/share/perl5/PVE/API2/Qemu.pm")
+# vzdump reads the VM config here before it backs up a VM.
+VZDUMP = Path("/usr/share/perl5/PVE/VZDump/QemuServer.pm")
 PLATFORM = Path("/usr/share/pve-toolkit/platform.json")
 # dpkg keeps the checksums of every installed package file here.
 DPKG_INFO = Path("/var/lib/dpkg/info")
@@ -45,6 +47,7 @@ ANCHOR_LIMITS = {
     SCAN: 8 * 1024 * 1024,
     HTTP: 16 * 1024 * 1024,
     QEMU: 32 * 1024 * 1024,
+    VZDUMP: 8 * 1024 * 1024,
 }
 UI_BEGIN, UI_END = "<!-- PVE-TOOLKIT BEGIN -->", "<!-- PVE-TOOLKIT END -->"
 NODES_BEGIN = "# >>> PVE-TOOLKIT node API"
@@ -55,6 +58,8 @@ HTTP_BEGIN = "# >>> PVE-TOOLKIT request dispatcher"
 HTTP_END = "# <<< PVE-TOOLKIT request dispatcher"
 QEMU_BEGIN = "# >>> PVE-TOOLKIT VM pre-start hook"
 QEMU_END = "# <<< PVE-TOOLKIT VM pre-start hook"
+VZDUMP_BEGIN = "# >>> PVE-TOOLKIT backup guard"
+VZDUMP_END = "# <<< PVE-TOOLKIT backup guard"
 NATIVE_GUARDS = ("migrate_vm", "snapshot", "clone_vm", "rollback", "delsnapshot", "move_vm_disk", "remote_migrate_vm", "update_vm", "template")
 
 
@@ -137,10 +142,18 @@ def _install_native_guards(text):
 ADAPTERS = {
     "pve9": {"ui": "pvemanagerlib.js",
              "nodes": r"^package PVE::API2::Nodes::Nodeinfo;\n",
-             "qemu": r"^(?P<indent>[ \t]*)(?P<anchor>PVE::QemuServer::vm_start\([^\n]*\);)"},
+             "qemu": r"^(?P<indent>[ \t]*)(?P<anchor>PVE::QemuServer::vm_start\([^\n]*\);)",
+             # First line of prepare() that reads the VM config.
+             "vzdump": (r"^(?P<indent>[ \t]*)(?P<anchor>my \$conf = "
+                        r"\$self->\{vmlist\}->\{\$vmid\} = "
+                        r"PVE::QemuConfig->load_config\(\$vmid\);)")},
 }
 # A Perl "package" line; it ends the package that came before it.
 NEXT_PACKAGE = re.compile(r"^package [\w:]+;", re.M)
+# Start and end of prepare() in PVE/VZDump/QemuServer.pm. A Perl sub
+# written at the start of a line ends with "}" at the start of a line.
+PREPARE_START = re.compile(r"^sub prepare \{\n", re.M)
+SUB_END = re.compile(r"^\}", re.M)
 # A child API registration written at the start of its own line.
 NODES_REGISTRATION = re.compile(r"^__PACKAGE__->register_method\(", re.M)
 
@@ -357,7 +370,7 @@ def _patched_files() -> tuple:
 
     The order is the snapshot order used by rollback.
     """
-    return (UI, NODES, QEMU, SCAN, HTTP)
+    return (UI, NODES, QEMU, SCAN, HTTP, VZDUMP)
 
 
 def _dpkg_md5(path: Path, owner: str) -> str | None:
@@ -444,6 +457,60 @@ def install_qemu(path: Path) -> None:
     if not match:
         raise RuntimeError("PVE Qemu.pm vm_start adapter anchor not found")
     write_atomic(path, _install_native_guards(text[:match.start()] + _qemu_block(match.group("indent")) + text[match.start():]))
+
+
+def _vzdump_block(indent: str) -> str:
+    """Return the call that refuses backups of VMs with Virtual NVMe disks.
+
+    vzdump only saves the disks listed in the VM config. The data of a
+    Virtual NVMe disk would be missing from the backup while the job
+    still reports success, so such a backup is refused instead.
+    """
+    line = ("eval { require PVE::PVEToolkit::QemuHook; "
+            "PVE::PVEToolkit::QemuHook::guard_backup($vmid); 1; } "
+            "or die $@;")
+    return f"{indent}{VZDUMP_BEGIN}\n{indent}{line}\n{indent}{VZDUMP_END}\n"
+
+
+def _vzdump_anchor(text: str):
+    """Return the config-read line inside prepare() of QemuServer.pm.
+
+    Only the body of "sub prepare" is searched: it starts at its
+    "sub prepare {" line and ends at the first "}" at the start of a
+    line. The anchor must appear exactly once there. In any other layout
+    None is returned, so nothing is written and doctor reports a problem.
+    """
+    starts = list(PREPARE_START.finditer(text))
+    if len(starts) != 1:
+        return None
+    end = SUB_END.search(text, starts[0].end())
+    if not end:
+        return None
+    pattern = re.compile(_adapter()["vzdump"], re.M)
+    found = list(pattern.finditer(text, starts[0].end(), end.start()))
+    return found[0] if len(found) == 1 else None
+
+
+def install_vzdump(path: Path) -> None:
+    """Install the backup guard at the start of vzdump's VM preparation."""
+    text = strip_block(_read_anchor(path), VZDUMP_BEGIN, VZDUMP_END)
+    match = _vzdump_anchor(text)
+    if not match:
+        raise RuntimeError("PVE VZDump/QemuServer.pm prepare() anchor not "
+                           "found once; the file was left unchanged")
+    block = _vzdump_block(match.group("indent"))
+    write_atomic(path, text[:match.start()] + block + text[match.start():])
+
+
+def vzdump_guard_valid(text: str) -> bool:
+    """Return True when one backup guard sits right before the anchor."""
+    if text.count(VZDUMP_BEGIN) != 1:
+        return False
+    match = _vzdump_anchor(text)
+    if not match:
+        return False
+    block = _vzdump_block(match.group("indent"))
+    return text[match.start() - len(block):match.start()] == block
 
 
 def remove(path: Path, begin: str, end: str) -> None:
@@ -579,7 +646,9 @@ def verify_installed() -> None:
             raise RuntimeError("native operation guard drift: " + action)
     if not pre_start_valid(qemu):
         raise RuntimeError("VM pre-start hook placement drift")
-    for path in (NODES, QEMU):
+    if not vzdump_guard_valid(_read_anchor(VZDUMP)):
+        raise RuntimeError("backup guard placement drift: " + str(VZDUMP))
+    for path in (NODES, QEMU, VZDUMP):
         _perl_check(path)
     _perl_check(Path("/usr/share/perl5/PVE/API2/PVEToolkit.pm"))
     _perl_check(Path("/usr/share/perl5/PVE/PVEToolkit/QemuHook.pm"))
@@ -624,6 +693,7 @@ def install_all() -> None:
         install_ui(UI)
         install_nodes(NODES)
         install_qemu(QEMU)
+        install_vzdump(VZDUMP)
         remove_legacy_hooks()
         verify_installed()
     except Exception:
@@ -646,6 +716,7 @@ def remove_all() -> None:
         remove_legacy_hooks()
         remove(QEMU, QEMU_BEGIN, QEMU_END)
         write_atomic(QEMU, _strip_native_guards(_read_anchor(QEMU)))
+        remove(VZDUMP, VZDUMP_BEGIN, VZDUMP_END)
     except Exception:
         _restore(snapshot)
         raise

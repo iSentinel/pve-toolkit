@@ -334,6 +334,18 @@ def api_integration_report() -> dict[str, Any]:
 QEMU_INTEGRATION_PATH = Path("/usr/share/perl5/PVE/API2/Qemu.pm")
 
 
+def _backup_guard_valid(integration) -> bool:
+    """Return True when vzdump refuses backups of Virtual NVMe VMs.
+
+    The guard is one marked block in PVE/VZDump/QemuServer.pm.
+    """
+    try:
+        text = integration.VZDUMP.read_text()
+    except OSError:
+        return False
+    return integration.vzdump_guard_valid(text)
+
+
 def qemu_integration_report() -> dict[str, Any]:
     """Check every pre-start/native marker and its native method placement."""
     import integration
@@ -343,8 +355,10 @@ def qemu_integration_report() -> dict[str, Any]:
         return {"ok": False, "error": str(exc), "guards": {}}
     guards = {action: integration.native_guard_valid(text, action) for action in integration.NATIVE_GUARDS}
     pre_start = integration.pre_start_valid(text)
-    ok = pre_start and all(guards.values())
-    return {"ok": ok, "pre_start": bool(pre_start), "guards": guards,
+    backup = _backup_guard_valid(integration)
+    ok = pre_start and backup and all(guards.values())
+    return {"ok": ok, "pre_start": bool(pre_start), "backup_guard": backup,
+            "guards": guards,
             "error": "" if ok else "VM pre-start/native operation integration markers are missing or misplaced"}
 
 

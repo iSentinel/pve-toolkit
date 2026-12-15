@@ -22,6 +22,7 @@ OWNERS = {
     '/usr/share/perl5/PVE/API2/Storage/Scan.pm': 'libpve-storage-perl',
     '/usr/share/perl5/PVE/APIServer/AnyEvent.pm': 'libpve-http-server-perl',
     '/usr/share/perl5/PVE/API2/Qemu.pm': 'qemu-server',
+    '/usr/share/perl5/PVE/VZDump/QemuServer.pm': 'qemu-server',
 }
 
 

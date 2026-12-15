@@ -14,8 +14,8 @@ from .boot_config import (
     inspect_boot_config,
 )
 from .constants import (
-    IOMMU_PARAMS, MODULES_FILE, RECOMMENDED_PACKAGES, REQUIRED_MODULES,
-    REQUIRED_PACKAGES,
+    APT_INSTALL_COMMAND, APT_INSTALL_TIMEOUT, IOMMU_PARAMS, MODULES_FILE,
+    RECOMMENDED_PACKAGES, REQUIRED_MODULES, REQUIRED_PACKAGES,
 )
 from .firmware_status import firmware_tool_info, query_firmware_status
 from .models import PreflightReport
@@ -108,7 +108,7 @@ def install_missing_packages(packages: list[str]) -> None:
         raise ValueError(f"Unsupported packages requested: {', '.join(invalid)}")
     if packages:
         guard_write()
-        run(["apt-get", "install", "-y", *packages])
+        run([*APT_INSTALL_COMMAND, *packages], timeout=APT_INSTALL_TIMEOUT)
 
 
 def _firmware_report() -> tuple[list[dict], str | None]:
