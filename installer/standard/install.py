@@ -69,8 +69,13 @@ def _host_storage_preflight() -> None:
 
 
 def _recovery_commands(paths: list[str]) -> list[list[str]]:
-    """Return the verified local-DEB recovery sequence for interrupted dpkg."""
-    return [['dpkg', '--unpack', *paths], ['dpkg', '--configure', '-a']]
+    """Return the verified local-DEB recovery sequence for interrupted dpkg.
+
+    Only the Suite packages are configured, never other packages that
+    happen to wait for configuration (``dpkg --configure -a`` would).
+    """
+    packages = [Path(path).name.split('_', 1)[0] for path in paths]
+    return [['dpkg', '--unpack', *paths], ['dpkg', '--configure', *packages]]
 
 
 def _recover_interrupted_suite(paths: list[str]) -> None:
@@ -149,17 +154,23 @@ def _candidate_package_versions(manifest: dict, selected: list[str] | None = Non
 
 
 def _dpkg_inventory() -> dict[str, tuple[str, str]]:
-    """Return machine-readable dpkg status/version for every known package."""
+    """Return dpkg status and version for every package instance.
+
+    Keys keep the architecture as dpkg prints it (``libfoo:i386``), so two
+    instances of a multiarch package never hide each other. A failed query
+    or a malformed or repeated row stops the installer: an incomplete
+    inventory must not decide whether recovery is safe.
+    """
     command = ["dpkg-query", "-W", "-f=${binary:Package}\t${Status}\t${Version}\n"]
     result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=20)
-    if result.returncode not in {0, 1}:
+    if result.returncode:
         raise RuntimeError("dpkg-query inventory failed: " + result.stderr.strip())
     rows: dict[str, tuple[str, str]] = {}
     for line in result.stdout.splitlines():
-        package, sep, remainder = line.partition("\t")
-        status, sep2, version = remainder.partition("\t")
-        if sep and sep2 and package:
-            rows[package.split(":", 1)[0]] = (status, version)
+        fields = line.split("\t")
+        if len(fields) != 3 or not fields[0] or not fields[1] or fields[0] in rows:
+            raise RuntimeError("dpkg-query inventory has a malformed or repeated row: " + line)
+        rows[fields[0]] = (fields[1], fields[2])
     return rows
 
 
@@ -181,9 +192,11 @@ def _audit_packages(text: str, known: set[str]) -> set[str]:
     packages = set()
     for line in text.splitlines():
         token = line.strip().split(None, 1)[0] if line.strip() else ""
-        base = token.split(":", 1)[0]
-        if base in known:
-            packages.add(base)
+        # Keep "libfoo:i386" as it is; fall back to the plain name.
+        for name in (token, token.split(":", 1)[0]):
+            if name in known:
+                packages.add(name)
+                break
     return packages
 
 
@@ -240,13 +253,6 @@ def check_dpkg_state(manifest: dict, selected: list[str] | None = None) -> None:
         raise RuntimeError('dpkg --audit failed: ' + audit.stderr.strip())
     if not broken and not unfinished and not audit.stdout.strip():
         return False
-    # Known recovery: 2.6.4-1 was left half-configured by stale bytecode.
-    recoverable=(len(broken)==1 and broken[0][0]=='virtual-nvme' and
-                 broken[0][1]=='install ok half-configured' and broken[0][2]=='2.6.4-1' and
-                 (not audit.stdout.strip() or 'pve-toolkit-vnvme' in audit.stdout))
-    if recoverable and _recoverable_suite_state(manifest, selected, broken, unfinished, audit.stdout, inventory):
-        print('Recovering half-configured Virtual NVMe 2.6.4-1 with corrected 2.6.4-2 package.',flush=True)
-        return True
     if _recoverable_suite_state(manifest, selected, broken, unfinished,
                                 audit.stdout, inventory):
         details = '; '.join(label + ' ' + status + ' ' + version
