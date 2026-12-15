@@ -576,3 +576,16 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Ran 1,371 Python tests across all 156 modules, including 351 tests from the 42 deferred modules. All 117 JavaScript tests passed. No skips.
 - [x] Verified six reproducible private builds, 288 files and zero path collisions. No packages installed or retained.
 - [ ] Operational producer, independently retained pins, native qualification, licensing and publication remain open. Do not repeat blocked dispatch.
+
+## Privacy and release readiness (PRV), 2026-12-15
+
+Based on the external privacy audit of `d746763`. These steps do not touch the VM qualification environment.
+
+- [x] PRV-1: commit metadata rule in ENGINEERING_RULES.md, `CLAUDE.md` pointer, commit-msg hook `tools/git-hooks/commit-msg` and approved identities in `tools/privacy_policy.json`.
+- [x] PRV-2: `tools/privacy_audit.py` with tests (`tests/test_privacy_audit.py`), pinned gitleaks 8.30.1 and `.gitleaks.toml`. Checks commit metadata, all files of HEAD, all file versions in the selected history (including later removed ones and link targets) and pull request text in CI; private file names are reported as neutral ids. Full history of all refs: PASS with gitleaks 0 findings; 59 commits before the baseline `d746763` use legacy identities (warning only; blocked on newer commits). See docs/PRIVACY_AUDIT.md.
+- [x] PRV-3: owner approved removing session links (2026-12-15). They existed only on the PR 1 branch; its commit messages were rewritten (new head `009cd86`, trees unchanged) and the policy exceptions removed. Old commits may stay reachable on GitHub by SHA until GitHub removes them.
+- [ ] PRV-4: deferred until publication (private repository, packages not distributed). Recommended license if all code is project-authored: AGPL-3.0-or-later, matching Proxmox VE; component origin must be confirmed first. The release check keeps failing without package `copyright` files.
+- [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.
+- [ ] PRV-6: package scan works (`scan --build-debs`); all six packages currently FAIL only because `copyright` files are missing (blocked by PRV-4).
+- [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml`. Not yet run on GitHub; a release receipt needs PRV-3, PRV-4 and PRV-6.
+- [ ] Publication remains HOLD.
