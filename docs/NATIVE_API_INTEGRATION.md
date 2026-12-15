@@ -208,8 +208,34 @@ Follow-up fixes for the single-node findings (offline tests in
 * The package builder sets file modes (0644, or 0755 for executables), so
   a checkout made with umask 002 builds the same packages.
 
-Not tested: Qemu.pm refusal path with a Virtual NVMe disk, browser UI
-rendering, quorum with one node down (no QDevice yet).
+Lab run of these fixes on both cluster nodes (2026-12-15):
+
+* umask 002 checkout: `tools/private_build_check.py` passes and gives the
+  same archive hashes as a umask 022 checkout; DEB entries are 0644/0755.
+* `apt-get` without a lock timeout, started again and again right after
+  the install: at most one attempt hit the lock, during the 4-5 seconds the
+  worker reloads the services. `pvedaemon` and `pveproxy` were reloaded,
+  not restarted, and `/nodes/{node}/toolkit` answered afterwards.
+* Purge leaves no `/usr/share/pve-toolkit` and no new worker copy in
+  `/run`; the five patched PVE files match the dpkg md5sums again.
+* Qemu.pm guards with a hand-made Virtual NVMe VM: start, migrate (offline
+  and online), snapshot, rollback, delsnapshot, clone, move disk, template
+  and deleting the backing `unused0` are refused with a clear message. A
+  normal VM still starts and live-migrates both ways.
+* Upgrade from the `stage96bb3` Core after three of its installs (each one
+  added a byte to Scan.pm): Scan.pm and AnyEvent.pm are byte-identical to
+  the stock packages again and stay so after two reinstalls.
+* Service calls with a frozen (SIGSTOP) SR-IOV service: two Bridge.pm bugs
+  were found and fixed, with tests in `tests/test_native_api_routes.py`:
+  * The 35-second limit was longer than the 30 seconds pveproxy waits for
+    pvedaemon, so users got a bare HTTP 596. The limit is now 25 seconds
+    and the call ends with the 504 message.
+  * A signal to the pvedaemon worker (a daemon reload) ended the wait at
+    once with a false 504. The wait now goes on after EINTR.
+  POST calls were sent once and never repeated. Calls that wait for a free
+  pvedaemon worker can still get pveproxy's 596 after 30 seconds.
+
+Not tested: browser UI rendering.
 
 ## Still open
 
