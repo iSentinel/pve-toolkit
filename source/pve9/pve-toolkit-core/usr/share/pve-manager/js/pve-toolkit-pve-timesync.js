@@ -537,7 +537,7 @@
     }
     function factory(node) {
         var panel, state = {generation: 0, busy: false, sampled: null, allowed: false, supported: false, loaded: false, dirty: false, note: ''};
-        var sources = Ext.create('Ext.form.field.TextArea', {fieldLabel: tr('Managed NTP sources'), labelWidth: 170, anchor: '100%', height: 100, emptyText: '10.10.10.1\ntime.example.net'});
+        var sources = Ext.create('Ext.form.field.TextArea', {fieldLabel: tr('Managed NTP sources'), labelWidth: 170, anchor: '100%', height: 100, emptyText: '192.0.2.10\ntime.example.net'});
         var prefer = Ext.create('Ext.form.field.ComboBox', {fieldLabel: tr('Prefer first source'), labelWidth: 170, editable: false, forceSelection: true, queryMode: 'local', store: [['yes', tr('Yes')], ['no', tr('No')]], emptyText: tr('Choose explicitly')});
         var note = Ext.create('Ext.Component', {padding: 8, ariaRole: 'status', ariaAttributes: {'aria-live': 'polite', 'aria-atomic': 'true'}});
         var status = Ext.create('Ext.panel.Panel', {border: false, bodyPadding: 8, html: ''});
