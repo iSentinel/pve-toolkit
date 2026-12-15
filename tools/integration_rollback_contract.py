@@ -16,6 +16,8 @@ ANCHORS = {
     # so that an upgrade can remove the old blocks and still roll back.
     '/usr/share/perl5/PVE/API2/Storage/Scan.pm': (8 << 20, '3.bak'),
     '/usr/share/perl5/PVE/APIServer/AnyEvent.pm': (16 << 20, '4.bak'),
+    # Backup guard for VMs with Virtual NVMe disks.
+    '/usr/share/perl5/PVE/VZDump/QemuServer.pm': (8 << 20, '5.bak'),
 }
 ROW_FIELDS = {'path', 'copy', 'original_sha256', 'candidate_sha256'}
 OBS_FIELDS = {'data', 'dev', 'ino', 'directory_dev', 'directory_ino',

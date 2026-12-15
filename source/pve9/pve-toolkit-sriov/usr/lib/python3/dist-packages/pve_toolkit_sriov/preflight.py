@@ -18,6 +18,8 @@ from loguru import logger
 
 from .boot_config import apply_recommended_iommu, inspect_boot_config
 from .constants import (
+    APT_INSTALL_COMMAND,
+    APT_INSTALL_TIMEOUT,
     GRUB_CONFIG_FILE,
     IOMMU_PARAMS,
     MODULES_FILE,
@@ -59,12 +61,12 @@ def check_packages() -> None:
 
     logger.warning("Missing packages: {}", ", ".join(missing))
     if confirm(f"Install {len(missing)} missing package(s) now?"):
-        run(["apt-get", "install", "-y"] + missing)
+        run(APT_INSTALL_COMMAND + missing, timeout=APT_INSTALL_TIMEOUT)
         logger.success("Packages installed.")
     else:
         raise PreflightError(
             "Required packages are missing. Install manually:\n"
-            f"  apt-get install -y {' '.join(missing)}"
+            f"  {' '.join(APT_INSTALL_COMMAND + missing)}"
         )
 
 
