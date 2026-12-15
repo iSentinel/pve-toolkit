@@ -150,6 +150,10 @@ ADAPTERS = {
 }
 # A Perl "package" line; it ends the package that came before it.
 NEXT_PACKAGE = re.compile(r"^package [\w:]+;", re.M)
+# Start and end of prepare() in PVE/VZDump/QemuServer.pm. A Perl sub
+# written at the start of a line ends with "}" at the start of a line.
+PREPARE_START = re.compile(r"^sub prepare \{\n", re.M)
+SUB_END = re.compile(r"^\}", re.M)
 # A child API registration written at the start of its own line.
 NODES_REGISTRATION = re.compile(r"^__PACKAGE__->register_method\(", re.M)
 
@@ -468,23 +472,41 @@ def _vzdump_block(indent: str) -> str:
     return f"{indent}{VZDUMP_BEGIN}\n{indent}{line}\n{indent}{VZDUMP_END}\n"
 
 
+def _vzdump_anchor(text: str):
+    """Return the config-read line inside prepare() of QemuServer.pm.
+
+    Only the body of "sub prepare" is searched: it starts at its
+    "sub prepare {" line and ends at the first "}" at the start of a
+    line. The anchor must appear exactly once there. In any other layout
+    None is returned, so nothing is written and doctor reports a problem.
+    """
+    starts = list(PREPARE_START.finditer(text))
+    if len(starts) != 1:
+        return None
+    end = SUB_END.search(text, starts[0].end())
+    if not end:
+        return None
+    pattern = re.compile(_adapter()["vzdump"], re.M)
+    found = list(pattern.finditer(text, starts[0].end(), end.start()))
+    return found[0] if len(found) == 1 else None
+
+
 def install_vzdump(path: Path) -> None:
     """Install the backup guard at the start of vzdump's VM preparation."""
     text = strip_block(_read_anchor(path), VZDUMP_BEGIN, VZDUMP_END)
-    pattern = _adapter()["vzdump"]
-    if len(re.findall(pattern, text, re.M)) != 1:
-        raise RuntimeError(
-            "PVE VZDump/QemuServer.pm prepare() anchor not found once")
-    text, match = _normalize_anchor_indent(text, pattern, "QemuServer.pm")
+    match = _vzdump_anchor(text)
+    if not match:
+        raise RuntimeError("PVE VZDump/QemuServer.pm prepare() anchor not "
+                           "found once; the file was left unchanged")
     block = _vzdump_block(match.group("indent"))
     write_atomic(path, text[:match.start()] + block + text[match.start():])
 
 
 def vzdump_guard_valid(text: str) -> bool:
-    """Return True when exactly one backup guard sits right before the anchor."""
+    """Return True when one backup guard sits right before the anchor."""
     if text.count(VZDUMP_BEGIN) != 1:
         return False
-    match = re.search(_adapter()["vzdump"], text, re.M)
+    match = _vzdump_anchor(text)
     if not match:
         return False
     block = _vzdump_block(match.group("indent"))

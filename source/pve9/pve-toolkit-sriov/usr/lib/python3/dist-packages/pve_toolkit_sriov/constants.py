@@ -14,9 +14,14 @@ REQUIRED_PACKAGES: list[str] = [
 # wait up to 10 minutes while another package operation still holds the
 # dpkg lock (for example the background service refresh that runs right
 # after a Toolkit install), instead of failing at once.
+APT_LOCK_TIMEOUT: int = 600
 APT_INSTALL_COMMAND: list[str] = [
-    "apt-get", "-o", "DPkg::Lock::Timeout=600", "install", "-y",
+    "apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}",
+    "install", "-y",
 ]
+# Whole time allowed for one install command: the lock wait above plus
+# up to 10 minutes for the download and the install itself.
+APT_INSTALL_TIMEOUT: int = APT_LOCK_TIMEOUT + 600
 
 # Useful diagnostics that are not required for base SR-IOV configuration.
 RECOMMENDED_PACKAGES: list[str] = [

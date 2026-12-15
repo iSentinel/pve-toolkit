@@ -82,6 +82,25 @@ class Placement(BackupGuardFixture):
             INTEGRATION.install_vzdump(self.path)
         self.assertEqual(self.path.read_text(), 'package Other;\n1;\n')
 
+    def test_config_read_outside_prepare_is_refused(self):
+        """A matching line in another sub must not get the guard.
+
+        After a PVE update prepare() might no longer read the config with
+        that line. The guard would then never run, so nothing is written
+        and the check reports the guard as missing.
+        """
+        line = '    my $conf = $self->{vmlist}->{$vmid} = '
+        moved = STOCK_VZDUMP.replace(line, '    # moved\n    my $x = ')
+        moved += ('sub other {\n' + line
+                  + 'PVE::QemuConfig->load_config($vmid);\n}\n')
+        self.path.write_text(moved)
+        with self.assertRaises(RuntimeError):
+            INTEGRATION.install_vzdump(self.path)
+        self.assertEqual(self.path.read_text(), moved)
+        block = INTEGRATION._vzdump_block('    ')
+        guarded = moved.replace('sub other {\n', 'sub other {\n' + block)
+        self.assertFalse(INTEGRATION.vzdump_guard_valid(guarded))
+
     def test_moved_guard_is_reported(self):
         text = self.install()
         end = INTEGRATION.VZDUMP_END + '\n'

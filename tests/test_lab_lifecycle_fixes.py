@@ -13,13 +13,17 @@ import importlib
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
 from test_core_integration_admission import CORE, load
 from test_module_socket_bridge import MODULES  # noqa: F401  (sets sys.path)
-from tools.private_build_check import build, package_mode, validate_tree
+from tools.private_build_check import (build, package_mode, run,
+                                       validate_tree)
+from tools.private_payload_audit import compare_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 STORAGE = ROOT / 'source/pve9/pve-toolkit-storage'
@@ -199,10 +203,37 @@ class BuilderModeTests(unittest.TestCase):
                 tempfile.TemporaryDirectory() as c:
             package = self.copy_with_group_write(Path(c))
             self.assertEqual(build(STORAGE, Path(a)), build(package, Path(b)))
+            tar = run(['/usr/bin/dpkg-deb', '--fsys-tarfile',
+                       str(Path(b) / 'private.deb')])
+            self.assertGreater(compare_archive(package, tar), 0)
 
 
 class AptLockTimeoutTests(unittest.TestCase):
     """SR-IOV package installs wait for the dpkg lock instead of failing."""
+
+    def test_install_timeout_covers_the_lock_wait(self):
+        """The whole command may run longer than the lock wait."""
+        # preflight imports the terminal UI (rich), which is not needed
+        # here, so a small stand-in module is used instead.
+        stand_in = types.ModuleType('pve_toolkit_sriov.ui')
+        stand_in.confirm = None
+        with patch.dict(sys.modules, {'pve_toolkit_sriov.ui': stand_in}):
+            preflight = importlib.import_module('pve_toolkit_sriov.preflight')
+        core = importlib.import_module('pve_toolkit_sriov.preflight_core')
+        system = importlib.import_module('pve_toolkit_sriov.system')
+        done = subprocess.CompletedProcess([], 0, '', '')
+        with patch.object(system.subprocess, 'run',
+                          return_value=done) as call, \
+                patch.object(preflight, '_find_missing_packages',
+                             return_value=['mstflint']), \
+                patch.object(preflight, 'confirm', return_value=True), \
+                patch.object(core, 'guard_write'):
+            preflight.check_packages()
+            core.install_missing_packages.__wrapped__(['mstflint'])
+        timeouts = [item.kwargs['timeout'] for item in call.call_args_list]
+        self.assertEqual(len(timeouts), 2)
+        for timeout in timeouts:
+            self.assertGreaterEqual(timeout, 600 + 300)
 
     def test_install_command_waits_for_the_lock(self):
         """The shared install command sets a dpkg lock timeout."""
