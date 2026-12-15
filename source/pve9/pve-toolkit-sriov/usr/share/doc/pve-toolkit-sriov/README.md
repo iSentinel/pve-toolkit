@@ -23,15 +23,24 @@ An existing folder is never changed: the install stops with a message when
 it is a link or a file, belongs to another user, or can be written by group
 or others.
 
-If the folder is deleted later, the SR-IOV services do not create it again,
-and `pve-toolkit-sriov-restore` fails with "Job parent directory
-unavailable". Check why it was deleted, then create it again and start the
-restore once:
+If the folder goes missing on a node where SR-IOV was used before, this is
+not the same as a first install: retained jobs, backups and recovery
+markers are lost, and the outcome of earlier changes is unknown. The SR-IOV
+services do not create the folder again, and `pve-toolkit-sriov-restore`
+refuses to run with "Job parent directory unavailable". This refusal is on
+purpose. Do not create the folder and restart the restore right away.
+
+First look at the node without changing anything:
 
 ```sh
-install -d -m 0700 -o root -g root /var/lib/pve-toolkit-sriov
-systemctl reset-failed pve-toolkit-sriov-restore
-systemctl restart pve-toolkit-sriov-restore
+journalctl -b -u pve-toolkit-sriov-restore
+pve-toolkit-sriovctl status
+pve-toolkit-sriovctl preflight
 ```
 
-`apt-get install --reinstall pve-toolkit-sriov` creates it as well.
+Find out why the folder was deleted and bring back its contents from a
+backup when there is one. Compare the VF state that `status` shows with the
+expected configuration. Only after this review create the folder again
+(`install -d -m 0700 -o root -g root /var/lib/pve-toolkit-sriov`, or
+`apt-get install --reinstall pve-toolkit-sriov`) and decide whether a
+restore should run at all.
