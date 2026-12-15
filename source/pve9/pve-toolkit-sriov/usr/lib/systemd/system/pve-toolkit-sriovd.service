@@ -9,10 +9,6 @@ EnvironmentFile=-/etc/default/pve-toolkit-sriov
 # Root-only Unix socket used by the native PVE API (pvedaemon).
 RuntimeDirectory=pve-toolkit-sriovd
 RuntimeDirectoryMode=0700
-# State folder with jobs, backups and markers. systemd creates it when it
-# is missing, so the service also works on a node where it was never made.
-StateDirectory=pve-toolkit-sriov
-StateDirectoryMode=0700
 ExecStart=/usr/bin/pve-toolkit-sriovd --socket /run/pve-toolkit-sriovd/api.sock
 Restart=on-failure
 RestartSec=2

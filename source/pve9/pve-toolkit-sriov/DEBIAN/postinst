@@ -20,7 +20,24 @@ fi
 
 # Jobs, backups and recovery markers live here. The code never creates
 # this folder itself, so a node without it refused every restore.
-install -d -m 0700 -o root -g root /var/lib/pve-toolkit-sriov
+# A missing folder is created. An existing folder is kept unchanged, with
+# everything in it, but only when it is a real folder owned by root that
+# no other user can write to. Anything else stops the install, so that
+# foreign or unsafe state is never taken over without a person checking it.
+SRIOV_STATE=/var/lib/pve-toolkit-sriov
+if [ -L "$SRIOV_STATE" ] || { [ -e "$SRIOV_STATE" ] && [ ! -d "$SRIOV_STATE" ]; }; then
+    echo "pve-toolkit-sriov: $SRIOV_STATE is not a plain folder; check it before installing" >&2
+    exit 1
+elif [ -d "$SRIOV_STATE" ]; then
+    sriov_owner=$(stat -c %u "$SRIOV_STATE")
+    sriov_mode=$(stat -c %a "$SRIOV_STATE")
+    if [ "$sriov_owner" != 0 ] || [ $((0$sriov_mode & 022)) -ne 0 ]; then
+        echo "pve-toolkit-sriov: $SRIOV_STATE must be owned by root and not writable by others; check it before installing" >&2
+        exit 1
+    fi
+else
+    install -d -m 0700 -o root -g root "$SRIOV_STATE"
+fi
 echo 'pve-toolkit-sriov: validating Proxmox integration'
 /usr/lib/pve-toolkit-sriov/pve-integration/install.sh
 echo 'pve-toolkit-sriov: reloading systemd configuration'
