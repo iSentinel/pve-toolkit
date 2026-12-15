@@ -6,3 +6,4 @@ See ROADMAP.md, RESUME.md and docs/PVE93_NATIVE_REVIEW.md for current scope and 
 
 Integration with the PVE UI and API: docs/NATIVE_API_INTEGRATION.md.
 Developer tools, including the UI bundle builder: tools/README.md.
+Privacy checks for commits, files and packages: docs/PRIVACY_AUDIT.md.
