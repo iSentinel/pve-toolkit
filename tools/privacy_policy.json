@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "description": "Privacy rules for tools/privacy_audit.py. Patterns are Python byte regular expressions. Never put real secrets, session links or personal data into this file.",
+  "rules": [
+    {
+      "id": "session-url",
+      "severity": "block",
+      "targets": ["message", "content", "name"],
+      "pattern": "https?://(?:www\\.)?(?:claude\\.ai/(?:code|chat|project)/|chatgpt\\.com/(?:c|g|share)/)[^\\s)>\\]\"']+",
+      "description": "Link to a private AI chat or development session"
+    },
+    {
+      "id": "session-trailer",
+      "severity": "block",
+      "targets": ["message"],
+      "pattern": "(?im)^Claude-Session:",
+      "description": "Commit trailer that records a private AI session"
+    },
+    {
+      "id": "private-key",
+      "severity": "block",
+      "targets": ["message", "content"],
+      "pattern": "-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----",
+      "description": "Private key block"
+    },
+    {
+      "id": "github-token",
+      "severity": "block",
+      "targets": ["message", "content"],
+      "pattern": "\\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})",
+      "description": "GitHub access token"
+    },
+    {
+      "id": "aws-access-key",
+      "severity": "block",
+      "targets": ["message", "content"],
+      "pattern": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b",
+      "description": "AWS access key id"
+    },
+    {
+      "id": "slack-token",
+      "severity": "block",
+      "targets": ["message", "content"],
+      "pattern": "\\bxox[abposr]-[A-Za-z0-9-]{10,}",
+      "description": "Slack token"
+    },
+    {
+      "id": "home-path",
+      "severity": "block",
+      "targets": ["message", "content", "name"],
+      "pattern": "(?:/home/(?!user/|runner/)[a-z_][a-z0-9_-]*/|/Users/[A-Za-z0-9._-]+/|\\b[A-Za-z]:\\\\Users\\\\[A-Za-z0-9._-]+)",
+      "description": "Personal home directory that reveals a user name"
+    }
+  ],
+  "allowed_email_domains": [
+    "invalid",
+    "example",
+    "example.com",
+    "example.net",
+    "example.org",
+    "localhost",
+    "proxmox.com",
+    "anthropic.com",
+    "github.com"
+  ],
+  "identities": {
+    "approved": [
+      "^[a-z0-9._-]+@pve-toolkit\\.invalid$",
+      "^noreply@anthropic\\.com$",
+      "^noreply@github\\.com$",
+      "^[0-9]+\\+[A-Za-z0-9-]+@users\\.noreply\\.github\\.com$"
+    ],
+    "legacy": [
+      "dev@localhost",
+      "development@local.invalid",
+      "development@localhost",
+      "noreply@localhost",
+      "pve-toolkit@local.invalid",
+      "pve-toolkit@localhost",
+      "qa@local.invalid",
+      "qa@localhost"
+    ]
+  },
+  "exceptions": [
+    {
+      "rule": "session-url",
+      "where": "commit:09ced62b84420abd5930b4897a0f9aafd1cfd187",
+      "reason": "Known historical commit (audit PRIV-01). Decision PRV-3 is open; rewriting history needs separate owner approval.",
+      "owner": "iSentinel",
+      "review_by": "2027-03-31"
+    },
+    {
+      "rule": "session-trailer",
+      "where": "commit:09ced62b84420abd5930b4897a0f9aafd1cfd187",
+      "reason": "Known historical commit (audit PRIV-01). Decision PRV-3 is open; rewriting history needs separate owner approval.",
+      "owner": "iSentinel",
+      "review_by": "2027-03-31"
+    },
+    {
+      "rule": "session-url",
+      "where": "commit:5380cd1bd74c1668a0eacc174131bc61c520b28a",
+      "reason": "Known historical commit (audit PRIV-01). Decision PRV-3 is open; rewriting history needs separate owner approval.",
+      "owner": "iSentinel",
+      "review_by": "2027-03-31"
+    },
+    {
+      "rule": "session-trailer",
+      "where": "commit:5380cd1bd74c1668a0eacc174131bc61c520b28a",
+      "reason": "Known historical commit (audit PRIV-01). Decision PRV-3 is open; rewriting history needs separate owner approval.",
+      "owner": "iSentinel",
+      "review_by": "2027-03-31"
+    }
+  ],
+  "gitleaks": {
+    "version": "8.30.1",
+    "linux_x64_sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  },
+  "limits": {
+    "max_file_bytes": 16777216,
+    "max_archive_members": 20000,
+    "max_archive_bytes": 536870912
+  }
+}

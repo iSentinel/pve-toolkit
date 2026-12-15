@@ -1,0 +1,98 @@
+# Privacy audit: stops private data (AI session links, secrets, personal
+# e-mail addresses, home folders) from entering the repository or packages.
+# See docs/PRIVACY_AUDIT.md. Exit codes: 0 PASS, 1 FAIL, 2 ERROR.
+name: Privacy audit
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  schedule:
+    - cron: '17 3 * * 1'   # every Monday: full history of all refs
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Also build all packages and run the release check'
+        type: boolean
+        default: false
+
+# Read-only: this job never needs to write to the repository.
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: '8.30.1'
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+
+jobs:
+  privacy-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install pinned tools
+        run: |
+          python -m pip install --disable-pip-version-check loguru==0.7.3 pytest==8.4.2
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Test the audit tool
+        run: PYTHONPATH=.:tools python -m pytest -p no:cacheprovider -q tests/test_privacy_audit.py
+
+      - name: Choose what to check
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          # Pull requests and pushes: only the new commits.
+          # Weekly and manual runs: every commit of every ref.
+          if [ "$EVENT" = pull_request ]; then
+            args="--range $PR_BASE..$PR_HEAD"
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && \
+               [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && \
+               git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            args="--range $BEFORE..$GITHUB_SHA"
+          else
+            git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+            args="--all-refs"
+          fi
+          if [ "$RELEASE" = true ]; then
+            args="$args --release --build-debs"
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
+      - name: Run the privacy audit
+        env:
+          AUDIT_ARGS: ${{ steps.scope.outputs.args }}
+        run: |
+          umask 022
+          # shellcheck disable=SC2086  # AUDIT_ARGS holds several options
+          python tools/privacy_audit.py scan $AUDIT_ARGS \
+            --require-gitleaks --gitleaks auto --report privacy-audit.json
+
+      - name: Keep the report (it contains no secret values)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: privacy-audit
+          path: privacy-audit.json
+          retention-days: 14
+          if-no-files-found: ignore
