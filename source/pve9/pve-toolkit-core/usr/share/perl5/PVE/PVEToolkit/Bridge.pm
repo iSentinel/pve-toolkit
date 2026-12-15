@@ -30,8 +30,11 @@ use PVE::RPCEnvironment;
 
 # Seconds one whole call may take: connecting, sending and reading the
 # answer share this one limit, so a stuck service never holds a pvedaemon
-# worker for longer.
-our $TIMEOUT = 35;
+# worker for longer. It must stay below the 30 seconds pveproxy waits for
+# pvedaemon (proxy_request in PVE/APIServer/AnyEvent.pm). With a longer
+# limit pveproxy gives up first and the user gets a bare HTTP 596 instead
+# of the 504 message below (seen on the PVE 9.3.1 lab node).
+our $TIMEOUT = 25;
 # Pause between two connection attempts while the service queue is full.
 my $RETRY_PAUSE = 0.05;
 # Error text once the request may already have reached the service. The
@@ -130,13 +133,27 @@ sub _connect {
     return $socket;
 }
 
+# Wait until the socket can be written ($how 'can_write') or read
+# ('can_read'), or fail with 504 once $deadline has passed. A signal that
+# reaches the pvedaemon worker, for example while the daemon reloads, ends
+# select() early with EINTR. That is not a timeout, so the wait goes on.
+sub _wait_ready {
+    my ($select, $how, $deadline) = @_;
+    while (1) {
+        my $left = $deadline - time();
+        raise($NO_ANSWER, code => 504) if $left <= 0;
+        local $! = 0;
+        return if $select->$how($left);
+        raise($NO_ANSWER, code => 504) if !$!{EINTR};
+    }
+}
+
 # Write the whole request before $deadline.
 sub _send {
     my ($socket, $data, $deadline) = @_;
     my $select = IO::Select->new($socket);
     while (length($data)) {
-        my $left = $deadline - time();
-        raise($NO_ANSWER, code => 504) if $left <= 0 || !$select->can_write($left);
+        _wait_ready($select, 'can_write', $deadline);
         my $written = syswrite($socket, $data);
         next if !defined($written) && ($!{EAGAIN} || $!{EWOULDBLOCK});
         raise("Toolkit service write failed: $!\n", code => 502) if !defined($written);
@@ -151,8 +168,7 @@ sub _read_line {
     my $select = IO::Select->new($socket);
     my $buffer = '';
     while ($buffer !~ /\n/) {
-        my $left = $deadline - time();
-        raise($NO_ANSWER, code => 504) if $left <= 0 || !$select->can_read($left);
+        _wait_ready($select, 'can_read', $deadline);
         my $read = sysread($socket, $buffer, 65536, length($buffer));
         next if !defined($read) && ($!{EAGAIN} || $!{EWOULDBLOCK});
         raise("Toolkit service read failed: $!\n", code => 502) if !defined($read);

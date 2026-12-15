@@ -66,6 +66,14 @@ print JSON::PP->new->canonical->allow_nonref->encode(
 '''
 
 
+# The same call, with a no-op alarm signal arriving 0.5 seconds in.
+CALL_WITH_SIGNAL = r'''
+use Time::HiRes ();
+$SIG{ALRM} = sub { };
+Time::HiRes::alarm(0.5);
+''' + CALL_METHOD
+
+
 def perl(script, *args):
     """Run a Perl snippet with the stand-ins and package module paths."""
     command = ['perl'] + [f'-I{path}' for path in PERL_PATHS] + ['-e', script]
@@ -255,8 +263,28 @@ class ServiceRoundTrip(unittest.TestCase):
         self.assertEqual(answer['error']['code'], 503)
 
 
+# Prints the time limit Bridge.pm uses for one service call.
+PRINT_TIMEOUT = r'''
+require PVE::PVEToolkit::Bridge;
+print $PVE::PVEToolkit::Bridge::TIMEOUT;
+'''
+
+# Seconds pveproxy waits for pvedaemon before it answers HTTP 596 itself
+# (proxy_request in PVE/APIServer/AnyEvent.pm, PVE 9).
+PVEPROXY_TIMEOUT = 30
+
+
 class ServiceTimeouts(unittest.TestCase):
     """A stuck service never holds a pvedaemon worker past the limit."""
+
+    def test_limit_ends_before_pveproxy_gives_up(self):
+        """The user must get the Toolkit 504 message, not pveproxy's 596.
+
+        A few seconds are kept free for pvedaemon to pick up the request
+        and for pveproxy to pass the answer on.
+        """
+        limit = perl(PRINT_TIMEOUT)
+        self.assertLessEqual(limit, PVEPROXY_TIMEOUT - 5)
 
     LIMIT = 1  # seconds, passed to the Perl call as its whole time limit
 
@@ -295,6 +323,32 @@ class ServiceTimeouts(unittest.TestCase):
         self.assertEqual(answer['error']['code'], 503)
         self.assertIn('nothing was sent', answer['error']['msg'])
         self.assertLess(seconds, self.LIMIT + 2)
+
+    def test_signal_does_not_end_the_wait(self):
+        """A signal during the wait must not turn into an early 504.
+
+        pvedaemon workers get signals, for example when the daemon
+        reloads. The service here answers after 1.5 seconds; an alarm
+        signal reaches the Perl call after 0.5 seconds.
+        """
+        self.listener.listen(1)
+
+        def answer_late():
+            connection, _ = self.listener.accept()
+            with connection:
+                connection.recv(65536)
+                time.sleep(1.5)
+                reply = {'status': 200, 'payload': {'data': {'ok': 1}}}
+                connection.sendall(json.dumps(reply).encode() + b'\n')
+
+        threading.Thread(target=answer_late, daemon=True).start()
+        started = time.monotonic()
+        answer = perl(CALL_WITH_SIGNAL, MODULES['timesync'],
+                      'timesync_status', self.socket,
+                      json.dumps({'node': 'n1'}), '5')
+        self.assertIsNone(answer['error'])
+        self.assertEqual(answer['result'], {'data': {'ok': 1}})
+        self.assertGreater(time.monotonic() - started, 1.4)
 
     def test_silent_service_times_out(self):
         self.listener.listen(1)
