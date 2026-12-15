@@ -89,6 +89,8 @@ jobs:
           echo "args=$args" >> "$GITHUB_OUTPUT"
 
       - name: Run the privacy audit
+        # Runs even when the pull request text check failed, so both results show.
+        if: success() || failure()
         env:
           AUDIT_ARGS: ${{ steps.scope.outputs.args }}
         run: |

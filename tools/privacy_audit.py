@@ -220,7 +220,7 @@ def command_message(args: argparse.Namespace) -> int:
     findings = policy.scan_text(text, 'message', args.label)
     log_findings([item.to_dict() for item in findings])
     if any(item.severity == 'block' for item in findings):
-        logger.error('Remove the private data listed above and commit again.')
+        logger.error('Remove the private data listed above and try again.')
         return EXIT_CODES['FAIL']
     return EXIT_CODES['PASS']
 
