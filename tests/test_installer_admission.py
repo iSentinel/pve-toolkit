@@ -1,4 +1,4 @@
-"""Exercise private installer admission without a host or marker file."""
+"""Exercise the installer entry points without a host or package files."""
 import os
 from pathlib import Path
 import shutil
@@ -42,13 +42,23 @@ class InstallerAdmissionTests(unittest.TestCase):
         self.assertFalse(self.tripwire.exists())
         return result
 
-    def test_detached_standard_refuses(self):
-        for args in ([], ['--all', '--yes'], ['--all', '--dry-run'],
-                     ['--remove', '--execute'], ['--list', '--all']):
+    def test_detached_standard_removal_refused(self):
+        for args in (['--remove'], ['--execute'], ['--all', '--remove', '--yes']):
             with self.subTest(args=args):
                 result = self.run_detached('installer/standard/install.py', args)
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn('Private development checkpoint', result.stderr)
+                self.assertIn('apt-get purge', result.stderr)
+
+    def test_detached_standard_needs_selection(self):
+        result = self.run_detached('installer/standard/install.py', [])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('non-interactive', result.stderr)
+
+    def test_detached_dry_run_needs_packages(self):
+        """Without the packages and checksums nothing reaches APT."""
+        result = self.run_detached('installer/standard/install.py', ['--all', '--dry-run'])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Installation failed', result.stderr)
 
     def test_detached_standard_discovery(self):
         for args in (['--help'], ['--list']):

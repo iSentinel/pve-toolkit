@@ -758,12 +758,39 @@ def record_integration_status(ok: bool, error: str | None = None) -> None:
             temporary.unlink(missing_ok=True)
 
 
+# What each command-line action does. "verify" changes nothing.
+ACTIONS = {
+    "install": install_all,
+    "verify": verify_installed,
+    "remove": remove_all,
+    "rollback": rollback_latest,
+}
+
+
 def main() -> int:
-    """Refuse direct host integration until native anchor qualification."""
+    """Run one integration action and return 0 on success, 1 on failure.
+
+    The lock makes sure that two refreshes (for example from two dpkg
+    triggers) never change the PVE files at the same time. The result of
+    "install" is saved for ``pve-toolkit-pve-refresh --status``.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("install", "verify", "remove", "rollback"))
-    parser.parse_args()
-    parser.error("Private development checkpoint: Core integration is not qualified")
+    parser.add_argument("action", choices=tuple(ACTIONS),
+                        help="install or remove the PVE patches, check them "
+                             "(verify), or restore the last saved copy (rollback)")
+    action = parser.parse_args().action
+    try:
+        with _integration_lock():
+            ACTIONS[action]()
+    except Exception as exc:  # report every failure to dpkg with a clear text
+        logger.error("PVE Toolkit integration {} failed: {}", action, exc)
+        if action == "install":
+            record_integration_status(False, str(exc))
+        return 1
+    if action == "install":
+        record_integration_status(True)
+    logger.info("PVE Toolkit integration {}: OK", action)
+    return 0
 
 
 if __name__ == "__main__":

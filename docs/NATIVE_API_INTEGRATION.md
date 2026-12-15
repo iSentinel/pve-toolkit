@@ -1,7 +1,7 @@
 # Native PVE API integration
 
-Status: source change, offline tests only. Installation stays on hold. The
-`integration.py` CLI still refuses every action, and no PVE host was touched.
+Status: tested on a nested two-node PVE 9.3.1 lab (see the lab results
+below). The install hold is lifted for lab nodes; publication stays on hold.
 
 ## Why
 
@@ -64,8 +64,10 @@ never make a PVE file grow.
 copies of the three files: repeated install, install after a simulated
 package update, removal, legacy cleanup, growth limits and trigger coverage.
 
-The refresh command itself stays held (`pve-toolkit-pve-refresh` and
-`integration.py` refuse to run) until the design is qualified on a lab node.
+`pve-toolkit-pve-refresh` applies the patches (`integration.py install`)
+and then queues the reload of `pvedaemon` and `pveproxy`. `--no-restart`
+only applies the patches, `--dry-run` checks them (`integration.py verify`)
+and `--status` prints the last result.
 
 ## How a request travels
 
@@ -250,8 +252,10 @@ Not tested: browser UI rendering.
 
 ## Still open
 
-* No PVE 9.3 host has run this design. Qualify Nodes.pm anchor placement,
-  `pvedaemon` reload behaviour and the socket permissions on a lab node.
+* The lab runs above used packages with the holds removed by hand. The
+  committed entry points (`integration.py`, `deferred_refresh.py`,
+  `pve-toolkit-pve-refresh`, `installer/standard/install.py`) have offline
+  tests only; repeat install, refresh, PVE update and purge on the lab.
 * `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
   `Nodes.pm` yet.
 * `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.

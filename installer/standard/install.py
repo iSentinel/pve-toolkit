@@ -531,9 +531,9 @@ def build_parser(manifest: dict) -> argparse.ArgumentParser:
     )
     parser.add_argument('--text-menu', action='store_true', help='Force the built-in text menu')
     parser.add_argument('--remove', action='store_true',
-                        help='Reserved for a qualified removal workflow; disabled')
+                        help='Not supported; use apt-get purge to remove packages')
     parser.add_argument('--execute', action='store_true',
-                        help='Reserved; execution is disabled in this checkpoint')
+                        help='Not supported; kept so old scripts fail clearly')
     return parser
 
 
@@ -661,16 +661,24 @@ def installer_root() -> Path:
 
 
 def main(argv=None) -> int:
-    """Expose only module discovery until lifecycle qualification is complete."""
+    """List the modules, show the APT command (--dry-run) or install.
+
+    Removal is not done here: use ``apt-get purge`` with the package names,
+    the package scripts then remove the PVE patches.
+    """
     root = installer_root()
     manifest = load_manifest(root)
     parser = build_parser(manifest)
     args = parser.parse_args(argv)
-    if args.list and not any(value for key, value in vars(args).items()
-                             if key != 'list'):
+    if args.remove or args.execute:
+        parser.error("Removal is not part of this installer; use apt-get purge")
+    if args.list:
         _list_modules(manifest)
         return 0
-    parser.error("Private development checkpoint: installation and removal disabled")
+    selected = selected_modules(args, manifest, parser)
+    if args.dry_run:
+        return _dry_run(root, manifest, selected, args)
+    return _install_selected(root, manifest, selected, args, parser)
 
 
 if __name__ == '__main__':

@@ -1,10 +1,30 @@
 #!/bin/sh
-# Private entry point: never dispatch to an installed host-side helper.
+# Re-apply the PVE Toolkit patches to PVE files and reload the PVE API.
+# dpkg runs this after Toolkit and PVE package updates (see DEBIAN/triggers).
 set -eu
-if [ "$#" -eq 1 ] && { [ "$1" = --help ] || [ "$1" = -h ]; }; then
-    printf '%s\n' 'Usage: pve-toolkit-pve-refresh --help' \
-        'Core refresh is disabled pending native integration qualification.'
-    exit 0
-fi
-printf '%s\n' 'Private development checkpoint: Core refresh is not qualified' >&2
-exit 2
+CORE=/usr/share/pve-toolkit
+
+usage() {
+    printf '%s\n' 'Usage: pve-toolkit-pve-refresh [--no-restart | --dry-run | --status | --help]' \
+        '' \
+        '  (no option)   apply the patches, then reload pvedaemon and pveproxy' \
+        '                once APT/dpkg has finished' \
+        '  --no-restart  apply the patches only' \
+        '  --dry-run     check the installed patches; nothing is changed' \
+        '  --status      print the last refresh and patch results as JSON' \
+        '  --help        show this help' \
+        '' \
+        'Exit codes: 0 success, 1 failure, 2 wrong usage.'
+}
+
+[ "$#" -le 1 ] || { usage >&2; exit 2; }
+case "${1:-}" in
+    '')
+        /usr/bin/python3 "$CORE/integration.py" install
+        exec /usr/bin/python3 "$CORE/deferred_refresh.py" pvedaemon.service pveproxy.service ;;
+    --no-restart) exec /usr/bin/python3 "$CORE/integration.py" install ;;
+    --dry-run) exec /usr/bin/python3 "$CORE/integration.py" verify ;;
+    --status) exec /usr/bin/python3 "$CORE/deferred_refresh.py" --status ;;
+    --help | -h) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

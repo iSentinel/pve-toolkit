@@ -22,6 +22,12 @@ replay V4 or retry blocked V1. The QA dependency is still an admitted
 operational report producer and independent retention of context and receipt
 pins (docs/QA_DIAGNOSTIC_OPERATIONAL_ADOPTION_REVIEW.md).
 
-Next: qualify the new design on a PVE 9.3 lab node (Nodes.pm anchor,
-pvedaemon reload, socket permissions, cluster forwarding). Keep
-installation, removal, publication and QA campaign admission on hold.
+2026-12-15: the install hold is lifted for the five standard packages.
+Their maintainer scripts, `pve-toolkit-pve-refresh`, `integration.py`,
+`deferred_refresh.py` and `installer/standard/install.py` now run.
+`tools/private_build_check.py --output DIR` keeps the built DEBs; steps in
+the Core INSTALLER.md. Publication (license and rights review not done),
+the optional QA package and QA campaign admission stay on hold.
+
+Next: repeat install, refresh, PVE update and purge on the lab nodes with
+the committed entry points, which so far have offline tests only.
