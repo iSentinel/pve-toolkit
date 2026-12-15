@@ -20,8 +20,8 @@ class RetiredRoleTests(unittest.TestCase):
 
     def test_old_history_entry_absent(self):
         self.assertFalse((CORE / 'history_inventory.py').exists())
-        api = SHARE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm'
-        self.assertNotIn('pve-toolkit-history', api.read_text())
+        api = SHARE / 'perl5/PVE/API2/PVEToolkit.pm'
+        self.assertNotIn("'history'", api.read_text())
         js = SHARE / 'pve-manager/js/pve-toolkit-pve-diagnostics.js'
         self.assertNotIn('pveToolkitHistory', js.read_text())
         self.assertNotIn('maintenance_report()', (CORE / 'suite_doctor.py').read_text())

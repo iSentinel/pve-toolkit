@@ -10,9 +10,12 @@ SCHEMA = 'pve-toolkit/integration-rollback/1'
 MAX_MANIFEST = 16384
 ANCHORS = {
     '/usr/share/pve-manager/index.html.tpl': (8 << 20, '0.bak'),
-    '/usr/share/perl5/PVE/API2/Storage/Scan.pm': (8 << 20, '1.bak'),
-    '/usr/share/perl5/PVE/APIServer/AnyEvent.pm': (16 << 20, '2.bak'),
-    '/usr/share/perl5/PVE/API2/Qemu.pm': (32 << 20, '3.bak'),
+    '/usr/share/perl5/PVE/API2/Nodes.pm': (8 << 20, '1.bak'),
+    '/usr/share/perl5/PVE/API2/Qemu.pm': (32 << 20, '2.bak'),
+    # Older releases patched these two files; they stay in the snapshot
+    # so that an upgrade can remove the old blocks and still roll back.
+    '/usr/share/perl5/PVE/API2/Storage/Scan.pm': (8 << 20, '3.bak'),
+    '/usr/share/perl5/PVE/APIServer/AnyEvent.pm': (16 << 20, '4.bak'),
 }
 ROW_FIELDS = {'path', 'copy', 'original_sha256', 'candidate_sha256'}
 OBS_FIELDS = {'data', 'dev', 'ino', 'directory_dev', 'directory_ino',

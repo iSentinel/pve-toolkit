@@ -14,38 +14,33 @@ if [ "${1:-configure}" = configure ] && [ -n "${2:-}" ]; then PVETK_UPGRADE=yes;
 INTEGRATION=/usr/lib/pve-toolkit-timesync/pve-integration/install.sh
 SERVICE=pve-toolkit-timesyncd.service
 health_check() {
+    # Ask the running service for its version through its root-only socket
+    # and compare it with the installed package version.
     /usr/bin/python3 - <<'PY'
-import json
+import socket
 import subprocess
 import time
-import urllib.request
 
-port = 9877
-try:
-    with open('/etc/default/pve-toolkit-timesync', encoding='utf-8') as handle:
-        for line in handle:
-            key, sep, value = line.strip().partition('=')
-            if sep and key == 'PVETK_TIMESYNC_PORT':
-                port = int(value.strip('"\''))
-except (OSError, ValueError):
-    pass
+from pve_toolkit_bridge import request
+
+SOCKET = '/run/pve-toolkit-timesyncd/api.sock'
 package = subprocess.run(
     ['dpkg-query', '-W', '-f=${Version}', 'pve-toolkit-timesync'],
     text=True, capture_output=True, check=False,
 ).stdout.strip()
 expected = package.rsplit('-', 1)[0] if package else ''
-url = f'http://127.0.0.1:{port}/health'
+path = '/api/nodes/' + socket.gethostname().split('.')[0] + '/v1/status'
 last_error = None
 for _ in range(20):
     try:
-        with urllib.request.urlopen(url, timeout=2) as response:
-            payload = json.load(response)
-        if payload.get('status') == 'ok' and (not expected or payload.get('version') == expected):
+        status, payload = request(SOCKET, path)
+        version = (payload.get('data') or {}).get('version')
+        if status == 200 and (not expected or version == expected):
             raise SystemExit(0)
         last_error = RuntimeError(
-            f"running pve-toolkit-timesyncd version {payload.get('version')} does not match package {expected}"
+            f"running pve-toolkit-timesyncd version {version} does not match package {expected}"
         )
-    except Exception as exc:  # noqa: BLE001
+    except (OSError, ValueError, KeyError) as exc:
         last_error = exc
         time.sleep(0.25)
 raise SystemExit(f'pve-toolkit-timesync health check failed: {last_error}')
@@ -69,7 +64,7 @@ pvetk_enable "$SERVICE"
 pvetk_service restart "$SERVICE"
 ensure_current_runtime
 if pvetk_systemd_available && ! systemctl is-active --quiet "$SERVICE"; then
-    echo 'pve-toolkit-timesync: service inactive (systemd policy or administrator state); HTTP health check deferred.' >&2
+    echo 'pve-toolkit-timesync: service inactive (systemd policy or administrator state); socket health check deferred.' >&2
 fi
 pvetk_request_refresh
 exit 0

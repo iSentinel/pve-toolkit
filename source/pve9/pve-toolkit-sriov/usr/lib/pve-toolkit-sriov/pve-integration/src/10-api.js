@@ -1,108 +1,24 @@
-/* Same-origin API helper for the loopback pve-toolkit-sriovd service. */
+/* SR-IOV calls to the native PVE node API: /nodes/{node}/toolkit/sriov/... */
 (function () {
     'use strict';
 
     function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
     var S = window.SRIOV = window.SRIOV || {};
-    var BASE = '/pve-toolkit-sriov';
 
-    function csrfToken() {
-        if (window.Proxmox && Proxmox.CSRFPreventionToken) {
-            return Proxmox.CSRFPreventionToken;
-        }
-        if (window.PVE && PVE.CSRFPreventionToken) {
-            return PVE.CSRFPreventionToken;
-        }
-        return window.CSRFPreventionToken || '';
-    }
-
-    function nodeBase(node) {
-        return BASE + '/api/nodes/' + encodeURIComponent(node) + '/v1';
-    }
-
-
-    function compactParams(body) {
-        var result = {};
-        Object.keys(body || {}).forEach(function (key) {
-            var value = body[key];
-            if (value === undefined || value === null || value === '') {
-                return;
-            }
-            result[key] = value;
-        });
-        return result;
-    }
-
-    // HTTP success is transport evidence, not confirmation of an API operation.
-    function apiError(response, payload, node, invalid) {
-        var object = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
-        var detail = object.error && typeof object.error === 'object' ? object.error : {};
-        var message = typeof detail.message === 'string' && detail.message ? detail.message :
-            (typeof object.error === 'string' && object.error ? object.error :
-            (typeof object.message === 'string' && object.message ? object.message :
-            (invalid ? pvetkGettext('Invalid server response') : ('HTTP ' + response.status))));
-        var error = new Error(message);
-        var status = object.status;
-        error.status = typeof status === 'number' && status % 1 === 0 && status >= 400 && status <= 599 ? status : response.status;
-        error.httpStatus = response.status;
-        error.code = typeof detail.code === 'string' ? detail.code : (invalid ? 'invalid_response' : 'api_error');
-        error.node = typeof detail.node === 'string' && detail.node ? detail.node : node;
-        error.body = payload;
-        error.pvetkTimesyncUnavailable = error.code === 'plugin_unavailable' || error.status === 501 ||
-            (error.status === 404 && /method.*not implemented|plugin.*not installed|not available on node/i.test(message));
-        return error;
-    }
-
-    function decodeResponse(response, text, node) {
-        var payload;
-        try { payload = JSON.parse(text); }
-        catch (e) { throw apiError(response, {error:{message:pvetkGettext('Invalid server response')}, raw:text}, node, true); }
-        var object = payload && typeof payload === 'object' && !Array.isArray(payload);
-        var own = function (name) { return object && Object.prototype.hasOwnProperty.call(payload, name); };
-        var invalid = !object || !own('data');
-        var failed = own('error') && payload.error !== null;
-        ['success', 'ok'].forEach(function (name) {
-            if (own(name) && payload[name] !== true && payload[name] !== 1) { failed = true; }
-        });
-        if (own('errors') && payload.errors !== null) { failed = true; }
-        if (own('status') && typeof payload.status === 'number' && payload.status >= 400) { failed = true; }
-        if (!response.ok || invalid || failed) { throw apiError(response, payload, node, invalid); }
-        return payload;
-    }
-
+    // Send one request through the shared PVE Toolkit helper. The answer
+    // is the SR-IOV service reply: {data: ...} plus fields such as
+    // confirm_token. Errors carry the HTTP status in error.status.
     function request(method, node, path, body) {
-        var headers = { Accept: 'application/json' };
-        var options = {
-            method: method,
-            credentials: 'include',
-            headers: headers
-        };
-        if (method !== 'GET') {
-            headers.CSRFPreventionToken = csrfToken();
+        var suite = window.PVEToolkit;
+        if (!suite || typeof suite.toolkitRequest !== 'function') {
+            return Promise.reject(new Error(pvetkGettext('PVE Toolkit Core is not loaded.')));
         }
-        if (body !== undefined && body !== null) {
-            headers['Content-Type'] = 'application/json';
-            options.body = JSON.stringify(compactParams(body));
-        }
-        return fetch(nodeBase(node) + path, options).then(function (response) {
-            return response.text().then(function (text) {
-                return decodeResponse(response, text, node);
-            });
-        });
+        return suite.toolkitRequest(node, 'sriov' + path, method, body);
     }
 
     S.api = {
         get: function (node, path) { return request('GET', node, path); },
-        post: function (node, path, body) { return request('POST', node, path, body); },
-        downloadUrl: function (node, path) { return nodeBase(node) + path; },
-        download: function (node, path) {
-            var link = document.createElement('a');
-            link.href = nodeBase(node) + path;
-            link.style.display = 'none';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
+        post: function (node, path, body) { return request('POST', node, path, body); }
     };
 
     function pollDelay(attempts) {

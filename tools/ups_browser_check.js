@@ -166,7 +166,7 @@ async function checkNode(page, report, output) {
         'list', 'lab-b', 'list', 'lab-b', 'list', 'list']);
     for (const [method, url] of requests) {
         assert.equal(method, 'GET');
-        assert.equal(url, '/nodes/lab-node/scan/pve-toolkit-ups');
+        assert.equal(url, '/nodes/lab-node/toolkit/ups');
     }
     await page.evaluate(() => window.overview.destroy());
     await panel.waitFor({state: 'detached'});

@@ -72,7 +72,7 @@ test('module logs use the existing endpoint only for retained sources', () => {
     let rows;
     S.loadDiagnosticLogs('pve', 'suite', result => { rows = result; }, assert.fail);
     assert.equal(requests.length, 0);
-    assert.equal(legacy[0][1], 'pve-toolkit-logs');
+    assert.equal(legacy[0][1], 'logs');
     assert.equal(legacy[0][2], 'GET');
     legacy[0][4]({ok: true, lines: ['fixture']});
     assert.deepEqual(normalized(rows), [{line: 'fixture', source: 'suite'}]);
@@ -151,8 +151,8 @@ test('malformed alert snapshot fails closed', () => {
 });
 
 test('retired persistent alerts endpoints and database helpers are not shipped', () => {
-    const perl = fs.readFileSync(path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share/perl5/PVE/API2/Storage/PVEToolkitScan.pm'), 'utf8');
-    for (const value of ['pve-toolkit-alerts-sync', 'pve-toolkit-alert-action',
+    const perl = fs.readFileSync(path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share/perl5/PVE/API2/PVEToolkit.pm'), 'utf8');
+    for (const value of ['pve-toolkit-alerts-sync', 'pve-toolkit-alert-action', 'alerts-sync', 'alert-action',
         'pve-toolkit-alerts', '_alert_db_locked', 'alerts.json', 'alerts.lock']) {
         assert.ok(!perl.includes(value), value);
         assert.ok(!code.includes(value), value);

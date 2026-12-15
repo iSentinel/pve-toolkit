@@ -76,7 +76,7 @@ class TaskAdmission(unittest.TestCase):
                                      fixture.TASK_ID, fixture.native_upid())
             reserve.assert_not_called()
         source = fixture.ROOT / ('source/pve9/pve-toolkit-timesync/usr/share/'
-                                 'pve-toolkit/optional-api/TimeSyncTasks.pm')
+                              'perl5/PVE/API2/PVEToolkit/TimeSync.pm')
         self.assertNotIn("'support.bundle'", source.read_text())
 
     def test_archive_helpers_refuse_without_accessing_directory(self):

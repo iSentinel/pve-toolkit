@@ -4,9 +4,16 @@ Target: Proxmox VE 9.3. Five standard packages and two optional packages (QA and
 Installation, removal, publication and QA campaign admission remain on hold.
 See ROADMAP.md, RESUME.md and docs/PVE93_NATIVE_REVIEW.md for current scope and qualification.
 
+Integration with the PVE UI and API: docs/NATIVE_API_INTEGRATION.md.
+Developer tools, including the UI bundle builder: tools/README.md.
+Privacy checks for commits, files and packages: docs/PRIVACY_AUDIT.md.
+
 [Power Management development tools](docs/ups/README.md) provide offline
 examples, local NUT observation, inactive collection templates and a
 node history view. See the [private integration review](docs/ups/INTEGRATION.md).
+
+Use GET /nodes/{node}/toolkit/ups for device names and add the
+optional device query parameter for history.
 
 The optional UPS package uses a local NUT server, a separate history
 per device and a node-scoped Sys.Audit check. Try the simulator from the

@@ -1,5 +1,2 @@
-# Loopback API port used by the Proxmox pveproxy integration.
-PVETK_TIMESYNC_PORT=9877
-
 # Journal log verbosity: DEBUG, INFO, WARNING, ERROR or CRITICAL.
 PVETK_TIMESYNC_LOG_LEVEL=INFO

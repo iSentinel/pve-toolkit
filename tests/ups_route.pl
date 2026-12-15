@@ -6,13 +6,13 @@ use JSON::PP qw(encode_json);
 
 
 BEGIN {
-    for my $name (qw(INotify RPCEnvironment Tools API2/Storage/Scan)) {
+    for my $name (qw(INotify RPCEnvironment Tools API2/PVEToolkit)) {
         $INC{"PVE/$name.pm"} = __FILE__;
     }
     if (@ARGV && $ARGV[0] eq '--native') {
         require PVE::RESTHandler;
         require PVE::Cmd;
-        @PVE::API2::Storage::Scan::ISA = ('PVE::RESTHandler');
+        @PVE::API2::PVEToolkit::ISA = ('PVE::RESTHandler');
     } else {
         $INC{'PVE/JSONSchema.pm'} = __FILE__;
     }
@@ -69,7 +69,7 @@ PY
 }
 
 package main;
-my $class = 'PVE::API2::Storage::Scan';
+my $class = 'PVE::API2::PVEToolkit';
 my $info;
 my $native = @ARGV && $ARGV[0] eq '--native';
 unless ($native) {
@@ -77,14 +77,14 @@ unless ($native) {
     *PVE::JSONSchema::import = sub {
         *PVEToolkitUPSHistory::get_standard_option = sub { return { type => 'string' } };
     };
-    *PVE::API2::Storage::Scan::register_method = sub { $info = $_[1] };
+    *PVE::API2::PVEToolkit::register_method = sub { $info = $_[1] };
 }
 require './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
 if ($native) {
-    ($class, $info) = $class->find_handler('GET', 'pve-toolkit-ups', {});
+    ($class, $info) = $class->find_handler('GET', 'ups', {});
     ok($class && $info, 'native GET registered');
     for my $verb (qw(POST PUT DELETE)) {
-        ok(!$class->find_handler($verb, 'pve-toolkit-ups', {}), "no $verb");
+        ok(!$class->find_handler($verb, 'ups', {}), "no $verb");
     }
 }
 is($info->{method}, 'GET', 'only GET');

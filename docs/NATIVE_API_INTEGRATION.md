@@ -1,0 +1,205 @@
+# Native PVE API integration
+
+Status: source change, offline tests only. Installation stays on hold. The
+`integration.py` CLI still refuses every action, and no PVE host was touched.
+
+## Why
+
+Proxmox VE has no official extension point for the web UI or the API. The
+older design patched four PVE files and ran two extra HTTPS listeners
+(SR-IOV on port 9876, Time Sync on port 9877). Those listeners checked PVE
+tickets and CSRF tokens with their own code, and a Perl hook in
+`APIServer/AnyEvent.pm` forwarded browser requests to them.
+
+The new design keeps the PVE footprint as small as possible and lets PVE do
+all security work.
+
+## What is patched in PVE files
+
+| PVE file | Change | Why it is still needed |
+| --- | --- | --- |
+| `/usr/share/pve-manager/index.html.tpl` | `<script>` and `<link>` tags | Loads the Toolkit UI. No native alternative. |
+| `/usr/share/perl5/PVE/API2/Nodes.pm` | one block that registers `/nodes/{node}/toolkit` | Same mechanism PVE uses for its own children (`hardware`, `disks`). No native alternative. |
+| `/usr/share/perl5/PVE/API2/Qemu.pm` | pre-start hook and nine operation guards | **Known risk, kept on purpose.** PVE hookscripts cannot refuse migration, snapshot, clone and similar actions before they start. |
+
+`Storage/Scan.pm` and `APIServer/AnyEvent.pm` are no longer patched. On
+upgrade, `integration.py install` removes the old blocks from them. Both
+files stay in the rollback snapshot so that an upgrade can still be undone.
+
+Old releases also left one extra empty line at the end of `Scan.pm` on every
+install. Those lines are removed only when the result has exactly the
+checksum that dpkg recorded for the original file
+(`/var/lib/dpkg/info/libpve-storage-perl.md5sums`). If that checksum is
+missing or does not match, only the old block is removed and a warning
+suggests `dpkg --verify libpve-storage-perl`.
+
+The Nodes.pm block is wrapped in `eval`. A broken Toolkit module only prints
+a warning; `pvedaemon` and the rest of the PVE API keep working. The block
+goes before the first `__PACKAGE__->register_method(` line of the
+`PVE::API2::Nodes::Nodeinfo` package. The search stops at the next `package`
+line, so the block can never end up in another package.
+
+## Proxmox VE updates
+
+Toolkit must keep working across every PVE update, and its patches must
+never make a PVE file grow.
+
+* **No growth.** Every block sits between fixed begin and end markers.
+  Install first removes any existing block, then inserts it once, so a
+  second install gives exactly the same bytes. Removal gives back the stock
+  bytes. A write that would grow a file by more than 1 MiB, or past the size
+  limit of that file, is refused before anything is written.
+* **Re-applied after updates.** `pve-toolkit-core/DEBIAN/triggers` watches
+  all three patched files. When `pve-manager` or `qemu-server` replaces one
+  of them, dpkg runs the Core `postinst` with `triggered`, which re-applies
+  the patch. It then activates PVE's own `pve-api-updates` trigger, so
+  `pve-manager` reloads `pvedaemon` and `pveproxy` at the end of the same
+  dpkg run and the restored patch is live.
+* **Unknown layout.** If an update changes a file so that the anchor is no
+  longer found, nothing is written and the refresh fails with a clear
+  message; the stock file stays intact.
+
+`tests/test_integration_idempotence.py` checks all of this with synthetic
+copies of the three files: repeated install, install after a simulated
+package update, removal, legacy cleanup, growth limits and trigger coverage.
+
+The refresh command itself stays held (`pve-toolkit-pve-refresh` and
+`integration.py` refuse to run) until the design is qualified on a lab node.
+
+## How a request travels
+
+```
+browser or API token
+  -> pveproxy -> pvedaemon            (ticket, CSRF, TFA, token, ACL checks)
+  -> PVE::API2::PVEToolkit::*          (Perl, "proxyto => 'node'")
+  -> /run/pve-toolkit-<name>d/api.sock (Unix socket, root only, mode 0600)
+  -> pve_toolkit_<name> service        (Python, receives the checked user id)
+```
+
+* All URLs live below `/nodes/{node}/toolkit/`, so they appear in `pvesh`,
+  the API viewer and API token permissions like any native PVE method.
+* PVE forwards each call to the node that owns it (`proxyto => 'node'`).
+  The old peer proxies, peer certificate pinning and cross-node HTTP code
+  are gone.
+* The services keep their own fine-grained checks (`authorize`,
+  `authorize_vm`) as a second line of defence.
+
+### Socket protocol
+
+One JSON line each way, one request per connection:
+
+```
+request:  {"method": "GET", "path": "/api/nodes/n1/v1/status", "body": {}, "userid": "root@pam"}
+response: {"status": 200, "payload": {"data": ...}}
+```
+
+The service refuses callers that are not root (checked with `SO_PEERCRED`)
+and requests larger than 1 MiB. A service error keeps its HTTP status in the
+native API answer. If the service is not running the API answers 503.
+
+Code: `PVE/PVEToolkit/Bridge.pm` (Perl client and route registration) and
+`pve_toolkit_bridge.py` (Python server), both in Core.
+
+## API layout
+
+| Path | Class | Package |
+| --- | --- | --- |
+| `/nodes/{node}/toolkit` | `PVE::API2::PVEToolkit` | Core |
+| `/nodes/{node}/toolkit/sriov/...` | `PVE::API2::PVEToolkit::SRIOV` | SR-IOV |
+| `/nodes/{node}/toolkit/timesync/...` | `PVE::API2::PVEToolkit::TimeSync` | Time Sync |
+| `/nodes/{node}/toolkit/virtual-nvme/...` | `PVE::API2::VirtualNVMe` | Virtual NVMe |
+
+Optional classes are attached only when their package is installed.
+
+Access levels used by the SR-IOV and Time Sync route tables:
+
+| Level | Native check |
+| --- | --- |
+| `node-read` | `Sys.Audit` or `Sys.Modify` on `/nodes/{node}` |
+| `node-write` | `Sys.Modify` on `/nodes/{node}` |
+| `vm-audit` | `node-read` and `VM.Audit` on `/vms/{vmid}` |
+| `vm-read` | `node-read` and `VM.Audit` or `VM.Config.HWType` on `/vms/{vmid}` |
+| `vm-write` | `node-write` and `VM.Config.HWType` on `/vms/{vmid}` |
+
+Core endpoints lost their `pve-toolkit-` prefix, for example
+`/nodes/{node}/scan/pve-toolkit-modules` is now `/nodes/{node}/toolkit/modules`
+and the Time Sync task method is `/nodes/{node}/toolkit/timesync/task`.
+
+## Browser side
+
+`PVEToolkit.toolkitRequest(node, path, method, params)` in `suite-core.js`
+is the one helper for module calls. It uses `Proxmox.Utils.API2Request`, so
+the browser never talks to a Toolkit port directly. Lists are sent as one
+comma-separated value and split again by the native API.
+
+`pve-toolkit.js` and `pve-toolkit-pve-timesync.js` are generated. Edit the
+source files and run `python3 tools/build_ui_assets.py`; see
+`tools/README.md`.
+
+## Services
+
+`pve-toolkit-sriovd` and `pve-toolkit-timesyncd` no longer open network
+ports. systemd creates `/run/pve-toolkit-sriovd/` and
+`/run/pve-toolkit-timesyncd/` (mode 0700). The socket directory names end in
+`d` so that they never collide with other runtime files such as
+`/run/pve-toolkit-sriov/reboot-required.json`.
+
+Removed with the HTTPS listeners: `peer_proxy.py`, the ticket and CSRF code
+in `pve_auth.py`, `PVE/PVEToolkit/Proxy.pm`, both module proxy modules,
+`TimeSyncTasks.pm` (moved into `TimeSync.pm`), and the dependencies
+`python3-cryptography` and `libanyevent-http-perl`.
+
+## Tests
+
+* `tests/test_module_socket_bridge.py`: request checks, error mapping and a
+  real socket round trip with an allowed and a refused caller.
+* `tests/test_native_api_routes.py`: loads the Perl modules with small
+  stand-ins from `tests/perl_stubs/`, checks names, permissions and path
+  values, and sends a real request from Perl to a Python socket service.
+* `tests/toolkit_request_test.js`: the browser helper.
+* `tests/test_ui_assets_generated.py`: generated files match their sources.
+
+## Lab results on PVE 9.3.1 (2026-12-15)
+
+Nested lab node, packages built from this branch with the install holds
+removed in a local copy only.
+
+* The Nodes.pm, Qemu.pm and index.html.tpl blocks land at the expected
+  anchors; `pvedaemon` and `pveproxy` reload and serve `/nodes/{node}/toolkit`.
+* The SR-IOV class failed to load: PVE refuses a `{value}` path part next to
+  fixed names at the same level (`backups/{backup_id}/readiness` beside
+  `backups/readiness`). Fixed by the native path
+  `backups/readiness/{backup_id}` with a separate `service_path`; a route
+  test now checks this rule. The `eval` in Nodes.pm kept the rest of the
+  API working while the class was broken.
+* Sockets are `0600 root` in `0700` folders; no TCP listeners. Through
+  HTTPS: auditor ticket and token 200, no rights 403, no login 401, POST
+  without CSRF 401, `Sys.Modify` missing 403, service stopped 503.
+* Three refreshes and two Core reinstalls leave the patched files byte
+  for byte unchanged. `apt reinstall pve-manager qemu-server` restores the
+  same bytes through the trigger and reloads `pvedaemon`.
+* Purge returns all five PVE files to their original hashes.
+* `deferred_refresh.py` did not create its queue folder in `/run`; fixed.
+
+Two-node cluster `pvetk-lab` (second nested node, 2026-12-15):
+
+* `/nodes/{other}/toolkit/...` is forwarded both ways; ticket and API token
+  200, no rights 403.
+* Live migration with local disks failed for every VM: the pre-start hook
+  ran on the target node, where the VM config does not exist yet. The hook
+  now gets `$migratedfrom` and returns early; migration works both ways.
+  VMs with Virtual NVMe disks are still refused by the `migrate_vm` guard.
+* After purge and a new install the SR-IOV and Time Sync services stayed
+  disabled, because postrm never cleared the deb-systemd-helper state.
+  Both postrm scripts now do this on purge.
+
+Not tested: Qemu.pm refusal path with a Virtual NVMe disk, browser UI
+rendering, quorum with one node down (no QDevice yet).
+
+## Still open
+
+* No PVE 9.3 host has run this design. Qualify Nodes.pm anchor placement,
+  `pvedaemon` reload behaviour and the socket permissions on a lab node.
+* `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
+  `Nodes.pm` yet.
+* `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.

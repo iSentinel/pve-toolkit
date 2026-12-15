@@ -7,7 +7,6 @@ use PVE::INotify;
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::RPCEnvironment;
 use PVE::Tools qw(run_command);
-use PVE::API2::Storage::Scan ();
 
 # Shared limits. tests/test_ups_limits.py checks that they match the
 # Python helper and the browser view, so change them in all places.
@@ -79,8 +78,8 @@ sub _history {
     return $result;
 }
 
-PVE::API2::Storage::Scan->register_method({
-    name => 'pve_toolkit_ups_history', path => 'pve-toolkit-ups',
+PVE::API2::PVEToolkit->register_method({
+    name => 'pve_toolkit_ups_history', path => 'ups',
     method => 'GET', protected => 1, proxyto => 'node',
     description => 'Read local UPS history or list recorded UPS names.',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },

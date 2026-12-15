@@ -158,7 +158,7 @@ class CoreVendorBoundaryTests(unittest.TestCase):
             self.assertIn('PVEToolkit', path.read_text())
 
     def test_api_registration(self):
-        api = SHARE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm'
+        api = SHARE / 'perl5/PVE/API2/PVEToolkit.pm'
         import re
         entries = api.read_text().split('my @MODULES = (', 1)[1]
         names = re.findall(r"id => '([^']+)'", entries.split(');', 1)[0])

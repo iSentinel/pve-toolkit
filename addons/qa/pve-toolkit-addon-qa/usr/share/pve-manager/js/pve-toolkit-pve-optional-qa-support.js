@@ -140,7 +140,7 @@
                 if(!names){deadline();return;}
                 S.mapLimit(names,function(node,next){
                     if(!withinBudget()||!states[node].online){next([unavailablePrerequisite(node)]);return;}
-                    S.api(node,'pve-toolkit-qa-prerequisites','GET',{},function(data){
+                    S.api(node,'qa-prerequisites','GET',{},function(data){
                         next(withinBudget()?(prerequisiteProjection(data,node)||[unavailablePrerequisite(node)]):[]);
                     },function(){next([unavailablePrerequisite(node)]);},55000);
                 },function(results){
@@ -340,7 +340,7 @@
                 me.automationContext.setLoading(false);
                 me.contextSummary.setValue(tr('Context preview unavailable. No authority or evidence was accepted.'));
             }
-            S.api(node,'pve-toolkit-qa-context','GET',params,function(data){
+            S.api(node,'qa-context','GET',params,function(data){
                 if (!current()) { return; }
                 var projected = me.contextProjection(data,node,params);
                 if (!projected) { failed(); return; }
@@ -484,7 +484,7 @@
                 me.coordinatorNode = names[0];
                 S.mapLimit(names,function(node,next){
                     if (!current() || !states[node].online) { next({node:node}); return; }
-                    S.api(node,'pve-toolkit-qa-status','GET',{},function(data){
+                    S.api(node,'qa-status','GET',{},function(data){
                         next({node:node,data:data});
                     },function(){next({node:node});},8000);
                 },function(rows){

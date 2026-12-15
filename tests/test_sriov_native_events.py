@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from test_module_http_auth import ROOT
+from test_module_socket_bridge import ROOT
 
 AUDIT = importlib.import_module('pve_toolkit_sriov.audit')
 PACKAGE = ROOT / 'source/pve9/pve-toolkit-sriov'

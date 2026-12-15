@@ -24,7 +24,7 @@ support archive. Browser receipt time is not a trusted host timestamp.
 Time Sync archive create, last and download are refused through external HTTP (including peer forwarding), native worker admission and the three importable archive entry points. The UI no longer offers these actions or automatic download. Legacy files are not read, migrated, pruned or deleted by these entry points. Private collector helpers and dormant transport remain for dependency review. No replacement server archive has been qualified. Other module collectors and direct journal/audit access still need independent scope review.
 
 ### retired transport physically removed
-Time Sync no longer ships the old collector or archive download transport. Legacy public calls still refuse. Peer and loopback proxy transport reject archive markers; peer reads at most 8 MiB plus one sentinel byte, while the Perl check is after buffering. Old files remain untouched. No replacement server archive or cross-node TLS qualification is claimed.
+Time Sync no longer ships the old collector or archive download transport. Legacy public calls still refuse. The peer and loopback proxy transport was removed; the native API publishes no archive route and the service still refuses the old routes. Old files remain untouched. No replacement server archive or cross-node TLS qualification is claimed.
 
 ### SR-IOV archive hold
 Legacy SR-IOV collection, list, download and persistent log APIs refuse before forwarding. Collector internals and file response transport removed; old files and protective recovery data retained. Core uses the native SR-IOV service journal. No independent server archive or live ACL qualification. Existing audit writer and legacy rotation remain pending review.

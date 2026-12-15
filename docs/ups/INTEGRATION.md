@@ -10,8 +10,8 @@ the Debian package conflicts with apcupsd.
 ## Native GET
 
 Core loads the package-owned optional-api/UPSHistory.pm when present.
-The handler registers GET /nodes/{node}/scan/pve-toolkit-ups in the
-existing PVE storage scan namespace. No private HTTP proxy is added.
+The handler registers GET /nodes/{node}/toolkit/ups in the
+shared Toolkit namespace. No private HTTP proxy is added.
 
 | Parameter | Response |
 | --- | --- |
@@ -131,34 +131,26 @@ Physical UPS ownership and USB disconnect testing remain open.
 
 UPS owns its Perl module and browser asset. It never patches a PVE file.
 Its dpkg declaration requests the existing pve-toolkit-pve-refresh trigger.
-Core also watches index.html.tpl and Storage/Scan.pm for replacement by PVE.
+Core also watches index.html.tpl and Nodes.pm for replacement by PVE.
 The Core loader checks the optional module at runtime. Removing UPS leaves
 the shared Core integration in place for the other modules. Removing Core
 must remove its own markers from the current upstream files.
 
-The scan loader is inserted before the final Perl success statement.
-Every inserted line belongs to the marked block. Repeated refreshes no
-longer add a blank line per pass. The UI adapter requires a single complete
-bootstrap line. Unexpected layouts stop the update. Lifecycle scripts and
-host refresh entry points retain the private checkpoint refusal.
-Blank lines that the old version already added after `1;` stay in place.
-They are harmless and disappear at the next libpve-storage-perl update,
-which replaces the file.
+Core registers the Toolkit path in the Nodeinfo package of Nodes.pm.
+The UI adapter requires one complete bootstrap line. Unknown layouts
+stop the update. Host installation remains disabled.
 
 For an offline check, provide trusted extracted package trees. Set
 PVE_UPS_TEST_PERL to the shared usr/share/perl5 directory containing
 libpve-common-perl, libpve-access-control and the Perl dependencies.
-Extract pve-manager into the same tree for the UI template. Set
-PVE_UPS_TEST_STORAGE to the extraction root of libpve-storage-perl.
+Extract pve-manager into the same tree for the UI template.
 
 ```sh
 python3 -B -m unittest tests.test_ups_integration tests.test_ups_api
 ```
 
-The test modifies disposable copies of the template and Scan.pm. It
+The test modifies disposable copies of the template and Nodes.pm. It
 repeats the update, simulates an upstream replacement and checks removal
-twice. With pve-manager 9.3.1 and libpve-storage-perl 9.0.10 the native
-REST handler registered the standard scan methods and Core with the add-on
-absent and present. Storage services and external commands are substituted.
-The device is a query parameter. There is no variable segment beside the
-fixed scan paths. These checks do not run dpkg transactions.
+twice. The tests load Toolkit with the native REST handler, with and
+without UPS. The device is a query parameter on a fixed path. External
+commands are stubbed. These checks do not run dpkg transactions.

@@ -11,10 +11,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "source/pve9/pve-toolkit-core"
 UPS = ROOT / "addons/ups/pve-toolkit-ups"
-LIBRARY = Path("usr/share/perl5/PVE/API2/Storage")
+LIBRARY = Path("usr/share/perl5/PVE/API2")
 SHARE = Path("usr/share/pve-toolkit")
 VIEW = Path("usr/share/pve-manager/index.html.tpl")
-SCAN = LIBRARY / "Scan.pm"
+NODES = LIBRARY / "Nodes.pm"
 SPEC = importlib.util.spec_from_file_location(
     "ups_fixture", CORE / SHARE / "integration.py",
 )
@@ -37,9 +37,9 @@ class IntegrationTests(unittest.TestCase):
         """Reapply repeatedly, replace upstream bytes and remove twice."""
         path = self.folder / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        if relative == SCAN:
-            apply = integration.install_scan
-            markers = integration.SCAN_BEGIN, integration.SCAN_END
+        if relative == NODES:
+            apply = integration.install_nodes
+            markers = integration.NODES_BEGIN, integration.NODES_END
             update = b"# Updated module\n"
         else:
             apply = integration.install_ui
@@ -61,15 +61,16 @@ class IntegrationTests(unittest.TestCase):
     def test_cycles(self) -> None:
         """Preserve upstream line endings and the Perl return statement."""
         for ending in (b"", b"\n", b"\r\n", b"\n\n"):
-            data = b"package PVE::API2::Storage::Scan;\r\n1;" + ending
-            self.cycle(SCAN, data)
+            data = (b"package PVE::API2::Nodes::Nodeinfo;\n"
+                    b"__PACKAGE__->register_method({});\n1;" + ending)
+            self.cycle(NODES, data)
         self.cycle(VIEW, b'<script src="pvemanagerlib.js"></script>\r\n')
 
     def test_drift(self) -> None:
         """Refuse unknown anchors before changing the content."""
         path = self.folder / "fixture"
         for apply, data in (
-            (integration.install_scan, b"package PVE::API2::Storage::Scan;"),
+            (integration.install_nodes, b"package PVE::API2::Nodes::Nodeinfo;"),
             (integration.install_ui, b"pvemanagerlib.js\n" * 2),
         ):
             path.write_bytes(data)
@@ -81,27 +82,24 @@ class IntegrationTests(unittest.TestCase):
         """Core owns the file triggers. UPS requests a single Core refresh."""
         triggers = (CORE / "DEBIAN/triggers").read_text().splitlines()
         refresh = "pve-toolkit-pve-refresh"
-        for anchor in (SCAN, VIEW):
+        for anchor in (NODES, VIEW):
             self.assertIn(f"interest-noawait /{anchor}", triggers)
         self.assertIn(f"interest-noawait {refresh}", triggers)
         self.assertEqual((UPS / "DEBIAN/triggers").read_text().splitlines(),
                          [f"activate-noawait {refresh}"])
-        self.assertFalse((UPS / SCAN).exists())
+        self.assertFalse((UPS / NODES).exists())
         self.assertFalse((UPS / VIEW).exists())
 
-    @unittest.skipUnless(os.getenv("PVE_UPS_TEST_STORAGE")
-                         and os.getenv("PVE_UPS_TEST_PERL"),
-                         "requires extracted PVE and storage packages")
+    @unittest.skipUnless(os.getenv("PVE_UPS_TEST_PERL"),
+                         "requires extracted PVE packages")
     def test_native(self) -> None:
         """Use real PVE files and register Core with and without the add-on."""
         common = Path(os.environ["PVE_UPS_TEST_PERL"]).resolve()
-        storage = Path(os.environ["PVE_UPS_TEST_STORAGE"]).resolve()
-        scan = (storage / SCAN).read_bytes()
-        self.cycle(SCAN, scan)
+        self.cycle(NODES, (common / "PVE/API2/Nodes.pm").read_bytes())
         self.cycle(VIEW, (common.parent / "pve-manager/index.html.tpl")
                    .read_bytes())
-        integration.install_scan(self.folder / SCAN)
-        loader = LIBRARY / "PVEToolkitScan.pm"
+        integration.install_nodes(self.folder / NODES)
+        loader = LIBRARY / "PVEToolkit.pm"
         content = (CORE / loader).read_text()
         content = content.replace("/usr/share/", "./usr/share/")
         (self.folder / loader).write_text(content)

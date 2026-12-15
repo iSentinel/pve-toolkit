@@ -209,7 +209,7 @@
 
     function request(suite, node, device) {
         return new Promise((resolve, reject) => {
-            suite.api(node, 'pve-toolkit-ups', 'GET', device ? {device} : {},
+            suite.api(node, 'ups', 'GET', device ? {device} : {},
                 resolve, reject, 10000);
         });
     }
