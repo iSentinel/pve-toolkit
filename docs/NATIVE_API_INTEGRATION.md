@@ -21,6 +21,7 @@ all security work.
 | `/usr/share/pve-manager/index.html.tpl` | `<script>` and `<link>` tags | Loads the Toolkit UI. No native alternative. |
 | `/usr/share/perl5/PVE/API2/Nodes.pm` | one block that registers `/nodes/{node}/toolkit` | Same mechanism PVE uses for its own children (`hardware`, `disks`). No native alternative. |
 | `/usr/share/perl5/PVE/API2/Qemu.pm` | pre-start hook and nine operation guards | **Known risk, kept on purpose.** PVE hookscripts cannot refuse migration, snapshot, clone and similar actions before they start. |
+| `/usr/share/perl5/PVE/VZDump/QemuServer.pm` | one backup guard at the start of `prepare()` | **Known risk, kept on purpose.** vzdump saves only the disks in the VM config, so a backup of a Virtual NVMe VM would silently miss that disk. A vzdump hook script can be replaced per job or by `--script`; the guard cannot. |
 
 `Storage/Scan.pm` and `APIServer/AnyEvent.pm` are no longer patched. On
 upgrade, `integration.py install` removes the old blocks from them. Both
@@ -235,6 +236,12 @@ Lab run of these fixes on both cluster nodes (2026-12-15):
   POST calls were sent once and never repeated. Calls that wait for a free
   pvedaemon worker can still get pveproxy's 596 after 30 seconds.
 
+* `vzdump` of the Virtual NVMe VM was **not** refused: it started the VM
+  without the pre-start hook, saved only `scsi0` and reported success.
+  Fixed by the backup guard in `PVE/VZDump/QemuServer.pm` (see the table
+  above), with tests in `tests/test_backup_guard.py`. Not yet repeated on
+  the lab node.
+
 Not tested: browser UI rendering.
 
 ## Still open
@@ -244,3 +251,7 @@ Not tested: browser UI rendering.
 * `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
   `Nodes.pm` yet.
 * `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.
+* The backup guard anchor (`my $conf = $self->{vmlist}->{$vmid} = ...` in
+  `prepare()`) is taken from qemu-server master; confirm it on 9.3.1.
+* The snapshot and clone refusal text mentions "Offline transfers", which
+  does not fit these actions.
