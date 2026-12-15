@@ -53,8 +53,12 @@ sub _read {
             || ($_->{source} // '') ne "nut:$device" } @$rows;
     } else {
         my $names = $data->{devices};
+        # "unavailable" is only a count of skipped devices, never names.
+        my $skipped = $data->{unavailable} // '';
         die "Invalid UPS inventory\n" if ref($names) ne 'ARRAY' || @$names > $MAX_DEVICES
-            || grep { !defined($_) || ref($_) || !/\A$NAME\z/ } @$names;
+            || grep { !defined($_) || ref($_) || !/\A$NAME\z/ } @$names
+            or ref($skipped) || $skipped !~ /\A[0-9]{1,2}\z/
+            || @$names + $skipped > $MAX_DEVICES;
     }
     return $data;
 }

@@ -6,6 +6,7 @@ import os
 import socket
 import sqlite3
 import stat
+import time
 from pathlib import Path
 
 from loguru import logger
@@ -15,6 +16,15 @@ from .ups_observation import NAME
 from .ups_reader import NODE, read_window
 
 DIRECTORY = Path("/var/lib/pve-toolkit-ups")
+# The PVE route stops this helper after 6 seconds. Listing devices must
+# finish well before that, even when several histories are busy.
+LIST_BUDGET = 3.0
+# How long to wait for one busy history while listing devices.
+LIST_BUSY = 0.2
+# Errors that mean one history cannot be read. Unsafe permissions
+# (PermissionError) are not listed: they still stop the whole request.
+UNREADABLE = (ValueError, sqlite3.Error, KeyError, TypeError,
+              OverflowError, RecursionError)
 
 
 def private(path: Path, kind: int, mode: int) -> None:
@@ -61,21 +71,31 @@ def response(node: str, device: str | None) -> dict:
         if device not in files:
             raise ValueError("unknown local UPS")
         return read_window(files[device], node, device)
-    readable = [name for name, path in files.items()
-                if _readable(path, node, name)]
-    return {"schema": "ups-devices-v1", "node": node,
-            "devices": sorted(readable)}
+    return device_list(node, files)
+
+
+def device_list(node: str, files: dict[str, Path]) -> dict:
+    """List devices whose history window can be read right now.
+
+    Devices that are damaged, busy or not checked in time are left out
+    and only counted in "unavailable", so the browser can tell an empty
+    node from one whose histories cannot be read. No names, paths or
+    error texts of skipped devices leave this function.
+    """
+    deadline = time.monotonic() + LIST_BUDGET
+    readable = []
+    for name, path in sorted(files.items()):
+        if time.monotonic() < deadline and _readable(path, node, name):
+            readable.append(name)
+    return {"schema": "ups-devices-v1", "node": node, "devices": readable,
+            "unavailable": len(files) - len(readable)}
 
 
 def _readable(path: Path, node: str, name: str) -> bool:
-    """Check one device so a damaged history cannot hide the others.
-
-    Unsafe permissions are not caught here: they still stop the whole
-    request, because they may mean someone tampered with the directory.
-    """
+    """Read the same window as a direct request, waiting only briefly."""
     try:
-        read_window(path, node, name, limit=1)
-    except (ValueError, sqlite3.Error, KeyError, TypeError) as exc:
+        read_window(path, node, name, busy=LIST_BUSY)
+    except UNREADABLE as exc:
         # Leave the device out of the list and say why in the log.
         logger.warning("UPS {} skipped: history unreadable ({})",
                        name, type(exc).__name__)
@@ -98,8 +118,7 @@ def main() -> int:
         data = response(args.node, args.device)
         print(json.dumps(data, allow_nan=False))
         return 0
-    except (OSError, ValueError, sqlite3.Error, KeyError, TypeError,
-            OverflowError, RecursionError) as exc:
+    except (OSError, *UNREADABLE) as exc:
         logger.error("UPS history unavailable ({})", type(exc).__name__)
         return 1
 

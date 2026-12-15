@@ -6,9 +6,10 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -99,6 +100,34 @@ class RouteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             api.response("pve1", "other")
 
+    def add_device(self, name: str, count: int = 3) -> Path:
+        """Create another private history with a few good samples."""
+        path = self.folder / f"{name}.db"
+        start = datetime.now(timezone.utc) - timedelta(minutes=count)
+        reading = ups.snapshot(ups.simulate("online"))
+        with closing(history.connect(path, True)) as db:
+            for minute in range(count):
+                history.append(db, f"nut:{name}",
+                               start + timedelta(minutes=minute), reading)
+        return path
+
+    def damage(self, path: Path, value: str, newest: int = 0) -> None:
+        """Replace the stored reading of one sample, counted from newest."""
+        with closing(sqlite3.connect(path)) as db, db:
+            stamp = db.execute("SELECT stamp FROM samples ORDER BY stamp "
+                               "DESC LIMIT 1 OFFSET ?", (newest,)).fetchone()
+            db.execute("UPDATE samples SET reading = ? WHERE stamp = ?",
+                       (value, stamp[0]))
+
+    def assert_only_lab(self, unavailable: int, *broken: str) -> None:
+        """The list keeps the good device and reads of the rest fail."""
+        listing = api.response("pve1", None)
+        self.assertEqual(listing["devices"], ["lab"])
+        self.assertEqual(listing["unavailable"], unavailable)
+        for name in broken:
+            with self.assertRaises(api.UNREADABLE):
+                api.response("pve1", name)
+
     def test_damaged_device_keeps_others(self) -> None:
         """One empty or damaged history must not hide the other devices."""
         empty = self.folder / "empty.db"
@@ -107,10 +136,41 @@ class RouteTests(unittest.TestCase):
         broken = self.folder / "broken.db"
         broken.write_bytes(b"not a database")
         broken.chmod(0o600)
-        self.assertEqual(api.response("pve1", None)["devices"], ["lab"])
-        for name in ("empty", "broken"):
-            with self.assertRaises((ValueError, sqlite3.Error)):
-                api.response("pve1", name)
+        self.assertEqual(api.response("pve1", None)["unavailable"], 2)
+        self.assert_only_lab(2, "empty", "broken")
+
+    def test_oversized_number_keeps_others(self) -> None:
+        """A number too large to check hides only its own device."""
+        path = self.add_device("huge")
+        self.damage(path, json.dumps({"charge_percent": 10 ** 351}))
+        self.assert_only_lab(1, "huge")
+
+    def test_damage_inside_window(self) -> None:
+        """Listing checks the whole window, not only the newest sample."""
+        path = self.add_device("older")
+        self.damage(path, "{not json", newest=1)
+        self.assert_only_lab(1, "older")
+
+    def test_busy_devices_keep_others(self) -> None:
+        """Locked histories are skipped quickly, within the time budget."""
+        locks = []
+        for name in ("busy-a", "busy-b", "busy-c"):
+            db = sqlite3.connect(self.add_device(name),
+                                 isolation_level=None)
+            db.execute("BEGIN EXCLUSIVE")
+            locks.append(db)
+            self.addCleanup(db.close)
+        started = time.monotonic()
+        self.assert_only_lab(3)
+        self.assertLess(time.monotonic() - started, api.LIST_BUDGET + 1)
+
+    def test_time_budget(self) -> None:
+        """Devices not checked before the budget ends count as unavailable."""
+        self.add_device("later")
+        with patch.object(api, "LIST_BUDGET", 0):
+            listing = api.response("pve1", None)
+        self.assertEqual(listing["devices"], [])
+        self.assertEqual(listing["unavailable"], 2)
 
     def test_handler(self) -> None:
         """Optionally use extracted PVE modules and the real Python helper."""
@@ -124,7 +184,7 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..24" if modules else "1..20", result.stdout)
+        self.assertIn("1..24", result.stdout)
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")

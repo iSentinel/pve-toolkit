@@ -214,15 +214,24 @@
         });
     }
 
-    function devices(data, node) {
+    // Check the device list. "unavailable" counts devices whose history
+    // cannot be read now, so an empty node and unreadable histories get
+    // different messages.
+    root.upsDeviceInventory = function (data, node) {
         const names = data.devices;
+        const skipped = data.unavailable;
         if (data.schema !== 'ups-devices-v1' || data.node !== node ||
             !Array.isArray(names) || names.length > MAX_DEVICES || new Set(names).size !== names.length ||
-            names.some(name => typeof name !== 'string' || !NAME.test(name))) {
+            names.some(name => typeof name !== 'string' || !NAME.test(name)) ||
+            !Number.isInteger(skipped) || skipped < 0 || names.length + skipped > MAX_DEVICES) {
             throw new Error('Invalid device inventory');
         }
-        return names;
-    }
+        let message = '';
+        if (!names.length) {
+            message = skipped ? 'UPS history is unavailable' : 'No recorded UPS devices';
+        }
+        return {names, message};
+    };
 
     function session(node, suite, t, body, picker) {
         let generation = 0;
@@ -244,9 +253,9 @@
             picker.getStore().removeAll();
             body.setLoading(true);
             try {
-                const names = devices(await request(suite, node), node);
+                const {names, message} = root.upsDeviceInventory(await request(suite, node), node);
                 if (ticket !== generation || !suite.alive(body)) {return;}
-                if (!names.length) {display(null, 'No recorded UPS devices'); return;}
+                if (message) {display(null, message); return;}
                 picker.getStore().loadData(names.map(id => ({id})));
                 picker.setDisabled(false);
                 if (!preferred) {preferred = names[0];}

@@ -145,7 +145,10 @@ add `WantedBy=timers.target` once it is qualified.
 If the collector stops in the middle of a write, the web view reports the
 history as unavailable. The next collection repairs the file and restores
 the previous samples. The device list leaves out a device whose history
-cannot be read and still shows the others. A warning names the device.
+window cannot be read, is busy, or was not checked within 3 seconds, and
+still shows the others. The list reports only how many devices were left
+out, so the view can say "UPS history is unavailable" instead of "No
+recorded UPS devices". The helper log names the skipped device.
 
 A missing NUT driver connection appears as
 driver_disconnected. A stale reading appears as driver_stale. Both leave

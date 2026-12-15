@@ -81,9 +81,12 @@ class LocalReader:
 
 
 def read_window(path: Path, node: str, device: str,
-                limit: int = WINDOW) -> dict:
-    """Read a trusted local file. The native caller checks the node ACL."""
-    with closing(history.connect(path, False)) as db:
+                limit: int = WINDOW, busy: float = 2.0) -> dict:
+    """Read a trusted local file. The native caller checks the node ACL.
+
+    busy is how many seconds to wait while another process writes.
+    """
+    with closing(history.connect(path, False, busy=busy)) as db:
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
         db.execute("BEGIN")
         rows = history.timeline(db, min(limit, WINDOW))
