@@ -17,6 +17,10 @@ else:
 EPOCH = '1795824000'
 SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
 GUARD = '# PRIVATE CHECKPOINT LIFECYCLE HOLD'
+# Group and other write bits come from the umask of the machine that made the
+# checkout (umask 002 gives 0664 and 0775). They are ignored when the source
+# tree is checked and removed when the package is staged.
+UMASK_BITS = 0o022
 
 
 def check_guard(path: Path) -> None:
@@ -29,14 +33,14 @@ def check_guard(path: Path) -> None:
                "package lifecycle is not qualified.' >&2", 'exit 2']
     if (not lines or lines[0] not in ('#!/bin/sh', '#!/bin/bash')
             or lines[1:1 + len(prefix)] != prefix
-            or path.stat().st_mode & 0o777 != 0o755):
+            or path.stat().st_mode & 0o777 & ~UMASK_BITS != 0o755):
         raise ValueError('missing private lifecycle refusal')
 
 
 def validate_tree(package: Path) -> None:
     """Refuse links, special files, unusual modes and unexpected control scripts."""
     for path in [package, *package.rglob('*')]:
-        mode = path.lstat().st_mode & 0o7777
+        mode = path.lstat().st_mode & 0o7777 & ~UMASK_BITS
         if path.is_symlink() or not (path.is_dir() or path.is_file()):
             raise ValueError('unsupported payload entry')
         allowed = (0o755, 0o2755) if path.is_dir() else (0o644, 0o755)
@@ -58,12 +62,23 @@ def run(command: list[str]) -> bytes:
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
 
+def package_mode(path: Path) -> int:
+    """Return the mode an entry gets inside the package.
+
+    Folders and files that their owner may execute get 0755, all other
+    files get 0644. This way the package does not depend on the umask of
+    the machine that builds it.
+    """
+    if path.is_dir() or path.stat().st_mode & 0o100:
+        return 0o755
+    return 0o644
+
+
 def prepare(package: Path, target: Path) -> None:
     """Copy inputs and normalize mode/mtime in temporary staging only."""
     shutil.copytree(package, target)
     for path in [target, *target.rglob('*')]:
-        if path.is_dir():
-            path.chmod(0o755)
+        path.chmod(package_mode(path))
         os.utime(path, (int(EPOCH), int(EPOCH)))
 
 

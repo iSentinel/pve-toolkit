@@ -193,6 +193,21 @@ Two-node cluster `pvetk-lab` (second nested node, 2026-12-15):
   disabled, because postrm never cleared the deb-systemd-helper state.
   Both postrm scripts now do this on purge.
 
+Follow-up fixes for the single-node findings (offline tests in
+`tests/test_lab_lifecycle_fixes.py`, not yet repeated on the lab node):
+
+* Right after an install the deferred refresh held the APT/dpkg locks, so
+  `apt-get` without a lock timeout failed. The worker now checks Toolkit
+  jobs and tasks before it takes the locks, and reloads `pvedaemon`,
+  `pveproxy`, `pvestatd` and `pvescheduler` with `reload-or-try-restart`
+  like pve-manager does, instead of a full restart. SR-IOV package installs
+  wait up to 10 minutes for the lock (`DPkg::Lock::Timeout=600`).
+* Core postrm removes `/usr/share/pve-toolkit/__pycache__` and the empty
+  folder on remove and purge. Each worker deletes its own script copy in
+  `/run/pve-toolkit-deferred-refresh/` when it exits.
+* The package builder sets file modes (0644, or 0755 for executables), so
+  a checkout made with umask 002 builds the same packages.
+
 Not tested: Qemu.pm refusal path with a Virtual NVMe disk, browser UI
 rendering, quorum with one node down (no QDevice yet).
 

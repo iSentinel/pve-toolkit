@@ -10,6 +10,14 @@ REQUIRED_PACKAGES: list[str] = [
     "mstflint",
 ]
 
+# Command used to install missing packages. The lock timeout makes apt-get
+# wait up to 10 minutes while another package operation still holds the
+# dpkg lock (for example the background service refresh that runs right
+# after a Toolkit install), instead of failing at once.
+APT_INSTALL_COMMAND: list[str] = [
+    "apt-get", "-o", "DPkg::Lock::Timeout=600", "install", "-y",
+]
+
 # Useful diagnostics that are not required for base SR-IOV configuration.
 RECOMMENDED_PACKAGES: list[str] = [
     "rdma-core", "rdmacm-utils", "infiniband-diags", "ibutils",
