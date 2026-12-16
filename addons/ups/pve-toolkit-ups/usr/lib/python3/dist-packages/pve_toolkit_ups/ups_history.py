@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import os
 import sqlite3
+import stat
 import subprocess
 import time
 from contextlib import closing
@@ -28,14 +30,21 @@ SAMPLES_SQL = ("CREATE TABLE samples (stamp TEXT PRIMARY KEY, "
 ERRORS_SQL = ("CREATE TABLE driver_errors ("
               "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
               "ON DELETE CASCADE, reason TEXT NOT NULL)")
-# Everything allowed in the schema list: tables with their SQL and the
-# indexes SQLite makes itself for the primary keys (they have no SQL).
-SCHEMA = {
-    ("table", "samples"): SAMPLES_SQL,
-    ("index", "sqlite_autoindex_samples_1"): None,
-    ("table", "driver_errors"): ERRORS_SQL,
-    ("index", "sqlite_autoindex_driver_errors_1"): None,
+# The two allowed schemas, as rows of (type, name, table, sql). The
+# indexes are made by SQLite itself for the primary keys and have no SQL.
+# The driver_errors table is created when the first driver error is saved.
+SAMPLES_ROWS = {
+    ("table", "samples", "samples", SAMPLES_SQL),
+    ("index", "sqlite_autoindex_samples_1", "samples", None),
 }
+ERRORS_ROWS = {
+    ("table", "driver_errors", "driver_errors", ERRORS_SQL),
+    ("index", "sqlite_autoindex_driver_errors_1", "driver_errors", None),
+}
+SCHEMAS = (SAMPLES_ROWS, SAMPLES_ROWS | ERRORS_ROWS)
+# Start of a valid SQLite file. Bytes 18 and 19 hold the journal format:
+# 1 is the classic rollback journal, 2 is WAL, which is never used here.
+HEADER = b"SQLite format 3\x00"
 DRIVER_ERRORS = {"driver_starting", "driver_stale", "driver_disconnected"}
 EVENT_FLAGS = {
     "LB": "low_battery",
@@ -57,15 +66,39 @@ class ClockBehind(ValueError):
     """
 
 
-def check_sizes(path: Path) -> None:
-    """Refuse a history or journal file larger than MAX_FILE_BYTES."""
-    for item in (path, path.with_name(path.name + "-journal")):
-        try:
-            size = item.lstat().st_size
-        except FileNotFoundError:
-            continue
-        if size > MAX_FILE_BYTES:
-            raise ValueError("UPS history file too large")
+def check_sidecar(path: Path) -> None:
+    """Allow only a small, private rollback journal next to a history.
+
+    WAL files (-wal, -shm) are never used by the toolkit, so finding one
+    means another program changed the file.
+    """
+    for suffix in ("-wal", "-shm"):
+        if os.path.lexists(path.with_name(path.name + suffix)):
+            raise ValueError("unexpected UPS history WAL file")
+    journal = path.with_name(path.name + "-journal")
+    try:
+        info = journal.lstat()
+    except FileNotFoundError:
+        return
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or info.st_size > MAX_FILE_BYTES):
+        raise ValueError("unexpected UPS history journal")
+
+
+def check_file(path: Path) -> None:
+    """Check size and journal format of a history before SQLite opens it.
+
+    An empty file is allowed: it is a history that is about to be created.
+    """
+    size = path.lstat().st_size
+    if size > MAX_FILE_BYTES:
+        raise ValueError("UPS history file too large")
+    if size:
+        with path.open("rb") as stream:
+            header = stream.read(20)
+        if header[:16] != HEADER or header[18:20] != b"\x01\x01":
+            raise ValueError("unrecognized history database")
+    check_sidecar(path)
 
 
 def limit_time(db: sqlite3.Connection, seconds: float) -> None:
@@ -79,13 +112,10 @@ def limit_time(db: sqlite3.Connection, seconds: float) -> None:
 
 
 def check_schema(db: sqlite3.Connection) -> None:
-    """Accept only the exact history tables and a bounded file size."""
-    rows = db.execute("SELECT type, name, sql FROM sqlite_master "
-                      "LIMIT ?", (len(SCHEMA) + 1,)).fetchall()
-    found = {(kind, name): sql for kind, name, sql in rows}
-    if (len(found) != len(rows) or ("table", "samples") not in found
-            or any(SCHEMA.get(key, "") != sql
-                   for key, sql in found.items())):
+    """Accept only one of the exact history schemas and a bounded size."""
+    rows = db.execute("SELECT type, name, tbl_name, sql FROM sqlite_master "
+                      "LIMIT 5").fetchall()
+    if set(rows) not in SCHEMAS or len(rows) != len(set(rows)):
         raise ValueError("unexpected UPS history schema")
     pages = db.execute("PRAGMA page_count").fetchone()[0]
     size = db.execute("PRAGMA page_size").fetchone()[0]
@@ -93,11 +123,15 @@ def check_schema(db: sqlite3.Connection) -> None:
         raise ValueError("UPS history file too large")
     if db.execute("PRAGMA user_version").fetchone()[0] != 0:
         raise ValueError("unsupported UPS history version")
+    if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
+        raise ValueError("unexpected UPS history journal mode")
 
 
 def prepare(db: sqlite3.Connection, path: Path, writable: bool,
             create: bool) -> None:
     """Check an opened file, or turn a new empty file into a history."""
+    # No stored text may be longer than this, schema entries included.
+    db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
     db.execute("PRAGMA trusted_schema = OFF")
     db.execute("PRAGMA foreign_keys = ON")
     limit_time(db, QUERY_SECONDS)
@@ -130,7 +164,7 @@ def connect(path: Path, writable: bool, *, create: bool = True,
         path.touch(mode=0o600, exist_ok=False)
     if not path.is_file():
         raise ValueError("history must be a regular file")
-    check_sizes(path)
+    check_file(path)
     mode = "rw" if writable else "ro"
     uri = f"{path.absolute().as_uri()}?mode={mode}"
     db = sqlite3.connect(uri, uri=True, timeout=busy)

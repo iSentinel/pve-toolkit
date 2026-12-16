@@ -63,6 +63,50 @@ class DatabaseLimitTests(unittest.TestCase):
         self.change("ALTER TABLE samples ADD COLUMN note TEXT")
         self.assert_refused()
 
+    def test_incomplete_schema(self) -> None:
+        """Each table must come with its own primary key index."""
+        self.change("DROP TABLE driver_errors")
+        self.change("CREATE TABLE driver_errors (stamp TEXT, reason TEXT)")
+        self.assert_refused()
+
+    def test_wal_history(self) -> None:
+        """A history switched to WAL is refused without being changed.
+
+        Automatic checkpoints are off, so the new sample stays in the
+        WAL file, as another program could leave it.
+        """
+        db = sqlite3.connect(self.path)
+        self.addCleanup(db.close)
+        db.execute("PRAGMA journal_mode = WAL")
+        db.execute("PRAGMA wal_autocheckpoint = 0")
+        with db:
+            db.execute("INSERT INTO samples VALUES ('x', 'nut:lab', NULL)")
+        wal = self.path.with_name(self.path.name + "-wal")
+        before = (self.path.read_bytes(), wal.read_bytes())
+        self.assert_refused()
+        self.assertEqual((self.path.read_bytes(), wal.read_bytes()), before)
+
+    def test_wal_header_without_sidecars(self) -> None:
+        """The WAL format mark in the file header alone is enough."""
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("PRAGMA journal_mode = WAL")
+        for suffix in ("-wal", "-shm"):
+            self.path.with_name(self.path.name + suffix).unlink(
+                missing_ok=True)
+        self.assert_refused()
+
+    def test_linked_journal(self) -> None:
+        """A journal that is a link or not a regular file is refused."""
+        journal = self.path.with_name(self.path.name + "-journal")
+        with self.subTest(kind="link"):
+            journal.symlink_to(self.path)
+            self.assert_refused()
+            journal.unlink()
+        with self.subTest(kind="folder"):
+            journal.mkdir()
+            self.assert_refused()
+            journal.rmdir()
+
     def test_version(self) -> None:
         """A history from a newer format is refused."""
         self.change("PRAGMA user_version = 2")

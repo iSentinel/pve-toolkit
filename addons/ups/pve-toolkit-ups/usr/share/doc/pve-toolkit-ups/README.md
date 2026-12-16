@@ -46,8 +46,16 @@ a sample is added:
   `driver_errors` table, with their exact definitions. Any other table,
   index, view or trigger, a changed column list or a newer format number
   makes the file unreadable for the toolkit.
+- The file must use the classic rollback journal. A history switched to
+  WAL mode, or with `-wal` or `-shm` files next to it, is refused before
+  SQLite opens it, so nothing is replayed or changed. The `-journal` file
+  must be a plain file, not a link or folder. During one write the journal
+  holds at most the pages that write changes, so it stays within the
+  same 8 MiB as the history.
 - One read or one write may use at most 2 seconds of database work.
   Waiting for another process that holds the file is limited separately.
+  Slow disk access is not covered by these limits. The PVE route stops
+  the helper after 6 seconds, and systemd stops a collector after 15.
 
 A refused file is left unchanged. The device list shows it only in the
 count of unavailable devices.

@@ -63,6 +63,19 @@ class RouteTests(unittest.TestCase):
             "minimum_charge_percent": 65,
         })
 
+    def test_malformed_history(self) -> None:
+        """A changed history is only counted in the list and never read."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("CREATE TRIGGER extra AFTER INSERT ON samples "
+                       "BEGIN SELECT 1; END")
+        original = self.path.read_bytes()
+        listing = api.response("pve1", None)
+        self.assertEqual((listing["devices"], listing["unavailable"]),
+                         ([], 1))
+        with self.assertRaises(ValueError):
+            api.response("pve1", "lab")
+        self.assertEqual(original, self.path.read_bytes())
+
     def test_refuse_wrong_target(self) -> None:
         """Reject foreign nodes and path-like names before lookup."""
         with patch.object(api, "inventory") as listing:
