@@ -1,13 +1,15 @@
 """Record one UPS observation or read recent history from a private file."""
 
 import argparse
+import fcntl
 import json
 import os
 import sqlite3
 import stat
 import subprocess
 import time
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -34,9 +36,18 @@ SAMPLES_SQL = ("CREATE TABLE samples (stamp TEXT PRIMARY KEY, "
 ERRORS_SQL = ("CREATE TABLE driver_errors ("
               "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
               "ON DELETE CASCADE, reason TEXT NOT NULL)")
-# The two allowed schemas, as rows of (type, name, table, sql). The
-# indexes are made by SQLite itself for the primary keys and have no SQL.
-# The driver_errors table is created when the first driver error is saved.
+# Format 1 adds who the history belongs to and, for every sample, which
+# boot it was taken in and the steady clock at that moment.
+ENROLLMENT_SQL = ("CREATE TABLE enrollment (device TEXT NOT NULL, "
+                  "fingerprint TEXT NOT NULL, enrolled TEXT NOT NULL)")
+ACQUISITIONS_SQL = ("CREATE TABLE acquisitions ("
+                    "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
+                    "ON DELETE CASCADE, boot TEXT NOT NULL, "
+                    "monotonic REAL NOT NULL)")
+VERSION = 1
+# The allowed schemas for each format number, as rows of (type, name,
+# table, sql). The indexes are made by SQLite itself for the primary
+# keys and have no SQL. driver_errors is created with the first error.
 SAMPLES_ROWS = {
     ("table", "samples", "samples", SAMPLES_SQL),
     ("index", "sqlite_autoindex_samples_1", "samples", None),
@@ -45,7 +56,19 @@ ERRORS_ROWS = {
     ("table", "driver_errors", "driver_errors", ERRORS_SQL),
     ("index", "sqlite_autoindex_driver_errors_1", "driver_errors", None),
 }
-SCHEMAS = (SAMPLES_ROWS, SAMPLES_ROWS | ERRORS_ROWS)
+FORMAT_ROWS = SAMPLES_ROWS | {
+    ("table", "enrollment", "enrollment", ENROLLMENT_SQL),
+    ("table", "acquisitions", "acquisitions", ACQUISITIONS_SQL),
+    ("index", "sqlite_autoindex_acquisitions_1", "acquisitions", None),
+}
+SCHEMAS = {
+    0: (SAMPLES_ROWS, SAMPLES_ROWS | ERRORS_ROWS),
+    VERSION: (FORMAT_ROWS, FORMAT_ROWS | ERRORS_ROWS),
+}
+# Within one boot, wall time and the steady clock may drift apart by
+# this many seconds between two samples before it counts as a jump.
+CLOCK_TOLERANCE = 30
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 # Start of a valid SQLite file. Bytes 18 and 19 hold the journal format:
 # 1 is the classic rollback journal, 2 is WAL, which is never used here.
 HEADER = b"SQLite format 3\x00"
@@ -63,11 +86,36 @@ EVENT_FLAGS = {
 class ClockBehind(ValueError):
     """The system clock is not later than the newest saved sample.
 
-    This happens after the clock was set back, for example by a time
-    server correction or a wrong hardware clock at boot. Saved samples
-    are never changed or removed. Recording starts again once the
-    clock passes the newest saved sample.
+    kind says what the saved boot and steady clock data show:
+    "clock_set_back" (same boot, the steady clock went on, so the wall
+    clock was moved back), "after_reboot" (a new boot whose clock is
+    behind), or "unknown" (no such data for the newest sample). Saved
+    samples are never changed or removed. Recording starts again once
+    the clock passes the newest saved sample.
     """
+
+    def __init__(self, kind: str) -> None:
+        """Keep the kind as a stable code for reports."""
+        self.kind = kind
+        super().__init__(f"clock is not later than the newest sample "
+                         f"({kind})")
+
+
+def boot_id() -> str | None:
+    """Return the random id Linux gives the current boot, if readable."""
+    try:
+        value = BOOT_ID.read_text().strip()
+    except OSError:
+        return None
+    if len(value) != 36 or value.count("-") != 4:
+        return None
+    return value
+
+
+def acquisition() -> tuple[str, float] | None:
+    """Return the current boot id and steady clock, or None."""
+    boot = boot_id()
+    return (boot, time.monotonic()) if boot else None
 
 
 def check_sidecar(path: Path) -> None:
@@ -125,16 +173,17 @@ def limit_time(db: sqlite3.Connection, seconds: float) -> None:
 
 def check_schema(db: sqlite3.Connection) -> None:
     """Accept only one of the exact history schemas and a bounded size."""
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version not in SCHEMAS:
+        raise ValueError("unsupported UPS history version")
     rows = db.execute("SELECT type, name, tbl_name, sql FROM sqlite_master "
-                      "LIMIT 5").fetchall()
-    if set(rows) not in SCHEMAS or len(rows) != len(set(rows)):
+                      "LIMIT 8").fetchall()
+    if set(rows) not in SCHEMAS[version] or len(rows) != len(set(rows)):
         raise ValueError("unexpected UPS history schema")
     pages = db.execute("PRAGMA page_count").fetchone()[0]
     size = db.execute("PRAGMA page_size").fetchone()[0]
     if pages * size > MAX_FILE_BYTES:
         raise ValueError("UPS history file too large")
-    if db.execute("PRAGMA user_version").fetchone()[0] != 0:
-        raise ValueError("unsupported UPS history version")
     if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
         raise ValueError("unexpected UPS history journal mode")
 
@@ -154,12 +203,34 @@ def prepare(db: sqlite3.Connection, path: Path, writable: bool,
         with db:
             db.execute("BEGIN IMMEDIATE")
             db.execute(SAMPLES_SQL)
+            add_format_tables(db)
             db.execute(f"PRAGMA application_id = {APP_ID}")
     check_schema(db)
     if writable:
         # Writes that would grow the file past the limit fail instead.
         size = db.execute("PRAGMA page_size").fetchone()[0]
         db.execute(f"PRAGMA max_page_count = {MAX_FILE_BYTES // size}")
+
+
+def add_format_tables(db: sqlite3.Connection) -> None:
+    """Add the tables of the current format inside an open transaction."""
+    db.execute(ENROLLMENT_SQL)
+    db.execute(ACQUISITIONS_SQL)
+    db.execute(f"PRAGMA user_version = {VERSION}")
+
+
+def upgrade(db: sqlite3.Connection) -> None:
+    """Bring a format 0 history to the current format, keeping all rows.
+
+    Only the two new tables are added; old samples have no boot data.
+    Readers never upgrade, so reading a history never changes it.
+    """
+    if db.execute("PRAGMA user_version").fetchone()[0] == VERSION:
+        return
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        add_format_tables(db)
+    check_schema(db)
 
 
 def connect(path: Path, writable: bool, *, create: bool = True,
@@ -191,34 +262,86 @@ def connect(path: Path, writable: bool, *, create: bool = True,
         raise
 
 
-def append(db: sqlite3.Connection, source: str, stamp: datetime,
-           reading: dict | None, reason: str | None = None) -> None:
-    """Keep a single chronological stream and trim it in one transaction."""
+def utc_text(stamp: datetime) -> str:
+    """Write a time the one way all stored samples use."""
     if stamp.utcoffset() is None:
         raise ValueError("observation time requires a time zone")
-    instant = stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    return stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+def clock_kind(db: sqlite3.Connection, stamp: str,
+               acquired: tuple[str, float] | None) -> str:
+    """Tell why the clock is behind the newest sample, if data allows."""
+    if not acquired:
+        return "unknown"
+    last = db.execute("SELECT boot, monotonic FROM acquisitions "
+                      "WHERE stamp = ?", (stamp,)).fetchone()
+    if not last:
+        return "unknown"
+    if last[0] != acquired[0]:
+        return "after_reboot"
+    return "clock_set_back" if acquired[1] > last[1] else "unknown"
+
+
+def insert(db: sqlite3.Connection, source: str, stamp: datetime,
+           reading: dict | None, reason: str | None,
+           acquired: tuple[str, float] | None) -> None:
+    """Add one sample inside the caller's open transaction."""
+    instant = utc_text(stamp)
+    if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+        acquired = None  # format 0 has no place for boot data
+    last = db.execute("SELECT stamp, source FROM samples "
+                      "ORDER BY stamp DESC LIMIT 1").fetchone()
+    if last and last[1] != source:
+        raise ValueError("history belongs to a different UPS")
+    if last and instant <= last[0]:
+        raise ClockBehind(clock_kind(db, last[0], acquired))
     data = json.dumps(reading, allow_nan=False) if reading else None
+    db.execute("INSERT INTO samples VALUES (?, ?, ?)", (instant, source, data))
+    if acquired:
+        db.execute("INSERT INTO acquisitions VALUES (?, ?, ?)",
+                   (instant, *acquired))
+    if reason:
+        if reading is not None or reason not in DRIVER_ERRORS:
+            raise ValueError("invalid driver failure")
+        db.execute(ERRORS_SQL.replace("CREATE TABLE",
+                                      "CREATE TABLE IF NOT EXISTS", 1))
+        db.execute("INSERT INTO driver_errors VALUES (?, ?)",
+                   (instant, reason))
+    db.execute("DELETE FROM samples WHERE stamp IN "
+               "(SELECT stamp FROM samples ORDER BY stamp DESC "
+               "LIMIT -1 OFFSET ?)", (KEEP,))
+
+
+def append(db: sqlite3.Connection, source: str, stamp: datetime,
+           reading: dict | None, reason: str | None = None,
+           acquired: tuple[str, float] | None = None) -> None:
+    """Keep a single chronological stream and trim it in one transaction.
+
+    acquired is the boot id and steady clock of the reading, if known.
+    """
     limit_time(db, QUERY_SECONDS)
     with db:
         db.execute("BEGIN IMMEDIATE")
-        last = db.execute("SELECT stamp, source FROM samples "
-                          "ORDER BY stamp DESC LIMIT 1").fetchone()
-        if last and last[1] != source:
-            raise ValueError("history belongs to a different UPS")
-        if last and instant <= last[0]:
-            raise ClockBehind("clock is not later than the newest sample")
-        db.execute("INSERT INTO samples VALUES (?, ?, ?)",
-                   (instant, source, data))
-        if reason:
-            if reading is not None or reason not in DRIVER_ERRORS:
-                raise ValueError("invalid driver failure")
-            db.execute(ERRORS_SQL.replace("CREATE TABLE",
-                                          "CREATE TABLE IF NOT EXISTS", 1))
-            db.execute("INSERT INTO driver_errors VALUES (?, ?)",
-                       (instant, reason))
-        db.execute("DELETE FROM samples WHERE stamp IN "
-                   "(SELECT stamp FROM samples ORDER BY stamp DESC "
-                   "LIMIT -1 OFFSET ?)", (KEEP,))
+        insert(db, source, stamp, reading, reason, acquired)
+
+
+def enroll(db: sqlite3.Connection, device: str, fingerprint: str,
+           stamp: datetime, reading: dict,
+           acquired: tuple[str, float] | None) -> None:
+    """Record who a history belongs to together with its first reading.
+
+    Both are saved in one transaction, so a history is never left
+    enrolled without a sample, or with a sample and no owner.
+    """
+    limit_time(db, QUERY_SECONDS)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM enrollment").fetchone():
+            raise ValueError("UPS history is already enrolled")
+        db.execute("INSERT INTO enrollment VALUES (?, ?, ?)",
+                   (device, fingerprint, utc_text(stamp)))
+        insert(db, f"nut:{device}", stamp, reading, None, acquired)
 
 
 def changes(previous: dict | None, current: dict) -> list[str]:
@@ -235,18 +358,52 @@ def changes(previous: dict | None, current: dict) -> list[str]:
 
 
 def history_rows(db: sqlite3.Connection, limit: int) -> list[tuple]:
-    """Read one consistent window, including databases predating errors."""
-    has_errors = db.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' "
-        "AND name='driver_errors'"
-    ).fetchone()
-    if has_errors:
-        query = ("SELECT stamp, source, reading, reason FROM samples "
-                 "LEFT JOIN driver_errors USING(stamp) ")
+    """Read one consistent window, including histories in older formats.
+
+    Each row is (stamp, source, reading, reason, boot, monotonic).
+    """
+    tables = {name for name, in db.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    columns, joins = ["stamp", "source", "reading"], ""
+    if "driver_errors" in tables:
+        columns.append("reason")
+        joins += "LEFT JOIN driver_errors USING(stamp) "
     else:
-        query = "SELECT stamp, source, reading, NULL FROM samples "
-    cursor = db.execute(query + "ORDER BY stamp DESC LIMIT ?", (limit,))
-    return cursor.fetchall()
+        columns.append("NULL")
+    if "acquisitions" in tables:
+        columns += ["boot", "monotonic"]
+        joins += "LEFT JOIN acquisitions USING(stamp) "
+    else:
+        columns += ["NULL", "NULL"]
+    query = (f"SELECT {', '.join(columns)} FROM samples {joins}"
+             "ORDER BY stamp DESC LIMIT ?")
+    return db.execute(query, (limit,)).fetchall()
+
+
+def legacy(reading: dict | None, reason: str | None) -> tuple:
+    """Older collectors could store a startup status as a reading."""
+    if reading and "WAIT" in reading["flags"]:
+        return None, "driver_starting"
+    if reading and "STALE" in reading["flags"]:
+        return None, "driver_stale"
+    return reading, reason
+
+
+def clock_events(before: tuple | None, after: tuple | None,
+                 seconds: float) -> list[str]:
+    """Compare two samples' boot data with the wall time between them.
+
+    before and after are (boot id, steady clock). "reboot" marks a new
+    boot. "clock_jump" marks wall time that moved by more than
+    CLOCK_TOLERANCE seconds apart from the steady clock in one boot.
+    """
+    if not before or not after or None in before or None in after:
+        return []
+    if before[0] != after[0]:
+        return ["reboot"]
+    if abs(seconds - (after[1] - before[1])) > CLOCK_TOLERANCE:
+        return ["clock_jump"]
+    return []
 
 
 def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
@@ -254,18 +411,16 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
     if not 1 <= limit <= KEEP:
         raise ValueError("invalid history length")
     limit_time(db, QUERY_SECONDS)
-    rows = history_rows(db, limit)
     result = []
-    previous = last = None
-    for stamp, source, data, reason in reversed(rows):
+    previous = last = clock = None
+    for stamp, source, data, reason, *acquired in reversed(
+            history_rows(db, limit)):
         now = datetime.fromisoformat(stamp)
-        reading = json.loads(data) if data else None
-        # Older collectors could store a startup status as a reading.
-        if reading and "WAIT" in reading["flags"]:
-            reading, reason = None, "driver_starting"
-        elif reading and "STALE" in reading["flags"]:
-            reading, reason = None, "driver_stale"
+        reading, reason = legacy(json.loads(data) if data else None, reason)
         events = []
+        if last:
+            events = clock_events(clock, acquired,
+                                  (now - last).total_seconds())
         if last and (now - last).total_seconds() > GAP_SECONDS:
             events.append("sampling_gap")
             previous = None
@@ -281,7 +436,7 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
         result.append({"time": stamp, "source": source,
                        "snapshot": reading, "events": events,
                        "error": reason})
-        previous, last = reading, now
+        previous, last, clock = reading, now, acquired
     return result
 
 
@@ -377,8 +532,35 @@ def arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def record(db: sqlite3.Connection, args: argparse.Namespace) -> bool:
-    """Record failures explicitly so old values cannot appear current."""
+@contextmanager
+def locked(path: Path, create: bool = False) -> Iterator[None]:
+    """Hold the write lock of one history while the block runs.
+
+    Every toolkit writer (collector, enrollment and the history command)
+    takes this lock, so two of them never write the same history at once.
+    It fails at once with BlockingIOError if another writer holds it.
+    With create, a missing file is made first, private to this account.
+    """
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    if create:
+        flags |= os.O_CREAT
+    fd = os.open(path, flags, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not os.path.samestat(os.fstat(fd), path.lstat()):
+            raise ValueError("UPS history changed")
+        yield
+    finally:
+        os.close(fd)
+
+
+def record(db: sqlite3.Connection, args: argparse.Namespace,
+           expected: str | None = None) -> bool:
+    """Record failures explicitly so old values cannot appear current.
+
+    expected is the enrolled fingerprint. When it is given, a reading
+    from a different UPS raises DeviceChanged and nothing is saved.
+    """
     source = "simulator" if args.simulate else f"nut:{args.ups}"
     existing = db.execute("SELECT source FROM samples LIMIT 1").fetchone()
     if existing and existing[0] != source:
@@ -387,13 +569,25 @@ def record(db: sqlite3.Connection, args: argparse.Namespace) -> bool:
     try:
         raw = (ups.simulate(args.simulate) if args.simulate
                else ups.query(args.ups))
+        if expected is not None:
+            ups.check_identity(raw, expected)
         reading = ups.snapshot(raw)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         if isinstance(exc, ups.DriverUnavailable):
             reason = exc.reason
         logger.error("UPS unavailable ({})", ups.failure_reason(exc))
-    append(db, source, datetime.now(timezone.utc), reading, reason)
+    append(db, source, datetime.now(timezone.utc), reading, reason,
+           acquisition())
     return reading is not None
+
+
+def write(args: argparse.Namespace) -> tuple[bool, list[dict]]:
+    """Add one sample under the write lock and return the newest rows."""
+    with locked(args.database, create=True), \
+            closing(connect(args.database, True)) as db:
+        upgrade(db)
+        success = record(db, args)
+        return success, timeline(db, 2)
 
 
 def main() -> int:
@@ -406,15 +600,15 @@ def main() -> int:
             print(json.dumps({"write": writing, "command": cmd,
                               "database": str(args.database)}))
             return 0
-        with closing(connect(args.database, writing)) as db:
-            success = not writing or record(db, args)
-            rows = timeline(db, 2 if writing else KEEP)
-        now = datetime.now(timezone.utc)
-        result = report(rows[-1:] if writing else rows, now)
-        if args.html:
-            print(render(result))
+        if writing:
+            success, rows = write(args)
         else:
-            print(json.dumps(result))
+            success = True
+            with closing(connect(args.database, False)) as db:
+                rows = timeline(db, KEEP)
+        result = report(rows[-1:] if writing else rows,
+                        datetime.now(timezone.utc))
+        print(render(result) if args.html else json.dumps(result))
         return 0 if success else 1
     except (OSError, ValueError, sqlite3.Error, KeyError, TypeError) as exc:
         logger.error("History operation failed ({})", type(exc).__name__)

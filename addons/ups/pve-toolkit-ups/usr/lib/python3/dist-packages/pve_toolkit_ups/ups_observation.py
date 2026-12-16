@@ -1,9 +1,12 @@
 """Inspect local NUT devices or simulate one UPS without sending commands."""
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import selectors
 import signal
 import subprocess
@@ -36,6 +39,15 @@ METRICS = {
     "input.voltage": ("input_volts", 10000),
     "output.voltage": ("output_volts", 10000),
 }
+
+
+# Fields that tell one physical UPS from another. NUT 2.8 uses the
+# "device." names, older drivers the "ups." names. Their values are only
+# used to build a fingerprint and are never stored or shown as text.
+# A stored fingerprint: "unknown", or format, key and hash in hex.
+FINGERPRINT = re.compile(r"unknown|v1:[0-9a-f]{32}:[0-9a-f]{64}")
+IDENTITY = (("device.mfr", "ups.mfr"), ("device.model", "ups.model"),
+            ("device.serial", "ups.serial"))
 
 
 def command(name: str | None) -> list[str]:
@@ -147,6 +159,59 @@ def fields(data: bytes) -> dict[str, str]:
             raise ValueError("duplicate UPS field")
         result[key] = value.strip()
     return result
+
+
+def identity(data: bytes) -> list[str] | None:
+    """Return maker, model and serial number, or None if none is given.
+
+    A missing field is an empty string, so the list always has three
+    entries. The result is private: pass it only to a fingerprint.
+    """
+    values = {}
+    for line in data.decode("utf-8").split("\n"):
+        key, separator, value = line.partition(":")
+        if separator and any(key in names for names in IDENTITY):
+            values.setdefault(key, value.strip())
+    found = [next((values[name] for name in names if values.get(name)), "")
+             for names in IDENTITY]
+    return found if any(found) else None
+
+
+class DeviceChanged(Exception):
+    """The UPS answering to a name is not the one the history belongs to.
+
+    This is not a ValueError on purpose: it must never be saved as an
+    ordinary missing reading.
+    """
+
+
+def fingerprint(found: list[str] | None, salt: bytes | None = None) -> str:
+    """Turn maker, model and serial into a keyed hash that hides them.
+
+    A new random key is made for each history, so the same UPS gives
+    different fingerprints in different histories. "unknown" means the
+    driver reported none of the three fields.
+    """
+    if found is None:
+        return "unknown"
+    salt = salt if salt is not None else secrets.token_bytes(16)
+    digest = hmac.new(salt, json.dumps(found).encode(), hashlib.sha256)
+    return f"v1:{salt.hex()}:{digest.hexdigest()}"
+
+
+def check_identity(data: bytes, stored: str) -> None:
+    """Raise DeviceChanged unless data comes from the enrolled UPS.
+
+    stored must already match FINGERPRINT.
+    """
+    found = identity(data)
+    if stored == "unknown" or found is None:
+        same = stored == fingerprint(found)
+    else:
+        salt = bytes.fromhex(stored.split(":")[1])
+        same = hmac.compare_digest(stored, fingerprint(found, salt))
+    if not same:
+        raise DeviceChanged("a different UPS answers to this name")
 
 
 def measurements(values: dict[str, str]) -> dict[str, float | None]:

@@ -14,6 +14,7 @@ with Python 3.11 or later and Loguru.
 usr/bin/pve-toolkit-ups --help
 usr/bin/pve-toolkit-ups observe --simulate low
 usr/bin/pve-toolkit-ups inventory --dry-run
+usr/bin/pve-toolkit-ups enroll --ups lab --dry-run
 usr/bin/pve-toolkit-ups collect --ups lab --dry-run
 usr/bin/pve-toolkit-ups history demo.db --simulate online
 usr/bin/pve-toolkit-ups history demo.db --show
@@ -65,10 +66,10 @@ a sample is added:
   Slow disk access is not covered by these limits. The PVE route stops
   the helper after 6 seconds, and systemd stops a collector after 15.
 
-Only toolkit programs may write a history, and they cooperate through
-SQLite locks. The collector also takes its own lock, so two timer runs
-never write at once. The manual `history` command does not take that
-lock: do not run it against a file that a collector timer is using.
+Only toolkit programs may write a history. The collector, `enroll`
+and the manual `history` command all take the same lock on the history
+file, so two of them never write it at once; a second writer fails at
+once instead of waiting.
 Other programs, such as the `sqlite3` shell, must not write a history.
 
 A file refused before SQLite opens it is left unchanged. The device list shows it only in the
@@ -80,19 +81,50 @@ The archive includes inactive systemd templates. No schedule is enabled.
 Keep them inactive during private review. Static checks and isolated
 collector tests are possible without installing or starting any unit.
 
-Each instance selects one local NUT name. The collector needs an existing
-/var/lib/pve-toolkit-ups/NAME.db created by an explicit history observation
-for that same NUT device. The directory must have mode 0700 and the file
-must have mode 0600. Both must belong to the service account. The collector
-refuses empty, simulated, linked or mixed histories. It never starts a driver.
+Each instance selects one local NUT name. Before the first collection,
+enroll the device once:
+
+```sh
+usr/bin/pve-toolkit-ups enroll --ups lab
+```
+
+Enrollment creates /var/lib/pve-toolkit-ups (mode 0700) if needed and
+lab.db (mode 0600), reads the UPS once and saves that reading. It also
+saves a fingerprint of the maker, model and serial number the driver
+reports. The fingerprint is a keyed hash with a random key per history,
+so the values themselves are never stored, logged or shown. If the UPS
+cannot be read, nothing is enrolled; run the command again later.
+Enrolling an already enrolled history fails and changes nothing. A
+history without an owner, for example one written by an older version
+that holds only readings of this device, is adopted: the UPS that
+answers now becomes its owner.
+
+The collector only writes enrolled histories of the current format. It
+refuses empty, simulated, linked or mixed histories, and never starts a
+driver. Both files must belong to the service account.
+
+DEVICE_CHANGED and exit 1 mean a different UPS now answers to this name
+(another fingerprint, or no maker, model and serial at all). Nothing is
+saved and the old history stays as it is. To start a new history for the
+new UPS, move the old file out of the folder, or rename it so it no
+longer ends in `.db`, then enroll again. A missing reading cannot be
+checked and is still recorded as unavailable.
 
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
 reading was recorded. CLOCK_BEHIND and exit 1 mean the system clock is
 not later than the newest saved sample, for example after a time correction
-or a wrong hardware clock at boot. Nothing is saved and the existing history
-is not changed. Recording resumes once the clock passes that sample. A
+or a wrong hardware clock at boot. The `clock` field says which:
+`clock_set_back` (same boot, the wall clock was moved back),
+`after_reboot` (a new boot with a clock that is behind) or `unknown`.
+Nothing is saved and the existing history is not changed. Recording resumes once the clock passes that sample. A
 sample saved while the clock was ahead also blocks recording until then;
 the view marks such a sample as not recent. FAIL and exit 1 mean collection
-failed. A busy collector does not wait or append another sample. Exit 2 indicates invalid
-command syntax. A disconnected driver does not prove loss of mains power.
+failed. A busy collector does not wait or append another sample. Exit 2
+indicates invalid command syntax.
+
+Each sample also stores the boot it was taken in and the time of the
+steady system clock, which does not move when the wall clock is changed.
+The history then marks `reboot` when a new boot starts and `clock_jump`
+when, within one boot, wall time and the steady clock moved apart by more
+than 30 seconds between two samples. These values are never shown. A disconnected driver does not prove loss of mains power.

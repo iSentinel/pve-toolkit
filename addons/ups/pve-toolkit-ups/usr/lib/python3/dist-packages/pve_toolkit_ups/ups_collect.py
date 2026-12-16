@@ -1,9 +1,7 @@
 """Poll one explicitly selected local UPS with an existing private history."""
 
 import argparse
-import fcntl
 import json
-import os
 import sqlite3
 from contextlib import closing
 
@@ -12,15 +10,26 @@ from loguru import logger
 from . import ups_api, ups_history, ups_observation
 
 
-def verify_stream(db: sqlite3.Connection, name: str) -> None:
-    """Check all stored sources before contacting the local NUT server."""
+def verify_stream(db: sqlite3.Connection, name: str) -> str:
+    """Check the owner and all stored sources before contacting NUT.
+
+    Returns the enrolled fingerprint of the UPS.
+    """
     db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
+    if db.execute("PRAGMA user_version").fetchone()[0] != ups_history.VERSION:
+        raise ValueError("UPS history is not enrolled for this device")
+    owners = db.execute("SELECT device, fingerprint FROM enrollment "
+                        "LIMIT 2").fetchall()
+    if len(owners) != 1 or owners[0][0] != name or \
+            not ups_observation.FINGERPRINT.fullmatch(owners[0][1]):
+        raise ValueError("UPS history is not enrolled for this device")
     rows = db.execute("SELECT source FROM samples LIMIT ?",
                       (ups_history.KEEP + 1,)).fetchall()
     if not rows or len(rows) > ups_history.KEEP:
         raise ValueError("expected a populated UPS history")
     if any(source != f"nut:{name}" for source, in rows):
         raise ValueError("unexpected UPS history source")
+    return owners[0][1]
 
 
 def collect(name: str) -> bool:
@@ -30,19 +39,37 @@ def collect(name: str) -> bool:
     path = ups_api.inventory(ups_api.DIRECTORY).get(name)
     if path is None:
         raise ValueError("UPS history not registered")
-    # Keep separate devices independent even when their timers coincide.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    # Each device has its own lock, so separate devices stay independent
+    # even when their timers coincide.
+    with ups_history.locked(path), \
+            closing(ups_history.connect(path, True, create=False)) as db:
+        expected = verify_stream(db, name)
+        return ups_history.record(db, argparse.Namespace(
+            ups=name, simulate=None,
+        ), expected)
+
+
+def outcome(name: str) -> dict:
+    """Run one collection and describe the result for the journal."""
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if not os.path.samestat(os.fstat(fd), path.lstat()):
-            raise ValueError("UPS history changed")
-        with closing(ups_history.connect(path, True, create=False)) as db:
-            verify_stream(db, name)
-            return ups_history.record(db, argparse.Namespace(
-                ups=name, simulate=None,
-            ))
-    finally:
-        os.close(fd)
+        available = collect(name)
+        return {"result": "PASS" if available else "UNAVAILABLE"}
+    except ups_observation.DeviceChanged:
+        logger.warning("UPS sample not saved: the UPS answering to {} is "
+                       "not the one this history was enrolled for. Saved "
+                       "samples are unchanged. Move the history aside and "
+                       "enroll again to start a new one.", name)
+        return {"result": "DEVICE_CHANGED"}
+    except ups_history.ClockBehind as exc:
+        # Not a broken history: say plainly what to wait for.
+        logger.warning("UPS sample not saved: the system clock is earlier "
+                       "than the newest saved sample ({}). Saved samples "
+                       "are unchanged. Recording resumes once the clock "
+                       "passes that sample.", exc.kind)
+        return {"result": "CLOCK_BEHIND", "clock": exc.kind}
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        logger.error("UPS collection failed ({})", type(exc).__name__)
+        return {"result": "FAIL"}
 
 
 def main() -> int:
@@ -54,24 +81,17 @@ def main() -> int:
     args = parser.parse_args()
     try:
         command = ups_observation.command(args.ups)
-        if args.dry_run:
-            print(json.dumps({"command": command, "dry_run": True}))
-            return 0
-        available = collect(args.ups)
-        result = "PASS" if available else "UNAVAILABLE"
-    except ups_history.ClockBehind:
-        # Not a broken history: say plainly what to wait for.
-        logger.warning("UPS sample not saved: the system clock is earlier "
-                       "than the newest saved sample. Saved samples are "
-                       "unchanged. Recording resumes once the clock "
-                       "passes that sample.")
-        result = "CLOCK_BEHIND"
-    except (OSError, ValueError, sqlite3.Error) as exc:
-        logger.error("UPS collection failed ({})", type(exc).__name__)
-        result = "FAIL"
-    recorded = result in ("PASS", "UNAVAILABLE")
-    print(json.dumps({"result": result, "recorded": recorded}))
-    return 0 if result == "PASS" else 1
+    except ValueError:
+        logger.error("UPS collection failed (invalid name)")
+        print(json.dumps({"result": "FAIL", "recorded": False}))
+        return 1
+    if args.dry_run:
+        print(json.dumps({"command": command, "dry_run": True}))
+        return 0
+    result = outcome(args.ups)
+    result["recorded"] = result["result"] in ("PASS", "UNAVAILABLE")
+    print(json.dumps(result))
+    return 0 if result["result"] == "PASS" else 1
 
 
 if __name__ == "__main__":

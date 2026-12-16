@@ -152,9 +152,10 @@ for the registration requirements and exit codes. Inspect a plan from the
 repository without reading a database or contacting NUT.
 
 ```sh
+python3 -B -m tools.ups_runtime.ups_enroll --help
 python3 -B -m tools.ups_runtime.ups_collect --help
 python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
-python3 -B -m unittest tests.test_ups_collect
+python3 -B -m unittest tests.test_ups_collect tests.test_ups_enroll
 ```
 
 The template polls one registered local device at a time. No timer is

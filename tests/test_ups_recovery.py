@@ -90,7 +90,8 @@ class NearLimitRecoveryTests(unittest.TestCase):
                                 str(path)], check=False, timeout=30)
         self.assertEqual(crash.returncode, 9)
         journal = path.with_name(path.name + "-journal")
-        self.assertGreater(journal.stat().st_size, path.stat().st_size)
+        # The interrupted change copied most of the file to the journal.
+        self.assertGreater(journal.stat().st_size, limit * 0.9)
         self.assertLessEqual(journal.stat().st_size,
                              history.MAX_JOURNAL_BYTES)
         with closing(history.connect(path, True, create=False)) as db:

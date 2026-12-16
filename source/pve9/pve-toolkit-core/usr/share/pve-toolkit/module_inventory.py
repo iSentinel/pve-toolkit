@@ -30,6 +30,7 @@ MODULE_ASSETS = {
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/__init__.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_api.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_collect.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_enroll.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_history.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_inventory.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_observation.py',

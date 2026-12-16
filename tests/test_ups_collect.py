@@ -29,11 +29,15 @@ class CollectTests(unittest.TestCase):
             ups, "query", return_value=ups.simulate("battery"),
         ))
 
-    def seed(self, name: str = "lab", source: str = "nut:lab") -> None:
-        """Create the first row normally supplied by explicit registration."""
+    def seed(self, name: str = "lab") -> None:
+        """Enroll a history the way the enroll command does.
+
+        Simulated readings report no maker, model or serial number, so
+        the owner fingerprint is "unknown".
+        """
         with closing(history.connect(self.folder / f"{name}.db", True)) as db:
-            history.append(db, source, datetime.now(timezone.utc),
-                           ups.snapshot(ups.simulate("online")))
+            history.enroll(db, name, "unknown", datetime.now(timezone.utc),
+                           ups.snapshot(ups.simulate("online")), None)
 
     def invoke(self, *args: str) -> tuple[int, dict]:
         """Read the journal summary independently of any diagnostic logs."""
@@ -103,7 +107,7 @@ class CollectTests(unittest.TestCase):
     def test_contention(self) -> None:
         """A busy UPS cannot block collection from a different device."""
         self.seed()
-        self.seed("other", "nut:other")
+        self.seed("other")
         with self.path.open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.assertRaises(BlockingIOError):
@@ -134,6 +138,7 @@ class CollectTests(unittest.TestCase):
         with closing(history.connect(self.path, True)) as db:
             history.append(db, "nut:lab", future, None)
         self.assertEqual(self.invoke(), (1, {"result": "CLOCK_BEHIND",
+                                             "clock": "unknown",
                                              "recorded": False}))
         with closing(history.connect(self.path, False)) as db:
             self.assertEqual(len(history.timeline(db)), 2)
