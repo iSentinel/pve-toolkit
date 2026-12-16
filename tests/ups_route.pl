@@ -43,13 +43,16 @@ my %scripts = (
     invalid => 'print "{}\n"',
     lines => 'print "{}\n{}\n"',
     timeout => 'sleep 30',
+    # Closes its output at once, then keeps running.
+    linger => 'close(STDOUT); sleep 30',
 );
 sub capture {
     my ($cmd) = @_;
     ++$calls;
     die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z};
     no warnings 'once';
-    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1 if $failure eq 'timeout';
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1
+        if $failure eq 'timeout' || $failure eq 'linger';
     return $capture->(['/usr/bin/perl', '-e', $scripts{$failure}])
         if exists($scripts{$failure});
     $skipped = {count => 1, negative => -1, large => 16, text => '1x'}->{$failure} // 0;
@@ -157,9 +160,22 @@ $PVE::RPCEnvironment::revoke = 0;
 $PVE::RPCEnvironment::change = 1;
 ok(!eval { request({node => 'pve1'}); 1 }, 'changed identity');
 $PVE::RPCEnvironment::change = 0;
-for my $failure (qw(size client invalid lines timeout)) {
+for my $failure (qw(size client invalid lines timeout linger)) {
     $Fake::failure = $failure;
     eval { request({node => 'pve1'}); };
     like($@, qr/^UPS history unavailable/, 'generic failure');
+}
+# The real capture code, called directly with stand-in commands.
+my $limit = do { no warnings 'once'; $PVEToolkitUPSHistory::MAX_OUTPUT };
+is(length($Fake::capture->(['/usr/bin/perl', '-e', "print 'x' x $limit"])),
+    $limit, 'output exactly at the limit');
+ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', "print 'x' x ($limit + 1)"]); 1 },
+    'one byte over the limit');
+{
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1;
+    my $started = time();
+    ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', 'close(STDOUT); sleep 30']); 1 },
+        'helper that closes output and keeps running');
+    ok(time() - $started <= 3, 'stopped at the deadline');
 }
 done_testing();

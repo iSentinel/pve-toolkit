@@ -34,6 +34,9 @@ sub _authorize {
     return $user;
 }
 
+# Seconds from a clock that never jumps when the system time is changed.
+sub _now { return Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()); }
+
 # Start the helper in its own process group. Its error output is
 # discarded, so no diagnostic text can reach the API response.
 sub _spawn {
@@ -44,7 +47,7 @@ sub _spawn {
     # Child process: never return into the API worker, even on failure.
     eval {
         close($reader);
-        POSIX::setsid();
+        POSIX::setsid() > 0 or die;
         open(STDIN, '<', '/dev/null') or die;
         open(STDOUT, '>&', $writer) or die;
         open(STDERR, '>', '/dev/null') or die;
@@ -53,32 +56,60 @@ sub _spawn {
     POSIX::_exit(127);
 }
 
-# Read the helper output straight from the pipe. The size limit applies
-# to raw bytes, so even one endless line without a line break is cut
-# off. On any problem the whole process group is stopped and reaped.
+# Read raw bytes until the helper closes its output. The size limit
+# applies to bytes, so even one endless line without a line break is
+# cut off. Dies when the deadline passes or the output is too large.
+sub _drain {
+    my ($reader, $deadline) = @_;
+    my ($out, $select) = ('', IO::Select->new($reader));
+    while (1) {
+        my $left = $deadline - _now();
+        die "timeout\n" if $left <= 0 || !$select->can_read($left);
+        # Read at most one byte more than allowed, to notice the excess.
+        my $room = $MAX_OUTPUT + 1 - length($out);
+        my $got = sysread($reader, $out, $room, length($out));
+        next if !defined($got) && $!{EINTR};
+        die "read failed\n" if !defined($got);
+        return $out if !$got;
+        die "too large\n" if length($out) > $MAX_OUTPUT;
+    }
+}
+
+# Wait for the helper to exit without blocking past the deadline.
+# A helper may close its output and keep running, so the wait is
+# checked every 50 ms. Returns the exit status.
+sub _reap {
+    my ($pid, $deadline) = @_;
+    while (1) {
+        my $done = waitpid($pid, POSIX::WNOHANG());
+        return $? if $done == $pid;
+        die "wait failed\n" if $done < 0 && !$!{EINTR};
+        die "timeout\n" if _now() >= $deadline;
+        Time::HiRes::sleep(0.05);
+    }
+}
+
+# Run the helper with one shared deadline for reading and exiting.
+# On any problem the whole process group is stopped and reaped.
 sub _capture {
     my ($cmd) = @_;
     local @ENV{qw(ENV BASH_ENV CDPATH IFS)};
     local $ENV{PATH} = '/usr/bin:/bin';
+    my $deadline = _now() + $HELPER_TIMEOUT;
     my ($pid, $reader) = _spawn($cmd);
-    my ($out, $select) = ('', IO::Select->new($reader));
-    my $deadline = Time::HiRes::time() + $HELPER_TIMEOUT;
+    my ($out, $status);
     my $ok = eval {
-        while (1) {
-            my $left = $deadline - Time::HiRes::time();
-            die "timeout\n" if $left <= 0 || !$select->can_read($left);
-            my $got = sysread($reader, $out, 65536, length($out));
-            die "read failed\n" if !defined($got);
-            last if !$got;
-            die "too large\n" if length($out) > $MAX_OUTPUT;
-        }
+        $out = _drain($reader, $deadline);
+        $status = _reap($pid, $deadline);
         1;
     };
-    # Stop the group and the helper itself, in case it had no group yet.
-    kill('KILL', $_) for $ok ? () : (-$pid, $pid);
     close($reader);
-    waitpid($pid, 0);
-    die "UPS helper failed\n" if !$ok || $?;
+    if (!$ok) {
+        # Stop the group and the helper itself, in case it had no group yet.
+        kill('KILL', $_) for -$pid, $pid;
+        waitpid($pid, 0);
+    }
+    die "UPS helper failed\n" if !$ok || $status;
     return $out;
 }
 
