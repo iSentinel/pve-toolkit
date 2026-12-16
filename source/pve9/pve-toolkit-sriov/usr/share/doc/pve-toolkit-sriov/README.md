@@ -18,19 +18,36 @@ network port. Run `pve-toolkit-sriovd --help` for its options.
 ## State folder
 
 Jobs, backups and recovery markers are kept in `/var/lib/pve-toolkit-sriov`.
-The package creates this folder (owner root, mode 0700) when it is missing.
-An existing folder is never changed: the install stops with a message when
-it is a link or a file, belongs to another user, or can be written by group
-or others.
+The folder holds a file `state-id` with a random identifier. The same
+identifier is kept in a marker file outside the folder,
+`/etc/pve-toolkit/sriov-state.json`. Package removal, purge and SR-IOV
+backup restore do not touch the marker.
 
-If the folder goes missing on a node where SR-IOV was used before, this is
-not the same as a first install: retained jobs, backups and recovery
-markers are lost, and the outcome of earlier changes is unknown. The SR-IOV
-services do not create the folder again, and `pve-toolkit-sriov-restore`
-refuses to run with "Job parent directory unavailable". This refusal is on
-purpose. Do not create the folder and restart the restore right away.
+The package creates the folder (owner root, mode 0700) and the marker only
+on a clean first install: there is no folder, no marker and nothing in
+`/etc/pve-toolkit-sriov`. In every other case the install changes nothing.
+The install stops with a message when the folder is a link or a file,
+belongs to another user, or can be written by group or others.
 
-First look at the node without changing anything:
+Restore, `apply` and new SR-IOV jobs run only when the folder and the
+marker match. They refuse with "SR-IOV state folder needs review" when:
+
+- the node was upgraded from a release that did not set up the folder,
+  and earlier settings or data exist;
+- the folder was deleted or replaced after it was set up;
+- the marker is missing, unreadable or does not match.
+
+This refusal is on purpose: retained jobs, backups and recovery markers
+may be lost, and the outcome of earlier changes is unknown. Reinstalling
+the package or rebooting does not clear it.
+
+Check the state at any time; this changes nothing:
+
+```sh
+pve-toolkit-sriovctl state
+```
+
+To recover, first look at the node without changing anything:
 
 ```sh
 journalctl -b -u pve-toolkit-sriov-restore
@@ -38,9 +55,15 @@ pve-toolkit-sriovctl status
 pve-toolkit-sriovctl preflight
 ```
 
-Find out why the folder was deleted and bring back its contents from a
-backup when there is one. Compare the VF state that `status` shows with the
-expected configuration. Only after this review create the folder again
-(`install -d -m 0700 -o root -g root /var/lib/pve-toolkit-sriov`, or
-`apt-get install --reinstall pve-toolkit-sriov`) and decide whether a
-restore should run at all.
+Find out why the folder was lost and bring back its contents from a backup
+when there is one. Compare the VF state that `status` shows with the
+expected configuration. Only after this review record your decision as
+root:
+
+```sh
+pve-toolkit-sriovctl state --adopt --confirm
+```
+
+This creates a missing folder and writes a new identifier and marker. It
+does not run a restore; decide separately whether a restore should run.
+Guest start checks are separate and are not changed by this command.

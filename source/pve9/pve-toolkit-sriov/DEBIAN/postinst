@@ -18,26 +18,15 @@ if ! command -v mstfwmanager >/dev/null 2>&1 \
     echo 'pve-toolkit-sriov: optional online firmware manager is not installed; use the SR-IOV UI/CLI Install mlxup action when needed.'
 fi
 
-# Jobs, backups and recovery markers live here. The code never creates
-# this folder itself, so a node without it refused every restore.
-# A missing folder is created. An existing folder is kept unchanged, with
-# everything in it, but only when it is a real folder owned by root that
-# no other user can write to. Anything else stops the install, so that
-# foreign or unsafe state is never taken over without a person checking it.
-SRIOV_STATE=/var/lib/pve-toolkit-sriov
-if [ -L "$SRIOV_STATE" ] || { [ -e "$SRIOV_STATE" ] && [ ! -d "$SRIOV_STATE" ]; }; then
-    echo "pve-toolkit-sriov: $SRIOV_STATE is not a plain folder; check it before installing" >&2
-    exit 1
-elif [ -d "$SRIOV_STATE" ]; then
-    sriov_owner=$(stat -c %u "$SRIOV_STATE")
-    sriov_mode=$(stat -c %a "$SRIOV_STATE")
-    if [ "$sriov_owner" != 0 ] || [ $((0$sriov_mode & 022)) -ne 0 ]; then
-        echo "pve-toolkit-sriov: $SRIOV_STATE must be owned by root and not writable by others; check it before installing" >&2
-        exit 1
-    fi
-else
-    install -d -m 0700 -o root -g root "$SRIOV_STATE"
-fi
+# Jobs, backups and recovery notes live in /var/lib/pve-toolkit-sriov.
+# The folder is created only on a clean first install: no folder, no
+# marker in /etc/pve-toolkit and no earlier SR-IOV settings. Otherwise
+# nothing is changed. When the folder and its marker do not match,
+# restore stays blocked until an administrator reviews the node and runs
+# 'pve-toolkit-sriovctl state --adopt --confirm'. An unsafe folder (a
+# link, a file, a foreign owner or writable by others) stops the install.
+echo 'pve-toolkit-sriov: checking the SR-IOV state folder'
+/usr/bin/pve-toolkit-sriovctl state --initialize
 echo 'pve-toolkit-sriov: validating Proxmox integration'
 /usr/lib/pve-toolkit-sriov/pve-integration/install.sh
 echo 'pve-toolkit-sriov: reloading systemd configuration'
