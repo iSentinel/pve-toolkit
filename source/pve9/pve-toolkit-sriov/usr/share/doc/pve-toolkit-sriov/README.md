@@ -27,7 +27,10 @@ The package creates the folder (owner root, mode 0700) and the marker only
 on a clean first install: there is no folder, no marker and nothing in
 `/etc/pve-toolkit-sriov`. In every other case the install changes nothing.
 The install stops with a message when the folder is a link or a file,
-belongs to another user, or can be written by group or others.
+belongs to another user, or can be written by group or others. After you
+fix the folder, finish the stopped install with
+`apt-get install ./pve-toolkit-sriov_*.deb` or `dpkg --configure -a`;
+`apt-get reinstall` fails on a half-configured package.
 
 Restore, `apply` and new SR-IOV jobs run only when the folder and the
 marker match. They refuse with "SR-IOV state folder needs review" when:
@@ -41,7 +44,9 @@ This refusal is on purpose: retained jobs, backups and recovery markers
 may be lost, and the outcome of earlier changes is unknown. Reinstalling
 the package or rebooting does not clear it.
 
-Check the state at any time; this changes nothing:
+Check the state at any time; this changes nothing and always exits with
+code 0, so read the `state` field (`initialized`, `clean`, `review` or
+`unsafe`):
 
 ```sh
 pve-toolkit-sriovctl state
