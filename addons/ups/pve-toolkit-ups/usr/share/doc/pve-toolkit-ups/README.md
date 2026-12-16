@@ -34,6 +34,24 @@ readings counts. Calibration, missing polls and gaps over 180 seconds
 interrupt a period. An isolated reading has unknown duration. This summary
 does not establish mains outage duration.
 
+## History file limits
+
+Every history file is checked before use, both when it is read and when
+a sample is added:
+
+- The history file and its `-journal` file may each be at most 8 MiB.
+  A full history needs well under 2 MiB. Writes that would grow the file
+  past 8 MiB fail instead.
+- The file may contain only the `samples` table and the optional
+  `driver_errors` table, with their exact definitions. Any other table,
+  index, view or trigger, a changed column list or a newer format number
+  makes the file unreadable for the toolkit.
+- One read or one write may use at most 2 seconds of database work.
+  Waiting for another process that holds the file is limited separately.
+
+A refused file is left unchanged. The device list shows it only in the
+count of unavailable devices.
+
 ## Scheduled observations
 
 The archive includes inactive systemd templates. No schedule is enabled.
@@ -54,6 +72,5 @@ or a wrong hardware clock at boot. Nothing is saved and the existing history
 is not changed. Recording resumes once the clock passes that sample. A
 sample saved while the clock was ahead also blocks recording until then;
 the view marks such a sample as not recent. FAIL and exit 1 mean collection
-failed. A busy
-collector does not wait or append another sample. Exit 2 indicates invalid
+failed. A busy collector does not wait or append another sample. Exit 2 indicates invalid
 command syntax. A disconnected driver does not prove loss of mains power.

@@ -4,6 +4,7 @@ import argparse
 import json
 import sqlite3
 import subprocess
+import time
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -16,6 +17,25 @@ from .ups_report import render
 KEEP = 1440
 GAP_SECONDS = 180
 APP_ID = 0x55505331
+# Largest history file and largest journal file that are opened. A full
+# history of KEEP samples needs well under 2 MiB.
+MAX_FILE_BYTES = 8 * 1024 * 1024
+# Longest time one database operation may run before it is stopped.
+QUERY_SECONDS = 2.0
+# The only tables a history may contain, with their exact definitions.
+SAMPLES_SQL = ("CREATE TABLE samples (stamp TEXT PRIMARY KEY, "
+               "source TEXT NOT NULL, reading TEXT)")
+ERRORS_SQL = ("CREATE TABLE driver_errors ("
+              "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
+              "ON DELETE CASCADE, reason TEXT NOT NULL)")
+# Everything allowed in the schema list: tables with their SQL and the
+# indexes SQLite makes itself for the primary keys (they have no SQL).
+SCHEMA = {
+    ("table", "samples"): SAMPLES_SQL,
+    ("index", "sqlite_autoindex_samples_1"): None,
+    ("table", "driver_errors"): ERRORS_SQL,
+    ("index", "sqlite_autoindex_driver_errors_1"): None,
+}
 DRIVER_ERRORS = {"driver_starting", "driver_stale", "driver_disconnected"}
 EVENT_FLAGS = {
     "LB": "low_battery",
@@ -37,11 +57,72 @@ class ClockBehind(ValueError):
     """
 
 
+def check_sizes(path: Path) -> None:
+    """Refuse a history or journal file larger than MAX_FILE_BYTES."""
+    for item in (path, path.with_name(path.name + "-journal")):
+        try:
+            size = item.lstat().st_size
+        except FileNotFoundError:
+            continue
+        if size > MAX_FILE_BYTES:
+            raise ValueError("UPS history file too large")
+
+
+def limit_time(db: sqlite3.Connection, seconds: float) -> None:
+    """Stop any single database operation that runs longer than seconds.
+
+    SQLite calls the handler every 1000 steps. A true result aborts the
+    running statement with sqlite3.OperationalError.
+    """
+    end = time.monotonic() + seconds
+    db.set_progress_handler(lambda: time.monotonic() > end, 1000)
+
+
+def check_schema(db: sqlite3.Connection) -> None:
+    """Accept only the exact history tables and a bounded file size."""
+    rows = db.execute("SELECT type, name, sql FROM sqlite_master "
+                      "LIMIT ?", (len(SCHEMA) + 1,)).fetchall()
+    found = {(kind, name): sql for kind, name, sql in rows}
+    if (len(found) != len(rows) or ("table", "samples") not in found
+            or any(SCHEMA.get(key, "") != sql
+                   for key, sql in found.items())):
+        raise ValueError("unexpected UPS history schema")
+    pages = db.execute("PRAGMA page_count").fetchone()[0]
+    size = db.execute("PRAGMA page_size").fetchone()[0]
+    if pages * size > MAX_FILE_BYTES:
+        raise ValueError("UPS history file too large")
+    if db.execute("PRAGMA user_version").fetchone()[0] != 0:
+        raise ValueError("unsupported UPS history version")
+
+
+def prepare(db: sqlite3.Connection, path: Path, writable: bool,
+            create: bool) -> None:
+    """Check an opened file, or turn a new empty file into a history."""
+    db.execute("PRAGMA trusted_schema = OFF")
+    db.execute("PRAGMA foreign_keys = ON")
+    limit_time(db, QUERY_SECONDS)
+    identity = db.execute("PRAGMA application_id").fetchone()[0]
+    if identity != APP_ID:
+        if not writable or not create or path.stat().st_size:
+            raise ValueError("unrecognized history database")
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(SAMPLES_SQL)
+            db.execute(f"PRAGMA application_id = {APP_ID}")
+    check_schema(db)
+    if writable:
+        # Writes that would grow the file past the limit fail instead.
+        size = db.execute("PRAGMA page_size").fetchone()[0]
+        db.execute(f"PRAGMA max_page_count = {MAX_FILE_BYTES // size}")
+
+
 def connect(path: Path, writable: bool, *, create: bool = True,
             busy: float = 2.0) -> sqlite3.Connection:
     """Open a private history file, refusing unrelated databases.
 
     busy is how many seconds to wait while another process holds a lock.
+    Opening, append() and timeline() each get QUERY_SECONDS of
+    database work. Waiting for a lock is limited by busy instead.
     """
     if path.is_symlink():
         raise ValueError("refusing a symbolic link")
@@ -49,21 +130,12 @@ def connect(path: Path, writable: bool, *, create: bool = True,
         path.touch(mode=0o600, exist_ok=False)
     if not path.is_file():
         raise ValueError("history must be a regular file")
+    check_sizes(path)
     mode = "rw" if writable else "ro"
     uri = f"{path.absolute().as_uri()}?mode={mode}"
     db = sqlite3.connect(uri, uri=True, timeout=busy)
     try:
-        db.execute("PRAGMA trusted_schema = OFF")
-        db.execute("PRAGMA foreign_keys = ON")
-        identity = db.execute("PRAGMA application_id").fetchone()[0]
-        if identity != APP_ID:
-            if not writable or not create or path.stat().st_size:
-                raise ValueError("unrecognized history database")
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                db.execute("CREATE TABLE samples (stamp TEXT PRIMARY KEY, "
-                           "source TEXT NOT NULL, reading TEXT)")
-                db.execute(f"PRAGMA application_id = {APP_ID}")
+        prepare(db, path, writable, create)
         return db
     except Exception:
         db.close()
@@ -77,6 +149,7 @@ def append(db: sqlite3.Connection, source: str, stamp: datetime,
         raise ValueError("observation time requires a time zone")
     instant = stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
     data = json.dumps(reading, allow_nan=False) if reading else None
+    limit_time(db, QUERY_SECONDS)
     with db:
         db.execute("BEGIN IMMEDIATE")
         last = db.execute("SELECT stamp, source FROM samples "
@@ -90,9 +163,8 @@ def append(db: sqlite3.Connection, source: str, stamp: datetime,
         if reason:
             if reading is not None or reason not in DRIVER_ERRORS:
                 raise ValueError("invalid driver failure")
-            db.execute("CREATE TABLE IF NOT EXISTS driver_errors ("
-                       "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
-                       "ON DELETE CASCADE, reason TEXT NOT NULL)")
+            db.execute(ERRORS_SQL.replace("CREATE TABLE",
+                                          "CREATE TABLE IF NOT EXISTS", 1))
             db.execute("INSERT INTO driver_errors VALUES (?, ?)",
                        (instant, reason))
         db.execute("DELETE FROM samples WHERE stamp IN "
@@ -132,6 +204,7 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
     """Break comparisons across missing data and long polling intervals."""
     if not 1 <= limit <= KEEP:
         raise ValueError("invalid history length")
+    limit_time(db, QUERY_SECONDS)
     rows = history_rows(db, limit)
     result = []
     previous = last = None
