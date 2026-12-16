@@ -12,13 +12,16 @@ The package therefore keeps two matching pieces of evidence:
   do not touch this file.
 
 The folder is created automatically only on a clean first install: no
-folder, no marker and no earlier SR-IOV settings. Every other mismatch
+folder, no marker and no earlier SR-IOV settings. While that first
+install runs, a record ``sriov-state.pending`` beside the marker shows
+that an unfinished run may be completed. Every other mismatch
 needs an administrator to review the node and run
 ``pve-toolkit-sriovctl state --adopt --confirm``.
 """
 
 import json
 import os
+import re
 import secrets
 import stat
 from datetime import datetime, timezone
@@ -34,6 +37,8 @@ MARKER = Path("/etc/pve-toolkit/sriov-state.json")
 CONFIG_DIR = Path("/etc/pve-toolkit-sriov")
 SCHEMA = "pve-toolkit/sriov-state/1"
 MAX_FILE_BYTES = 4096
+# A state identifier: 32 lowercase hex characters, optional line end.
+ID_PATTERN = re.compile(r"[0-9a-f]{32}\n?")
 GUIDANCE = (
     "Review the node read-only first: 'pve-toolkit-sriovctl status', "
     "'pve-toolkit-sriovctl preflight' and "
@@ -46,40 +51,70 @@ class StateReviewError(RuntimeError):
     """The SR-IOV state folder needs an administrator before any restore."""
 
 
-def folder_problem(root: Path) -> str | None:
-    """Return why the state folder is unsafe, or None when it is fine.
+def _unsafe(info: os.stat_result, path: Path, folder: bool) -> str | None:
+    """Return why a folder or evidence file cannot be trusted, or None.
 
-    A missing folder is not a problem here; ``observe`` decides what a
-    missing folder means.
+    It must be the expected kind (a link is never accepted), owned by
+    root (the current user in tests) and not writable by group or others.
+    """
+    expected = stat.S_ISDIR if folder else stat.S_ISREG
+    if not expected(info.st_mode):
+        return f"{path} is not a plain {'folder' if folder else 'file'}"
+    if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+        return f"{path} must be owned by root and not writable by others"
+    return None
+
+
+def folder_problem(root: Path) -> str | None:
+    """Return why a folder is unsafe, or None when it is fine or missing.
+
+    ``observe`` decides what a missing state folder means.
     """
     try:
         info = root.lstat()
     except FileNotFoundError:
         return None
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return f"{root} is not a plain folder"
-    # Only the owner (root on a real node) may write to the folder.
-    if info.st_uid != os.geteuid() or info.st_mode & 0o022:
-        return f"{root} must be owned by root and not writable by others"
-    return None
+    return _unsafe(info, root, folder=True)
 
 
 def _read_small(path: Path) -> str | None:
-    """Read a small regular file without following a link.
+    """Read a small evidence file safely; None when it does not exist.
 
-    Returns None when the file does not exist.
+    The folder holding the file is checked first. The file is opened
+    without following a link and without waiting (a named pipe would
+    otherwise block forever), then checked before it is read.
     """
+    problem = folder_problem(path.parent)
+    if problem:
+        raise ValueError(problem)
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, flags)
     except FileNotFoundError:
         return None
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE_BYTES:
-            raise ValueError(f"{path} is not a small plain file")
+        problem = _unsafe(info, path, folder=False)
+        if problem or info.st_size > MAX_FILE_BYTES:
+            raise ValueError(problem or f"{path} is too large")
         return os.read(fd, MAX_FILE_BYTES).decode("ascii")
     finally:
         os.close(fd)
+
+
+def _pending() -> Path:
+    """Return the record of a first install that has not finished yet."""
+    return MARKER.with_name("sriov-state.pending")
+
+
+def _read_id(path: Path) -> str | None:
+    """Read an identifier file; it must hold 32 lowercase hex characters."""
+    text = _read_small(path)
+    if text is None:
+        return None
+    if not ID_PATTERN.fullmatch(text):
+        raise ValueError(f"{path} does not hold a valid identifier")
+    return text.strip()
 
 
 def _read_marker() -> dict | None:
@@ -89,7 +124,8 @@ def _read_marker() -> dict | None:
         return None
     data = json.loads(text)
     if (not isinstance(data, dict) or data.get("schema") != SCHEMA
-            or not isinstance(data.get("state_id"), str)):
+            or not isinstance(data.get("state_id"), str)
+            or not ID_PATTERN.fullmatch(data["state_id"])):
         raise ValueError(f"{MARKER} has unexpected content")
     return data
 
@@ -116,22 +152,31 @@ def _marker_reasons(marker: dict, folder: list[str] | None,
     """Compare an existing marker with the folder; empty list means match."""
     if folder is None:
         return ["the state folder is missing, but the marker says it was set up"]
-    state_id = _read_small(root / ID_NAME)
-    if state_id is None or state_id.strip() != marker["state_id"]:
+    if _read_id(root / ID_NAME) != marker["state_id"]:
         return ["the state folder does not match the marker (it was replaced "
                 "or its identifier is missing)"]
     return []
 
 
-def _unmarked_reasons(folder: list[str] | None) -> list[str]:
-    """Find earlier SR-IOV data on a node that has no marker yet."""
+def _unmarked_reasons(folder: list[str] | None, root: Path) -> list[str]:
+    """Find earlier SR-IOV data on a node that has no marker yet.
+
+    An existing folder, even an empty one, is trusted only when the
+    record of an unfinished first install proves this package made it.
+    """
     reasons = []
-    # Only our own identifier file may exist: it is left by an interrupted
-    # first install, which is safe to finish.
-    if folder and set(folder) - {ID_NAME}:
-        reasons.append("the state folder holds earlier data, but no marker")
     if _entries(CONFIG_DIR):
         reasons.append(f"{CONFIG_DIR} holds earlier settings, but no marker")
+    if folder is None:
+        return reasons
+    pending = _read_id(_pending())
+    if pending is None:
+        reasons.append("the state folder exists, but there is no marker "
+                       "and no record of an unfinished first install")
+    elif (set(folder) - {ID_NAME}
+            or _read_id(root / ID_NAME) not in (None, pending)):
+        reasons.append("the state folder does not match the record of "
+                       "the unfinished first install")
     return reasons
 
 
@@ -153,7 +198,7 @@ def observe(root: Path | None = None) -> dict:
             reasons = _marker_reasons(marker, folder, root)
             return _report("review" if reasons else "initialized",
                            reasons, root)
-        reasons = _unmarked_reasons(folder)
+        reasons = _unmarked_reasons(folder, root)
     except (OSError, ValueError) as exc:
         return _report("review", [f"cannot read the state evidence: {exc}"],
                        root)
@@ -161,19 +206,23 @@ def observe(root: Path | None = None) -> dict:
 
 
 def _create(root: Path, method: str) -> None:
-    """Create the folder if needed, then write the identifier and marker.
+    """Record a new identifier in the folder and in the marker.
 
-    The marker is written last, so an interrupted run leaves only the
-    identifier file, which a later run may finish.
+    Order matters so an interrupted run can be told apart from lost
+    state: first the unfinished-install record outside the folder, then
+    the folder and its identifier, then the marker, and last the record
+    is removed again.
     """
+    state_id = secrets.token_hex(16)
+    atomic_write(_pending(), state_id + "\n", mode=0o600)
     if not root.exists():
         os.mkdir(root, 0o700)
         os.chmod(root, 0o700)
-    state_id = secrets.token_hex(16)
     atomic_write(root / ID_NAME, state_id + "\n", mode=0o600)
     content = {"schema": SCHEMA, "state_id": state_id, "method": method,
                "created_at": datetime.now(timezone.utc).isoformat()}
     atomic_write(MARKER, json.dumps(content, indent=2) + "\n", mode=0o600)
+    _pending().unlink(missing_ok=True)
     logger.info("SR-IOV state folder recorded ({})", method)
 
 
@@ -194,6 +243,9 @@ def initialize(root: Path | None = None) -> dict:
     if report["state"] == "review":
         logger.warning("SR-IOV state needs review: {}",
                        "; ".join(report["reasons"]))
+    else:
+        # A run stopped just after the marker was written; drop its record.
+        _pending().unlink(missing_ok=True)
     return report
 
 

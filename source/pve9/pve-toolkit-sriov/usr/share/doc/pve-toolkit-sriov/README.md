@@ -24,8 +24,11 @@ identifier is kept in a marker file outside the folder,
 backup restore do not touch the marker.
 
 The package creates the folder (owner root, mode 0700) and the marker only
-on a clean first install: there is no folder, no marker and nothing in
-`/etc/pve-toolkit-sriov`. In every other case the install changes nothing.
+on a clean first install: there is no folder (not even an empty one), no
+marker and nothing in `/etc/pve-toolkit-sriov`. While it does this, it
+keeps a record `/etc/pve-toolkit/sriov-state.pending`, so that a first
+install that was stopped half way can be finished by the next install. In
+every other case the install changes nothing.
 The install stops with a message when the folder is a link or a file,
 belongs to another user, or can be written by group or others. After you
 fix the folder, finish the stopped install with
@@ -38,7 +41,13 @@ marker match. They refuse with "SR-IOV state folder needs review" when:
 - the node was upgraded from a release that did not set up the folder,
   and earlier settings or data exist;
 - the folder was deleted or replaced after it was set up;
-- the marker is missing, unreadable or does not match.
+- the folder exists without a marker, even when it is empty;
+- the marker or `state-id` is missing, unreadable, not a plain file
+  owned by root, writable by others, or does not hold a valid identifier.
+
+Limit: the check proves that the folder is the one this package set up.
+It does not notice when single files inside the folder (for example one
+job receipt) were deleted.
 
 This refusal is on purpose: retained jobs, backups and recovery markers
 may be lost, and the outcome of earlier changes is unknown. Reinstalling

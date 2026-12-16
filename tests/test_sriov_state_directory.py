@@ -10,7 +10,10 @@ administrator reviews the node and adopts the state explicitly.
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -23,6 +26,7 @@ POSTINST = PACKAGE / 'DEBIAN/postinst'
 # Real paths, saved before any test replaces them.
 REAL_MARKER = state_init.MARKER
 REAL_STATE = state_init.STATE_ROOT
+ID = '0123456789abcdef' * 2
 
 
 class Layout(unittest.TestCase):
@@ -35,6 +39,7 @@ class Layout(unittest.TestCase):
         self.state = base / 'var-lib-pve-toolkit-sriov'
         self.marker = base / 'etc-pve-toolkit' / 'sriov-state.json'
         self.config = base / 'etc-pve-toolkit-sriov'
+        self.pending = self.marker.with_name('sriov-state.pending')
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         for name, value in (('STATE_ROOT', self.state),
@@ -80,11 +85,46 @@ class StateMarkerTests(Layout):
         self.assertEqual(state_init.initialize()['state'], 'review')
         self.assertFalse(self.marker.exists())
 
+    def write_pending(self, value: str = ID) -> None:
+        """Leave the record of an unfinished first install."""
+        self.marker.parent.mkdir(exist_ok=True)
+        self.pending.write_text(value + '\n')
+
     def test_interrupted_first_install_is_finished(self):
-        """Only the identifier file was written before the stop."""
-        self.state.mkdir(mode=0o700)
-        (self.state / 'state-id').write_text('0' * 32 + '\n')
+        """The record proves this package started the folder."""
+        for files in ({}, {'state-id': ID + '\n'}):
+            with self.subTest(files=files):
+                self.write_pending()
+                self.state.mkdir(mode=0o700)
+                for name, text in files.items():
+                    (self.state / name).write_text(text)
+                self.assertEqual(state_init.initialize()['state'],
+                                 'initialized')
+                self.assertFalse(self.pending.exists())
+                for path in (self.marker, self.state / 'state-id'):
+                    path.unlink()
+                self.state.rmdir()
+
+    def test_record_before_folder_is_finished(self):
+        self.write_pending()
         self.assertEqual(state_init.initialize()['state'], 'initialized')
+
+    def test_empty_folder_without_marker_needs_review(self):
+        """Missing settings do not prove that no receipts were lost."""
+        self.state.mkdir(mode=0o700)
+        self.assertEqual(state_init.initialize()['state'], 'review')
+        self.assertFalse(self.marker.exists())
+
+    def test_lone_identifier_without_record_needs_review(self):
+        self.state.mkdir(mode=0o700)
+        (self.state / 'state-id').write_text(ID + '\n')
+        self.assertEqual(state_init.initialize()['state'], 'review')
+
+    def test_record_with_other_data_needs_review(self):
+        self.write_pending()
+        (self.state / 'jobs').mkdir(parents=True, mode=0o700)
+        self.state.chmod(0o700)
+        self.assertEqual(state_init.initialize()['state'], 'review')
 
     def test_deleted_folder_blocks_after_reinstall(self):
         """Losing receipts must not be hidden by a reinstall or reboot."""
@@ -118,6 +158,56 @@ class StateMarkerTests(Layout):
     def test_broken_marker_needs_review(self):
         state_init.initialize()
         self.marker.write_text('{}')
+        self.assertEqual(self.state_name(), 'review')
+
+    def test_identifiers_must_be_canonical(self):
+        """Empty or odd identifiers never match, even when equal."""
+        state_init.initialize()
+        for value in ('', 'ABCDEF' * 5 + 'AB', 'x'):
+            with self.subTest(value=value):
+                data = json.loads(self.marker.read_text())
+                data['state_id'] = value
+                self.marker.write_text(json.dumps(data))
+                (self.state / 'state-id').write_text(value)
+                self.assertEqual(self.state_name(), 'review')
+
+    def test_named_pipe_does_not_block(self):
+        """A pipe in place of an evidence file is refused at once."""
+        state_init.initialize()
+        code = ('import sys; sys.path[:0] = sys.argv[1:2]\n'
+                'from pathlib import Path\n'
+                'from pve_toolkit_sriov import state_init as s\n'
+                's.MARKER = Path(sys.argv[2]); s.CONFIG_DIR = Path(sys.argv[3])\n'
+                'print(s.observe(Path(sys.argv[4]))["state"])\n')
+        package = str(Path(state_init.__file__).parents[1])
+        for path in (self.marker, self.state / 'state-id'):
+            with self.subTest(path=path.name):
+                saved = path.read_bytes()
+                path.unlink()
+                os.mkfifo(path, 0o600)
+                result = subprocess.run(
+                    [sys.executable, '-c', code, package, str(self.marker),
+                     str(self.config), str(self.state)],
+                    capture_output=True, text=True, timeout=10, check=False)
+                self.assertEqual(result.stdout.strip(), 'review', result.stderr)
+                path.unlink()
+                path.write_bytes(saved)
+                path.chmod(0o600)
+
+    def test_writable_evidence_needs_review(self):
+        state_init.initialize()
+        for path in (self.marker, self.state / 'state-id'):
+            with self.subTest(path=path.name):
+                path.chmod(0o666)
+                self.assertEqual(self.state_name(), 'review')
+                path.chmod(0o600)
+
+    def test_linked_marker_folder_needs_review(self):
+        """The folder holding the marker may not be a link."""
+        state_init.initialize()
+        real = self.marker.parent.with_name('real-etc')
+        self.marker.parent.rename(real)
+        self.marker.parent.symlink_to(real)
         self.assertEqual(self.state_name(), 'review')
 
     def test_unsafe_folders_stop_the_install(self):
