@@ -12,9 +12,10 @@ The package therefore keeps two matching pieces of evidence:
   do not touch this file.
 
 The folder is created automatically only on a clean first install: no
-folder, no marker and no earlier SR-IOV settings. While that first
-install runs, a record ``sriov-state.pending`` beside the marker shows
-that an unfinished run may be completed. Every other mismatch
+folder, no marker and no earlier SR-IOV settings. While a setup runs,
+a typed record ``sriov-state.pending`` beside the marker keeps its
+identifier and kind (first install or adoption), so an interrupted first
+install can be finished with the same identifier. Every other mismatch
 needs an administrator to review the node and run
 ``pve-toolkit-sriovctl state --adopt --confirm``.
 """
@@ -36,6 +37,8 @@ ID_NAME = "state-id"
 MARKER = Path("/etc/pve-toolkit/sriov-state.json")
 CONFIG_DIR = Path("/etc/pve-toolkit-sriov")
 SCHEMA = "pve-toolkit/sriov-state/1"
+PENDING_SCHEMA = "pve-toolkit/sriov-state-pending/1"
+METHODS = ("first-install", "adopted")
 MAX_FILE_BYTES = 4096
 # A state identifier: 32 lowercase hex characters, optional line end.
 ID_PATTERN = re.compile(r"[0-9a-f]{32}\n?")
@@ -103,7 +106,7 @@ def _read_small(path: Path) -> str | None:
 
 
 def _pending() -> Path:
-    """Return the record of a first install that has not finished yet."""
+    """Return the record of a setup run that has not finished yet."""
     return MARKER.with_name("sriov-state.pending")
 
 
@@ -117,16 +120,21 @@ def _read_id(path: Path) -> str | None:
     return text.strip()
 
 
-def _read_marker() -> dict | None:
-    """Return the marker content, None when missing, or raise ValueError."""
-    text = _read_small(MARKER)
+def _read_record(path: Path, schema: str) -> dict | None:
+    """Read the marker or the pending record; None when it is missing.
+
+    Both are small JSON files with a schema name, a canonical identifier
+    and the way the state was set up. Anything else raises ValueError.
+    """
+    text = _read_small(path)
     if text is None:
         return None
     data = json.loads(text)
-    if (not isinstance(data, dict) or data.get("schema") != SCHEMA
+    if (not isinstance(data, dict) or data.get("schema") != schema
+            or data.get("method") not in METHODS
             or not isinstance(data.get("state_id"), str)
             or not ID_PATTERN.fullmatch(data["state_id"])):
-        raise ValueError(f"{MARKER} has unexpected content")
+        raise ValueError(f"{path} has unexpected content")
     return data
 
 
@@ -155,6 +163,9 @@ def _marker_reasons(marker: dict, folder: list[str] | None,
     if _read_id(root / ID_NAME) != marker["state_id"]:
         return ["the state folder does not match the marker (it was replaced "
                 "or its identifier is missing)"]
+    pending = _read_record(_pending(), PENDING_SCHEMA)
+    if pending is not None and pending["state_id"] != marker["state_id"]:
+        return ["a record of an unfinished setup does not match the marker"]
     return []
 
 
@@ -163,18 +174,21 @@ def _unmarked_reasons(folder: list[str] | None, root: Path) -> list[str]:
 
     An existing folder, even an empty one, is trusted only when the
     record of an unfinished first install proves this package made it.
+    An interrupted explicit adoption must be repeated by the administrator.
     """
     reasons = []
     if _entries(CONFIG_DIR):
         reasons.append(f"{CONFIG_DIR} holds earlier settings, but no marker")
-    if folder is None:
-        return reasons
-    pending = _read_id(_pending())
+    # Always read the record, so a damaged one is never silently replaced.
+    pending = _read_record(_pending(), PENDING_SCHEMA)
     if pending is None:
-        reasons.append("the state folder exists, but there is no marker "
-                       "and no record of an unfinished first install")
-    elif (set(folder) - {ID_NAME}
-            or _read_id(root / ID_NAME) not in (None, pending)):
+        if folder is not None:
+            reasons.append("the state folder exists, but there is no marker "
+                           "and no record of an unfinished first install")
+    elif pending["method"] != "first-install":
+        reasons.append("an adoption was interrupted; run it again")
+    elif (set(folder or []) - {ID_NAME}
+            or _read_id(root / ID_NAME) not in (None, pending["state_id"])):
         reasons.append("the state folder does not match the record of "
                        "the unfinished first install")
     return reasons
@@ -192,7 +206,7 @@ def observe(root: Path | None = None) -> dict:
     if problem:
         return _report("unsafe", [problem], root)
     try:
-        marker = _read_marker()
+        marker = _read_record(MARKER, SCHEMA)
         folder = _entries(root)
         if marker is not None:
             reasons = _marker_reasons(marker, folder, root)
@@ -205,24 +219,52 @@ def observe(root: Path | None = None) -> dict:
     return _report("review" if reasons else "clean", reasons, root)
 
 
+def _sync_dir(path: Path) -> None:
+    """Flush a folder so that a new or removed entry survives power loss."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _make_dir(path: Path, mode: int) -> None:
+    """Create one missing folder and flush its parent folder."""
+    if path.exists():
+        return
+    os.mkdir(path, mode)
+    os.chmod(path, mode)
+    _sync_dir(path.parent)
+
+
+def _drop_pending() -> None:
+    """Remove the unfinished-setup record and flush its folder."""
+    _pending().unlink(missing_ok=True)
+    _sync_dir(_pending().parent)
+
+
 def _create(root: Path, method: str) -> None:
-    """Record a new identifier in the folder and in the marker.
+    """Record the identifier in the folder and in the marker.
 
     Order matters so an interrupted run can be told apart from lost
-    state: first the unfinished-install record outside the folder, then
-    the folder and its identifier, then the marker, and last the record
-    is removed again.
+    state: first the pending record outside the folder, then the folder
+    and its identifier, then the marker, and last the record is removed.
+    A repeated run reuses the identifier from the pending record, so any
+    number of interruptions still ends in a matching pair.
     """
-    state_id = secrets.token_hex(16)
-    atomic_write(_pending(), state_id + "\n", mode=0o600)
-    if not root.exists():
-        os.mkdir(root, 0o700)
-        os.chmod(root, 0o700)
+    pending = _read_record(_pending(), PENDING_SCHEMA)
+    state_id = pending["state_id"] if pending else secrets.token_hex(16)
+    record = {"schema": PENDING_SCHEMA, "state_id": state_id,
+              "method": method}
+    _make_dir(MARKER.parent, 0o755)
+    if pending != record:
+        atomic_write(_pending(), json.dumps(record) + "\n", mode=0o600)
+    _make_dir(root, 0o700)
     atomic_write(root / ID_NAME, state_id + "\n", mode=0o600)
-    content = {"schema": SCHEMA, "state_id": state_id, "method": method,
+    content = {**record, "schema": SCHEMA,
                "created_at": datetime.now(timezone.utc).isoformat()}
     atomic_write(MARKER, json.dumps(content, indent=2) + "\n", mode=0o600)
-    _pending().unlink(missing_ok=True)
+    _drop_pending()
     logger.info("SR-IOV state folder recorded ({})", method)
 
 
@@ -243,9 +285,9 @@ def initialize(root: Path | None = None) -> dict:
     if report["state"] == "review":
         logger.warning("SR-IOV state needs review: {}",
                        "; ".join(report["reasons"]))
-    else:
+    elif _pending().exists():
         # A run stopped just after the marker was written; drop its record.
-        _pending().unlink(missing_ok=True)
+        _drop_pending()
     return report
 
 

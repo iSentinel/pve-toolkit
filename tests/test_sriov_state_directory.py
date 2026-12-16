@@ -29,6 +29,36 @@ REAL_STATE = state_init.STATE_ROOT
 ID = '0123456789abcdef' * 2
 
 
+class Crash(Exception):
+    """Stands for a power loss right after a durable step."""
+
+
+@contextlib.contextmanager
+def crash_after(count: int):
+    """Let `count` durable steps finish, then stop at the next one.
+
+    Each folder creation, file write and record removal counts as a step.
+    The step itself completes before the stop, like a crash after fsync.
+    """
+    done = [0]
+
+    def wrap(function):
+        def step(*args, **kwargs):
+            if done[0] == count:
+                raise Crash()
+            function(*args, **kwargs)
+            done[0] += 1
+        return step
+
+    with patch.object(state_init, 'atomic_write',
+                      wrap(state_init.atomic_write)), \
+            patch.object(state_init, '_make_dir',
+                         wrap(state_init._make_dir)), \
+            patch.object(state_init, '_drop_pending',
+                         wrap(state_init._drop_pending)):
+        yield
+
+
 class Layout(unittest.TestCase):
     """Point the state checks at a disposable node layout."""
 
@@ -85,10 +115,55 @@ class StateMarkerTests(Layout):
         self.assertEqual(state_init.initialize()['state'], 'review')
         self.assertFalse(self.marker.exists())
 
-    def write_pending(self, value: str = ID) -> None:
-        """Leave the record of an unfinished first install."""
+    def write_pending(self, method: str = 'first-install') -> None:
+        """Leave the record of an unfinished setup run."""
         self.marker.parent.mkdir(exist_ok=True)
-        self.pending.write_text(value + '\n')
+        self.pending.write_text(json.dumps({
+            'schema': state_init.PENDING_SCHEMA, 'state_id': ID,
+            'method': method}))
+        self.pending.chmod(0o600)
+
+    def test_damaged_record_is_never_replaced(self):
+        """A broken record needs review even when no folder exists."""
+        self.marker.parent.mkdir()
+        for make in (lambda: self.pending.write_text('{}'),
+                     lambda: self.pending.write_text(ID),
+                     lambda: os.mkfifo(self.pending, 0o600),
+                     lambda: (self.write_pending(),
+                              self.pending.chmod(0o666))):
+            with self.subTest(make=make):
+                make()
+                self.assertEqual(state_init.initialize()['state'], 'review')
+                self.assertFalse(self.state.exists())
+                self.pending.unlink()
+
+    def test_interrupted_adoption_is_not_finished_by_install(self):
+        """Only the administrator may finish an adoption."""
+        self.write_pending('adopted')
+        self.assertEqual(state_init.initialize()['state'], 'review')
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(state_init.adopt()['state'], 'initialized')
+        data = json.loads(self.marker.read_text())
+        self.assertEqual((data['state_id'], data['method']), (ID, 'adopted'))
+
+    def test_repeated_crashes_end_in_one_identifier(self):
+        """Stop after every durable step, again and again, then finish."""
+        steps = 0
+        while True:
+            steps += 1
+            try:
+                with crash_after(steps):
+                    state_init.initialize()
+            except Crash:
+                self.assertNotEqual(self.state_name(), 'review')
+                continue
+            break
+        self.assertGreaterEqual(steps, 5)
+        data = json.loads(self.marker.read_text())
+        self.assertEqual((self.state / 'state-id').read_text().strip(),
+                         data['state_id'])
+        self.assertEqual(self.state_name(), 'initialized')
+        self.assertFalse(self.pending.exists())
 
     def test_interrupted_first_install_is_finished(self):
         """The record proves this package started the folder."""

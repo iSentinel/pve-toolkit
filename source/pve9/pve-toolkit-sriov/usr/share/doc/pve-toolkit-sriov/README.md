@@ -26,9 +26,13 @@ backup restore do not touch the marker.
 The package creates the folder (owner root, mode 0700) and the marker only
 on a clean first install: there is no folder (not even an empty one), no
 marker and nothing in `/etc/pve-toolkit-sriov`. While it does this, it
-keeps a record `/etc/pve-toolkit/sriov-state.pending`, so that a first
-install that was stopped half way can be finished by the next install. In
-every other case the install changes nothing.
+keeps a record `/etc/pve-toolkit/sriov-state.pending` with the new
+identifier and the kind of setup. A first install that was stopped half
+way is finished by the next install with the same identifier. An
+adoption that was stopped half way is finished only by running
+`state --adopt --confirm` again. A damaged record is never replaced
+automatically: check it and remove it by hand. In every other case the
+install changes nothing.
 The install stops with a message when the folder is a link or a file,
 belongs to another user, or can be written by group or others. After you
 fix the folder, finish the stopped install with
