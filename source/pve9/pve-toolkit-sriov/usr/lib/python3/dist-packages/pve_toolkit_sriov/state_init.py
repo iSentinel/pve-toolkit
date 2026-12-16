@@ -163,8 +163,11 @@ def _marker_reasons(marker: dict, folder: list[str] | None,
     if _read_id(root / ID_NAME) != marker["state_id"]:
         return ["the state folder does not match the marker (it was replaced "
                 "or its identifier is missing)"]
+    # A leftover record is only expected from a run that stopped right
+    # after writing this same marker: same identifier and same kind.
     pending = _read_record(_pending(), PENDING_SCHEMA)
-    if pending is not None and pending["state_id"] != marker["state_id"]:
+    if pending is not None and any(
+            pending[key] != marker[key] for key in ("state_id", "method")):
         return ["a record of an unfinished setup does not match the marker"]
     return []
 

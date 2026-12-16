@@ -146,24 +146,69 @@ class StateMarkerTests(Layout):
         data = json.loads(self.marker.read_text())
         self.assertEqual((data['state_id'], data['method']), (ID, 'adopted'))
 
-    def test_repeated_crashes_end_in_one_identifier(self):
-        """Stop after every durable step, again and again, then finish."""
-        steps = 0
-        while True:
-            steps += 1
-            try:
-                with crash_after(steps):
+    def reset_layout(self) -> None:
+        """Remove every piece of state so the next case starts fresh."""
+        for path in (self.marker, self.pending, self.state / 'state-id'):
+            path.unlink(missing_ok=True)
+        if self.state.exists():
+            self.state.rmdir()
+
+    def pending_id(self) -> str | None:
+        """Return the identifier kept in the pending record, if any."""
+        if not self.pending.exists():
+            return None
+        return json.loads(self.pending.read_text())['state_id']
+
+    def test_crash_at_every_step_keeps_the_first_identifier(self):
+        """Stop at one step boundary up to three times, then finish.
+
+        Every boundary is tried on a fresh layout. The identifier that
+        first reached the pending record must be the one that ends up in
+        the marker and in the folder.
+        """
+        for boundary in range(6):
+            with self.subTest(boundary=boundary):
+                self.reset_layout()
+                first = None
+                for _ in range(3):
+                    # A resumed run skips finished steps, so it may now
+                    # end before this boundary; that counts as finished.
+                    try:
+                        with crash_after(boundary):
+                            state_init.initialize()
+                    except Crash:
+                        pass
+                    first = first or self.pending_id()
+                    self.assertNotEqual(self.state_name(), 'review')
+                    # While a record exists it keeps the first identifier.
+                    self.assertIn(self.pending_id(), (None, first))
+                state_init.initialize()
+                data = json.loads(self.marker.read_text())
+                self.assertEqual(
+                    (self.state / 'state-id').read_text().strip(),
+                    data['state_id'])
+                if first:
+                    self.assertEqual(data['state_id'], first)
+                self.assertEqual(self.state_name(), 'initialized')
+                self.assertFalse(self.pending.exists())
+
+    def test_leftover_record_of_other_kind_is_kept(self):
+        """Same identifier but another kind of setup needs review."""
+        for marker_kind, record_kind in (('first-install', 'adopted'),
+                                         ('adopted', 'first-install')):
+            with self.subTest(marker=marker_kind, record=record_kind):
+                self.reset_layout()
+                if marker_kind == 'adopted':
+                    state_init.adopt()
+                else:
                     state_init.initialize()
-            except Crash:
-                self.assertNotEqual(self.state_name(), 'review')
-                continue
-            break
-        self.assertGreaterEqual(steps, 5)
-        data = json.loads(self.marker.read_text())
-        self.assertEqual((self.state / 'state-id').read_text().strip(),
-                         data['state_id'])
-        self.assertEqual(self.state_name(), 'initialized')
-        self.assertFalse(self.pending.exists())
+                data = json.loads(self.marker.read_text())
+                self.write_pending(record_kind)
+                record = json.loads(self.pending.read_text())
+                record['state_id'] = data['state_id']
+                self.pending.write_text(json.dumps(record))
+                self.assertEqual(state_init.initialize()['state'], 'review')
+                self.assertTrue(self.pending.exists())
 
     def test_interrupted_first_install_is_finished(self):
         """The record proves this package started the folder."""
