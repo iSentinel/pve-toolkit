@@ -150,8 +150,9 @@ class StateMarkerTests(Layout):
         """Remove every piece of state so the next case starts fresh."""
         for path in (self.marker, self.pending, self.state / 'state-id'):
             path.unlink(missing_ok=True)
-        if self.state.exists():
-            self.state.rmdir()
+        for folder in (self.state, self.marker.parent):
+            if folder.exists():
+                folder.rmdir()
 
     def pending_id(self) -> str | None:
         """Return the identifier kept in the pending record, if any."""
@@ -169,6 +170,7 @@ class StateMarkerTests(Layout):
         for boundary in range(6):
             with self.subTest(boundary=boundary):
                 self.reset_layout()
+                self.assertFalse(self.marker.parent.exists())
                 first = None
                 for _ in range(3):
                     # A resumed run skips finished steps, so it may now
