@@ -51,12 +51,15 @@ a sample is added:
   SQLite opens it, so nothing is replayed or changed. The `-journal` file
   must be a plain file, not a link or folder, owned by the same account,
   and not readable or writable by others. It may be at most 8 MiB plus
-  the small space SQLite needs for page numbers, checksums and headers.
+  an allowance for page numbers, checksums and headers. This is a cap on
+  what is opened, not a proof of the largest journal SQLite could write.
   A journal that breaks these rules is never deleted, so it can still be
   examined; the history stays unavailable until someone looks at it.
-- The checked file must be the one SQLite opened. A file replaced in
-  between is refused. The real protection is the private 0700 directory:
-  only the service account can replace files there.
+- After opening, the toolkit checks that the path still names the file
+  it examined first. This only notices a replacement; SQLite opens the
+  file by name and may already have recovered a journal at that point.
+  The real protection is the private 0700 directory: only the service
+  account can replace files there.
 - One read or one write may use at most 2 seconds of database work.
   Waiting for another process that holds the file is limited separately.
   Slow disk access is not covered by these limits. The PVE route stops
@@ -68,7 +71,7 @@ never write at once. The manual `history` command does not take that
 lock: do not run it against a file that a collector timer is using.
 Other programs, such as the `sqlite3` shell, must not write a history.
 
-A refused file is left unchanged. The device list shows it only in the
+A file refused before SQLite opens it is left unchanged. The device list shows it only in the
 count of unavailable devices.
 
 ## Scheduled observations

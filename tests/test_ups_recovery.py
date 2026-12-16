@@ -83,15 +83,18 @@ class NearLimitRecoveryTests(unittest.TestCase):
             history, "MAX_JOURNAL_BYTES", limit + limit // 64 + 65536))
         fill(path)
         self.assertGreater(path.stat().st_size, limit * 0.9)
-        subprocess.run([sys.executable, "-I", "-c", _CRASH, str(path)],
-                       check=False, timeout=30)
+        with closing(history.connect(path, False)) as db:
+            before = history.timeline(db)
+        self.assertTrue(before)
+        crash = subprocess.run([sys.executable, "-I", "-c", _CRASH,
+                                str(path)], check=False, timeout=30)
+        self.assertEqual(crash.returncode, 9)
         journal = path.with_name(path.name + "-journal")
         self.assertGreater(journal.stat().st_size, path.stat().st_size)
         self.assertLessEqual(journal.stat().st_size,
                              history.MAX_JOURNAL_BYTES)
         with closing(history.connect(path, True, create=False)) as db:
-            rows = history.timeline(db)
-        self.assertTrue(all(row["snapshot"] for row in rows))
+            self.assertEqual(history.timeline(db), before)
 
 
 def fill(path: Path) -> None:
