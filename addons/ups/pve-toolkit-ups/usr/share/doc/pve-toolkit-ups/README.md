@@ -94,10 +94,12 @@ saves a fingerprint of the maker, model and serial number the driver
 reports. The fingerprint is a keyed hash with a random key per history,
 so the values themselves are never stored, logged or shown. If the UPS
 cannot be read, nothing is enrolled; run the command again later.
-Enrolling an already enrolled history fails and changes nothing. A
-history without an owner, for example one written by an older version
-that holds only readings of this device, is adopted: the UPS that
-answers now becomes its owner.
+Enrolling an already enrolled history fails and changes nothing. A file
+left behind by an enrollment that could not read the UPS (no owner, no
+samples) is completed by the next enrollment. Any history that already
+holds samples is never taken over. Histories in the older format 0 have
+no owner: they stay readable, but `enroll`, `collect` and `history` never
+write them. Move such a file aside and enroll the UPS to start a new one.
 
 The collector only writes enrolled histories of the current format. It
 refuses empty, simulated, linked or mixed histories, and never starts a

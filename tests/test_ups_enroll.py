@@ -59,12 +59,12 @@ class FolderTest(unittest.TestCase):
 
 
 class EnrollTests(FolderTest):
-    """Enrollment creates or adopts a history and names its owner."""
+    """Enrollment creates a history and names its owner."""
 
     def test_new_history(self) -> None:
         """A new history is private, owned and ready for the collector."""
         self.assertEqual(self.enroll(), (0, {"result": "PASS",
-                                             "enrolled": "new"}))
+                                             "enrolled": "lab"}))
         self.assertEqual(self.folder.stat().st_mode & 0o777, 0o700)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.collect(), (0, {"result": "PASS",
@@ -96,10 +96,10 @@ class EnrollTests(FolderTest):
             self.assertFalse(history.timeline(db))
         self.query.side_effect = None
         self.assertEqual(self.enroll(), (0, {"result": "PASS",
-                                             "enrolled": "adopted"}))
+                                             "enrolled": "lab"}))
 
-    def test_adopt_old_history(self) -> None:
-        """A format 0 history keeps its samples and gains an owner."""
+    def test_old_history_stays_read_only(self) -> None:
+        """A format 0 history is never enrolled or written again."""
         self.folder.mkdir(mode=0o700)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute(history.SAMPLES_SQL)
@@ -107,15 +107,15 @@ class EnrollTests(FolderTest):
             db.execute("INSERT INTO samples VALUES (?, 'nut:lab', NULL)",
                        (history.utc_text(START),))
         self.path.chmod(0o600)
-        self.assertEqual(self.enroll(), (0, {"result": "PASS",
-                                             "enrolled": "adopted"}))
+        original = self.path.read_bytes()
+        self.assertEqual(self.enroll()[0], 1)
+        self.assertEqual(run_history(self.path), 1)
+        self.assertEqual(self.path.read_bytes(), original)
         with closing(history.connect(self.path, False)) as db:
-            self.assertEqual(len(history.timeline(db)), 2)
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-        self.assertEqual(version, history.VERSION)
+            self.assertEqual(len(history.timeline(db)), 1)
 
     def test_refuse_foreign_history(self) -> None:
-        """A history holding another source cannot be adopted."""
+        """A history that already holds samples is never taken over."""
         self.folder.mkdir(mode=0o700)
         with closing(history.connect(self.path, True)) as db:
             history.append(db, "simulator", START, None)

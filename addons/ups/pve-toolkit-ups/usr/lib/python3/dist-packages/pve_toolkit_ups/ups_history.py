@@ -213,24 +213,13 @@ def prepare(db: sqlite3.Connection, path: Path, writable: bool,
 
 
 def add_format_tables(db: sqlite3.Connection) -> None:
-    """Add the tables of the current format inside an open transaction."""
+    """Add the tables of the current format to a new history.
+
+    Histories in format 0 are never upgraded: they stay read-only.
+    """
     db.execute(ENROLLMENT_SQL)
     db.execute(ACQUISITIONS_SQL)
     db.execute(f"PRAGMA user_version = {VERSION}")
-
-
-def upgrade(db: sqlite3.Connection) -> None:
-    """Bring a format 0 history to the current format, keeping all rows.
-
-    Only the two new tables are added; old samples have no boot data.
-    Readers never upgrade, so reading a history never changes it.
-    """
-    if db.execute("PRAGMA user_version").fetchone()[0] == VERSION:
-        return
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        add_format_tables(db)
-    check_schema(db)
 
 
 def connect(path: Path, writable: bool, *, create: bool = True,
@@ -585,7 +574,8 @@ def write(args: argparse.Namespace) -> tuple[bool, list[dict]]:
     """Add one sample under the write lock and return the newest rows."""
     with locked(args.database, create=True), \
             closing(connect(args.database, True)) as db:
-        upgrade(db)
+        if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+            raise ValueError("older UPS history is kept read-only")
         success = record(db, args)
         return success, timeline(db, 2)
 

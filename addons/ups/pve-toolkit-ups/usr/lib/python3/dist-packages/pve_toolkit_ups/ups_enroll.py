@@ -6,13 +6,13 @@ reading. From then on the collector only adds readings from that same
 UPS. If another UPS later answers to the same name, nothing is saved
 until the old history is moved aside and the new UPS is enrolled.
 
-An existing history without an owner, for example one written by an
-older version, is adopted: the UPS that answers now becomes its owner.
+Histories in the older format 0 have no owner. They stay readable but
+are never enrolled or written again: move such a file aside and enroll
+the UPS to start a new history.
 """
 
 import argparse
 import json
-import os
 import sqlite3
 import stat
 import subprocess
@@ -35,18 +35,22 @@ def prepare_folder(folder: Path) -> None:
     ups_api.private(folder, stat.S_IFDIR, 0o700)
 
 
-def check_adoptable(db: sqlite3.Connection, name: str) -> None:
-    """Refuse a history that has an owner or holds other sources."""
+def check_empty(db: sqlite3.Connection) -> None:
+    """Allow only a current-format history with no owner and no samples.
+
+    Such a file is left behind when an earlier enrollment could not read
+    the UPS. Anything else is never taken over automatically.
+    """
+    if db.execute("PRAGMA user_version").fetchone()[0] != ups_history.VERSION:
+        raise ValueError("older UPS history is kept read-only")
     if db.execute("SELECT 1 FROM enrollment").fetchone():
         raise ValueError("UPS history is already enrolled")
-    sources = db.execute("SELECT DISTINCT source FROM samples "
-                         "LIMIT 2").fetchall()
-    if sources not in ([], [(f"nut:{name}",)]):
-        raise ValueError("UPS history holds other sources")
+    if db.execute("SELECT 1 FROM samples").fetchone():
+        raise ValueError("UPS history already holds samples")
 
 
-def enroll(name: str, folder: Path) -> str:
-    """Enroll one UPS. Returns "new" or "adopted".
+def enroll(name: str, folder: Path) -> None:
+    """Enroll one UPS and save its first reading.
 
     Nothing is saved if the UPS cannot be read. Enrolling a UPS that is
     already enrolled fails and changes nothing.
@@ -55,22 +59,19 @@ def enroll(name: str, folder: Path) -> str:
         raise ValueError("invalid local UPS name")
     prepare_folder(folder)
     path = folder / f"{name}.db"
-    kind = "adopted" if os.path.lexists(path) else "new"
     with ups_history.locked(path, create=True):
         ups_api.private(path, stat.S_IFREG, 0o600)
         with closing(ups_history.connect(path, True)) as db:
-            ups_history.upgrade(db)
-            check_adoptable(db, name)
+            check_empty(db)
             raw = ups.query(name)
             reading = ups.snapshot(raw)
             ups_history.enroll(db, name, ups.fingerprint(ups.identity(raw)),
                                datetime.now(timezone.utc), reading,
                                ups_history.acquisition())
-    return kind
 
 
 def main() -> int:
-    """Print one JSON line: PASS with the kind, or FAIL with a reason."""
+    """Print one JSON line: PASS with the device, or FAIL with a reason."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.
                                      RawDescriptionHelpFormatter)
@@ -84,7 +85,7 @@ def main() -> int:
             print(json.dumps({"command": command, "dry_run": True,
                               "folder": str(ups_api.DIRECTORY)}))
             return 0
-        kind = enroll(args.ups, ups_api.DIRECTORY)
+        enroll(args.ups, ups_api.DIRECTORY)
     except (OSError, ValueError, sqlite3.Error,
             subprocess.TimeoutExpired) as exc:
         reason = ("history database error" if isinstance(exc, sqlite3.Error)
@@ -92,7 +93,7 @@ def main() -> int:
         logger.error("UPS enrollment failed ({})", reason)
         print(json.dumps({"result": "FAIL", "error": reason}))
         return 1
-    print(json.dumps({"result": "PASS", "enrolled": kind}))
+    print(json.dumps({"result": "PASS", "enrolled": args.ups}))
     return 0
 
 
