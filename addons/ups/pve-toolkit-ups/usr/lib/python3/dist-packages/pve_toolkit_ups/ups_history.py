@@ -27,6 +27,16 @@ EVENT_FLAGS = {
 }
 
 
+class ClockBehind(ValueError):
+    """The system clock is not later than the newest saved sample.
+
+    This happens after the clock was set back, for example by a time
+    server correction or a wrong hardware clock at boot. Saved samples
+    are never changed or removed. Recording starts again once the
+    clock passes the newest saved sample.
+    """
+
+
 def connect(path: Path, writable: bool, *, create: bool = True,
             busy: float = 2.0) -> sqlite3.Connection:
     """Open a private history file, refusing unrelated databases.
@@ -71,8 +81,10 @@ def append(db: sqlite3.Connection, source: str, stamp: datetime,
         db.execute("BEGIN IMMEDIATE")
         last = db.execute("SELECT stamp, source FROM samples "
                           "ORDER BY stamp DESC LIMIT 1").fetchone()
-        if last and (last[1] != source or instant <= last[0]):
-            raise ValueError("device changed or time did not advance")
+        if last and last[1] != source:
+            raise ValueError("history belongs to a different UPS")
+        if last and instant <= last[0]:
+            raise ClockBehind("clock is not later than the newest sample")
         db.execute("INSERT INTO samples VALUES (?, ?, ?)",
                    (instant, source, data))
         if reason:

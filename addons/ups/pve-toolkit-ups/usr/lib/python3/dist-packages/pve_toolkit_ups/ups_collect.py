@@ -59,10 +59,18 @@ def main() -> int:
             return 0
         available = collect(args.ups)
         result = "PASS" if available else "UNAVAILABLE"
+    except ups_history.ClockBehind:
+        # Not a broken history: say plainly what to wait for.
+        logger.warning("UPS sample not saved: the system clock is earlier "
+                       "than the newest saved sample. Saved samples are "
+                       "unchanged. Recording resumes once the clock "
+                       "passes that sample.")
+        result = "CLOCK_BEHIND"
     except (OSError, ValueError, sqlite3.Error) as exc:
         logger.error("UPS collection failed ({})", type(exc).__name__)
         result = "FAIL"
-    print(json.dumps({"result": result, "recorded": result != "FAIL"}))
+    recorded = result in ("PASS", "UNAVAILABLE")
+    print(json.dumps({"result": result, "recorded": recorded}))
     return 0 if result == "PASS" else 1
 
 

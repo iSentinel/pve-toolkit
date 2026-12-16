@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import closing, redirect_stdout
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -126,6 +126,28 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(last["events"], ["driver_disconnected"])
         self.assertIn("driver_disconnected", report["diagnostics"]["findings"])
         self.assertFalse(report["recent_sample"])
+
+    def test_clock_behind(self) -> None:
+        """A clock set back saves nothing and keeps the history."""
+        self.seed()
+        future = datetime.now(timezone.utc) + timedelta(hours=1)
+        with closing(history.connect(self.path, True)) as db:
+            history.append(db, "nut:lab", future, None)
+        self.assertEqual(self.invoke(), (1, {"result": "CLOCK_BEHIND",
+                                             "recorded": False}))
+        with closing(history.connect(self.path, False)) as db:
+            self.assertEqual(len(history.timeline(db)), 2)
+
+    def test_too_many_flags(self) -> None:
+        """A reading the reader would refuse is saved as unavailable."""
+        self.seed()
+        flags = " ".join(f"X{index}" for index in range(ups.MAX_FLAGS + 1))
+        self.query.return_value = f"ups.status: OL {flags}\n".encode()
+        self.assertEqual(self.invoke(), (1, {"result": "UNAVAILABLE",
+                                             "recorded": True}))
+        with patch.object(ups_api.socket, "gethostname", return_value="pve1"):
+            rows = ups_api.response("pve1", "lab")["samples"]
+        self.assertIsNone(rows[-1]["snapshot"])
 
     def test_recovery(self) -> None:
         """A failed query records a gap. GET must show the recovery."""

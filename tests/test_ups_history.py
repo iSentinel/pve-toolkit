@@ -158,6 +158,18 @@ class HistoryTests(unittest.TestCase):
                            self.start + timedelta(seconds=2), None)
         self.assertEqual(len(history.timeline(self.db)), 1)
 
+    def test_clock_behind(self) -> None:
+        """A clock set back is reported apart from other conflicts."""
+        self.add(10, "online")
+        for second in (10, 5):
+            with self.subTest(second=second), \
+                    self.assertRaises(history.ClockBehind):
+                self.add(second, "battery")
+        self.add(11, "battery")
+        rows = history.timeline(self.db)
+        self.assertEqual([row["snapshot"]["mode"] for row in rows],
+                         ["online", "battery"])
+
     def test_open(self) -> None:
         """Read existing samples through a read-only SQLite connection."""
         self.add(1, "battery")

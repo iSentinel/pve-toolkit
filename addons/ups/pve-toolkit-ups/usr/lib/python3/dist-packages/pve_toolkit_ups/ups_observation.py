@@ -14,6 +14,11 @@ from pathlib import Path
 from loguru import logger
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+# One NUT status flag, such as "OL" or "DISCHRG".
+FLAG = re.compile(r"[A-Z0-9_]{1,32}")
+# Most status flags one reading may carry. The history reader uses the
+# same limit, so a reading that is saved can always be read back.
+MAX_FLAGS = 32
 LIMIT = 65536
 TIMEOUT = 5
 SCENARIOS = {
@@ -165,9 +170,10 @@ def snapshot(data: bytes) -> dict:
     """Report the UPS mode without inferring a power outage."""
     values = fields(data)
     flags = values.get("ups.status", "").split()
-    if not flags or any(not re.fullmatch(r"[A-Z0-9_]{1,32}", f)
-                        for f in flags):
+    if not flags or any(not FLAG.fullmatch(f) for f in flags):
         raise ValueError("missing or invalid UPS status")
+    if len(flags) > MAX_FLAGS:
+        raise ValueError("too many UPS status flags")
     codes = set(flags)
     if "WAIT" in codes:
         raise DriverUnavailable("driver_starting")

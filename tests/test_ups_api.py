@@ -219,7 +219,7 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..24", result.stdout)
+        self.assertIn("1..26", result.stdout)
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")

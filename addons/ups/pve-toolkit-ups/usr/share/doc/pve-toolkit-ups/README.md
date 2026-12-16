@@ -48,6 +48,12 @@ refuses empty, simulated, linked or mixed histories. It never starts a driver.
 
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
-reading was recorded. FAIL and exit 1 mean collection failed. A busy
+reading was recorded. CLOCK_BEHIND and exit 1 mean the system clock is
+not later than the newest saved sample, for example after a time correction
+or a wrong hardware clock at boot. Nothing is saved and the existing history
+is not changed. Recording resumes once the clock passes that sample. A
+sample saved while the clock was ahead also blocks recording until then;
+the view marks such a sample as not recent. FAIL and exit 1 mean collection
+failed. A busy
 collector does not wait or append another sample. Exit 2 indicates invalid
 command syntax. A disconnected driver does not prove loss of mains power.

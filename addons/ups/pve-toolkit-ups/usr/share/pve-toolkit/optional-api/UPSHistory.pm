@@ -2,17 +2,24 @@ package PVEToolkitUPSHistory;
 
 use strict;
 use warnings;
+use IO::Select;
 use JSON::PP qw(decode_json);
+use POSIX ();
 use PVE::INotify;
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::RPCEnvironment;
-use PVE::Tools qw(run_command);
+use Time::HiRes ();
 
 # Shared limits. tests/test_ups_limits.py checks that they match the
 # Python helper and the browser view, so change them in all places.
 my $NAME = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';
 my $MAX_DEVICES = 16;
 my $MAX_SAMPLES = 120;
+
+# Limits for one helper run: seconds until it is stopped, and the most
+# bytes of output that are read. Tests may lower them.
+our $HELPER_TIMEOUT = 6;
+our $MAX_OUTPUT = 131072;
 
 # Keep the RPC identity intact, including a scoped token's suffix.
 sub _authorize {
@@ -27,19 +34,63 @@ sub _authorize {
     return $user;
 }
 
+# Start the helper in its own process group. Its error output is
+# discarded, so no diagnostic text can reach the API response.
+sub _spawn {
+    my ($cmd) = @_;
+    pipe(my $reader, my $writer) or die "pipe failed\n";
+    my $pid = fork() // die "fork failed\n";
+    return ($pid, $reader) if $pid;
+    # Child process: never return into the API worker, even on failure.
+    eval {
+        close($reader);
+        POSIX::setsid();
+        open(STDIN, '<', '/dev/null') or die;
+        open(STDOUT, '>&', $writer) or die;
+        open(STDERR, '>', '/dev/null') or die;
+        exec { $cmd->[0] } @$cmd;
+    };
+    POSIX::_exit(127);
+}
+
+# Read the helper output straight from the pipe. The size limit applies
+# to raw bytes, so even one endless line without a line break is cut
+# off. On any problem the whole process group is stopped and reaped.
+sub _capture {
+    my ($cmd) = @_;
+    local @ENV{qw(ENV BASH_ENV CDPATH IFS)};
+    local $ENV{PATH} = '/usr/bin:/bin';
+    my ($pid, $reader) = _spawn($cmd);
+    my ($out, $select) = ('', IO::Select->new($reader));
+    my $deadline = Time::HiRes::time() + $HELPER_TIMEOUT;
+    my $ok = eval {
+        while (1) {
+            my $left = $deadline - Time::HiRes::time();
+            die "timeout\n" if $left <= 0 || !$select->can_read($left);
+            my $got = sysread($reader, $out, 65536, length($out));
+            die "read failed\n" if !defined($got);
+            last if !$got;
+            die "too large\n" if length($out) > $MAX_OUTPUT;
+        }
+        1;
+    };
+    # Stop the group and the helper itself, in case it had no group yet.
+    kill('KILL', $_) for $ok ? () : (-$pid, $pid);
+    close($reader);
+    waitpid($pid, 0);
+    die "UPS helper failed\n" if !$ok || $?;
+    return $out;
+}
+
 sub _read {
     my ($node, $device) = @_;
     my @cmd = ('/usr/bin/python3', '-IB', '-m', 'pve_toolkit_ups.ups_api',
         '--node', $node);
     push @cmd, ('--device', $device) if defined($device);
-    my $out = '';
+    # The helper prints exactly one JSON line.
     my $data = eval {
-        local $ENV{PATH} = '/usr/bin:/bin';
-        run_command(\@cmd, timeout => 6, errfunc => sub {},
-            outfunc => sub {
-                die "invalid response\n" if length($out) || length($_[0]) > 131072;
-                $out = $_[0];
-            });
+        my $out = _capture(\@cmd);
+        die "invalid response\n" if $out !~ /\A[^\n]+\n\z/;
         decode_json($out);
     };
     my $schema = defined($device) ? 'ups-history-v1' : 'ups-devices-v1';

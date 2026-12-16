@@ -6,12 +6,11 @@ use JSON::PP qw(encode_json);
 
 
 BEGIN {
-    for my $name (qw(INotify RPCEnvironment Tools API2/PVEToolkit)) {
+    for my $name (qw(INotify RPCEnvironment API2/PVEToolkit)) {
         $INC{"PVE/$name.pm"} = __FILE__;
     }
     if (@ARGV && $ARGV[0] eq '--native') {
         require PVE::RESTHandler;
-        require PVE::Cmd;
         @PVE::API2::PVEToolkit::ISA = ('PVE::RESTHandler');
     } else {
         $INC{'PVE/JSONSchema.pm'} = __FILE__;
@@ -33,18 +32,26 @@ sub check {
     return $allowed && !($revoke && $checks > 1);
 }
 
-package PVE::Tools;
-our ($calls, $failure);
+package Fake;
+# Replaces the helper command with a stand-in, then runs the real
+# capture code, so pipe limits and timeouts are tested for real.
+our ($calls, $failure, $capture);
 my $skipped = 0;
-sub import { no warnings 'once'; *PVEToolkitUPSHistory::run_command = \&run_command }
-sub run_command {
-    my ($cmd, %opts) = @_;
+my %scripts = (
+    client => 'exit 3',
+    size => 'print "x" x 131073',
+    invalid => 'print "{}\n"',
+    lines => 'print "{}\n{}\n"',
+    timeout => 'sleep 30',
+);
+sub capture {
+    my ($cmd) = @_;
     ++$calls;
-    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z}
-        && $opts{timeout} == 6;
-    die "private diagnostic" if $failure eq 'client';
-    return $opts{outfunc}->('x' x 131073) if $failure eq 'size';
-    return $opts{outfunc}->('{}') if $failure eq 'invalid';
+    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z};
+    no warnings 'once';
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1 if $failure eq 'timeout';
+    return $capture->(['/usr/bin/perl', '-e', $scripts{$failure}])
+        if exists($scripts{$failure});
     $skipped = {count => 1, negative => -1, large => 16, text => '1x'}->{$failure} // 0;
     if (@ARGV && $ARGV[0] eq '--native') {
         my $script = <<'PY';
@@ -58,14 +65,15 @@ raise SystemExit(ups_api.main())
 PY
         my ($folder) = $ARGV[1] =~ m{\A(/tmp/ups-route-[a-zA-Z0-9_-]+)\z};
         die "fixture directory required" unless $folder;
-        return PVE::Cmd::run(['/usr/bin/python3', '-IB', '-c', $script,
-            $folder, @$cmd[4 .. $#$cmd]], %opts);
+        return $capture->(['/usr/bin/python3', '-IB', '-c', $script,
+            $folder, @$cmd[4 .. $#$cmd]]);
     }
     my $result = @$cmd == 6
         ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'],
             unavailable => $skipped }
         : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
-    $opts{outfunc}->(JSON::PP::encode_json($result));
+    my $json = JSON::PP::encode_json($result);
+    return $capture->(['/usr/bin/perl', '-e', 'print "$ARGV[0]\n"', $json]);
 }
 
 package main;
@@ -80,6 +88,11 @@ unless ($native) {
     *PVE::API2::PVEToolkit::register_method = sub { $info = $_[1] };
 }
 require './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
+{
+    no warnings 'redefine';
+    $Fake::capture = \&PVEToolkitUPSHistory::_capture;
+    *PVEToolkitUPSHistory::_capture = \&Fake::capture;
+}
 if ($native) {
     ($class, $info) = $class->find_handler('GET', 'ups', {});
     ok($class && $info, 'native GET registered');
@@ -99,8 +112,8 @@ sub request {
     return $native ? $class->handle($info, $params, 1) : $info->{code}->($params);
 }
 
-$PVE::Tools::calls = 0;
-$PVE::Tools::failure = '';
+$Fake::calls = 0;
+$Fake::failure = '';
 $PVE::RPCEnvironment::user = 'observer@pve!restricted';
 $PVE::RPCEnvironment::allowed = 0;
 ok(!eval { request({node => 'pve1'}); 1 }, 'permission denied');
@@ -109,16 +122,16 @@ for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path 
                 {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'}) {
     ok(!eval { request($params); 1 }, 'invalid scope');
 }
-is($PVE::Tools::calls, 0, 'denied requests never start helper');
+is($Fake::calls, 0, 'denied requests never start helper');
 is_deeply(request({node => 'pve1'})->{devices}, ['lab'], 'list devices');
 unless ($native) {
-    $PVE::Tools::failure = 'count';
+    $Fake::failure = 'count';
     is(request({node => 'pve1'})->{unavailable}, 1, 'count skipped devices');
     for my $bad (qw(negative large text)) {
-        $PVE::Tools::failure = $bad;
+        $Fake::failure = $bad;
         ok(!eval { request({node => 'pve1'}); 1 }, "reject $bad skipped count");
     }
-    $PVE::Tools::failure = '';
+    $Fake::failure = '';
 }
 my $report = request({node => 'pve1', device => 'lab'});
 is($report->{samples}[0]{source}, 'nut:lab', 'read scoped history');
@@ -144,8 +157,8 @@ $PVE::RPCEnvironment::revoke = 0;
 $PVE::RPCEnvironment::change = 1;
 ok(!eval { request({node => 'pve1'}); 1 }, 'changed identity');
 $PVE::RPCEnvironment::change = 0;
-for my $failure (qw(size client invalid)) {
-    $PVE::Tools::failure = $failure;
+for my $failure (qw(size client invalid lines timeout)) {
+    $Fake::failure = $failure;
     eval { request({node => 'pve1'}); };
     like($@, qr/^UPS history unavailable/, 'generic failure');
 }

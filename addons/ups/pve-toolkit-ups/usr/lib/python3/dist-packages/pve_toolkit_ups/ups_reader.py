@@ -13,7 +13,6 @@ from pathlib import Path
 from . import ups_history as history
 from . import ups_observation as ups
 
-FLAG = re.compile(r"[A-Z0-9_]{1,32}")
 NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}")
 WINDOW = 120
 MAX_BYTES = 128 * 1024
@@ -36,9 +35,9 @@ def validate_sample(row: dict, device: str) -> None:
     if reason is not None or not isinstance(sample, dict):
         raise ValueError("invalid reading")
     flags = sample["flags"]
-    if not isinstance(flags, list) or not 1 <= len(flags) <= 32:
+    if not isinstance(flags, list) or not 1 <= len(flags) <= ups.MAX_FLAGS:
         raise ValueError("invalid flags")
-    if any(not isinstance(flag, str) or not FLAG.fullmatch(flag)
+    if any(not isinstance(flag, str) or not ups.FLAG.fullmatch(flag)
            for flag in flags):
         raise ValueError("invalid flag")
     expected = ups.snapshot(("ups.status: " + " ".join(flags)).encode())
