@@ -15,11 +15,16 @@ BEGIN {
         push @Fake::waited, $pid;
         my $fault = $Fake::wait_fault // '';
         if ($fault eq 'eintr' && !$Fake::interrupted++) { $! = POSIX::EINTR(); return -1 }
+        if ($fault eq 'always-eintr') { $! = POSIX::EINTR(); return -1 }
         if ($fault eq 'echild') { $! = POSIX::ECHILD(); return -1 }
         return 0 if $fault eq 'stuck';
         return CORE::waitpid($pid, $flags);
     };
-    *CORE::GLOBAL::kill = sub { push @Fake::killed, [@_]; return CORE::kill(@_) };
+    # Real signals go only to children this test started and still owns.
+    *CORE::GLOBAL::kill = sub {
+        push @Fake::killed, [@_];
+        return $Fake::no_signals ? 0 : CORE::kill(@_);
+    };
     for my $name (qw(INotify RPCEnvironment API2/PVEToolkit)) {
         $INC{"PVE/$name.pm"} = __FILE__;
     }
@@ -201,15 +206,28 @@ ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', "print 'x' x ($limit + 1)"])
     is($Fake::capture->($ok_cmd), "{}\n", 'interrupted wait is retried');
 
     local $Fake::wait_fault = 'echild';
-    local @Fake::killed = ();
-    ok(!eval { $Fake::capture->($ok_cmd); 1 }, 'lost child fails the request');
-    is(scalar(@Fake::killed), 0, 'lost child is never signalled');
-    sleep 1;
+    local $Fake::no_signals = 1;
+    my $big = ['/usr/bin/perl', '-e', 'print "x" x 200000'];
+    for my $cmd ($ok_cmd, $big) {
+        local @Fake::killed = ();
+        ok(!eval { $Fake::capture->($cmd); 1 }, 'lost child fails the request');
+        is(scalar(@Fake::killed), 0, 'lost child is never signalled');
+        CORE::kill('KILL', $Fake::waited[-1]);
+        CORE::waitpid($Fake::waited[-1], 0);
+    }
+    local $Fake::no_signals = 0;
+
+    local $Fake::wait_fault = 'always-eintr';
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 0.5;
+    local $PVEToolkitUPSHistory::CLEANUP_WAIT = 0.3;
+    my $begin = Time::HiRes::time();
+    ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', 'close(STDOUT); sleep 30']); 1 },
+        'endless interruptions fail the request');
+    ok(Time::HiRes::time() - $begin < 1.5, 'interruptions cannot extend the wait');
+    local $Fake::wait_fault = '';
     CORE::waitpid($Fake::waited[-1], 0);
 
     local $Fake::wait_fault = 'stuck';
-    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 0.5;
-    local $PVEToolkitUPSHistory::CLEANUP_WAIT = 0.3;
     local @Fake::killed = ();
     my $started = Time::HiRes::time();
     ok(!eval { $Fake::capture->($ok_cmd); 1 }, 'unkillable child fails the request');
