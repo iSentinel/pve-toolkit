@@ -75,41 +75,58 @@ sub _drain {
     }
 }
 
+# Seconds the cleanup waits for a killed helper to be reaped.
+our $CLEANUP_WAIT = 2;
+
 # Wait for the helper to exit without blocking past the deadline.
 # A helper may close its output and keep running, so the wait is
-# checked every 50 ms. Returns the exit status.
-sub _reap {
+# checked every 50 ms. Returns one of:
+#   ('exited', status)  the helper exited and was reaped here;
+#   ('lost')            the process is no longer our child (ECHILD or
+#                       another wait error), so its number must not be
+#                       signalled any more;
+#   ('running')         the deadline passed and the helper still runs.
+sub _wait {
     my ($pid, $deadline) = @_;
     while (1) {
         my $done = waitpid($pid, POSIX::WNOHANG());
-        return $? if $done == $pid;
-        die "wait failed\n" if $done < 0 && !$!{EINTR};
-        die "timeout\n" if _now() >= $deadline;
+        return ('exited', $?) if $done == $pid;
+        if ($done < 0) {
+            next if $!{EINTR};
+            return ('lost');
+        }
+        return ('running') if _now() >= $deadline;
         Time::HiRes::sleep(0.05);
     }
 }
 
+# Stop a helper that is still our child and wait a bounded time for it.
+# A process stuck inside the kernel cannot be killed; it is then left
+# behind and the request fails anyway. The worker is never held longer
+# than the helper deadline plus $CLEANUP_WAIT.
+sub _stop {
+    my ($pid) = @_;
+    # Stop the group and the helper itself, in case it had no group yet.
+    # This is safe: an unreaped child keeps its number, so it cannot
+    # belong to another process yet.
+    kill('KILL', $_) for -$pid, $pid;
+    _wait($pid, _now() + $CLEANUP_WAIT);
+}
+
 # Run the helper with one shared deadline for reading and exiting.
-# On any problem the whole process group is stopped and reaped.
 sub _capture {
     my ($cmd) = @_;
     local @ENV{qw(ENV BASH_ENV CDPATH IFS)};
     local $ENV{PATH} = '/usr/bin:/bin';
     my $deadline = _now() + $HELPER_TIMEOUT;
     my ($pid, $reader) = _spawn($cmd);
-    my ($out, $status);
-    my $ok = eval {
-        $out = _drain($reader, $deadline);
-        $status = _reap($pid, $deadline);
-        1;
-    };
+    my ($out, $state, $status) = (undef, 'running');
+    my $read = eval { $out = _drain($reader, $deadline); 1 };
     close($reader);
-    if (!$ok) {
-        # Stop the group and the helper itself, in case it had no group yet.
-        kill('KILL', $_) for -$pid, $pid;
-        waitpid($pid, 0);
-    }
-    die "UPS helper failed\n" if !$ok || $status;
+    ($state, $status) = _wait($pid, $deadline) if $read;
+    # Only signal a process that is known to still be our child.
+    _stop($pid) if $state eq 'running';
+    die "UPS helper failed\n" if !$read || $state ne 'exited' || $status;
     return $out;
 }
 
