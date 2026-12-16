@@ -22,6 +22,10 @@ APP_ID = 0x55505331
 # Largest history file and largest journal file that are opened. A full
 # history of KEEP samples needs well under 2 MiB.
 MAX_FILE_BYTES = 8 * 1024 * 1024
+# Largest rollback journal. Besides a copy of each changed page, SQLite
+# stores 8 bytes per page (page number and checksum) and a header for
+# each sector. This allows that overhead for the smallest page size.
+MAX_JOURNAL_BYTES = MAX_FILE_BYTES + MAX_FILE_BYTES // 64 + 65536
 # Longest time one database operation may run before it is stopped.
 QUERY_SECONDS = 2.0
 # The only tables a history may contain, with their exact definitions.
@@ -70,7 +74,8 @@ def check_sidecar(path: Path) -> None:
     """Allow only a small, private rollback journal next to a history.
 
     WAL files (-wal, -shm) are never used by the toolkit, so finding one
-    means another program changed the file.
+    means another program changed the file. A journal that breaks these
+    rules is left in place untouched, so it can still be examined.
     """
     for suffix in ("-wal", "-shm"):
         if os.path.lexists(path.with_name(path.name + suffix)):
@@ -81,24 +86,31 @@ def check_sidecar(path: Path) -> None:
     except FileNotFoundError:
         return
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-            or info.st_size > MAX_FILE_BYTES):
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) & 0o077
+            or info.st_size > MAX_JOURNAL_BYTES):
         raise ValueError("unexpected UPS history journal")
 
 
-def check_file(path: Path) -> None:
+def check_file(path: Path) -> os.stat_result:
     """Check size and journal format of a history before SQLite opens it.
 
     An empty file is allowed: it is a history that is about to be created.
+    Returns the identity of the checked file, so the caller can make
+    sure SQLite opened the same file.
     """
-    size = path.lstat().st_size
-    if size > MAX_FILE_BYTES:
-        raise ValueError("UPS history file too large")
-    if size:
-        with path.open("rb") as stream:
-            header = stream.read(20)
-        if header[:16] != HEADER or header[18:20] != b"\x01\x01":
-            raise ValueError("unrecognized history database")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("history must be a regular file")
+        if info.st_size > MAX_FILE_BYTES:
+            raise ValueError("UPS history file too large")
+        header = stream.read(20)
+    if header and (header[:16] != HEADER or header[18:20] != b"\x01\x01"):
+        raise ValueError("unrecognized history database")
     check_sidecar(path)
+    return info
 
 
 def limit_time(db: sqlite3.Connection, seconds: float) -> None:
@@ -164,12 +176,15 @@ def connect(path: Path, writable: bool, *, create: bool = True,
         path.touch(mode=0o600, exist_ok=False)
     if not path.is_file():
         raise ValueError("history must be a regular file")
-    check_file(path)
+    checked = check_file(path)
     mode = "rw" if writable else "ro"
     uri = f"{path.absolute().as_uri()}?mode={mode}"
     db = sqlite3.connect(uri, uri=True, timeout=busy)
     try:
         prepare(db, path, writable, create)
+        # The file must not have been replaced while it was opened.
+        if not os.path.samestat(checked, path.lstat()):
+            raise ValueError("UPS history changed while opening")
         return db
     except Exception:
         db.close()

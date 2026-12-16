@@ -49,13 +49,24 @@ a sample is added:
 - The file must use the classic rollback journal. A history switched to
   WAL mode, or with `-wal` or `-shm` files next to it, is refused before
   SQLite opens it, so nothing is replayed or changed. The `-journal` file
-  must be a plain file, not a link or folder. During one write the journal
-  holds at most the pages that write changes, so it stays within the
-  same 8 MiB as the history.
+  must be a plain file, not a link or folder, owned by the same account,
+  and not readable or writable by others. It may be at most 8 MiB plus
+  the small space SQLite needs for page numbers, checksums and headers.
+  A journal that breaks these rules is never deleted, so it can still be
+  examined; the history stays unavailable until someone looks at it.
+- The checked file must be the one SQLite opened. A file replaced in
+  between is refused. The real protection is the private 0700 directory:
+  only the service account can replace files there.
 - One read or one write may use at most 2 seconds of database work.
   Waiting for another process that holds the file is limited separately.
   Slow disk access is not covered by these limits. The PVE route stops
   the helper after 6 seconds, and systemd stops a collector after 15.
+
+Only toolkit programs may write a history, and they cooperate through
+SQLite locks. The collector also takes its own lock, so two timer runs
+never write at once. The manual `history` command does not take that
+lock: do not run it against a file that a collector timer is using.
+Other programs, such as the `sqlite3` shell, must not write a history.
 
 A refused file is left unchanged. The device list shows it only in the
 count of unavailable devices.

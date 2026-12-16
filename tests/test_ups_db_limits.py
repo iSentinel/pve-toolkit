@@ -3,6 +3,7 @@
 Each test builds a small disposable file. Nothing on the host is read.
 """
 
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -112,19 +113,32 @@ class DatabaseLimitTests(unittest.TestCase):
         self.change("PRAGMA user_version = 2")
         self.assert_refused()
 
-    def test_oversized_files(self) -> None:
-        """A large history or journal file is refused before it is read."""
+    def make_journal(self, size: int, mode: int = 0o600) -> Path:
+        """Leave a journal file of the given size and mode."""
         journal = self.path.with_name(self.path.name + "-journal")
-        for item in (self.path, journal):
-            with self.subTest(file=item.name):
-                original = item.read_bytes() if item.exists() else None
-                with item.open("ab") as stream:
-                    stream.truncate(history.MAX_FILE_BYTES + 1)
+        journal.touch(mode=mode)
+        journal.chmod(mode)
+        os.truncate(journal, size)
+        return journal
+
+    def test_oversized_history(self) -> None:
+        """A large history file is refused before it is read."""
+        os.truncate(self.path, history.MAX_FILE_BYTES + 1)
+        self.assert_refused()
+
+    def test_oversized_journal(self) -> None:
+        """A journal above the allowed size is refused and kept."""
+        journal = self.make_journal(history.MAX_JOURNAL_BYTES + 1)
+        self.assert_refused()
+        self.assertEqual(journal.stat().st_size,
+                         history.MAX_JOURNAL_BYTES + 1)
+
+    def test_shared_journal(self) -> None:
+        """A journal that others may read or write is refused."""
+        for mode in (0o640, 0o606):
+            with self.subTest(mode=oct(mode)):
+                self.make_journal(0, mode)
                 self.assert_refused()
-                if original is None:
-                    item.unlink()
-                else:
-                    item.write_bytes(original)
 
     def test_growth_is_capped(self) -> None:
         """Writes that would grow the file past the limit fail."""
