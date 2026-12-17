@@ -78,6 +78,18 @@ over this role, not by running beside it, and must read and write the
 same versioned report (`ups-history-v1`). Changing that report needs a
 new schema name and checks for both versions in mixed clusters.
 
+The PVE side is a read-only projection of that report. It never opens
+another collector's database or depends on its SQLite layout; a future
+UPS Manager provides an adapter that produces the same versioned report.
+Three things stay separate and are checked on their own:
+
+- the contract version (`schema`), which only says how to read the
+  report;
+- the physical UPS identity (`owner_state`, `owner_ready`), which says
+  whether the readings come from the enrolled UPS;
+- control admission (`maintenance_allowed`, `shutdown_allowed`), which
+  stays false in this module whatever the other two say.
+
 ## Node overview
 
 The Power Management button is hidden unless an online node reports the

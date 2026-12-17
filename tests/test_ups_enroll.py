@@ -92,6 +92,12 @@ class EnrollTests(FolderTest):
             report = ups_api.response("pve1", "lab")
         self.assertIn("identity_unverified",
                       report["diagnostics"]["findings"])
+        # The reading is usable, but the owner is not positively known.
+        self.assertTrue(report["recent_sample"])
+        self.assertFalse(report["current_reading_withheld"])
+        self.assertEqual(report["owner_state"], "unverified")
+        self.assertFalse(report["owner_ready"])
+        self.assertIn("UPS owner · not verified", render(report))
 
     def test_conflicting_identity(self) -> None:
         """Repeated or disagreeing identity fields are refused."""
@@ -294,10 +300,13 @@ class OwnerReadinessTests(FolderTest):
             history.set_owner_state(db, "pending",
                                     datetime.now(timezone.utc))
 
-    def assert_withheld(self, report: dict, finding: str) -> None:
+    def assert_withheld(self, report: dict, finding: str,
+                        state: str) -> None:
         """The history is kept, but nothing is shown as current."""
         findings = report["diagnostics"]["findings"]
         self.assertFalse(report["recent_sample"])
+        self.assertTrue(report["current_reading_withheld"])
+        self.assertEqual(report["owner_state"], state)
         self.assertFalse(report["owner_ready"])
         self.assertIn(finding, findings)
         self.assertIn("current_reading_withheld", findings)
@@ -311,25 +320,58 @@ class OwnerReadinessTests(FolderTest):
         """An enrolled UPS with a new reading is current."""
         report = self.read()
         self.assertTrue(report["recent_sample"])
+        self.assertFalse(report["current_reading_withheld"])
+        self.assertEqual(report["owner_state"], "confirmed")
         self.assertTrue(report["owner_ready"])
+
+    def test_not_enrolled(self) -> None:
+        """A format 1 history without an owner is usable but not ready."""
+        self.path.unlink()
+        with closing(history.connect(self.path, True)) as db:
+            history.append(db, "nut:lab", datetime.now(timezone.utc),
+                           ups.snapshot(ups.simulate("online")))
+        self.assert_unknown(self.read())
+
+    def test_old_format(self) -> None:
+        """A format 0 history has no owner record at all."""
+        self.path.unlink()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(history.SAMPLES_SQL)
+            db.execute(f"PRAGMA application_id = {history.APP_ID}")
+            db.execute("INSERT INTO samples VALUES (?, 'nut:lab', ?)", (
+                history.utc_text(datetime.now(timezone.utc)),
+                json.dumps(ups.snapshot(ups.simulate("online")))))
+        self.path.chmod(0o600)
+        self.assert_unknown(self.read())
+
+    def assert_unknown(self, report: dict) -> None:
+        """Unknown ownership is stated, and the reading is still shown."""
+        self.assertTrue(report["recent_sample"])
+        self.assertFalse(report["current_reading_withheld"])
+        self.assertEqual(report["owner_state"], "unknown")
+        self.assertFalse(report["owner_ready"])
+        self.assertIn("owner_unknown", report["diagnostics"]["findings"])
+        self.assertIn("UPS owner · unknown", render(report))
 
     def test_device_changed(self) -> None:
         """After a different UPS answered, the last reading is withheld."""
         self.query.return_value = answer(SECOND)
         self.collect()
-        self.assert_withheld(self.read(), "device_changed")
+        self.assert_withheld(self.read(), "device_changed", "changed")
 
     def test_unfinished_check(self) -> None:
         """An open check with no writer running needs --resume."""
         self.set_pending()
-        self.assert_withheld(self.read(), "owner_unconfirmed")
+        self.assert_withheld(self.read(), "owner_unconfirmed",
+                             "unconfirmed")
 
     def test_check_running(self) -> None:
         """An open check while the collector runs is named as running."""
         self.set_pending()
         with history.locked(self.path):
             report = self.read()
-        self.assert_withheld(report, "owner_check_running")
+        self.assert_withheld(report, "owner_check_running",
+                             "check_running")
         self.assertNotIn("owner_unconfirmed",
                          report["diagnostics"]["findings"])
 
@@ -493,6 +535,23 @@ class ClockTests(unittest.TestCase):
         self.assertEqual(summary["observed_seconds"], 60)
         self.assertEqual(summary["observed_time_basis"],
                          "wall_clock_estimate")
+
+    def test_long_steady_interval_is_a_gap(self) -> None:
+        """A gap seen only by the steady clock still breaks the stream."""
+        # 170 s of wall time, but 200 s of steady time: the wall clock
+        # was corrected back by 30 s, within the allowed difference.
+        rows = self.battery((60, (BOOT_A, 160.0)), (230, (BOOT_A, 360.0)))
+        self.assertEqual(rows[-1]["events"], ["sampling_gap"])
+        self.assertIsNone(rows[-1]["steady_seconds"])
+        summary = history.battery_summary(rows)
+        self.assertEqual(summary["periods"], 2)
+        self.assertIsNone(summary["observed_seconds"])
+        # At exactly the limit the interval still counts.
+        self.setUp()
+        rows = self.battery((60, (BOOT_A, 160.0)), (230, (BOOT_A, 340.0)))
+        self.assertEqual(rows[-1]["events"], [])
+        self.assertEqual(
+            history.battery_summary(rows)["observed_seconds"], 180)
 
     def test_not_exposed(self) -> None:
         """Boot ids and steady clock values never leave the history."""

@@ -118,6 +118,17 @@ def battery_section(summary: dict) -> str:
     </small></section>"""
 
 
+# Plain words for the owner states of a report.
+OWNER_LABELS = {
+    "confirmed": "confirmed",
+    "unverified": "not verified (the UPS reported no serial number)",
+    "unknown": "unknown (not enrolled or an older history)",
+    "changed": "a different UPS answered",
+    "unconfirmed": "not confirmed (an earlier check was interrupted)",
+    "check_running": "check in progress",
+}
+
+
 def latest_section(report: dict, reading: dict, withheld: bool) -> str:
     """Describe the newest sample and the findings above the cards."""
     last = report["samples"][-1]
@@ -131,6 +142,9 @@ def latest_section(report: dict, reading: dict, withheld: bool) -> str:
     elif not report["recent_sample"]:
         html += '<p class="warn">No recent usable reading at export</p>'
     html += f"<p>Last sample · {clock(last)} · {mode} · {flags}</p>"
+    if "owner_state" in report:
+        owner = OWNER_LABELS.get(report["owner_state"], "unknown")
+        html += f"<p>UPS owner · {escape(owner)}</p>"
     findings = report["diagnostics"]["findings"]
     if findings:
         message = ", ".join(findings).replace("_", " ")
@@ -153,7 +167,7 @@ def render(report: dict) -> str:
         return header + "<p>No observations</p></main></html>"
     # A withheld reading may come from a different or unconfirmed UPS,
     # so it is kept in the history but not shown as the latest values.
-    withheld = report.get("owner_ready") is False
+    withheld = report.get("current_reading_withheld") is True
     reading = {} if withheld else rows[-1]["snapshot"] or {}
     header += latest_section(report, reading, withheld)
     cards = "".join(

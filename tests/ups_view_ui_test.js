@@ -257,6 +257,7 @@ test('a reading from a changed or unconfirmed UPS is never shown as current', as
         const report = live('a');
         report.samples[0].snapshot.charge_percent = 87;
         report.recent_sample = false;
+        report.current_reading_withheld = true;
         report.owner_ready = false;
         report.diagnostics.findings = [finding, 'current_reading_withheld'];
         let visible;
@@ -277,7 +278,32 @@ test('a reading from a changed or unconfirmed UPS is never shown as current', as
             assert.equal(visible, null);
         } finally {ui.clear();}
     }
-    const report = live('a');
-    report.owner_ready = 'yes';
-    assert.throws(() => view(report), /Unsupported UPS history/);
+    for (const [field, value] of [['owner_ready', 'yes'],
+        ['current_reading_withheld', 1], ['owner_state', 'adopted']]) {
+        const report = live('a');
+        report[field] = value;
+        assert.throws(() => view(report), /Unsupported UPS history/);
+    }
+});
+
+test('owner state is shown apart from whether the reading is usable', async () => {
+    for (const [state, label] of [
+        ['confirmed', 'confirmed'],
+        ['unverified', 'not verified (no serial number)'],
+        ['unknown', 'unknown (not enrolled or older history)'],
+    ]) {
+        const report = live('a');
+        report.current_reading_withheld = false;
+        report.owner_state = state;
+        report.owner_ready = state === 'confirmed';
+        let visible;
+        const ui = window.upsHistoryController(() => report, x => {visible = x;}, String, String);
+        try {
+            // A usable reading stays current even when the owner is not proven.
+            assert.equal(await ui.refresh('a', 'lab'), true);
+            const fields = new Map(visible.items[0].store.data.map(row => [row.name, row.value]));
+            assert.equal(fields.get('UPS owner'), label);
+            assert.equal(fields.get('Recent measurement'), 'Yes');
+        } finally {ui.clear();}
+    }
 });

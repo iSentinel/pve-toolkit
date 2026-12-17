@@ -141,11 +141,19 @@ usr/bin/pve-toolkit-ups enroll --ups lab --resume
 This reads the UPS once. The enrolled UPS closes the check and
 collection continues; a different UPS blocks the history.
 
-While a history is blocked (`device_changed`) or its check is open, the
+Every report states the owner separately from the readings.
+`owner_state` is `confirmed` (enrolled with a serial number, no open
+check), `unverified` (enrolled without a serial number), `unknown` (not
+enrolled, or an older history), `changed`, `unconfirmed` or
+`check_running`. `owner_ready` is true only for `confirmed`. An
+unverified or unknown owner does not hide the readings; the view names
+the owner state next to them.
+
+While a history is blocked (`changed`) or its check is open, the
 newest reading is not shown as current: the report sets
-`owner_ready: false` and `recent_sample: false`, adds
-`current_reading_withheld`, and the view leaves the current values
-blank. The saved samples stay visible as history. An open check seen
+`current_reading_withheld: true` and `recent_sample: false`, adds the
+finding `current_reading_withheld`, and the view leaves the current
+values blank. The saved samples stay visible as history. An open check seen
 while the collector is running is named `owner_check_running`, because
 it normally closes within seconds. An open check with no collector
 running is `owner_unconfirmed` and needs the command above.
@@ -170,8 +178,10 @@ when, within one boot, wall time and the steady clock moved apart by more
 than 30 seconds between two samples. `clock_unknown` marks a pair where
 neither can be ruled out: a sample without boot data next to any other
 sample, or a steady clock that did not move forward. These values are
-never shown. As with a sampling gap, the charts are not joined, readings
-are not compared and battery time is not added across such a mark.
+never shown. A sampling gap is marked when either the wall clock or the
+steady clock shows more than 180 seconds between two samples. As with a
+sampling gap, the charts are not joined, readings are not compared and
+battery time is not added across such a mark.
 
 Battery time between two samples of one boot is taken from the steady
 clock (`observed_time_basis: "steady_clock"`), so a small wall clock

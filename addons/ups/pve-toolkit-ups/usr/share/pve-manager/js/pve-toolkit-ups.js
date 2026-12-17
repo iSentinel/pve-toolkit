@@ -18,6 +18,8 @@
             !Array.isArray(info.findings) || !Array.isArray(report.samples) ||
             !report.samples.length || report.samples.length > KEEP_SAMPLES ||
             ![undefined, true, false].includes(report.owner_ready) ||
+            ![undefined, true, false].includes(report.current_reading_withheld) ||
+            (report.owner_state !== undefined && !Object.hasOwn(OWNERS, report.owner_state)) ||
             (withheld(report) && report.recent_sample !== false)) {
             throw new Error('Unsupported UPS history');
         }
@@ -33,12 +35,23 @@
         }
     }
 
-    // Older nodes send no "owner_ready"; their readings are never withheld.
-    // A withheld reading stays in the history but is not shown as current,
-    // because a different or unconfirmed UPS may have given it.
+    // Older nodes send no "current_reading_withheld"; their readings are
+    // never withheld. A withheld reading stays in the history but is not
+    // shown as current, because a different or unconfirmed UPS may have
+    // given it.
     function withheld(report) {
-        return report.owner_ready === false;
+        return report.current_reading_withheld === true;
     }
+
+    // Plain words for the owner states a node reports.
+    const OWNERS = {
+        confirmed: 'confirmed',
+        unverified: 'not verified (no serial number)',
+        unknown: 'unknown (not enrolled or older history)',
+        changed: 'a different UPS answered',
+        unconfirmed: 'not confirmed',
+        check_running: 'check in progress',
+    };
 
     // Name why the newest reading is not shown, from the node's findings.
     function withheldLabel(report, t) {
@@ -178,6 +191,8 @@
             [t('Report time UTC'), utc(report.reported_at || report.samples.at(-1).time)],
             [t('Recent measurement'), report.recent_sample ? t('Yes') : t('No')],
             [t('Driver freshness'), t('Unverified')],
+            ...(report.owner_state === undefined ? [] :
+                [[t('UPS owner'), t(OWNERS[report.owner_state])]]),
             ...(withheld(report) ? [[t('Last mode'), withheldLabel(report, t)]] :
                 [[t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags]]),
             [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],

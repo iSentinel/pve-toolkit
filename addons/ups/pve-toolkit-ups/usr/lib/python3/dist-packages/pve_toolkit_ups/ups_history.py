@@ -81,6 +81,16 @@ DRIVER_ERRORS = {"driver_starting", "driver_stale", "driver_disconnected"}
 # Owner findings under which the newest reading is not shown as current.
 # The saved samples stay readable as history.
 WITHHELD = ("device_changed", "owner_unconfirmed", "owner_check_running")
+# The owner state each finding leads to, strongest first. A history
+# whose findings match none of them has a confirmed owner: it is
+# enrolled with a serial number, not blocked and has no open check.
+OWNER_STATES = (
+    ("device_changed", "changed"),
+    ("owner_unconfirmed", "unconfirmed"),
+    ("owner_check_running", "check_running"),
+    ("owner_unknown", "unknown"),
+    ("identity_unverified", "unverified"),
+)
 EVENT_FLAGS = {
     "LB": "low_battery",
     "CAL": "calibration",
@@ -555,9 +565,12 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
         if last:
             seconds = (now - last).total_seconds()
             events = clock_events(clock, acquired, seconds, strict)
-            if seconds > GAP_SECONDS:
-                events.append("sampling_gap")
             steady = steady_seconds(clock, acquired, events)
+            # Either clock may show the gap: a small wall clock correction
+            # can hide part of a long steady interval.
+            if seconds > GAP_SECONDS or (steady or 0) > GAP_SECONDS:
+                events.append("sampling_gap")
+                steady = None
         if any(event in BREAKS for event in events):
             previous = None
         if reading is None:
@@ -624,13 +637,11 @@ def diagnostics(rows: list[dict], recent: bool,
 def battery_summary(rows: list[dict]) -> dict:
     """Describe battery readings in this window without inferring outages.
 
-    A single observation identifies a period but cannot establish its
-    duration. Only add time between consecutive battery readings from
-    the same stream, never across a gap, reboot or clock change, and
-    never extend the final reading to the report time. Time confirmed
-    by the steady clock is used where a row has it. Otherwise (only in
-    histories saved before boot data existed) the wall clock gives an
-    estimate, and the basis says so.
+    One reading starts a period but has no duration. Time is added
+    only between consecutive battery readings of one stream, never
+    across a gap, reboot or clock change, nor after the last reading.
+    It comes from the steady clock where a row has it, otherwise (only
+    in format 0 histories) from the wall clock as an estimate.
     """
     periods = samples = 0
     previous = None
@@ -672,21 +683,39 @@ def time_basis(steady: float, estimated: float) -> str | None:
     return "steady_clock" if steady else None
 
 
+def owner_state(owner: list[str] | None) -> str:
+    """Name the owner state for the report from the owner findings.
+
+    None means the findings were not read, so the owner is unknown.
+    """
+    if owner is None:
+        return "unknown"
+    for finding, state in OWNER_STATES:
+        if finding in owner:
+            return state
+    return "confirmed"
+
+
 def report(rows: list[dict], now: datetime,
            owner: list[str] | None = None) -> dict:
     """Mark missing, old and future observations as unusable.
 
-    owner holds extra findings from owner_findings(), if read. When they
-    withhold the newest reading (see WITHHELD), owner_ready is false and
-    no sample counts as recent, while the samples stay as history.
+    owner holds extra findings from owner_findings(), if read. Two
+    separate answers come from them. current_reading_withheld says the
+    newest reading must not be shown as current (see WITHHELD); then no
+    sample counts as recent, while the samples stay as history.
+    owner_ready is true only when the owner is positively confirmed;
+    owner_state says why not otherwise.
     """
-    ready = not any(item in WITHHELD for item in owner or [])
+    state = owner_state(owner)
+    withheld = any(item in WITHHELD for item in owner or [])
     fresh = False
-    if ready and rows and rows[-1]["snapshot"] is not None:
+    if not withheld and rows and rows[-1]["snapshot"] is not None:
         age = now - datetime.fromisoformat(rows[-1]["time"])
         fresh = 0 <= age.total_seconds() <= GAP_SECONDS
     return {"schema": "ups-history-v1", "recent_sample": fresh,
-            "owner_ready": ready,
+            "current_reading_withheld": withheld,
+            "owner_state": state, "owner_ready": state == "confirmed",
             "reported_at": now.isoformat(), "samples": rows,
             "driver_freshness_verified": False,
             "battery_summary": battery_summary(rows),
