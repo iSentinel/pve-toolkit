@@ -123,6 +123,19 @@ python3 -B -m unittest tests.test_ups_api tests.test_ups_reader
 perl -T tests/ups_route.pl
 ```
 
+The contract check feeds hand-written `ups-history-v1` reports, as an
+independent collector would send them, through the browser adapter and
+the static report. The cases in tests/fixtures/ups_contract_v1.json
+cover unknown and unverified owners, a changed UPS, stale data, a driver
+that stopped answering, a clock gap, an incompatible report version and
+a node with no or unreadable histories. The Python part also checks
+that this module sends exactly the fields the fixture uses.
+
+```sh
+node --test tests/ups_contract_ui_test.js
+python3 -B -m unittest tests.test_ups_contract
+```
+
 The default Perl check uses test doubles. For the native registration
 check, point PVE_UPS_TEST_PERL at a trusted extracted usr/share/perl5 tree
 with the required Perl modules and their dependencies.
