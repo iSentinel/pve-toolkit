@@ -204,6 +204,30 @@ test('device list tells an empty node from unreadable histories', () => {
     }
 });
 
+test('device list names each unavailable history and why', () => {
+    const states = [{device: 'lab', state: 'ok'}, {device: 'old', state: 'unreadable'},
+        {device: 'slow', state: 'busy'}];
+    const list = rows => window.upsDeviceInventory({schema: 'ups-devices-v1',
+        node: 'a', devices: ['lab'], unavailable: 2, states: rows}, 'a');
+    const {skipped, problems} = list(states);
+    assert.deepEqual(problems.map(row => row.device), ['old', 'slow']);
+    assert.equal(window.upsUnavailableText(skipped, problems, String),
+        'Unavailable histories: old (unreadable), slow (busy)');
+    // An older node sends only the count.
+    assert.equal(window.upsUnavailableText(2, null, String), 'Unavailable histories: 2');
+    assert.equal(window.upsUnavailableText(0, [], String), '');
+    const broken = [
+        states.slice(1),
+        [...states.slice(0, 2), {device: 'slow', state: 'lost'}],
+        [...states.slice(0, 2), {device: 'old', state: 'busy'}],
+        [{device: 'other', state: 'ok'}, ...states.slice(1)],
+        'none',
+    ];
+    for (const rows of broken) {
+        assert.throws(() => list(rows), /Invalid device states/);
+    }
+});
+
 test('battery summary distinguishes isolated observations and zero charge', () => {
     const report = fixture();
     const fields = () => new Map(view(report).items[0].store.data.map(row => [row.name, row.value]));

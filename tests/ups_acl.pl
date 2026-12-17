@@ -75,7 +75,7 @@ sub expect_access {
     no warnings 'once';
     local *PVEToolkitUPSHistory::_capture = sub {
         ++$calls;
-        return qq({"node":"pve1","schema":"ups-devices-v1","devices":["lab"],"unavailable":0}\n);
+        return qq({"node":"pve1","schema":"ups-devices-v1","devices":["lab"],"unavailable":0,"states":[{"device":"lab","state":"ok"}]}\n);
     };
     my $declared = eval {
         $rpc->check_api2_permissions($route->{permissions}, $actor, { node => 'pve1' });

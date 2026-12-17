@@ -75,6 +75,13 @@ sub capture {
     return $capture->(['/usr/bin/perl', '-e', $scripts{$failure}])
         if exists($scripts{$failure});
     $skipped = {count => 1, negative => -1, large => 16, text => '1x'}->{$failure} // 0;
+    my $busy = $skipped =~ /\A[0-9]+\z/ ? $skipped : 0;
+    my @states = ({device => 'lab', state => 'ok'},
+        map { {device => "x$_", state => 'busy'} } 1 .. $busy);
+    @states = () if $failure eq 'nostates';
+    $states[0]{state} = 'broken' if $failure eq 'badstate';
+    $states[0]{device} = 'other' if $failure eq 'mismatch';
+    push @states, $states[0] if $failure eq 'twice';
     if (@ARGV && $ARGV[0] eq '--native') {
         my $script = <<'PY';
 import os, sys
@@ -92,7 +99,7 @@ PY
     }
     my $result = @$cmd == 6
         ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'],
-            unavailable => $skipped }
+            unavailable => $skipped, states => \@states }
         : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
     my $json = JSON::PP::encode_json($result);
     return $capture->(['/usr/bin/perl', '-e', 'print "$ARGV[0]\n"', $json]);
@@ -149,7 +156,7 @@ is_deeply(request({node => 'pve1'})->{devices}, ['lab'], 'list devices');
 unless ($native) {
     $Fake::failure = 'count';
     is(request({node => 'pve1'})->{unavailable}, 1, 'count skipped devices');
-    for my $bad (qw(negative large text)) {
+    for my $bad (qw(negative large text nostates badstate mismatch twice)) {
         $Fake::failure = $bad;
         ok(!eval { request({node => 'pve1'}); 1 }, "reject $bad skipped count");
     }

@@ -15,6 +15,7 @@ use Time::HiRes ();
 my $NAME = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';
 my $MAX_DEVICES = 16;
 my $MAX_SAMPLES = 120;
+my $STATES = 'ok|busy|unreadable|not_checked';
 
 # Limits for one helper run: seconds until it is stopped, and the most
 # bytes of output that are read. Tests may lower them.
@@ -156,14 +157,32 @@ sub _read {
             || ($_->{source} // '') ne "nut:$device" } @$rows;
     } else {
         my $names = $data->{devices};
-        # "unavailable" is only a count of skipped devices, never names.
+        # "unavailable" counts the devices that cannot be read now.
         my $skipped = $data->{unavailable} // '';
         die "Invalid UPS inventory\n" if ref($names) ne 'ARRAY' || @$names > $MAX_DEVICES
             || grep { !defined($_) || ref($_) || !/\A$NAME\z/ } @$names
             or ref($skipped) || $skipped !~ /\A[0-9]{1,2}\z/
-            || @$names + $skipped > $MAX_DEVICES;
+            || @$names + $skipped > $MAX_DEVICES
+            || !_states_match($data->{states}, $names, $skipped);
     }
     return $data;
+}
+
+# "states" must name every device once with a known code, and agree
+# with the readable names and the count of unavailable devices.
+sub _states_match {
+    my ($states, $names, $skipped) = @_;
+    return 0 if ref($states) ne 'ARRAY' || @$states != @$names + $skipped;
+    my (%seen, @ok);
+    for my $row (@$states) {
+        return 0 if ref($row) ne 'HASH' || keys(%$row) != 2;
+        my ($device, $state) = @$row{qw(device state)};
+        return 0 if !defined($device) || ref($device) || $device !~ /\A$NAME\z/
+            || $seen{$device}++ || !defined($state) || ref($state)
+            || $state !~ /\A(?:$STATES)\z/;
+        push @ok, $device if $state eq 'ok';
+    }
+    return join("\0", sort @ok) eq join("\0", sort @$names);
 }
 
 sub _history {

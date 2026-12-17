@@ -18,6 +18,15 @@ shared Toolkit namespace. No private HTTP proxy is added.
 | Explicit node, no device | ups-devices-v1 with local names and node |
 | Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
 
+The device list has three parts. `devices` holds the readable names.
+`unavailable` counts the other histories. `states` names every history
+once with `ok`, `busy` (another program is writing it), `unreadable`
+(damaged, wrong format or not enrolled correctly) or `not_checked` (the
+3 second listing time ran out first). No paths or error texts are sent.
+The PVE route refuses a list whose states do not match the names and the
+count. The browser view also accepts a list without `states` from a node
+with an older package, and then shows only the count.
+
 The native RPC context supplies the caller, including any token suffix.
 The declared privilege is Sys.Audit on /nodes/{node}. The protected
 handler checks the node, actor and privilege before and after a bounded

@@ -228,6 +228,28 @@
         });
     }
 
+    // Readable labels for the device states the node reports.
+    const STATES = {
+        ok: 'readable', busy: 'busy', unreadable: 'unreadable',
+        not_checked: 'not checked in time',
+    };
+
+    // Older nodes send no "states". Newer ones name every device once,
+    // and the names marked "ok" must be exactly the readable devices.
+    function unavailableStates(data, names, skipped) {
+        if (data.states === undefined) {return null;}
+        const rows = data.states;
+        if (!Array.isArray(rows) || rows.length !== names.length + skipped ||
+            new Set(rows.map(row => row?.device)).size !== rows.length ||
+            rows.some(row => typeof row?.device !== 'string' || !NAME.test(row.device) ||
+                !Object.hasOwn(STATES, row.state)) ||
+            rows.filter(row => row.state === 'ok').map(row => row.device).sort().join('\n') !==
+                [...names].sort().join('\n')) {
+            throw new Error('Invalid device states');
+        }
+        return rows.filter(row => row.state !== 'ok');
+    }
+
     // Check the device list. "unavailable" counts devices whose history
     // cannot be read now, so an empty node and unreadable histories get
     // different messages.
@@ -240,11 +262,22 @@
             !Number.isInteger(skipped) || skipped < 0 || names.length + skipped > MAX_DEVICES) {
             throw new Error('Invalid device inventory');
         }
+        const problems = unavailableStates(data, names, skipped);
         let message = '';
         if (!names.length) {
             message = skipped ? 'UPS history is unavailable' : 'No recorded UPS devices';
         }
-        return {names, message, skipped};
+        return {names, message, skipped, problems};
+    };
+
+    // Name each unavailable device and why, or only the count from an
+    // older node that does not report states.
+    root.upsUnavailableText = function (skipped, problems, t) {
+        if (!skipped) {return '';}
+        const label = t('Unavailable histories') + ': ';
+        if (!problems) {return label + skipped;}
+        return label + problems.map(row => row.device + ' (' + t(STATES[row.state]) + ')')
+            .join(', ');
     };
 
     // Clear the previous count before a request that may be denied.
@@ -256,11 +289,8 @@
     }
 
     // Keep readable devices selectable even if other histories are missing.
-    function showDevices(picker, notice, names, skipped, t) {
-        if (skipped) {
-            const label = t('Unavailable histories') + ': ' + skipped;
-            notice.setText(Ext.String.htmlEncode(label));
-        }
+    function showDevices(picker, notice, names, text) {
+        notice.setText(Ext.String.htmlEncode(text));
         picker.getStore().loadData(names.map(id => ({id})));
         picker.setDisabled(false);
     }
@@ -284,10 +314,15 @@
             body.setLoading(true);
             try {
                 const data = await request(suite, node);
-                const {names, message, skipped} = root.upsDeviceInventory(data, node);
+                const {names, message, skipped, problems} = root.upsDeviceInventory(data, node);
                 if (ticket !== generation || !suite.alive(body)) {return;}
-                if (message) {display(null, message); return;}
-                showDevices(picker, notice, names, skipped, t);
+                const text = root.upsUnavailableText(skipped, problems, t);
+                if (message) {
+                    notice.setText(Ext.String.htmlEncode(text));
+                    display(null, message);
+                    return;
+                }
+                showDevices(picker, notice, names, text);
                 if (!preferred) {preferred = names[0];}
                 if (!names.includes(preferred)) {
                     display(null, 'Selected UPS unavailable. Select another device.');

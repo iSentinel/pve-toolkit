@@ -167,11 +167,13 @@ If the collector stops in the middle of a write, the web view reports the
 history as unavailable. The next collection repairs the file and restores
 the previous samples. The device list leaves out a device whose history
 window cannot be read, is busy, or was not checked within 3 seconds, and
-still shows the others. The list reports only how many devices were left
+still shows the others. The list also counts the devices that were left
 out, so the view can say "UPS history is unavailable" instead of "No
-recorded UPS devices". When only some histories are unavailable, the toolbar
-shows their count. The remaining devices stay selectable. Refresh clears
-the count when all histories recover or access is denied.
+recorded UPS devices". When histories are unavailable, the toolbar names
+each one and why, for example "Unavailable histories: old (unreadable),
+slow (busy)". A node with an older package reports only the count. The
+remaining devices stay selectable. Refresh clears the notice when all
+histories recover or access is denied.
 
 A missing NUT driver connection appears as
 driver_disconnected. A stale reading appears as driver_stale. Both leave

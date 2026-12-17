@@ -147,11 +147,16 @@ class RouteTests(unittest.TestCase):
             db.execute("UPDATE samples SET reading = ? WHERE stamp = ?",
                        (value, stamp[0]))
 
-    def assert_only_lab(self, unavailable: int, *broken: str) -> None:
+    def assert_only_lab(self, unavailable: int, *broken: str,
+                        state: str = "unreadable") -> None:
         """The list keeps the good device and reads of the rest fail."""
         listing = api.response("pve1", None)
         self.assertEqual(listing["devices"], ["lab"])
         self.assertEqual(listing["unavailable"], unavailable)
+        states = {row["device"]: row["state"] for row in listing["states"]}
+        self.assertEqual(states.pop("lab"), "ok")
+        self.assertEqual(len(states), unavailable)
+        self.assertEqual(set(states.values()), {state} if states else set())
         for name in broken:
             with self.assertRaises(api.UNREADABLE):
                 api.response("pve1", name)
@@ -193,7 +198,7 @@ class RouteTests(unittest.TestCase):
             locks.append(db)
             self.addCleanup(db.close)
         started = time.monotonic()
-        self.assert_only_lab(3)
+        self.assert_only_lab(3, state="busy")
         self.assertLess(time.monotonic() - started, api.LIST_BUDGET + 1)
 
     def test_busy_devices_before_last(self) -> None:
@@ -219,6 +224,8 @@ class RouteTests(unittest.TestCase):
             listing = api.response("pve1", None)
         self.assertEqual(listing["devices"], [])
         self.assertEqual(listing["unavailable"], 2)
+        self.assertEqual({row["state"] for row in listing["states"]},
+                         {"not_checked"})
 
     def test_handler(self) -> None:
         """Optionally use extracted PVE modules and the real Python helper."""
@@ -232,7 +239,7 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..41", result.stdout)
+        self.assertIn("1..45", result.stdout)
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")
