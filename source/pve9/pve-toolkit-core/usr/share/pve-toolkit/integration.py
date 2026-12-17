@@ -688,6 +688,21 @@ def _prune_backups(keep: int = 5) -> None:
             kept_bytes += size
 
 
+def _restore_or_keep(snapshot: Path) -> None:
+    """Put the saved PVE files back after a failed change.
+
+    The snapshot folder is deleted only when every file was restored. If
+    restoring fails too, the folder stays, so the files can be copied back
+    by hand, and the error names the folder.
+    """
+    try:
+        _restore(snapshot)
+    except Exception as exc:
+        raise RuntimeError(f"restoring the PVE files failed ({exc}); "
+                           f"the saved copies are kept in {snapshot}") from exc
+    shutil.rmtree(snapshot, ignore_errors=True)
+
+
 def install_all() -> None:
     """Install all hooks transactionally and roll back on validation failure."""
     paths = _patched_files()
@@ -701,10 +716,7 @@ def install_all() -> None:
         remove_legacy_hooks()
         verify_installed()
     except Exception:
-        try:
-            _restore(snapshot)
-        finally:
-            shutil.rmtree(snapshot, ignore_errors=True)
+        _restore_or_keep(snapshot)
         raise
     _prune_backups()
 
@@ -722,10 +734,9 @@ def remove_all() -> None:
         write_atomic(QEMU, _strip_native_guards(_read_anchor(QEMU)))
         remove(VZDUMP, VZDUMP_BEGIN, VZDUMP_END)
     except Exception:
-        _restore(snapshot)
+        _restore_or_keep(snapshot)
         raise
-    finally:
-        shutil.rmtree(snapshot, ignore_errors=True)
+    shutil.rmtree(snapshot, ignore_errors=True)
 
 
 def rollback_latest() -> None:
@@ -762,12 +773,39 @@ def record_integration_status(ok: bool, error: str | None = None) -> None:
             temporary.unlink(missing_ok=True)
 
 
+# What each command-line action does. "verify" changes nothing.
+ACTIONS = {
+    "install": install_all,
+    "verify": verify_installed,
+    "remove": remove_all,
+    "rollback": rollback_latest,
+}
+
+
 def main() -> int:
-    """Refuse direct host integration until native anchor qualification."""
+    """Run one integration action and return 0 on success, 1 on failure.
+
+    The lock makes sure that two refreshes (for example from two dpkg
+    triggers) never change the PVE files at the same time. The result of
+    "install" is saved for ``pve-toolkit-pve-refresh --status``.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("install", "verify", "remove", "rollback"))
-    parser.parse_args()
-    parser.error("Private development checkpoint: Core integration is not qualified")
+    parser.add_argument("action", choices=tuple(ACTIONS),
+                        help="install or remove the PVE patches, check them "
+                             "(verify), or restore the last saved copy (rollback)")
+    action = parser.parse_args().action
+    try:
+        with _integration_lock():
+            ACTIONS[action]()
+    except Exception as exc:  # report every failure to dpkg with a clear text
+        logger.error("PVE Toolkit integration {} failed: {}", action, exc)
+        if action == "install":
+            record_integration_status(False, str(exc))
+        return 1
+    if action == "install":
+        record_integration_status(True)
+    logger.info("PVE Toolkit integration {}: OK", action)
+    return 0
 
 
 if __name__ == "__main__":

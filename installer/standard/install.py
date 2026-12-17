@@ -69,8 +69,13 @@ def _host_storage_preflight() -> None:
 
 
 def _recovery_commands(paths: list[str]) -> list[list[str]]:
-    """Return the verified local-DEB recovery sequence for interrupted dpkg."""
-    return [['dpkg', '--unpack', *paths], ['dpkg', '--configure', '-a']]
+    """Return the verified local-DEB recovery sequence for interrupted dpkg.
+
+    Only the Suite packages are configured, never other packages that
+    happen to wait for configuration (``dpkg --configure -a`` would).
+    """
+    packages = [Path(path).name.split('_', 1)[0] for path in paths]
+    return [['dpkg', '--unpack', *paths], ['dpkg', '--configure', *packages]]
 
 
 def _recover_interrupted_suite(paths: list[str]) -> None:
@@ -149,18 +154,46 @@ def _candidate_package_versions(manifest: dict, selected: list[str] | None = Non
 
 
 def _dpkg_inventory() -> dict[str, tuple[str, str]]:
-    """Return machine-readable dpkg status/version for every known package."""
+    """Return dpkg status and version for every package instance.
+
+    Keys keep the architecture as dpkg prints it (``libfoo:i386``), so two
+    instances of a multiarch package never hide each other. A failed query
+    or a malformed or repeated row stops the installer: an incomplete
+    inventory must not decide whether recovery is safe.
+    """
     command = ["dpkg-query", "-W", "-f=${binary:Package}\t${Status}\t${Version}\n"]
     result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=20)
-    if result.returncode not in {0, 1}:
+    if result.returncode:
         raise RuntimeError("dpkg-query inventory failed: " + result.stderr.strip())
     rows: dict[str, tuple[str, str]] = {}
     for line in result.stdout.splitlines():
-        package, sep, remainder = line.partition("\t")
-        status, sep2, version = remainder.partition("\t")
-        if sep and sep2 and package:
-            rows[package.split(":", 1)[0]] = (status, version)
+        fields = line.split("\t")
+        if (len(fields) != 3 or not fields[0] or fields[0] in rows
+                or not _valid_status_row(*fields[1:])):
+            raise RuntimeError("dpkg-query inventory has a malformed or repeated row: " + line)
+        rows[fields[0]] = (fields[1], fields[2])
+    if not rows:
+        raise RuntimeError("dpkg-query inventory is empty")
     return rows
+
+
+# The three words of a dpkg status: what is wanted, error flag, state.
+DPKG_WANT = {"unknown", "install", "hold", "deinstall", "purge"}
+DPKG_ERROR = {"ok", "reinstreq"}
+DPKG_STATE = {"not-installed", "config-files", "half-installed", "unpacked",
+              "half-configured", "triggers-awaited", "triggers-pending", "installed"}
+
+
+def _valid_status_row(status: str, version: str) -> bool:
+    """Return True for a well-formed dpkg status with a version where one is due.
+
+    Only a package that is not installed at all may have no version.
+    """
+    words = status.split(" ")
+    if len(words) != 3 or words[0] not in DPKG_WANT or words[1] not in DPKG_ERROR \
+            or words[2] not in DPKG_STATE:
+        return False
+    return bool(version) or words[2] == "not-installed"
 
 
 USABLE_DPKG_STATES = {
@@ -181,9 +214,11 @@ def _audit_packages(text: str, known: set[str]) -> set[str]:
     packages = set()
     for line in text.splitlines():
         token = line.strip().split(None, 1)[0] if line.strip() else ""
-        base = token.split(":", 1)[0]
-        if base in known:
-            packages.add(base)
+        # Keep "libfoo:i386" as it is; fall back to the plain name.
+        for name in (token, token.split(":", 1)[0]):
+            if name in known:
+                packages.add(name)
+                break
     return packages
 
 
@@ -240,13 +275,6 @@ def check_dpkg_state(manifest: dict, selected: list[str] | None = None) -> None:
         raise RuntimeError('dpkg --audit failed: ' + audit.stderr.strip())
     if not broken and not unfinished and not audit.stdout.strip():
         return False
-    # Known recovery: 2.6.4-1 was left half-configured by stale bytecode.
-    recoverable=(len(broken)==1 and broken[0][0]=='virtual-nvme' and
-                 broken[0][1]=='install ok half-configured' and broken[0][2]=='2.6.4-1' and
-                 (not audit.stdout.strip() or 'pve-toolkit-vnvme' in audit.stdout))
-    if recoverable and _recoverable_suite_state(manifest, selected, broken, unfinished, audit.stdout, inventory):
-        print('Recovering half-configured Virtual NVMe 2.6.4-1 with corrected 2.6.4-2 package.',flush=True)
-        return True
     if _recoverable_suite_state(manifest, selected, broken, unfinished,
                                 audit.stdout, inventory):
         details = '; '.join(label + ' ' + status + ' ' + version
@@ -531,9 +559,9 @@ def build_parser(manifest: dict) -> argparse.ArgumentParser:
     )
     parser.add_argument('--text-menu', action='store_true', help='Force the built-in text menu')
     parser.add_argument('--remove', action='store_true',
-                        help='Reserved for a qualified removal workflow; disabled')
+                        help='Not supported; use apt-get purge to remove packages')
     parser.add_argument('--execute', action='store_true',
-                        help='Reserved; execution is disabled in this checkpoint')
+                        help='Not supported; kept so old scripts fail clearly')
     return parser
 
 
@@ -661,16 +689,24 @@ def installer_root() -> Path:
 
 
 def main(argv=None) -> int:
-    """Expose only module discovery until lifecycle qualification is complete."""
+    """List the modules, show the APT command (--dry-run) or install.
+
+    Removal is not done here: use ``apt-get purge`` with the package names,
+    the package scripts then remove the PVE patches.
+    """
     root = installer_root()
     manifest = load_manifest(root)
     parser = build_parser(manifest)
     args = parser.parse_args(argv)
-    if args.list and not any(value for key, value in vars(args).items()
-                             if key != 'list'):
+    if args.remove or args.execute:
+        parser.error("Removal is not part of this installer; use apt-get purge")
+    if args.list:
         _list_modules(manifest)
         return 0
-    parser.error("Private development checkpoint: installation and removal disabled")
+    selected = selected_modules(args, manifest, parser)
+    if args.dry_run:
+        return _dry_run(root, manifest, selected, args)
+    return _install_selected(root, manifest, selected, args, parser)
 
 
 if __name__ == '__main__':

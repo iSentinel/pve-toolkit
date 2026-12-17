@@ -49,6 +49,5 @@ class SriovNativeEventTests(unittest.TestCase):
                 self.assertNotIn(retired, content)
         postrm = (PACKAGE / 'DEBIAN/postrm').read_text()
         self.assertNotIn('rm -', postrm)
-        self.assertIn('exit 2', postrm)
         for name in ('recent_records', 'log_path', '_ensure_log_file'):
             self.assertFalse(hasattr(AUDIT, name))

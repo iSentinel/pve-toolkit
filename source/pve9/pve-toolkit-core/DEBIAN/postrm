@@ -1,8 +1,4 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-[ "${1:-}" = abort-install ] && exit 0
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
 set -e
 if [ "${1:-}" = purge ]; then
     rm -rf /var/log/pve-toolkit \

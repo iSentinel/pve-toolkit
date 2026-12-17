@@ -1,7 +1,4 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
 set -e
 invoke_systemd() {
     [ -d /run/systemd/system ] || return 0

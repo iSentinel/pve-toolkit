@@ -1,7 +1,4 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
 set -e
 # Platform compatibility is enforced by flavor-specific Debian dependencies
 # and the shared runtime_check.py after unpacking.

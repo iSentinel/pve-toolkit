@@ -1,4 +1,9 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
+set -e
+case "${1:-configure}" in configure) ;; *) exit 0 ;; esac
+# Ask Core to rebuild the PVE page loader, so it links the storage style
+# sheet. The request runs once at the end of the package transaction.
+# shellcheck source=service_helpers.sh
+. /usr/share/pve-toolkit/service_helpers.sh
+pvetk_request_refresh
+exit 0

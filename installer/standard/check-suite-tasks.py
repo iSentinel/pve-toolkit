@@ -240,14 +240,29 @@ def worker():
 
 
 def worker_loop():
-    # Each independently started worker waits here. Concurrent requests coalesce;
-    # a late request cannot be lost while a previous worker is exiting.
+    """Run queued requests until the queue is empty or the deadline passes.
+
+    Only one worker runs the queue at a time (worker.lock). A worker that
+    finds the lock taken exits at once: request() writes its file before it
+    starts a worker, so the lock holder sees that file when it looks at the
+    queue again after it has released the lock.
+    """
+    deadline = time.monotonic() + 7200
+    while True:
+        rc = locked_pass(deadline)
+        if rc is None:
+            return 0  # the lock holder checks the queue again after release
+        if rc or not pending(quarantine=False):
+            return rc
+
+
+def locked_pass(deadline):
+    """Run the queue under worker.lock; return None if another worker has it."""
     with (QUEUE / 'worker.lock').open('a+') as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return 0
-        deadline = time.monotonic() + 7200
+            return None
         while time.monotonic() < deadline:
             rows = pending()
             if not rows:
@@ -293,15 +308,47 @@ def request(units):
         print('PVE Toolkit: service refresh queued after APT/dpkg; journalctl -u ' + unit, flush=True)
     return result.returncode
 
+def check_jobs() -> int:
+    """Print running Toolkit work; return 0 when idle, 1 when busy, 2 on error."""
+    try:
+        busy = suite_tasks_busy()
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        print('PVE Toolkit: cannot check Toolkit tasks: ' + str(exc), file=sys.stderr)
+        return 2
+    sriov = sriov_jobs_busy()
+    print(json.dumps({'suite_tasks': busy, 'sriov_jobs_busy': sriov}))
+    return 1 if busy or sriov else 0
+
+
 def main() -> int:
-    """Refuse direct queue access and service actions pending qualification."""
+    """Queue a service reload, run the queue, or report its state.
+
+    Without options the named services are queued and reloaded by a
+    separate systemd unit after APT/dpkg has finished.
+    """
     parser = argparse.ArgumentParser(prog="pve-toolkit-pve-refresh", description=__doc__)
-    parser.add_argument('--worker', action='store_true')
-    parser.add_argument('--status', action='store_true')
-    parser.add_argument('--check-jobs', action='store_true')
-    parser.add_argument('units', nargs='*')
-    parser.parse_args()
-    parser.error("Private development checkpoint: deferred refresh is not qualified")
+    parser.add_argument('--worker', action='store_true',
+                        help='run the queued requests (started by systemd-run)')
+    parser.add_argument('--status', action='store_true',
+                        help='print the queue and the last integration result as JSON')
+    parser.add_argument('--check-jobs', action='store_true',
+                        help='exit 1 while Toolkit tasks or SR-IOV jobs are running')
+    parser.add_argument('units', nargs='*',
+                        help='services to reload: ' + ', '.join(sorted(ALLOWED)))
+    args = parser.parse_args()
+    if args.worker:
+        return worker()
+    if args.status:
+        print(json.dumps(status(), indent=2))
+        return 0
+    if args.check_jobs:
+        return check_jobs()
+    unknown = sorted(set(args.units) - ALLOWED)
+    if unknown:
+        parser.error('not an allowed service: ' + ', '.join(unknown))
+    if not args.units:
+        parser.error('name one or more services to reload')
+    return request(args.units)
 
 
 if __name__ == '__main__':
