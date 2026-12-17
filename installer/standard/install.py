@@ -296,10 +296,7 @@ def check_dpkg_state(manifest: dict, selected: list[str] | None = None) -> None:
         return False
     if _recoverable_suite_state(manifest, selected, broken, unfinished,
                                 audit.stdout, inventory):
-        details = '; '.join(label + ' ' + status + ' ' + version
-                            for label, status, version in broken)
-        print('Resuming interrupted Suite package transaction with verified local DEBs: ' +
-              details, flush=True)
+        # The caller prints the resume message once the receipt matches.
         return True
     details='; '.join(label+': '+status+' '+version for label,status,version in broken)
     raise RuntimeError('dpkg has unfinished package operations: '+(details or audit.stdout.strip())+
@@ -862,6 +859,8 @@ def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> N
     recovery = check_dpkg_state(manifest, selected)
     if recovery:
         _require_receipt(_load_receipt(), manifest, packages)
+        print('Resuming the interrupted Suite package transaction recorded in '
+              f'{RECEIPT}', flush=True)
     nonce = uuid.uuid4().hex
     staged = _stage_packages(packages, nonce)
     verify_deb_metadata(staged)
