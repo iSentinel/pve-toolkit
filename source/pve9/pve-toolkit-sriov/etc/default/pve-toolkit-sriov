@@ -1,7 +1,3 @@
-# pve-toolkit-sriovd only listens on loopback. pveproxy exposes /sriov on :8006.
-PVETK_SRIOV_PORT=9876
-PVETK_SRIOV_AUTH_MODE=pve
-
 # Boot restore waits for PF netdev/sysfs readiness before giving up.
 PVETK_SRIOV_RESTORE_ATTEMPTS=12
 PVETK_SRIOV_RESTORE_RETRY_SECONDS=1.0

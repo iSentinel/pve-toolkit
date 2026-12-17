@@ -7,7 +7,9 @@
     "PVE::RPCEnvironment",
     "PVE::INotify",
     "PVE::JSONSchema",
-    "PVE::Tools"
+    "IO::Select",
+    "POSIX",
+    "Time::HiRes"
   ],
   "python": [
     "loguru",
@@ -17,6 +19,7 @@
     "pve_toolkit_ups.ups_inventory",
     "pve_toolkit_ups.ups_reader",
     "pve_toolkit_ups.ups_collect",
+    "pve_toolkit_ups.ups_enroll",
     "pve_toolkit_ups.ups_api"
   ]
 }

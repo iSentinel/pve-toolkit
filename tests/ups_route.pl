@@ -3,16 +3,34 @@ use strict;
 use warnings;
 use Test::More;
 use JSON::PP qw(encode_json);
+use POSIX ();
+use Time::HiRes ();
 
 
 BEGIN {
-    for my $name (qw(INotify RPCEnvironment Tools API2/Storage/Scan)) {
+    # Fault injection for wait and kill. $Fake::wait_fault selects what
+    # waitpid reports; every kill is recorded in @Fake::killed.
+    *CORE::GLOBAL::waitpid = sub {
+        my ($pid, $flags) = @_;
+        push @Fake::waited, $pid;
+        my $fault = $Fake::wait_fault // '';
+        if ($fault eq 'eintr' && !$Fake::interrupted++) { $! = POSIX::EINTR(); return -1 }
+        if ($fault eq 'always-eintr') { $! = POSIX::EINTR(); return -1 }
+        if ($fault eq 'echild') { $! = POSIX::ECHILD(); return -1 }
+        return 0 if $fault eq 'stuck';
+        return CORE::waitpid($pid, $flags);
+    };
+    # Real signals go only to children this test started and still owns.
+    *CORE::GLOBAL::kill = sub {
+        push @Fake::killed, [@_];
+        return $Fake::no_signals ? 0 : CORE::kill(@_);
+    };
+    for my $name (qw(INotify RPCEnvironment API2/PVEToolkit)) {
         $INC{"PVE/$name.pm"} = __FILE__;
     }
     if (@ARGV && $ARGV[0] eq '--native') {
         require PVE::RESTHandler;
-        require PVE::Cmd;
-        @PVE::API2::Storage::Scan::ISA = ('PVE::RESTHandler');
+        @PVE::API2::PVEToolkit::ISA = ('PVE::RESTHandler');
     } else {
         $INC{'PVE/JSONSchema.pm'} = __FILE__;
     }
@@ -33,19 +51,37 @@ sub check {
     return $allowed && !($revoke && $checks > 1);
 }
 
-package PVE::Tools;
-our ($calls, $failure);
+package Fake;
+# Replaces the helper command with a stand-in, then runs the real
+# capture code, so pipe limits and timeouts are tested for real.
+our ($calls, $failure, $capture);
 my $skipped = 0;
-sub import { no warnings 'once'; *PVEToolkitUPSHistory::run_command = \&run_command }
-sub run_command {
-    my ($cmd, %opts) = @_;
+my %scripts = (
+    client => 'exit 3',
+    size => 'print "x" x 131073',
+    invalid => 'print "{}\n"',
+    lines => 'print "{}\n{}\n"',
+    timeout => 'sleep 30',
+    # Closes its output at once, then keeps running.
+    linger => 'close(STDOUT); sleep 30',
+);
+sub capture {
+    my ($cmd) = @_;
     ++$calls;
-    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z}
-        && $opts{timeout} == 6;
-    die "private diagnostic" if $failure eq 'client';
-    return $opts{outfunc}->('x' x 131073) if $failure eq 'size';
-    return $opts{outfunc}->('{}') if $failure eq 'invalid';
+    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z};
+    no warnings 'once';
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1
+        if $failure eq 'timeout' || $failure eq 'linger';
+    return $capture->(['/usr/bin/perl', '-e', $scripts{$failure}])
+        if exists($scripts{$failure});
     $skipped = {count => 1, negative => -1, large => 16, text => '1x'}->{$failure} // 0;
+    my $busy = $skipped =~ /\A[0-9]+\z/ ? $skipped : 0;
+    my @states = ({device => 'lab', state => 'ok'},
+        map { {device => "x$_", state => 'busy'} } 1 .. $busy);
+    @states = () if $failure eq 'nostates';
+    $states[0]{state} = 'broken' if $failure eq 'badstate';
+    $states[0]{device} = 'other' if $failure eq 'mismatch';
+    push @states, $states[0] if $failure eq 'twice';
     if (@ARGV && $ARGV[0] eq '--native') {
         my $script = <<'PY';
 import os, sys
@@ -58,18 +94,19 @@ raise SystemExit(ups_api.main())
 PY
         my ($folder) = $ARGV[1] =~ m{\A(/tmp/ups-route-[a-zA-Z0-9_-]+)\z};
         die "fixture directory required" unless $folder;
-        return PVE::Cmd::run(['/usr/bin/python3', '-IB', '-c', $script,
-            $folder, @$cmd[4 .. $#$cmd]], %opts);
+        return $capture->(['/usr/bin/python3', '-IB', '-c', $script,
+            $folder, @$cmd[4 .. $#$cmd]]);
     }
     my $result = @$cmd == 6
         ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'],
-            unavailable => $skipped }
+            unavailable => $skipped, states => \@states }
         : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
-    $opts{outfunc}->(JSON::PP::encode_json($result));
+    my $json = JSON::PP::encode_json($result);
+    return $capture->(['/usr/bin/perl', '-e', 'print "$ARGV[0]\n"', $json]);
 }
 
 package main;
-my $class = 'PVE::API2::Storage::Scan';
+my $class = 'PVE::API2::PVEToolkit';
 my $info;
 my $native = @ARGV && $ARGV[0] eq '--native';
 unless ($native) {
@@ -77,14 +114,19 @@ unless ($native) {
     *PVE::JSONSchema::import = sub {
         *PVEToolkitUPSHistory::get_standard_option = sub { return { type => 'string' } };
     };
-    *PVE::API2::Storage::Scan::register_method = sub { $info = $_[1] };
+    *PVE::API2::PVEToolkit::register_method = sub { $info = $_[1] };
 }
 require './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
+{
+    no warnings 'redefine';
+    $Fake::capture = \&PVEToolkitUPSHistory::_capture;
+    *PVEToolkitUPSHistory::_capture = \&Fake::capture;
+}
 if ($native) {
-    ($class, $info) = $class->find_handler('GET', 'pve-toolkit-ups', {});
+    ($class, $info) = $class->find_handler('GET', 'ups', {});
     ok($class && $info, 'native GET registered');
     for my $verb (qw(POST PUT DELETE)) {
-        ok(!$class->find_handler($verb, 'pve-toolkit-ups', {}), "no $verb");
+        ok(!$class->find_handler($verb, 'ups', {}), "no $verb");
     }
 }
 is($info->{method}, 'GET', 'only GET');
@@ -99,8 +141,8 @@ sub request {
     return $native ? $class->handle($info, $params, 1) : $info->{code}->($params);
 }
 
-$PVE::Tools::calls = 0;
-$PVE::Tools::failure = '';
+$Fake::calls = 0;
+$Fake::failure = '';
 $PVE::RPCEnvironment::user = 'observer@pve!restricted';
 $PVE::RPCEnvironment::allowed = 0;
 ok(!eval { request({node => 'pve1'}); 1 }, 'permission denied');
@@ -109,16 +151,16 @@ for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path 
                 {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'}) {
     ok(!eval { request($params); 1 }, 'invalid scope');
 }
-is($PVE::Tools::calls, 0, 'denied requests never start helper');
+is($Fake::calls, 0, 'denied requests never start helper');
 is_deeply(request({node => 'pve1'})->{devices}, ['lab'], 'list devices');
 unless ($native) {
-    $PVE::Tools::failure = 'count';
+    $Fake::failure = 'count';
     is(request({node => 'pve1'})->{unavailable}, 1, 'count skipped devices');
-    for my $bad (qw(negative large text)) {
-        $PVE::Tools::failure = $bad;
+    for my $bad (qw(negative large text nostates badstate mismatch twice)) {
+        $Fake::failure = $bad;
         ok(!eval { request({node => 'pve1'}); 1 }, "reject $bad skipped count");
     }
-    $PVE::Tools::failure = '';
+    $Fake::failure = '';
 }
 my $report = request({node => 'pve1', device => 'lab'});
 is($report->{samples}[0]{source}, 'nut:lab', 'read scoped history');
@@ -144,9 +186,61 @@ $PVE::RPCEnvironment::revoke = 0;
 $PVE::RPCEnvironment::change = 1;
 ok(!eval { request({node => 'pve1'}); 1 }, 'changed identity');
 $PVE::RPCEnvironment::change = 0;
-for my $failure (qw(size client invalid)) {
-    $PVE::Tools::failure = $failure;
+for my $failure (qw(size client invalid lines timeout linger)) {
+    $Fake::failure = $failure;
     eval { request({node => 'pve1'}); };
     like($@, qr/^UPS history unavailable/, 'generic failure');
+}
+# The real capture code, called directly with stand-in commands.
+my $limit = do { no warnings 'once'; $PVEToolkitUPSHistory::MAX_OUTPUT };
+is(length($Fake::capture->(['/usr/bin/perl', '-e', "print 'x' x $limit"])),
+    $limit, 'output exactly at the limit');
+ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', "print 'x' x ($limit + 1)"]); 1 },
+    'one byte over the limit');
+{
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1;
+    my $started = time();
+    ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', 'close(STDOUT); sleep 30']); 1 },
+        'helper that closes output and keeps running');
+    ok(time() - $started <= 3, 'stopped at the deadline');
+}
+# Fault-injected waits: no real stuck process is needed.
+{
+    no warnings 'once';
+    my $ok_cmd = ['/usr/bin/perl', '-e', 'print "{}\n"'];
+    local $Fake::wait_fault = 'eintr';
+    local $Fake::interrupted = 0;
+    is($Fake::capture->($ok_cmd), "{}\n", 'interrupted wait is retried');
+
+    local $Fake::wait_fault = 'echild';
+    local $Fake::no_signals = 1;
+    my $big = ['/usr/bin/perl', '-e', 'print "x" x 200000'];
+    for my $cmd ($ok_cmd, $big) {
+        local @Fake::killed = ();
+        ok(!eval { $Fake::capture->($cmd); 1 }, 'lost child fails the request');
+        is(scalar(@Fake::killed), 0, 'lost child is never signalled');
+        CORE::kill('KILL', $Fake::waited[-1]);
+        CORE::waitpid($Fake::waited[-1], 0);
+    }
+    local $Fake::no_signals = 0;
+
+    local $Fake::wait_fault = 'always-eintr';
+    local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 0.5;
+    local $PVEToolkitUPSHistory::CLEANUP_WAIT = 0.3;
+    my $begin = Time::HiRes::time();
+    ok(!eval { $Fake::capture->(['/usr/bin/perl', '-e', 'close(STDOUT); sleep 30']); 1 },
+        'endless interruptions fail the request');
+    ok(Time::HiRes::time() - $begin < 1.5, 'interruptions cannot extend the wait');
+    local $Fake::wait_fault = '';
+    CORE::waitpid($Fake::waited[-1], 0);
+
+    local $Fake::wait_fault = 'stuck';
+    local @Fake::killed = ();
+    my $started = Time::HiRes::time();
+    ok(!eval { $Fake::capture->($ok_cmd); 1 }, 'unkillable child fails the request');
+    ok(Time::HiRes::time() - $started < 1.5, 'cleanup wait is bounded');
+    is(scalar(@Fake::killed), 2, 'group and helper signalled once');
+    local $Fake::wait_fault = '';
+    CORE::waitpid($Fake::waited[-1], 0);
 }
 done_testing();

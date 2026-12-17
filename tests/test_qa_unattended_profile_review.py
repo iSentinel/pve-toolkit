@@ -35,7 +35,7 @@ class UnattendedProfileTests(unittest.TestCase):
 
     def test_provisional_field_drift(self):
         changes = {'target_guest_disk': '*', 'disk_bytes': 64 * 1024**3,
-                   'cidr': '10.0.0.117/24', 'network_source': 'from-dhcp',
+                   'cidr': '198.51.100.117/24', 'network_source': 'from-dhcp',
                    'root_password_hash': 'synthetic-not-a-secret',
                    'nic_mac': '02:00:00:00:01:18', 'filesystem': 'zfs'}
         for key, value in changes.items():

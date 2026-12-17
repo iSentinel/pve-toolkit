@@ -23,6 +23,9 @@ LIST_BUDGET = 3.0
 LIST_BUSY = 0.2
 # Errors that mean one history cannot be read. Unsafe permissions
 # (PermissionError) are not listed: they still stop the whole request.
+# Device states in the list: readable, held by a writer, damaged or of
+# an unknown format, or not looked at before the time ran out.
+STATES = ("ok", "busy", "unreadable", "not_checked")
 UNREADABLE = (ValueError, sqlite3.Error, KeyError, TypeError,
               OverflowError, RecursionError)
 
@@ -77,38 +80,35 @@ def response(node: str, device: str | None) -> dict:
 def device_list(node: str, files: dict[str, Path]) -> dict:
     """List devices whose history window can be read right now.
 
-    Devices that are damaged, busy or not checked in time are left out
-    and only counted in "unavailable", so the browser can tell an empty
-    node from one whose histories cannot be read. No names, paths or
-    error texts of skipped devices leave this function.
+    "devices" holds the readable names. "unavailable" counts the others,
+    so an empty node and unreadable histories can be told apart, even by
+    an older browser view. "states" gives every device one of the codes
+    in STATES. No paths or error texts leave this function.
     """
     deadline = time.monotonic() + LIST_BUDGET
-    readable, waiting = [], []
+    states = dict.fromkeys(files, "not_checked")
     # First look at every device without waiting, so busy histories early
     # in the list cannot use up the time that later devices need.
     for name, path in sorted(files.items()):
         if time.monotonic() >= deadline:
             break
-        state = _check(path, node, name, 0)
-        if state == "ok":
-            readable.append(name)
-        elif state == "busy":
-            waiting.append(name)
+        states[name] = _check(path, node, name, 0)
     # Then give each busy history a short wait while time remains.
-    for name in waiting:
-        if (time.monotonic() < deadline
-                and _check(files[name], node, name, LIST_BUSY) == "ok"):
-            readable.append(name)
-    return {"schema": "ups-devices-v1", "node": node,
-            "devices": sorted(readable),
-            "unavailable": len(files) - len(readable)}
+    for name in sorted(files):
+        if states[name] == "busy" and time.monotonic() < deadline:
+            states[name] = _check(files[name], node, name, LIST_BUSY)
+    readable = sorted(name for name, state in states.items() if state == "ok")
+    return {"schema": "ups-devices-v1", "node": node, "devices": readable,
+            "unavailable": len(files) - len(readable),
+            "states": [{"device": name, "state": states[name]}
+                       for name in sorted(states)]}
 
 
 def _check(path: Path, node: str, name: str, busy: float) -> str:
     """Read the same window as a direct request.
 
     Returns "ok", "busy" when another process holds the history, or
-    "bad" when the history cannot be read.
+    "unreadable" when the history cannot be read.
     """
     try:
         read_window(path, node, name, busy=busy)
@@ -117,10 +117,10 @@ def _check(path: Path, node: str, name: str, busy: float) -> str:
         if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) == sqlite3.SQLITE_BUSY:
             return "busy"
         _skipped(name, exc)
-        return "bad"
+        return "unreadable"
     except UNREADABLE as exc:
         _skipped(name, exc)
-        return "bad"
+        return "unreadable"
     return "ok"
 
 

@@ -41,7 +41,7 @@
             if (!remaining) { panel.permissionPending = false; panel.permissionAt = performance.now(); if (done) { done(); } }
         }
         Ext.Array.each(unique, function (node) {
-            S.api(node, 'pve-toolkit-node-capabilities', 'GET', {},
+            S.api(node, 'node-capabilities', 'GET', {},
                 function (data) { complete(node, data); }, function (response) { complete(node, null, response); }, 15000);
         });
     };
@@ -118,7 +118,7 @@
         S.loadClusterNodeStates(function (states, nodes) {
             S.mapLimit(nodes, function (node, done) {
                 if (states[node.node].status !== 'online') { done({node: node.node, status: states[node.node].status === 'offline' ? 'Unavailable' : 'Unknown', reason: tr('Node is not online'), links: [], interfaces: [], rdma_interfaces: []}); return; }
-                S.api(node.node, 'pve-toolkit-performance-network-inventory', 'GET', {}, function (data) {
+                S.api(node.node, 'performance-network-inventory', 'GET', {}, function (data) {
                     if (!data || data.ok !== true || !Ext.isArray(data.interfaces) || !Ext.isArray(data.links) || !Ext.isArray(data.rdma_interfaces) || Ext.Array.some([data.interfaces, data.links, data.rdma_interfaces], function (rows) { return rows.length > 4096 || Ext.Array.some(rows, function (row) { return !row || !Ext.isObject(row) || typeof row.ifname !== 'string' || typeof row.address !== 'string'; }); }) || (data.checks && (!Ext.isArray(data.checks) || Ext.Array.some(data.checks, function (check) { return !check || typeof check.message !== 'string'; })))) { done({node: node.node, status: 'Unknown', reason: tr('Invalid network inventory'), links: [], interfaces: [], rdma_interfaces: []}); return; }
                     done(Ext.apply(Ext.apply({}, data), {node: node.node, status: data.routes_ok && data.rdma_ok ? 'Available' : 'Partial', reason: Ext.Array.map(data.checks || [], function (c) { return c.message; }).join('; ')}));
                 }, function (r) { done({node: node.node, status: 'Unavailable', reason: error(r), links: [], interfaces: [], rdma_interfaces: []}); }, 55000);
@@ -206,7 +206,7 @@
         function current() {
             return S.alive(panel) && panel._performanceJob === job && panel._performanceCancel === token;
         }
-        S.api(job.node, 'pve-toolkit-performance-job-cancel', 'POST', {job: job.job}, function () {
+        S.api(job.node, 'performance-job-cancel', 'POST', {job: job.job}, function () {
             if (current()) { status(panel.note, tr('Cancellation requested; awaiting worker outcome')); }
         }, function () {
             if (!current()) { return; }
@@ -243,7 +243,7 @@
             if (performance.now() - started >= maxWait) { unknown(); return; }
             let settled = false;
             function accept() { if (!current() || settled) { return false; } settled = true; return true; }
-            S.api(node, 'pve-toolkit-performance-job-status', 'GET', {job: job}, function (state) {
+            S.api(node, 'performance-job-status', 'GET', {job: job}, function (state) {
                 if (!accept()) { return; }
                 if (!validJobState(state, node, job, panel.jobKind) || state.observation_only === true) { unknown(); return; }
                 if (state.status === 'complete') {
@@ -385,7 +385,7 @@
             var me = this, node = me.node.getValue(); me.updateAccessActions(); if (me.testBtn.disabled || me.running) { return; }
             var request = ++me.request; lockContext(me, true); me.consent.setValue(false); clearMeasurements(me); status(me.note, tr('Submitting job') + ' · ' + node);
             let startSettled = false;
-            S.api(node, 'pve-toolkit-performance-pveperf', 'POST', {path: me.path.getValue()}, function (state) {
+            S.api(node, 'performance-pveperf', 'POST', {path: me.path.getValue()}, function (state) {
                 if (startSettled || !S.alive(me) || request !== me.request || me.node.getValue() !== node) { return; }
                 startSettled = true;
                 if (!state || !validJobState(state, node, state.job, me.jobKind) || !validJob(state.job)) { failed(tr('Invalid start response; job outcome unknown')); return; }
@@ -441,7 +441,7 @@
             var me = this, node = me.node.getValue(); me.updateAccessActions(); if (me.running || me.runBtn.disabled || !node) { return; }
             me.invalidate(); var request = me.request; lockContext(me, true); status(me.note, tr('Submitting job') + ' · ' + node + ' / ' + me.path.getValue());
             let startSettled = false;
-            S.api(node, 'pve-toolkit-performance-disk-usage', 'POST', {path: me.path.getValue(), depth: me.depth.getValue(), top: me.top.getValue()}, function (state) {
+            S.api(node, 'performance-disk-usage', 'POST', {path: me.path.getValue(), depth: me.depth.getValue(), top: me.top.getValue()}, function (state) {
                 if (startSettled || !S.alive(me) || request !== me.request || me.node.getValue() !== node) { return; }
                 startSettled = true;
                 if (!state || !validJobState(state, node, state.job, me.jobKind) || !validJob(state.job)) { failed(tr('Invalid start response; job outcome unknown')); return; }

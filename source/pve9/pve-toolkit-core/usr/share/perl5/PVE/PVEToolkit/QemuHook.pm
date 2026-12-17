@@ -7,11 +7,29 @@ use PVE::Tools ();
 my $VNVME_ACTIVATION = '/usr/share/perl5/PVE/VirtualNVMe/Activation.pm';
 
 sub before_start {
-    my ($vmid) = @_;
+    my ($vmid, $migratedfrom) = @_;
     return 1 if !-f $VNVME_ACTIVATION;
+    # Incoming migration: the VM config still lives on the source node, so
+    # it cannot be read here. VMs with Virtual NVMe disks never get this far,
+    # because guard_native('migrate_vm') refuses their migration.
+    return 1 if defined($migratedfrom) && length($migratedfrom);
     require PVE::VirtualNVMe::Activation;
     PVE::VirtualNVMe::Activation::activate_before_start($vmid);
     return 1;
+}
+
+# Called by vzdump before it backs up a VM. vzdump saves only the disks
+# listed in the VM config, so the data of a Virtual NVMe disk would be
+# missing from the backup while the job still reports success. Refuse
+# the backup of such a VM with a clear message instead.
+sub guard_backup {
+    my ($vmid) = @_;
+    return 1 if !-f $VNVME_ACTIVATION;
+    require PVE::VirtualNVMe::Activation;
+    return 1 if !PVE::VirtualNVMe::Activation::vm_has_virtual_nvme($vmid);
+    die "Backup of VM $vmid is refused: it has custom Virtual NVMe disks, "
+        . "and vzdump cannot include their data. Backups of such VMs stay "
+        . "held until Virtual NVMe backup is qualified.\n";
 }
 
 sub guard_native {

@@ -44,7 +44,7 @@ class OwnershipBoundary(unittest.TestCase):
                                                 INTEGRATION.HTTP_END), foreign)
 
     def test_native_submission_held_before_worker(self):
-        path = next((fixture.ROOT / 'source').rglob('TimeSyncTasks.pm'))
+        path = next((fixture.ROOT / 'source').rglob('PVEToolkit/TimeSync.pm'))
         text = path.read_text()
         self.assertLess(text.index('Guest time configuration ownership is not qualified'),
                         text.index('fork_worker('))

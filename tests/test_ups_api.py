@@ -48,6 +48,36 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn(str(self.folder), json.dumps([names, report]))
         self.assertEqual(original, self.path.read_bytes())
 
+    def test_battery_summary_window(self) -> None:
+        """Exclude old low readings trimmed from the node API window."""
+        start = datetime.now(timezone.utc) + timedelta(seconds=1)
+        with closing(history.connect(self.path, True)) as db:
+            for index in range(121):
+                stamp = start + timedelta(seconds=index)
+                state = "battery" if index else "low"
+                history.append(db, "nut:lab", stamp,
+                               ups.snapshot(ups.simulate(state)), None,
+                               ("boot-a", 1000.0 + index))
+        report = api.response("pve1", "lab")
+        self.assertEqual(report["battery_summary"], {
+            "periods": 1, "samples": 120, "observed_seconds": 119,
+            "observed_time_basis": "steady_clock",
+            "minimum_charge_percent": 65,
+        })
+
+    def test_malformed_history(self) -> None:
+        """A changed history is only counted in the list and never read."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("CREATE TRIGGER extra AFTER INSERT ON samples "
+                       "BEGIN SELECT 1; END")
+        original = self.path.read_bytes()
+        listing = api.response("pve1", None)
+        self.assertEqual((listing["devices"], listing["unavailable"]),
+                         ([], 1))
+        with self.assertRaises(ValueError):
+            api.response("pve1", "lab")
+        self.assertEqual(original, self.path.read_bytes())
+
     def test_refuse_wrong_target(self) -> None:
         """Reject foreign nodes and path-like names before lookup."""
         with patch.object(api, "inventory") as listing:
@@ -119,11 +149,16 @@ class RouteTests(unittest.TestCase):
             db.execute("UPDATE samples SET reading = ? WHERE stamp = ?",
                        (value, stamp[0]))
 
-    def assert_only_lab(self, unavailable: int, *broken: str) -> None:
+    def assert_only_lab(self, unavailable: int, *broken: str,
+                        state: str = "unreadable") -> None:
         """The list keeps the good device and reads of the rest fail."""
         listing = api.response("pve1", None)
         self.assertEqual(listing["devices"], ["lab"])
         self.assertEqual(listing["unavailable"], unavailable)
+        states = {row["device"]: row["state"] for row in listing["states"]}
+        self.assertEqual(states.pop("lab"), "ok")
+        self.assertEqual(len(states), unavailable)
+        self.assertEqual(set(states.values()), {state} if states else set())
         for name in broken:
             with self.assertRaises(api.UNREADABLE):
                 api.response("pve1", name)
@@ -165,7 +200,7 @@ class RouteTests(unittest.TestCase):
             locks.append(db)
             self.addCleanup(db.close)
         started = time.monotonic()
-        self.assert_only_lab(3)
+        self.assert_only_lab(3, state="busy")
         self.assertLess(time.monotonic() - started, api.LIST_BUDGET + 1)
 
     def test_busy_devices_before_last(self) -> None:
@@ -191,6 +226,8 @@ class RouteTests(unittest.TestCase):
             listing = api.response("pve1", None)
         self.assertEqual(listing["devices"], [])
         self.assertEqual(listing["unavailable"], 2)
+        self.assertEqual({row["state"] for row in listing["states"]},
+                         {"not_checked"})
 
     def test_handler(self) -> None:
         """Optionally use extracted PVE modules and the real Python helper."""
@@ -204,7 +241,7 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..24", result.stdout)
+        self.assertIn("1..45", result.stdout)
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")

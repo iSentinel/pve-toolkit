@@ -16,14 +16,14 @@ class UpstreamAuditTests(unittest.TestCase):
 
     def test_observed_host(self):
         report = compare(ROOT, self.data)
-        self.assertEqual(report['candidate_files'], 306)
+        self.assertEqual(report['candidate_files'], 305)
         self.assertTrue(report['observed_clear'])
         self.assertFalse(report['installation_qualified'])
 
     def test_namespace_coverage(self):
         files, roots, parents = candidate_paths(ROOT)
         self.assertIn('/usr/share/perl5/PVE/API2/VirtualNVMe.pm', files)
-        self.assertEqual(len(roots) + len(parents), 85)
+        self.assertEqual(len(roots) + len(parents), 86)
 
     def test_alias_collision(self):
         self.data['matching_dpkg_paths'].append(['example.list', '/bin/pve-toolkit-vnvme'])

@@ -1,5 +1,10 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-[ "${1:-}" = abort-install ] && exit 0
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
+set -e
+# Forget the service enable state on purge. Without this, deb-systemd-helper
+# still treats the units as installed, and a later install leaves them
+# disabled (seen on the lab node after purge and reinstall).
+if [ "${1:-}" = purge ] && command -v deb-systemd-helper >/dev/null 2>&1; then
+    deb-systemd-helper purge pve-toolkit-sriovd.service pve-toolkit-sriov-restore.service >/dev/null || true
+    deb-systemd-helper unmask pve-toolkit-sriovd.service pve-toolkit-sriov-restore.service >/dev/null || true
+fi
+exit 0

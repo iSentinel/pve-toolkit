@@ -24,7 +24,7 @@
     }
     function factory(node) {
         var panel, state = {generation: 0, busy: false, sampled: null, allowed: false, supported: false, loaded: false, dirty: false, note: ''};
-        var sources = Ext.create('Ext.form.field.TextArea', {fieldLabel: tr('Managed NTP sources'), labelWidth: 170, anchor: '100%', height: 100, emptyText: '10.10.10.1\ntime.example.net'});
+        var sources = Ext.create('Ext.form.field.TextArea', {fieldLabel: tr('Managed NTP sources'), labelWidth: 170, anchor: '100%', height: 100, emptyText: '192.0.2.10\ntime.example.net'});
         var prefer = Ext.create('Ext.form.field.ComboBox', {fieldLabel: tr('Prefer first source'), labelWidth: 170, editable: false, forceSelection: true, queryMode: 'local', store: [['yes', tr('Yes')], ['no', tr('No')]], emptyText: tr('Choose explicitly')});
         var note = Ext.create('Ext.Component', {padding: 8, ariaRole: 'status', ariaAttributes: {'aria-live': 'polite', 'aria-atomic': 'true'}});
         var status = Ext.create('Ext.panel.Panel', {border: false, bodyPadding: 8, html: ''});
@@ -71,7 +71,7 @@
             var suite = window.PVEToolkit;
             if (!suite || !suite.api || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(node) || node === 'localhost') { unavailable(tr('Choose an explicit node.')); return; }
             var permissionDone = false;
-            suite.api(node, 'pve-toolkit-node-capabilities', 'GET', {}, function (data) {
+            suite.api(node, 'node-capabilities', 'GET', {}, function (data) {
                 if (!live(generation) || settled || permissionDone) { return; } permissionDone = true;
                 if (!data || data.node !== node || data.schema !== 1 || data.scope !== 'selected-node' || data.read_only !== true || data.execution_rechecks_permissions !== true || !data.privileges || data.privileges['Sys.Audit'] !== true || typeof data.privileges['Sys.Modify'] !== 'boolean') { unavailable(tr('Invalid node permission observation.')); return; }
                 permission = data; permissionAt = performance.now(); complete();

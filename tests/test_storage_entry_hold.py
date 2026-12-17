@@ -57,9 +57,16 @@ class StorageEntryHoldTests(unittest.TestCase):
             self.assertNotIn(name, text)
         self.assertIn('/usr/sbin/pve-toolkit-rdma-inventory', text)
 
-    def test_storage_lifecycle_has_no_dormant_mutations(self):
-        for path in (STORAGE / 'DEBIAN').iterdir():
-            if path.name in ('preinst', 'postinst', 'prerm', 'postrm'):
-                lines = path.read_text().splitlines()
-                self.assertEqual(lines[-1], 'exit 2')
-                self.assertEqual(len(lines), 5 if path.name == 'postrm' else 4)
+    def test_storage_lifecycle_only_requests_core_refresh(self):
+        """Storage has no service or state; its scripts only ask Core to
+        rebuild the PVE page loader."""
+        debian = STORAGE / 'DEBIAN'
+        self.assertFalse((debian / 'preinst').exists())
+        self.assertFalse((debian / 'prerm').exists())
+        self.assertIn('pvetk_request_refresh', (debian / 'postinst').read_text())
+        self.assertIn('dpkg-trigger --no-await pve-toolkit-pve-refresh',
+                      (debian / 'postrm').read_text())
+        for name in ('postinst', 'postrm'):
+            text = (debian / name).read_text()
+            for command in ('rm ', 'systemctl', 'deb-systemd', 'apt-get'):
+                self.assertNotIn(command, text)

@@ -3,6 +3,10 @@
 from datetime import datetime
 from html import escape
 
+# Events after which two samples must not be compared or joined. The
+# history and the browser view use the same list.
+BREAKS = ("sampling_gap", "reboot", "clock_jump", "clock_unknown")
+
 STYLE = """
 *{box-sizing:border-box}
 body{background:#f3f5f8;color:#152c42;margin:0;font:15px/1.5 system-ui}
@@ -25,6 +29,7 @@ th{background:#edf2f6}
 .warn{color:#923600;background:#fff2dd;padding:10px}
 @media print{section,.grid{break-inside:avoid}body{background:white}}
 """
+SCHEMA = "ups-history-v1"
 METRICS = (
     ("charge_percent", "Charge", "%", "#007768"),
     ("load_percent", "Load", "%", "#3456ab"),
@@ -62,7 +67,8 @@ def graph(rows: list[dict], key: str, title: str, unit: str,
             continue
         x = 4 + 992 * (stamp - times[0]) / span
         y = 116 - 112 * value / top
-        move = start or "sampling_gap" in row["events"]
+        # Never join a line across a gap, reboot or clock jump.
+        move = start or any(event in BREAKS for event in row["events"])
         point = f"{x:.3f},{y:.2f}"
         path.append(("M" if move else "L") + point)
         if move:
@@ -96,8 +102,68 @@ def event_table(rows: list[dict]) -> str:
     <tbody>{''.join(lines)}</tbody></table></section>"""
 
 
+def battery_section(summary: dict) -> str:
+    """Keep historical battery use separate from the latest measurements."""
+    seconds = display(summary["observed_seconds"], "s")
+    # Older reports said "observed_time_clock_verified" instead.
+    estimate = (summary.get("observed_time_basis") == "wall_clock_estimate"
+                or summary.get("observed_time_clock_verified") is False)
+    if estimate and summary["observed_seconds"] is not None:
+        seconds += " (wall clock estimate)"
+    charge = display(summary["minimum_charge_percent"], "%")
+    return f"""<section><h2>Battery operation in this window</h2>
+    <p>Periods: {summary['periods']} · Samples: {summary['samples']} ·
+    Observed time: {seconds} · Minimum charge: {charge}</p>
+    <small>Only intervals between consecutive battery readings count.
+    Calibration and gaps are excluded. Mains outage duration is unknown.
+    </small></section>"""
+
+
+# Plain words for the owner states of a report.
+OWNER_LABELS = {
+    "confirmed": "confirmed",
+    "unverified": "not verified (the UPS reported no serial number)",
+    "unknown": "unknown (not enrolled or an older history)",
+    "changed": "a different UPS answered",
+    "unconfirmed": "not confirmed (an earlier check was interrupted)",
+    "check_running": "check in progress",
+}
+
+
+def latest_section(report: dict, reading: dict, withheld: bool) -> str:
+    """Describe the newest sample and the findings above the cards."""
+    last = report["samples"][-1]
+    mode = escape(reading.get("mode", "unavailable"))
+    flags = escape(" ".join(reading.get("flags", [])))
+    html = (f"<h2>{escape(last['source'])} · "
+            f"{len(report['samples'])} samples</h2>")
+    if withheld:
+        html += ('<p class="warn">Current reading withheld: the UPS '
+                 'answering to this name is not confirmed</p>')
+    elif not report["recent_sample"]:
+        html += '<p class="warn">No recent usable reading at export</p>'
+    html += f"<p>Last sample · {clock(last)} · {mode} · {flags}</p>"
+    if "owner_state" in report:
+        owner = OWNER_LABELS.get(report["owner_state"], "unknown")
+        html += f"<p>UPS owner · {escape(owner)}</p>"
+    findings = report["diagnostics"]["findings"]
+    if findings:
+        message = ", ".join(findings).replace("_", " ")
+        html += f'<p class="warn">{escape(message)}</p>'
+    return html
+
+
 def render(report: dict) -> str:
-    """Label synthetic data and separate old readings from current reports."""
+    """Label synthetic data and separate old readings from current reports.
+
+    This is an internal step of the history command: it only turns a
+    report that this module built into HTML. It is not an input boundary
+    for reports from other programs; those are checked by the node
+    window. A report of another schema is still refused here, so an
+    unknown format is never drawn as if it were understood.
+    """
+    if report.get("schema") != SCHEMA:
+        raise ValueError("unsupported UPS report schema")
     rows = report["samples"]
     header = f"""<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -109,25 +175,18 @@ def render(report: dict) -> str:
     {escape(report['reported_at'])}</header>"""
     if not rows:
         return header + "<p>No observations</p></main></html>"
-    last = rows[-1]
-    reading = last["snapshot"] or {}
-    source = escape(last["source"])
-    mode = escape(reading.get("mode", "unavailable"))
-    flags = escape(" ".join(reading.get("flags", [])))
-    header += f"<h2>{source} · {len(rows)} samples</h2>"
-    if not report["recent_sample"]:
-        header += '<p class="warn">No recent usable reading at export</p>'
-    header += f"<p>Last sample · {clock(last)} · {mode} · {flags}</p>"
-    findings = report["diagnostics"]["findings"]
-    if findings:
-        message = ", ".join(findings).replace("_", " ")
-        header += f'<p class="warn">{escape(message)}</p>'
+    # A withheld reading may come from a different or unconfirmed UPS,
+    # so it is kept in the history but not shown as the latest values.
+    withheld = report.get("current_reading_withheld") is True
+    reading = {} if withheld else rows[-1]["snapshot"] or {}
+    header += latest_section(report, reading, withheld)
     cards = "".join(
         f"<article>{title}<strong>{display(reading.get(key), unit)}"
         "</strong></article>" for key, title, unit, _ in METRICS
     )
     charts = "".join(graph(rows, *metric) for metric in METRICS)
-    return (header + f'<div class="grid">{cards}</div>' + charts
+    return (header + f'<div class="grid">{cards}</div>'
+            + battery_section(report["battery_summary"]) + charts
             + event_table(rows) + "<footer>Report times do not establish "
             "driver freshness. Gaps over 180 seconds break the charts."
             "</footer></main></html>")

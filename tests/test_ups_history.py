@@ -27,10 +27,14 @@ class HistoryTests(unittest.TestCase):
         self.start = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
     def add(self, second: int, scenario: str | None) -> None:
-        """Append a known sample or an explicit loss of communication."""
+        """Append a sample, or a lost reading, with steady boot data.
+
+        The steady clock runs with the wall clock, as on a normal host.
+        """
         value = ups.snapshot(ups.simulate(scenario)) if scenario else None
         stamp = self.start + timedelta(seconds=second)
-        history.append(self.db, "simulator", stamp, value)
+        history.append(self.db, "simulator", stamp, value,
+                       acquired=("boot-a", 1000.0 + second))
 
     def test_public_samples(self) -> None:
         """Replay numeric fields from the public NUT DDL examples."""
@@ -40,6 +44,56 @@ class HistoryTests(unittest.TestCase):
             result = ups.snapshot(raw.encode())
             self.assertEqual(result["load_percent"], float(load))
             self.assertEqual(result["input_volts"], float(voltage))
+
+    def test_battery_summary(self) -> None:
+        """Count only observed intervals, including the exact gap limit."""
+        for second, state in ((0, "online"), (10, "battery"), (190, "low"),
+                              (200, "recovery"), (210, "battery"),
+                              (215, "battery")):
+            self.add(second, state)
+        rows = history.timeline(self.db)
+        report = history.report(rows, self.start + timedelta(hours=1))
+        self.assertEqual(report["battery_summary"], {
+            "periods": 2, "samples": 4, "observed_seconds": 185,
+            "observed_time_basis": "steady_clock",
+            "minimum_charge_percent": 8,
+        })
+        page = render(report)
+        self.assertIn("Observed time: 185 s", page)
+        self.assertIn("Minimum charge: 8 %", page)
+
+    def test_isolated_battery_readings(self) -> None:
+        """Do not bridge calibration, missed polls or gaps over 180 s."""
+        for second, state in ((0, "battery"), (30, "calibration"),
+                              (50, "low"), (60, None), (90, "battery"),
+                              (271, "battery")):
+            self.add(second, state)
+        result = history.battery_summary(history.timeline(self.db))
+        self.assertEqual(result["periods"], 4)
+        self.assertEqual(result["samples"], 4)
+        self.assertIsNone(result["observed_seconds"])
+
+    def test_battery_charge_zero(self) -> None:
+        """A missing charge is unknown, while zero is a real minimum."""
+        self.add(0, "low")
+        self.add(1, "low")
+        rows = history.timeline(self.db)
+        rows[0]["snapshot"]["charge_percent"] = None
+        rows[1]["snapshot"]["charge_percent"] = 0
+        key = "minimum_charge_percent"
+        self.assertIsNone(history.battery_summary(rows[:1])[key])
+        self.assertEqual(history.battery_summary(rows)[key], 0)
+
+    def test_no_battery_readings(self) -> None:
+        """No battery measurements means no measured duration or charge."""
+        self.add(0, "online")
+        self.add(5, "calibration")
+        for rows in ([], history.timeline(self.db)):
+            self.assertEqual(history.battery_summary(rows), {
+                "periods": 0, "samples": 0, "observed_seconds": None,
+                "observed_time_basis": None,
+                "minimum_charge_percent": None,
+            })
 
     def test_sequence(self) -> None:
         """Track recovery and warnings without classifying an outage."""
@@ -109,6 +163,18 @@ class HistoryTests(unittest.TestCase):
             history.append(self.db, "nut:other",
                            self.start + timedelta(seconds=2), None)
         self.assertEqual(len(history.timeline(self.db)), 1)
+
+    def test_clock_behind(self) -> None:
+        """A clock set back is reported apart from other conflicts."""
+        self.add(10, "online")
+        for second in (10, 5):
+            with self.subTest(second=second), \
+                    self.assertRaises(history.ClockBehind):
+                self.add(second, "battery")
+        self.add(11, "battery")
+        rows = history.timeline(self.db)
+        self.assertEqual([row["snapshot"]["mode"] for row in rows],
+                         ["online", "battery"])
 
     def test_open(self) -> None:
         """Read existing samples through a read-only SQLite connection."""
@@ -185,7 +251,7 @@ class HistoryTests(unittest.TestCase):
         for index in (1, 2):
             history.append(self.db, "simulator",
                            self.start + timedelta(seconds=index),
-                           None, "driver_stale")
+                           None, "driver_stale", ("boot-a", 1000.0 + index))
         rows = history.timeline(self.db)
         info = history.report(rows, self.start + timedelta(seconds=3))
         self.assertIn("driver_stale", info["diagnostics"]["findings"])

@@ -57,6 +57,15 @@ class SnapshotTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 ups.snapshot(raw)
 
+    def test_flag_limit(self) -> None:
+        """Accept as many flags as the history reader, and no more."""
+        names = [f"X{index}" for index in range(ups.MAX_FLAGS + 1)]
+        allowed = " ".join(names[:-1]).encode()
+        row = ups.snapshot(b"ups.status: " + allowed)
+        self.assertEqual(len(row["flags"]), ups.MAX_FLAGS)
+        with self.assertRaises(ValueError):
+            ups.snapshot(b"ups.status: " + " ".join(names).encode())
+
     def test_invalid_measurements(self) -> None:
         """Reject impossible readings and duplicate measurements."""
         for value in ("-1", "101", "NaN", "inf", "2\nbattery.charge: 3"):

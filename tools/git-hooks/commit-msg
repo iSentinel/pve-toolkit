@@ -1,0 +1,8 @@
+#!/bin/sh
+# Git runs this hook before each commit is created.
+# It stops the commit when the message contains private data, such as a link
+# to a private AI session, a secret key or a personal e-mail address.
+# Turn it on once per clone:  git config core.hooksPath tools/git-hooks
+# CI repeats the same check, so skipping the hook does not skip the rule.
+root="$(git rev-parse --show-toplevel)" || exit 2
+exec python3 "$root/tools/privacy_audit.py" message --strip-comments "$1"

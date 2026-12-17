@@ -14,6 +14,7 @@ import unittest
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
@@ -62,6 +63,52 @@ class InterruptedWriteTests(unittest.TestCase):
         with closing(history.connect(self.path, True, create=False)) as db:
             history.timeline(db, 1)
         self.assertIsNotNone(self.read()[0]["snapshot"])
+
+
+class NearLimitRecoveryTests(unittest.TestCase):
+    """An interrupted write of a history close to the size limit."""
+
+    def test_full_journal_is_accepted(self) -> None:
+        """The journal of a nearly full history stays within its limit.
+
+        The limit is lowered so the test file stays small. The history
+        is filled until the next write would not fit, then a writer is
+        stopped in the middle of changing every row.
+        """
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = folder / "lab.db"
+        limit = 64 * 4096
+        self.enterContext(patch.object(history, "MAX_FILE_BYTES", limit))
+        self.enterContext(patch.object(
+            history, "MAX_JOURNAL_BYTES", limit + limit // 64 + 65536))
+        fill(path)
+        self.assertGreater(path.stat().st_size, limit * 0.9)
+        with closing(history.connect(path, False)) as db:
+            before = history.timeline(db)
+        self.assertTrue(before)
+        crash = subprocess.run([sys.executable, "-I", "-c", _CRASH,
+                                str(path)], check=False, timeout=30)
+        self.assertEqual(crash.returncode, 9)
+        journal = path.with_name(path.name + "-journal")
+        # The interrupted change copied most of the file to the journal.
+        self.assertGreater(journal.stat().st_size, limit * 0.9)
+        self.assertLessEqual(journal.stat().st_size,
+                             history.MAX_JOURNAL_BYTES)
+        with closing(history.connect(path, True, create=False)) as db:
+            self.assertEqual(history.timeline(db), before)
+
+
+def fill(path: Path) -> None:
+    """Add readings until the history reaches its size limit."""
+    reading = ups.snapshot(ups.simulate("online"))
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with closing(history.connect(path, True)) as db:
+        for second in range(history.KEEP):
+            try:
+                history.append(db, "nut:lab",
+                               start + timedelta(seconds=second), reading)
+            except sqlite3.OperationalError:
+                return
 
 
 if __name__ == "__main__":

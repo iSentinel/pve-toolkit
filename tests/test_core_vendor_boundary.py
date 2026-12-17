@@ -158,7 +158,7 @@ class CoreVendorBoundaryTests(unittest.TestCase):
             self.assertIn('PVEToolkit', path.read_text())
 
     def test_api_registration(self):
-        api = SHARE / 'perl5/PVE/API2/Storage/PVEToolkitScan.pm'
+        api = SHARE / 'perl5/PVE/API2/PVEToolkit.pm'
         import re
         entries = api.read_text().split('my @MODULES = (', 1)[1]
         names = re.findall(r"id => '([^']+)'", entries.split(');', 1)[0])
@@ -181,12 +181,14 @@ class CoreVendorBoundaryTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(result.stdout.strip())
 
-    def test_private_install_and_remove_blocked(self):
-        for args in (['--all', '--dry-run'], ['--remove', '--execute']):
+    def test_install_needs_packages_and_remove_uses_apt(self):
+        """The source tree has no built packages, so a dry run stops early."""
+        for args, code, text in ((['--all', '--dry-run'], 1, 'Installation failed'),
+                                 (['--remove', '--execute'], 2, 'apt-get purge')):
             result = subprocess.run([sys.executable, str(INSTALLER), *args],
                                     capture_output=True, text=True, timeout=5)
-            self.assertEqual(result.returncode, 2)
-            self.assertIn('Private development checkpoint', result.stderr)
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertIn(text, result.stderr)
 
     def test_private_qa_install_blocked(self):
         result = subprocess.run(['sh', str(ROOT / 'installer/qa/install.sh'),

@@ -176,7 +176,7 @@ def _virtual_nvme_source_version() -> str:
 
 def virtual_nvme_route(node: str) -> dict[str, Any]:
     """Probe Virtual NVMe without recursively entering pvesh from API workers."""
-    path = f"/nodes/{node}/scan/virtual-nvme"
+    path = f"/nodes/{node}/toolkit/virtual-nvme"
     if _embedded_api():
         version = _virtual_nvme_source_version()
         return {"ok": bool(version), "path": path, "version": version,
@@ -225,10 +225,10 @@ def timesync_task_api_report() -> dict[str, Any]:
         payload = {}
     ok = (rc == 0 and isinstance(payload, dict) and payload.get('ok') is True
           and payload.get('taint_mode') is True and payload.get('handler_executed') is False
-          and payload.get('method') == 'POST' and payload.get('path') == 'pve-toolkit-timesync-task')
+          and payload.get('method') == 'POST' and payload.get('path') == 'timesync/task')
     return {'ok': ok, 'probe': 'fresh-perl-registration', 'taint_mode': True,
             'handler_executed': False, 'live_daemon_verified': False,
-            'method': 'POST', 'path': 'pve-toolkit-timesync-task',
+            'method': 'POST', 'path': 'timesync/task',
             'error': '' if ok else (stderr or (payload.get('error') if isinstance(payload, dict) else '')
                                    or 'Invalid Time Sync API registration probe response')}
 
@@ -309,24 +309,41 @@ def service_report(installed: set[str]) -> list[dict[str, Any]]:
     ]
 
 
-def http_integration_report() -> dict[str, Any]:
-    """Verify the Suite HTTP dispatcher runs before PVE API/static routing."""
-    path = Path("/usr/share/perl5/PVE/APIServer/AnyEvent.pm")
+NODES_INTEGRATION_PATH = Path("/usr/share/perl5/PVE/API2/Nodes.pm")
+
+
+def api_integration_report() -> dict[str, Any]:
+    """Check that Nodes.pm registers the toolkit node API exactly once.
+
+    The toolkit API lives at /nodes/{node}/toolkit. It is added to the
+    PVE node API by one marked block inside Nodes.pm.
+    """
+    import integration
     try:
-        text = path.read_text()
+        text = NODES_INTEGRATION_PATH.read_text()
     except OSError as exc:
         return {"ok": False, "error": str(exc)}
-    marker = text.find("# >>> PVE-TOOLKIT request dispatcher")
-    branch = text.find(r"if ($path =~ m/^\Q$base_uri\E/) {")
-    handle = text.find("sub handle_request")
-    ok = handle >= 0 and marker > handle and branch > marker
+    count = text.count(integration.NODES_BEGIN)
+    ok = count == 1 and "path => 'toolkit'" in text
     return {
-        "ok": ok, "marker_offset": marker, "base_uri_offset": branch,
-        "error": "" if ok else "Suite dispatcher is not before handle_request API/static routing",
+        "ok": ok, "marker_count": count,
+        "error": "" if ok else "toolkit node API is not registered in Nodes.pm",
     }
 
 
 QEMU_INTEGRATION_PATH = Path("/usr/share/perl5/PVE/API2/Qemu.pm")
+
+
+def _backup_guard_valid(integration) -> bool:
+    """Return True when vzdump refuses backups of Virtual NVMe VMs.
+
+    The guard is one marked block in PVE/VZDump/QemuServer.pm.
+    """
+    try:
+        text = integration.VZDUMP.read_text()
+    except OSError:
+        return False
+    return integration.vzdump_guard_valid(text)
 
 
 def qemu_integration_report() -> dict[str, Any]:
@@ -338,8 +355,10 @@ def qemu_integration_report() -> dict[str, Any]:
         return {"ok": False, "error": str(exc), "guards": {}}
     guards = {action: integration.native_guard_valid(text, action) for action in integration.NATIVE_GUARDS}
     pre_start = integration.pre_start_valid(text)
-    ok = pre_start and all(guards.values())
-    return {"ok": ok, "pre_start": bool(pre_start), "guards": guards,
+    backup = _backup_guard_valid(integration)
+    ok = pre_start and backup and all(guards.values())
+    return {"ok": ok, "pre_start": bool(pre_start), "backup_guard": backup,
+            "guards": guards,
             "error": "" if ok else "VM pre-start/native operation integration markers are missing or misplaced"}
 
 
@@ -406,7 +425,7 @@ def failure_help(failure_id: str) -> str:
     if failure_id.startswith("service:"):
         return f"{HELP_ROOT}#failed-services"
     sections = {
-        "pve-api": "pve-api", "pve-http-integration": "pve-integration",
+        "pve-api": "pve-api", "pve-api-integration": "pve-integration",
         "pve-qemu-integration": "pve-integration", "platform": "platform-compatibility",
         "virtual-nvme-version": "virtual-nvme", "timesync-task-api": "time-sync-task-api",
     }
@@ -439,10 +458,10 @@ def _integration_failures(report: dict[str, Any]) -> list:
     checks = (
         ("api", "available", "pve-api", "pvesh /version failed", True),
         (
-            "http_integration",
+            "api_integration",
             "ok",
-            "pve-http-integration",
-            "Suite HTTP dispatcher is invalid",
+            "pve-api-integration",
+            "Suite node API registration is invalid",
             True,
         ),
         (
@@ -586,7 +605,9 @@ def local_report() -> dict[str, Any]:
     installed = {row["id"] for row in packages if row["configured"]}
     services, service_ms = _measure(lambda: service_report(installed))
     api, api_ms = _measure(pve_api_report)
-    http, http_ms = _measure(http_integration_report)
+    # Keep the two results apart: "api" holds the pvesh /version probe and
+    # "api_integration" the Nodes.pm registration check. Both are checked.
+    integration, integration_ms = _measure(api_integration_report)
     qemu, qemu_ms = _measure(qemu_integration_report)
     platform, platform_ms = _measure(lambda: {**host_report(), "errors": validate_build_host()})
     node = socket.gethostname().split(".")[0]
@@ -594,13 +615,13 @@ def local_report() -> dict[str, Any]:
         "ok": True, "scope": "local", "node": node, "generated_utc": utc_now(),
         "suite_version": SUITE_VERSION, "core_version": CORE_VERSION,
         "packages": packages, "services": services, "api": api,
-        "http_integration": http, "qemu_integration": qemu, "platform": platform, "component_versions": {},
+        "api_integration": integration, "qemu_integration": qemu, "platform": platform, "component_versions": {},
     }
     tasks = _diagnostic_tasks(packages, installed, node)
     values, timings = _run_diagnostic_tasks(tasks)
     _merge_extended(report, values)
     timings.update({"packages": package_ms, "services": service_ms, "api": api_ms,
-                    "http_integration": http_ms, "qemu_integration": qemu_ms, "platform": platform_ms})
+                    "api_integration": integration_ms, "qemu_integration": qemu_ms, "platform": platform_ms})
     report["failures"] = failure_details(report)
     report["summary"] = summarize(report)
     report["ok"] = bool(report["summary"]["ok"])
@@ -630,7 +651,7 @@ def cluster_nodes() -> list[str]:
 
 def remote_doctor(node: str) -> dict[str, Any]:
     """Call the node-proxied doctor endpoint and preserve errors per node."""
-    path = f"/nodes/{node}/scan/pve-toolkit-doctor"
+    path = f"/nodes/{node}/toolkit/doctor"
     rc, stdout, stderr = pvesh_get(path, 20, 3)
     if rc != 0:
         return {

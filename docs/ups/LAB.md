@@ -137,3 +137,25 @@ Exit 0 and PASS indicate both samples and the restrictions were observed.
 Exit 1 indicates failure. Inspect the private guest console for details.
 This test does not exercise network filtering, real NUT or a running PVE
 node. The separate virtual serial lab exercises NUT.
+
+## Native PVE 9.3 checks without a running node
+
+Use an ordinary account and trusted Debian packages. Extract pve-manager,
+libpve-common-perl, libpve-access-control and their Perl dependencies into
+one temporary directory. Keep the original usr/share layout. The tests
+load executable Perl code from this directory. Run from the repository
+root in the Python development environment.
+
+```sh
+export PVE_UPS_TEST_PERL=/path/to/extracted/usr/share/perl5
+test -r "$PVE_UPS_TEST_PERL/PVE/API2/Nodes.pm" &&
+test -r "$PVE_UPS_TEST_PERL/../pve-manager/index.html.tpl" &&
+python3 -B -m unittest -v tests.test_ups_integration tests.test_ups_api
+```
+
+Check that both test_native and test_native_acl report OK. Without the
+environment variable they are skipped. The first test patches disposable
+copies of Nodes.pm and the template, then runs tests/ups_registration.pl
+in a temporary package tree with and without UPS. The second runs
+tests/ups_acl.pl with synthetic users and tokens. These tests do not
+exercise a real login, package upgrade or physical UPS.

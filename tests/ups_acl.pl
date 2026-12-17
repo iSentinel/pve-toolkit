@@ -29,7 +29,7 @@ BEGIN {
     for my $name (qw(Filesys/Df Crypt/OpenSSL/Random Crypt/OpenSSL/RSA
                      MIME/Base32 AnyEvent PVE/Cluster PVE/INotify PVE/OTP
                      PVE/Ticket PVE/DataCenterConfig PVE/RS/TFA
-                     PVE/API2/Storage/Scan)) {
+                     PVE/API2/PVEToolkit)) {
         $INC{"$name.pm"} = __FILE__;
     }
     for my $realm (qw(AD LDAP PAM OpenId PVE)) {
@@ -42,10 +42,10 @@ BEGIN {
 use PVE::RESTHandler;
 use PVE::RPCEnvironment;
 
-@PVE::API2::Storage::Scan::ISA = ('PVE::RESTHandler');
+@PVE::API2::PVEToolkit::ISA = ('PVE::RESTHandler');
 my $rpc = PVE::RPCEnvironment->init('priv');
 require './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
-my ($class, $route) = PVE::API2::Storage::Scan->find_handler('GET', 'pve-toolkit-ups', {});
+my ($class, $route) = PVE::API2::PVEToolkit->find_handler('GET', 'ups', {});
 ok($route, 'native route loaded');
 
 # Load each request through the PVE regression interface. No real user
@@ -73,10 +73,9 @@ sub expect_access {
     $rpc->set_user($actor);
     my $calls = 0;
     no warnings 'once';
-    local *PVEToolkitUPSHistory::run_command = sub {
-        my ($cmd, %options) = @_;
+    local *PVEToolkitUPSHistory::_capture = sub {
         ++$calls;
-        $options{outfunc}->('{"node":"pve1","schema":"ups-devices-v1","devices":["lab"],"unavailable":0}');
+        return qq({"node":"pve1","schema":"ups-devices-v1","devices":["lab"],"unavailable":0,"states":[{"device":"lab","state":"ok"}]}\n);
     };
     my $declared = eval {
         $rpc->check_api2_permissions($route->{permissions}, $actor, { node => 'pve1' });

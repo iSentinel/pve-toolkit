@@ -73,7 +73,7 @@ function transport({report, digest}) {
         window.requests.push([req.method, req.url, req.params.device || 'list']);
         if (window.denied) {req.failure({status: 403}); return;}
         const data = {schema: 'ups-devices-v1', node, devices: window.names || ['lab-a', 'lab-b'],
-            unavailable: 0};
+            unavailable: window.skipped || 0};
         if (req.params.device) {
             const delta = Date.now() - Date.parse(report.samples.at(-1).time) - 1000;
             const samples = report.samples.map(row => ({...row,
@@ -126,9 +126,10 @@ async function checkAsset(page) {
 }
 
 async function checkOutage(page, panel, output) {
-    await page.evaluate(() => {window.outage = true;});
+    await page.evaluate(() => {window.outage = true; window.skipped = 2;});
     await panel.getByRole('button', {name: 'Refresh'}).click();
     await panel.getByText('UPS driver disconnected', {exact: true}).waitFor();
+    await panel.getByText('Unavailable histories: 2', {exact: true}).waitFor();
     const cards = panel.locator('.pvetk-suite-module-card');
     assert.equal(await cards.count(), 5);
     for (const card of await cards.all()) {
@@ -137,9 +138,10 @@ async function checkOutage(page, panel, output) {
     if (output) {await page.screenshot({path: path.join(output, 'driver-disconnected.png')});}
     await panel.getByRole('tab', {name: 'History'}).click();
     await panel.getByText('driver disconnected', {exact: true}).first().waitFor();
-    await page.evaluate(() => {window.outage = false;});
+    await page.evaluate(() => {window.outage = false; window.skipped = 0;});
     await panel.getByRole('button', {name: 'Refresh'}).click();
     await panel.getByText('Last reading', {exact: true}).waitFor();
+    assert.equal(await panel.getByText('Unavailable histories: 2').count(), 0);
 }
 
 async function checkNode(page, report, output) {
@@ -153,7 +155,7 @@ async function checkNode(page, report, output) {
     await panel.getByText('nut:lab-b', {exact: true}).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'node-preview.png')});}
     await checkOutage(page, panel, output);
-    await page.evaluate(() => {window.names = ['lab-a'];});
+    await page.evaluate(() => {window.names = ['lab-a']; window.skipped = 1;});
     await panel.getByRole('button', {name: 'Refresh'}).click();
     await panel.getByText('Selected UPS unavailable. Select another device.').waitFor();
     assert.equal(await panel.locator('svg').count(), 0);
@@ -161,12 +163,13 @@ async function checkNode(page, report, output) {
     await panel.getByRole('button', {name: 'Refresh'}).click();
     await panel.getByText('UPS inventory unavailable').waitFor();
     assert.equal(await panel.locator('svg').count(), 0);
+    assert.equal(await panel.getByText('Unavailable histories: 1').count(), 0);
     const requests = await page.evaluate(() => window.requests);
     assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'list', 'lab-b',
         'list', 'lab-b', 'list', 'lab-b', 'list', 'list']);
     for (const [method, url] of requests) {
         assert.equal(method, 'GET');
-        assert.equal(url, '/nodes/lab-node/scan/pve-toolkit-ups');
+        assert.equal(url, '/nodes/lab-node/toolkit/ups');
     }
     await page.evaluate(() => window.overview.destroy());
     await panel.waitFor({state: 'detached'});
@@ -193,6 +196,8 @@ async function check(page, options, report) {
         assert.ok(text.includes(['simulator', 'online', 'low battery'][index]));
         if (index === 0) {
             assert.equal(await grid.locator('.pvetk-suite-module-card svg').count(), 5);
+            assert.ok(text.includes('Observed battery time'));
+            assert.ok(text.includes('Minimum charge on battery'));
         }
         if (index === 1) {
             const cell = grid.locator('.x-grid-cell-inner').first();

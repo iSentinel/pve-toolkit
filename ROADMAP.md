@@ -1,7 +1,7 @@
 # PVE Toolkit 0.1.0 — development roadmap
 
 Target: Proxmox VE 9.3, Debian 13. Five standard packages and two optional packages (QA and UPS).
-Private development only. Installation, removal, publication and QA campaign admission are HOLD.
+Private development only. Lab installation and removal of the five standard packages are allowed; publication, the optional QA and UPS packages and QA campaign admission are HOLD.
 
 ## Current source and architecture
 - [x] Product-specific package metadata, version, names, UI and private proxy routes.
@@ -10,6 +10,8 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Current-state documentation and independent QA source scope.
 - [ ] Audit remaining internal generic names and dormant/unreachable lifecycle and QA code; retain explicit refusal until qualified.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution.
+- [x] Install hold lifted for the five standard packages on lab nodes (2026-12-15). Publication, the optional QA package and QA campaign admission stay on hold.
+- [ ] Repeat install, refresh, PVE update and purge on the lab nodes with the committed refresh and installer entry points (offline tests only so far).
 
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
@@ -577,6 +579,29 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Verified six reproducible private builds, 288 files and zero path collisions. No packages installed or retained.
 - [ ] Operational producer, independently retained pins, native qualification, licensing and publication remain open. Do not repeat blocked dispatch.
 
+## Stage 97 — native PVE API integration (P0)
+
+- [x] Toolkit API below `/nodes/{node}/toolkit` as native `PVE::RESTHandler` classes with documented privileges and `proxyto => 'node'`. One `Nodes.pm` registration replaces the `Scan.pm` and `AnyEvent.pm` hooks; old blocks are removed on install.
+- [x] SR-IOV and Time Sync services moved from HTTPS ports 9876/9877 to root-only Unix sockets behind the native API. Own ticket/CSRF checks, peer proxies and their dependencies removed.
+- [x] UI calls go through one helper, `PVEToolkit.toolkitRequest`. Generated bundles are rebuilt by `tools/build_ui_assets.py` with a `--check` test.
+- [x] Kept by decision: `Qemu.pm` pre-start hook and nine operation guards (known upgrade risk).
+- [x] Offline: 1,381 Python tests (37 failures, all from the missing `/proc/self/net/tcp6` in the build container) and 122 JavaScript tests pass. Six private packages rebuild, 286 files, no collisions.
+- [x] PVE update survival: patches are idempotent (repeat install gives identical bytes, removal gives stock bytes), dpkg triggers cover all three patched files and the triggered refresh reloads the PVE API through `pve-api-updates`. Covered by `tests/test_integration_idempotence.py`.
+- [ ] Qualify on a PVE 9.3 lab node: Nodes.pm anchor, pvedaemon reload, socket permissions, cluster forwarding. Installation and publication stay on hold.
+
+## Privacy and release readiness (PRV), 2026-12-15
+
+Based on the external privacy audit of `d746763`. These steps do not touch the VM qualification environment.
+
+- [x] PRV-1: commit metadata rule in ENGINEERING_RULES.md, `CLAUDE.md` pointer, commit-msg hook `tools/git-hooks/commit-msg` and approved identities in `tools/privacy_policy.json`.
+- [x] PRV-2: `tools/privacy_audit.py` with tests (`tests/test_privacy_audit.py`), pinned gitleaks 8.30.1 and `.gitleaks.toml`. Checks commit metadata, all files of HEAD, all file versions in the selected history (including later removed ones and link targets) and pull request text in CI; private file names are reported as neutral ids. Full history of all refs: PASS with gitleaks 0 findings; 59 commits before the baseline `d746763` use legacy identities (warning only; blocked on newer commits). See docs/PRIVACY_AUDIT.md.
+- [x] PRV-3: owner approved removing session links (2026-12-15). They existed only on the PR 1 branch; its commit messages were rewritten (new head `009cd86`, trees unchanged) and the policy exceptions removed. Old commits may stay reachable on GitHub by SHA until GitHub removes them.
+- [ ] PRV-4: deferred until publication (private repository, packages not distributed). Recommended license if all code is project-authored: AGPL-3.0-or-later, matching Proxmox VE; component origin must be confirmed first. The release check keeps failing without package `copyright` files.
+- [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.
+- [ ] PRV-6: package scan works (`scan --build-debs`); all six packages currently FAIL only because `copyright` files are missing (blocked by PRV-4).
+- [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml`. Not yet run on GitHub; a release receipt needs PRV-3, PRV-4 and PRV-6.
+- [ ] Publication remains HOLD.
+
 ## Optional UPS monitoring for PVE 9.3
 
 - [x] Add a private, read-only add-on for an existing local NUT server.
@@ -585,17 +610,23 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Record a bounded history per device, export offline reports and
   distinguish stale data, driver disconnects and communication recovery.
   Exercise the inactive timer templates in an isolated Debian guest.
+- [x] Register UPS at /toolkit/ups through the Core Nodes.pm integration.
 - [x] Read history through a protected, fixed GET route using the selected
   node's Sys.Audit permission. Test synthetic users, restricted tokens,
   optional package absence and native PVE method registration.
 - [x] Use the existing Core integration and dpkg trigger. Test repeated
   application, upstream replacement and byte-exact removal on copies.
 - [x] Check the Ext JS view using a local browser and simulated API calls.
+- [x] Show the count of unavailable UPS histories alongside the working
+  device selector. Clear the count on recovery or access denial.
 - [x] Compare the selected node's UPS script with the file served by the
   web node. Test missing files, different builds with the same version
   and retry after failure in a local browser.
 - [x] Keep history visible after a recent failed poll, clear current values
   and test driver recovery, report expiry and access denial.
+- [x] Summarize observed battery periods, sample count, elapsed intervals
+  and lowest charge in the node window and offline exports. Test isolated
+  samples, calibration, missing polls and the 120-sample API boundary.
 - [ ] Qualify actual PVE login, mixed-node asset delivery, package upgrade
   and purge on an approved lab. Verify physical device ownership and loss
   of communication. Installation and release remain on hold.

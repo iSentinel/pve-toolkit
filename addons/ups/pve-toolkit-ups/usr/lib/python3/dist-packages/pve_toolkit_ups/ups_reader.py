@@ -13,7 +13,6 @@ from pathlib import Path
 from . import ups_history as history
 from . import ups_observation as ups
 
-FLAG = re.compile(r"[A-Z0-9_]{1,32}")
 NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}")
 WINDOW = 120
 MAX_BYTES = 128 * 1024
@@ -36,9 +35,9 @@ def validate_sample(row: dict, device: str) -> None:
     if reason is not None or not isinstance(sample, dict):
         raise ValueError("invalid reading")
     flags = sample["flags"]
-    if not isinstance(flags, list) or not 1 <= len(flags) <= 32:
+    if not isinstance(flags, list) or not 1 <= len(flags) <= ups.MAX_FLAGS:
         raise ValueError("invalid flags")
-    if any(not isinstance(flag, str) or not FLAG.fullmatch(flag)
+    if any(not isinstance(flag, str) or not ups.FLAG.fullmatch(flag)
            for flag in flags):
         raise ValueError("invalid flag")
     expected = ups.snapshot(("ups.status: " + " ".join(flags)).encode())
@@ -90,11 +89,16 @@ def read_window(path: Path, node: str, device: str,
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
         db.execute("BEGIN")
         rows = history.timeline(db, min(limit, WINDOW))
+        owner = history.owner_findings(db)
     if not rows:
         raise ValueError("no UPS history")
+    if "owner_unconfirmed" in owner:
+        # The collector may be in the middle of a normal check.
+        owner[owner.index("owner_unconfirmed")] = history.pending_finding(
+            path, busy)
     for row in rows:
         validate_sample(row, device)
-    result = history.report(rows, datetime.now(timezone.utc))
+    result = history.report(rows, datetime.now(timezone.utc), owner)
     result["node"] = node
     if len(json.dumps(result, allow_nan=False)) > MAX_BYTES:
         raise ValueError("UPS report exceeds response limit")

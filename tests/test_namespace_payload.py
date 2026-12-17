@@ -19,7 +19,9 @@ class NamespacePayloadTests(unittest.TestCase):
                      'usr/share/pve-toolkit/integration.py',
                      'usr/share/pve-manager/js/pve-toolkit.js',
                      'usr/share/pve-manager/css/pve-toolkit.css',
-                     'usr/share/perl5/PVE/API2/Storage/PVEToolkitScan.pm'):
+                     'usr/share/perl5/PVE/API2/PVEToolkit.pm',
+                     'usr/share/perl5/PVE/PVEToolkit/Bridge.pm',
+                     'usr/lib/python3/dist-packages/pve_toolkit_bridge.py'):
             self.assertIn(path, PAYLOAD)
 
     def test_conffile_paths_exist(self):
@@ -38,18 +40,15 @@ class NamespacePayloadTests(unittest.TestCase):
                         continue  # external Linux dependency
                     self.assertIn(command.lstrip('/'), PAYLOAD)
 
-    def test_perl_module_paths_and_intentional_scan_hooks(self):
-        exceptions = {'PVEToolkitScan.pm'}
+    def test_perl_module_paths(self):
+        """Every Perl module file name matches its package name."""
         for package in PACKAGES:
             base = package / 'usr/share/perl5'
             for module in base.rglob('*.pm'):
                 match = re.search(r'^package ([\w:]+);', module.read_text(), re.M)
                 self.assertIsNotNone(match, str(module))
-                if module.name in exceptions:
-                    self.assertEqual(match[1], 'PVE::API2::Storage::Scan')
-                else:
-                    self.assertEqual(match[1].replace('::', '/') + '.pm',
-                                     module.relative_to(base).as_posix())
+                self.assertEqual(match[1].replace('::', '/') + '.pm',
+                                 module.relative_to(base).as_posix())
 
     def test_no_standard_runtime_legacy_platform_literal(self):
         for package in PACKAGES:

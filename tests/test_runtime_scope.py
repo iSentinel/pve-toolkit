@@ -42,4 +42,4 @@ class RuntimeScopeTests(unittest.TestCase):
         result = subprocess.run(['bash', str(path), '--execute', '--yes'],
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 2)
-        self.assertIn('removal is not qualified', result.stderr)
+        self.assertIn('apt-get purge', result.stderr)

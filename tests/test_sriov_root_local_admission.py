@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from test_sriov_retired_diagnostics import jobs
 from pve_toolkit_sriov import backups, cli, ctl, reboot_state, service, workflow
-from pve_toolkit_sriov import writer_lock, runtime, preflight_core
+from pve_toolkit_sriov import writer_lock, runtime, preflight_core, state_init
 
 
 class RootLocalAdmission(unittest.TestCase):
@@ -33,8 +33,12 @@ class RootLocalAdmission(unittest.TestCase):
             (writer_lock, 'PUBLICATION_MARKER', self.manager.marker),
             (reboot_state, 'RECOVERY_MARKER', self.root / 'recovery.json'),
             (backups, 'BACKUP_DIR', self.root / 'backups'),
+            (state_init, 'MARKER', self.root / 'sriov-state.json'),
+            (state_init, 'CONFIG_DIR', self.root / 'etc'),
         ):
             self.stack.enter_context(patch.object(module, name, value))
+        # The test folder plays a node whose state was already set up.
+        state_init.adopt(self.root)
         self.args = ctl.build_parser().parse_args(
             ['apply', '0000:01:00.0', '--vfs', '4'])
 
@@ -173,8 +177,9 @@ class RootLocalAdmission(unittest.TestCase):
     def test_real_process_exit_retains_intent(self):
         code = (
             'import os, sys\nfrom pathlib import Path\n'
-            'from pve_toolkit_sriov import jobs, writer_lock, backups, reboot_state\n'
+            'from pve_toolkit_sriov import jobs, writer_lock, backups, reboot_state, state_init\n'
             'root=Path(sys.argv[1])\n'
+            'state_init.MARKER=root/"sriov-state.json"\n'
             'jobs.JOB_DIR=root/"jobs"\n'
             'backups.BACKUP_DIR=root/"backups"\n'
             'reboot_state.RECOVERY_MARKER=root/"recovery.json"\n'

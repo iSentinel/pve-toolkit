@@ -21,7 +21,7 @@ from loguru import logger
 
 from .audit import write_event
 from .system import atomic_write
-from . import writer_lock
+from . import state_init, writer_lock
 
 JOB_DIR = Path("/var/lib/pve-toolkit-sriov/jobs")
 MAX_JOB_BYTES = 1024 * 1024
@@ -249,9 +249,8 @@ def require_root_local_admission() -> None:
 
     writer_lock.require_default_lock_held()
     writer_lock.require_clear_publication(writer_lock.PUBLICATION_MARKER)
-    with _job_directory(JOB_DIR.parent) as parent:
-        if parent is None:
-            raise JobObservationError("Job parent directory unavailable")
+    # The state folder must match its install marker; see state_init.
+    state_init.require_initialized(JOB_DIR.parent)
     with _job_directory(JOB_DIR) as fd:
         retained = [] if fd is None else _scan_jobs(fd)
     if any(job.state in {"queued", "running", "interrupted"}
@@ -357,6 +356,8 @@ class JobManager:
         job = self._new_job(kind, actor, context)
         with writer_lock.mutation_lock(self.writer_path), self.lock:
             self._require_publication()
+            if self.directory == JOB_DIR:
+                state_init.require_initialized(JOB_DIR.parent)
             if transaction_completion_observation()["state"] != "clear":
                 raise JobObservationError("Restore transaction completion unconfirmed")
             retained = self._disk_jobs()

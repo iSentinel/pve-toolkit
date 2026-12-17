@@ -1,18 +1,13 @@
-/* Same-origin API helper. */
+/* Time Sync calls to the native PVE node API: /nodes/{node}/toolkit/timesync/... */
 (function () {
     'use strict';
     function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
     var P = window.PVEToolkitTimeSync;
-    var BASE = '/pve-toolkit-timesync';
 
-    function csrfToken() {
-        if (window.Proxmox && Proxmox.CSRFPreventionToken) {
-            return Proxmox.CSRFPreventionToken;
-        }
-        if (window.PVE && PVE.CSRFPreventionToken) {
-            return PVE.CSRFPreventionToken;
-        }
-        return window.CSRFPreventionToken || '';
+    // True when the answer means "Time Sync is not installed on that node".
+    function moduleUnavailable(status, code, message) {
+        return code === 'plugin_unavailable' || status === 501 ||
+            (status === 404 && /method.*not implemented|plugin.*not installed|not available on node/i.test(message));
     }
 
     // HTTP success is transport evidence, not confirmation of an API operation.
@@ -30,26 +25,8 @@
         error.code = typeof detail.code === 'string' ? detail.code : (invalid ? 'invalid_response' : 'api_error');
         error.node = typeof detail.node === 'string' && detail.node ? detail.node : node;
         error.body = payload;
-        error.pvetkTimesyncUnavailable = error.code === 'plugin_unavailable' || error.status === 501 ||
-            (error.status === 404 && /method.*not implemented|plugin.*not installed|not available on node/i.test(message));
+        error.pvetkTimesyncUnavailable = moduleUnavailable(error.status, error.code, message);
         return error;
-    }
-
-    function decodeResponse(response, text, node) {
-        var payload;
-        try { payload = JSON.parse(text); }
-        catch (e) { throw apiError(response, {error:{message:pvetkGettext('Invalid server response')}, raw:text}, node, true); }
-        var object = payload && typeof payload === 'object' && !Array.isArray(payload);
-        var own = function (name) { return object && Object.prototype.hasOwnProperty.call(payload, name); };
-        var invalid = !object || !own('data');
-        var failed = own('error') && payload.error !== null;
-        ['success', 'ok'].forEach(function (name) {
-            if (own(name) && payload[name] !== true && payload[name] !== 1) { failed = true; }
-        });
-        if (own('errors') && payload.errors !== null) { failed = true; }
-        if (own('status') && typeof payload.status === 'number' && payload.status >= 400) { failed = true; }
-        if (!response.ok || invalid || failed) { throw apiError(response, payload, node, invalid); }
-        return payload;
     }
 
     function nativeTaskMatches(upid, node, vmid) {
@@ -76,7 +53,7 @@
             }
             return new Promise(function (resolve, reject) {
                 var received = false;
-                suite.api(node, 'pve-toolkit-timesync-task', 'POST', {action:action, vmid:vm ? vm[1] : undefined, payload:JSON.stringify(body || {})},
+                suite.api(node, 'timesync/task', 'POST', {action:action, vmid:vm ? vm[1] : undefined, payload:JSON.stringify(body || {})},
                     function (task) {
                         if (received) { return; }
                         received = true;
@@ -110,20 +87,12 @@
         if (method !== 'GET') {
             return Promise.reject(new Error(pvetkGettext('Native Time Sync task required.')));
         }
-        var headers = { Accept: 'application/json' };
-        var options = { method: method, credentials: 'include', headers: headers };
-        if (method !== 'GET') {
-            headers.CSRFPreventionToken = csrfToken();
+        if (!suite || typeof suite.toolkitRequest !== 'function') {
+            return Promise.reject(new Error(pvetkGettext('PVE Toolkit Core is not loaded.')));
         }
-        if (body !== undefined && body !== null) {
-            headers['Content-Type'] = 'application/json';
-            options.body = JSON.stringify(body);
-        }
-        var url = BASE + '/api/nodes/' + encodeURIComponent(node) + '/v1' + path;
-        return fetch(url, options).then(function (response) {
-            return response.text().then(function (text) {
-                return decodeResponse(response, text, node);
-            });
+        return suite.toolkitRequest(node, 'timesync' + path, 'GET').catch(function (error) {
+            error.pvetkTimesyncUnavailable = moduleUnavailable(error.status, error.code, error.message);
+            throw error;
         });
     }
 

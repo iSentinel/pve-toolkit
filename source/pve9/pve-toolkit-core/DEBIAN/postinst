@@ -1,7 +1,4 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
 set -e
 case "${1:-configure}" in
  configure|triggered) ;;
@@ -48,6 +45,10 @@ else
         echo 'PVE Toolkit triggered refresh failed; hooks may be absent after the PVE package update; check runtime protection before using Virtual NVMe. Run pve-toolkit-pve-refresh after resolving anchor drift.' >&2
         exit 1
     fi
+    # A PVE update may already have restarted pvedaemon and pveproxy with
+    # the stock files. Ask pve-manager, through its own trigger, to reload
+    # them again at the end of this dpkg run so the re-applied patch is live.
+    dpkg-trigger --no-await pve-api-updates
 fi
 /usr/bin/python3 /usr/share/pve-toolkit/module_inventory.py --record >/dev/null
 exit 0

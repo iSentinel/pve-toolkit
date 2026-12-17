@@ -21,8 +21,8 @@ class NativeAcquisitionTests(unittest.TestCase):
     def test_exact_get_routes(self):
         cases = [('/cluster/resources', ['--type', 'node'], b'[]'),
                  ('/cluster/status', None, b'[]'),
-                 ('/nodes/pve/scan/pve-toolkit-qa-status', [], b'{}'),
-                 ('/nodes/pve/scan/pve-toolkit-qa-run-status',
+                 ('/nodes/pve/toolkit/qa-status', [], b'{}'),
+                 ('/nodes/pve/toolkit/qa-run-status',
                   ['--job', JOB], b'{}')]
         for path, params, raw in cases:
             with self.subTest(path=path), patch.object(
@@ -38,12 +38,12 @@ class NativeAcquisitionTests(unittest.TestCase):
         cases = [('/cluster/resources', None),
                  ('/cluster/resources', ['--type', 'vm']),
                  ('/cluster/status', ['--output-format', 'yaml']),
-                 ('/nodes/../scan/pve-toolkit-qa-status', None),
-                 ('/nodes/pve/scan/pve-toolkit-qa-campaign-reset', None),
-                 ('/nodes/pve/scan/pve-toolkit-qa-run-status', ['--job', 'bad']),
-                 ('/nodes/pve/scan/pve-toolkit-qa-run-status',
+                 ('/nodes/../toolkit/qa-status', None),
+                 ('/nodes/pve/toolkit/qa-campaign-reset', None),
+                 ('/nodes/pve/toolkit/qa-run-status', ['--job', 'bad']),
+                 ('/nodes/pve/toolkit/qa-run-status',
                   ['--job', JOB, '--automation-summary', '1']),
-                 ('/nodes/pve/scan/pve-toolkit-qa-status', ('--job', JOB)),
+                 ('/nodes/pve/toolkit/qa-status', ('--job', JOB)),
                  ('/cluster/status\n', None)]
         with patch.object(readiness, '_capture_probe') as capture:
             for path, params in cases:
@@ -77,14 +77,14 @@ class NativeAcquisitionTests(unittest.TestCase):
 
     def test_node_api_rejects_locator_and_failed_response(self):
         with patch.object(support, 'pvesh_json') as get:
-            for node, endpoint in (('a/b', 'pve-toolkit-qa-status'),
-                                   ('pve', 'other'), (None, 'pve-toolkit-qa-status')):
+            for node, endpoint in (('a/b', 'qa-status'),
+                                   ('pve', 'other'), (None, 'qa-status')):
                 with self.subTest(node=node, endpoint=endpoint), self.assertRaises(ValueError):
                     support.node_api(node, endpoint)
             get.assert_not_called()
         with patch.object(support, 'pvesh_json', return_value={'ok': False, 'error': 'secret'}):
             with self.assertRaisesRegex(RuntimeError, '^QA native observation unavailable or invalid$'):
-                support.node_api('pve', 'pve-toolkit-qa-status')
+                support.node_api('pve', 'qa-status')
 
     def test_cluster_census_strict(self):
         rows = [{'node': 'b', 'status': 'offline'},
@@ -123,9 +123,9 @@ class NativeAcquisitionTests(unittest.TestCase):
     def test_admission_shared_budget(self):
         q = Mock()
         with self.assertRaises(RuntimeError):
-            admission.api(q, 'a', 'pve-toolkit-qa-status', time.monotonic() - 1)
+            admission.api(q, 'a', 'qa-status', time.monotonic() - 1)
         q.node_api.assert_not_called()
-        admission.api(q, 'a', 'pve-toolkit-qa-status', time.monotonic() + 2)
+        admission.api(q, 'a', 'qa-status', time.monotonic() + 2)
         self.assertLessEqual(q.node_api.call_args.kwargs['timeout'], 2)
 
     def test_unbound_runner_does_not_read_or_wait(self):

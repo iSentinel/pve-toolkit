@@ -742,12 +742,12 @@ def _native_route(path: str, params: list[str] | None) -> type:
     if path == "/cluster/status" and not args:
         return list
     match = re.fullmatch(
-        r"/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/scan/"
-        r"(pve-toolkit-qa-status|pve-toolkit-qa-run-status)", path)
+        r"/nodes/[A-Za-z0-9][A-Za-z0-9-]{0,62}/toolkit/"
+        r"(qa-status|qa-run-status)", path)
     if match:
-        if match[1] == "pve-toolkit-qa-status" and not args:
+        if match[1] == "qa-status" and not args:
             return dict
-        if (match[1] == "pve-toolkit-qa-run-status" and len(args) == 2
+        if (match[1] == "qa-run-status" and len(args) == 2
                 and args[0] == "--job" and JOB_RE.fullmatch(args[1])):
             return dict
     raise ValueError("QA native observation route refused")
@@ -825,10 +825,10 @@ def node_api(node: str, endpoint: str, params: list[str] | None = None,
     """Read one exact QA endpoint, rejecting malformed locators before I/O."""
     if (type(node) is not str or not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", node)
-            or endpoint not in ("pve-toolkit-qa-status",
-                                "pve-toolkit-qa-run-status")):
+            or endpoint not in ("qa-status",
+                                "qa-run-status")):
         raise ValueError("QA native observation route refused")
-    data = pvesh_json(f"/nodes/{node}/scan/{endpoint}", params,
+    data = pvesh_json(f"/nodes/{node}/toolkit/{endpoint}", params,
                       timeout=timeout)
     if type(data) is not dict or data.get("ok") is False:
         raise RuntimeError("QA native observation unavailable or invalid")
@@ -869,8 +869,8 @@ def requested_jobs(members: object, online: list[str]) -> dict[str, str]:
 
 def canonical_member(node: str, job: str, reference: dict) -> dict:
     """Fetch and validate terminal evidence directly from one PVE node."""
-    state = node_api(node, "pve-toolkit-qa-run-status", ["--job", job])
-    current = node_api(node, "pve-toolkit-qa-status").get("compatibility") or {}
+    state = node_api(node, "qa-run-status", ["--job", job])
+    current = node_api(node, "qa-status").get("compatibility") or {}
     captured = state.get("compatibility") or {}
     validate_provenance(reference, current, node)
     validate_provenance(reference, captured, node)

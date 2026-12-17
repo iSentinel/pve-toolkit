@@ -1,1 +1,1 @@
-Private refactoring checkpoint. Never publish, install, or execute maintainer scripts. Runtime qualification, legal provenance and artifact audit remain incomplete.
+Private development checkpoint. Never publish: the license, copyright and artifact audits are not done. Installing the five standard packages on lab nodes is allowed; the optional QA package stays on hold.

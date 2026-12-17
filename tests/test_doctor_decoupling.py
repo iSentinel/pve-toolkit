@@ -24,6 +24,27 @@ class DoctorDecouplingTests(unittest.TestCase):
             'core', 'initiator', 'sriov', 'timesync', 'virtual-nvme'})
         self.assertEqual(len(states.call_args.args[0]), 5)
 
+    @patch.object(DOCTOR, '_run_diagnostic_tasks', return_value=({}, {}))
+    @patch.object(DOCTOR, 'validate_build_host', return_value=[])
+    @patch.object(DOCTOR, 'host_report', return_value={})
+    @patch.object(DOCTOR, 'qemu_integration_report', return_value={'ok': True})
+    @patch.object(DOCTOR, 'api_integration_report',
+                  return_value={'ok': True, 'marker_count': 1, 'error': ''})
+    @patch.object(DOCTOR, 'pve_api_report',
+                  return_value={'available': True, 'version': '9.3.1',
+                                'probe': 'pvesh', 'error': ''})
+    @patch.object(DOCTOR, 'service_report', return_value=[])
+    @patch.object(DOCTOR, 'package_report', return_value=[])
+    def test_local_report_keeps_api_and_integration_apart(self, *_mocks):
+        """A working pvesh probe must not be replaced by the Nodes.pm check."""
+        report = DOCTOR.local_report()
+        self.assertTrue(report['api']['available'])
+        self.assertEqual(report['api']['version'], '9.3.1')
+        self.assertEqual(report['api_integration']['marker_count'], 1)
+        ids = {row['id'] for row in report['failures']}
+        self.assertNotIn('pve-api', ids)
+        self.assertNotIn('pve-api-integration', ids)
+
     def test_no_optional_vendor_probe(self):
         tasks = DOCTOR._diagnostic_tasks([], {'initiator'}, 'pve')
         self.assertEqual(set(tasks), {'qa_support', 'storage_provisioning'})

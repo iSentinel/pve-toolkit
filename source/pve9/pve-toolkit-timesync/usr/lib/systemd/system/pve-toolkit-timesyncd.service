@@ -1,12 +1,15 @@
 [Unit]
-Description=Proxmox KVM PTP management API
+Description=PVE Toolkit Time Sync service for the native PVE API
 After=network.target pve-cluster.service
 Wants=pve-cluster.service
 
 [Service]
 Type=simple
 EnvironmentFile=-/etc/default/pve-toolkit-timesync
-ExecStart=/usr/bin/pve-toolkit-timesyncd --host 127.0.0.1 --port ${PVETK_TIMESYNC_PORT}
+# Root-only Unix socket used by the native PVE API (pvedaemon).
+RuntimeDirectory=pve-toolkit-timesyncd
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/pve-toolkit-timesyncd --socket /run/pve-toolkit-timesyncd/api.sock
 Restart=on-failure
 RestartSec=2
 SyslogIdentifier=pve-toolkit-timesyncd

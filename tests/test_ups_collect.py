@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import closing, redirect_stdout
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,11 +29,16 @@ class CollectTests(unittest.TestCase):
             ups, "query", return_value=ups.simulate("battery"),
         ))
 
-    def seed(self, name: str = "lab", source: str = "nut:lab") -> None:
-        """Create the first row normally supplied by explicit registration."""
+    def seed(self, name: str = "lab") -> None:
+        """Enroll a history the way the enroll command does.
+
+        Simulated readings report no maker, model or serial number, so
+        the owner is "unverified:none".
+        """
         with closing(history.connect(self.folder / f"{name}.db", True)) as db:
-            history.append(db, source, datetime.now(timezone.utc),
-                           ups.snapshot(ups.simulate("online")))
+            history.enroll(db, name, "unverified:none",
+                           datetime.now(timezone.utc),
+                           ups.snapshot(ups.simulate("online")), None)
 
     def invoke(self, *args: str) -> tuple[int, dict]:
         """Read the journal summary independently of any diagnostic logs."""
@@ -103,7 +108,7 @@ class CollectTests(unittest.TestCase):
     def test_contention(self) -> None:
         """A busy UPS cannot block collection from a different device."""
         self.seed()
-        self.seed("other", "nut:other")
+        self.seed("other")
         with self.path.open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             with self.assertRaises(BlockingIOError):
@@ -126,6 +131,29 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(last["events"], ["driver_disconnected"])
         self.assertIn("driver_disconnected", report["diagnostics"]["findings"])
         self.assertFalse(report["recent_sample"])
+
+    def test_clock_behind(self) -> None:
+        """A clock set back saves nothing and keeps the history."""
+        self.seed()
+        future = datetime.now(timezone.utc) + timedelta(hours=1)
+        with closing(history.connect(self.path, True)) as db:
+            history.append(db, "nut:lab", future, None)
+        self.assertEqual(self.invoke(), (1, {"result": "CLOCK_BEHIND",
+                                             "clock": "unknown",
+                                             "recorded": False}))
+        with closing(history.connect(self.path, False)) as db:
+            self.assertEqual(len(history.timeline(db)), 2)
+
+    def test_too_many_flags(self) -> None:
+        """A reading the reader would refuse is saved as unavailable."""
+        self.seed()
+        flags = " ".join(f"X{index}" for index in range(ups.MAX_FLAGS + 1))
+        self.query.return_value = f"ups.status: OL {flags}\n".encode()
+        self.assertEqual(self.invoke(), (1, {"result": "UNAVAILABLE",
+                                             "recorded": True}))
+        with patch.object(ups_api.socket, "gethostname", return_value="pve1"):
+            rows = ups_api.response("pve1", "lab")["samples"]
+        self.assertIsNone(rows[-1]["snapshot"])
 
     def test_recovery(self) -> None:
         """A failed query records a gap. GET must show the recovery."""

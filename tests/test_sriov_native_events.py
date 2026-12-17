@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from test_module_http_auth import ROOT
+from test_module_socket_bridge import ROOT
 
 AUDIT = importlib.import_module('pve_toolkit_sriov.audit')
 PACKAGE = ROOT / 'source/pve9/pve-toolkit-sriov'
@@ -49,6 +49,5 @@ class SriovNativeEventTests(unittest.TestCase):
                 self.assertNotIn(retired, content)
         postrm = (PACKAGE / 'DEBIAN/postrm').read_text()
         self.assertNotIn('rm -', postrm)
-        self.assertIn('exit 2', postrm)
         for name in ('recent_records', 'log_path', '_ensure_log_file'):
             self.assertFalse(hasattr(AUDIT, name))

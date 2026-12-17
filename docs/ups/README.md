@@ -18,6 +18,29 @@ and the selected node have identical UPS browser files. Reload the page
 after the files match. A missing permission or an expired poll clears the
 display. No history is fetched from a different node as a fallback.
 
+## Battery operation
+
+The node overview uses the last 120 polls. Offline JSON and HTML exports
+use up to 1,440 retained polls. The summary covers only the displayed
+window. A response to a single write covers just that one observation.
+
+The JSON field `battery_summary` includes the number of observed periods
+(`periods`), battery readings (`samples`), elapsed seconds between
+consecutive battery readings (`observed_seconds`) and the lowest recorded
+charge during those readings (`minimum_charge_percent`).
+`observed_time_basis` says which clock measured that time:
+`steady_clock` (not changed by wall clock corrections) or
+`wall_clock_estimate` (older histories without boot data). Zero charge
+is a measurement. An unknown charge or duration appears as null in JSON and a
+dash in the interface.
+
+A missing reading, a gap longer than 180 seconds, a different mode or
+calibration ends a period. For example, readings on battery at 12:01 and
+12:02 followed by an online reading at 12:03 contribute 60 seconds. A
+single battery reading counts as a period with unknown duration. No time
+is added before the first or after the last battery reading. These numbers
+cannot establish how long mains power was absent or predict runtime.
+
 ## Single observations
 
 This development tool takes one UPS snapshot. It requires Python 3.13
@@ -132,9 +155,10 @@ for the registration requirements and exit codes. Inspect a plan from the
 repository without reading a database or contacting NUT.
 
 ```sh
+python3 -B -m tools.ups_runtime.ups_enroll --help
 python3 -B -m tools.ups_runtime.ups_collect --help
 python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
-python3 -B -m unittest tests.test_ups_collect
+python3 -B -m unittest tests.test_ups_collect tests.test_ups_enroll
 ```
 
 The template polls one registered local device at a time. No timer is
@@ -146,9 +170,13 @@ If the collector stops in the middle of a write, the web view reports the
 history as unavailable. The next collection repairs the file and restores
 the previous samples. The device list leaves out a device whose history
 window cannot be read, is busy, or was not checked within 3 seconds, and
-still shows the others. The list reports only how many devices were left
+still shows the others. The list also counts the devices that were left
 out, so the view can say "UPS history is unavailable" instead of "No
-recorded UPS devices". The helper log names the skipped device.
+recorded UPS devices". When histories are unavailable, the toolbar names
+each one and why, for example "Unavailable histories: old (unreadable),
+slow (busy)". A node with an older package reports only the count. The
+remaining devices stay selectable. Refresh clears the notice when all
+histories recover or access is denied.
 
 A missing NUT driver connection appears as
 driver_disconnected. A stale reading appears as driver_stale. Both leave
@@ -229,3 +257,9 @@ still hold a port. Direct USB selection, network devices and automatic
 port selection cannot be verified this way. No result enables maintenance.
 The [NUT lab](LAB.md) verifies that a simulated driver requires review.
 See [browser checks](BROWSER.md) for the ExtJS preview.
+
+## Migration notes
+
+The node view now uses GET /nodes/{node}/toolkit/ups. Core registers the
+route through Nodes.pm. Blank lines left after `1;` in Storage/Scan.pm
+by earlier Core builds remain until libpve-storage-perl replaces the file.

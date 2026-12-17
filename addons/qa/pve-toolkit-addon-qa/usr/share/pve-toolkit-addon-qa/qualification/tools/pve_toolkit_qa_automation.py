@@ -9,7 +9,7 @@ from qa_automation_contract import SCHEMA, read_policy
 STATE_ROOT=Path("/var/lib/pve-toolkit-qa-automation")  # Outside removable Suite/QA payloads.
 ACTIVE={"queued","running","starting"}
 TERMINAL={"done","error","cancelled","deferred"}
-ENDPOINTS={"status":"pve-toolkit-qa-automation-capabilities","prerequisites":"pve-toolkit-qa-prerequisites","job":"pve-toolkit-qa-run-status","start":"pve-toolkit-qa-run-start","cancel":"pve-toolkit-qa-run-cancel","archive":"pve-toolkit-qa-cluster-archive","archive-request":"pve-toolkit-qa-archive-request-status"}
+ENDPOINTS={"status":"qa-automation-capabilities","prerequisites":"qa-prerequisites","job":"qa-run-status","start":"qa-run-start","cancel":"qa-run-cancel","archive":"qa-cluster-archive","archive-request":"qa-archive-request-status"}
 
 
 def private_directory(path,create=False):

@@ -56,7 +56,7 @@ CONFIGS = [
     Path("/etc/pve/storage.cfg"),
 ]
 COMMANDS = {
-    "suite-modules-api.json.txt": ["pvesh", "get", "/nodes/localhost/scan/pve-toolkit-modules", "--output-format", "json"],
+    "suite-modules-api.json.txt": ["pvesh", "get", "/nodes/localhost/toolkit/modules", "--output-format", "json"],
     "pve-management-journal.txt": ["journalctl", "-u", "pvedaemon.service", "-u", "pveproxy.service", "-n", "500", "--no-pager", "-o", "short-iso"],
     "pveversion.txt": ["pveversion", "-v"],
     "uname.txt": ["uname", "-a"],
@@ -70,20 +70,20 @@ COMMANDS = {
     "iscsi-detail.txt": ["iscsiadm", "-m", "session", "-P", "1"],
     "pve-api-integration.txt": [
         "grep", "-nE",
-        "PVE-TOOLKIT|PVEToolkitScan",
-        "/usr/share/perl5/PVE/API2/Storage/Scan.pm",
+        "PVE-TOOLKIT node API|PVE::API2::PVEToolkit",
+        "/usr/share/perl5/PVE/API2/Nodes.pm",
     ],
     "pve-ui-integration.txt": [
         "grep", "-nE", "PVE-TOOLKIT|pve-toolkit.js",
         "/usr/share/pve-manager/index.html.tpl",
     ],
-    "pve-http-integration.txt": [
-        "grep", "-nE", "PVE-TOOLKIT request dispatcher",
-        "/usr/share/perl5/PVE/APIServer/AnyEvent.pm",
-    ],
     "pve-qemu-integration.txt": [
         "grep", "-nE", "PVE-TOOLKIT VM pre-start hook|PVE-TOOLKIT native guard",
         "/usr/share/perl5/PVE/API2/Qemu.pm",
+    ],
+    "pve-backup-integration.txt": [
+        "grep", "-nE", "PVE-TOOLKIT backup guard",
+        "/usr/share/perl5/PVE/VZDump/QemuServer.pm",
     ],
     "lsblk.json.txt": ["lsblk", "-J", "-b", "-o", "NAME,KNAME,PATH,TYPE,SIZE,WWN,SERIAL,VENDOR,MODEL,FSTYPE,PKNAME,MOUNTPOINTS"],
     "pvs.json.txt": ["pvs", "--reportformat", "json", "-o", "pv_name,pv_uuid,vg_name,vg_uuid,pv_size,pv_free"],
@@ -104,11 +104,11 @@ COMMANDS = {
     "vms.txt": ["qm", "list"],
     "timesync-runtime.txt": ["pve-toolkit-timesyncd", "--version"],
     "virtual-nvme-route.txt": [
-        "pvesh", "get", "/nodes/localhost/scan/virtual-nvme",
+        "pvesh", "get", "/nodes/localhost/toolkit/virtual-nvme",
         "--output-format", "json",
     ],
     "qa-api-status.json.txt": [
-        "pvesh", "get", "/nodes/localhost/scan/pve-toolkit-qa-status",
+        "pvesh", "get", "/nodes/localhost/toolkit/qa-status",
         "--output-format", "json",
     ],
 }

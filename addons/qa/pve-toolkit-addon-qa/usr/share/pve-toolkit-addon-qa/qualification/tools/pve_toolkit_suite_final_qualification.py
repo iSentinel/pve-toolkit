@@ -120,7 +120,7 @@ def sriov_probe_from_status(status: dict[str, Any], platform: str) -> dict[str, 
 def peer_sriov_probe(node: str, platform: str) -> dict[str, Any]:
     """Read local SR-IOV through native node proxy, avoiding raw-hostname DNS SSH."""
     try:
-        result = subprocess.run(["pvesh", "get", f"/nodes/{node}/scan/pve-toolkit-qa-prerequisites", "--output-format", "json"],
+        result = subprocess.run(["pvesh", "get", f"/nodes/{node}/toolkit/qa-prerequisites", "--output-format", "json"],
                                 text=True, capture_output=True, check=False, timeout=60)
         if result.returncode:
             raise RuntimeError((result.stderr or result.stdout).strip()[:600] or f"exit {result.returncode}")

@@ -12,6 +12,7 @@ from .models import AdapterRequest, ApplyResult
 from .planner import build_plan
 from .preflight_core import inspect_preflight
 from .runtime import restore_all
+from . import state_init
 from .jobs import execute_root_local_intent, require_root_local_admission
 from .writer_lock import mutation_lock
 
@@ -23,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Show host and adapter status as JSON")
     sub.add_parser("preflight", help="Inspect host readiness without changes")
     sub.add_parser("restore", help="Apply all persisted adapter configurations")
+    _add_state_parser(sub)
     show = sub.add_parser("show", help="Show one PCI adapter")
     show.add_argument("pci")
     plan = sub.add_parser("plan", help="Plan an adapter change")
@@ -30,6 +32,22 @@ def build_parser() -> argparse.ArgumentParser:
     apply = sub.add_parser("apply", help="Apply an adapter change without prompts")
     _add_request_args(apply)
     return parser
+
+
+def _add_state_parser(sub) -> None:
+    """Add the 'state' command that reports or records the state folder."""
+    state = sub.add_parser(
+        "state", help="Check whether the SR-IOV state folder is trusted")
+    action = state.add_mutually_exclusive_group()
+    action.add_argument(
+        "--initialize", action="store_true",
+        help="Set up the folder on a clean first install (package use)")
+    action.add_argument(
+        "--adopt", action="store_true",
+        help="Trust the current state after a read-only review (root)")
+    state.add_argument(
+        "--confirm", action="store_true",
+        help="Required with --adopt to show the review was done")
 
 
 def _add_request_args(parser: argparse.ArgumentParser) -> None:
@@ -43,7 +61,7 @@ def _add_request_args(parser: argparse.ArgumentParser) -> None:
 def main() -> None:
     """Run requested headless administration command."""
     args = build_parser().parse_args()
-    if args.command in {"restore", "apply"} and os.geteuid() != 0:
+    if _needs_root(args) and os.geteuid() != 0:
         raise SystemExit("This command must run as root.")
     try:
         output = _dispatch(args)
@@ -63,6 +81,8 @@ def _dispatch(args: argparse.Namespace):
         return inspect_preflight().to_dict()
     if args.command == "restore":
         return _restore_cli()
+    if args.command == "state":
+        return _state_cli(args)
     if args.command == "show":
         return adapter_to_dict(args.pci)
     request = AdapterRequest(
@@ -74,6 +94,25 @@ def _dispatch(args: argparse.Namespace):
     if args.command == "apply":
         return _apply_cli(request)
     return build_plan(request).to_dict()
+
+
+def _needs_root(args: argparse.Namespace) -> bool:
+    """Return True for commands that change the node."""
+    if args.command == "state":
+        return args.initialize or args.adopt
+    return args.command in {"restore", "apply"}
+
+
+def _state_cli(args: argparse.Namespace) -> dict:
+    """Report the state folder, or set it up / adopt it under the lock."""
+    if args.adopt and not args.confirm:
+        raise ValueError("--adopt needs --confirm after a read-only review")
+    if not (args.initialize or args.adopt):
+        return state_init.observe()
+    with mutation_lock():
+        if args.adopt:
+            return state_init.adopt()
+        return state_init.initialize()
 
 
 def _restore_cli() -> dict:

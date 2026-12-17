@@ -10,13 +10,22 @@ the Debian package conflicts with apcupsd.
 ## Native GET
 
 Core loads the package-owned optional-api/UPSHistory.pm when present.
-The handler registers GET /nodes/{node}/scan/pve-toolkit-ups in the
-existing PVE storage scan namespace. No private HTTP proxy is added.
+The handler registers GET /nodes/{node}/toolkit/ups in the
+shared Toolkit namespace. No private HTTP proxy is added.
 
 | Parameter | Response |
 | --- | --- |
 | Explicit node, no device | ups-devices-v1 with local names and node |
 | Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
+
+The device list has three parts. `devices` holds the readable names.
+`unavailable` counts the other histories. `states` names every history
+once with `ok`, `busy` (another program is writing it), `unreadable`
+(damaged, wrong format or not enrolled correctly) or `not_checked` (the
+3 second listing time ran out first). No paths or error texts are sent.
+The PVE route refuses a list whose states do not match the names and the
+count. The browser view also accepts a list without `states` from a node
+with an older package, and then shows only the count.
 
 The native RPC context supplies the caller, including any token suffix.
 The declared privilege is Sys.Audit on /nodes/{node}. The protected
@@ -50,12 +59,36 @@ The sandbox isolates devices, permits loopback IP traffic and makes the
 system tree read-only except for private history and temporary storage.
 No package script creates or changes the owner of the history directory.
 
-Registration is separate. A trusted operator must have populated NAME.db
-using the history command for that local NUT name. The collector locks
-that file without waiting, checks every source and refuses to initialize
-a file. Other devices can be polled independently. The lock coordinates
+Registration is separate. A trusted operator must have created NAME.db
+with `pve-toolkit-ups enroll --ups NAME`. The collector locks that file
+without waiting, checks every source and refuses to initialize a file.
+Other devices can be polled independently. The lock coordinates
 collectors. Do not schedule separate manual history writers in parallel.
 The GET route remains read-only and does not require an active timer.
+
+### One collector per UPS
+
+Each UPS has exactly one collector and one history owner: the
+pve-toolkit-ups-collect@NAME instance that writes NAME.db. Do not enable
+a second collector for the same device, from this package or any other
+tool, on this node or another one. The native PVE route and the node
+window are a read-only adapter: they read the history and never ask NUT
+or write. A future UPS Manager may replace the collector only by taking
+over this role, not by running beside it, and must read and write the
+same versioned report (`ups-history-v1`). Changing that report needs a
+new schema name and checks for both versions in mixed clusters.
+
+The PVE side is a read-only projection of that report. It never opens
+another collector's database or depends on its SQLite layout; a future
+UPS Manager provides an adapter that produces the same versioned report.
+Three things stay separate and are checked on their own:
+
+- the contract version (`schema`), which only says how to read the
+  report;
+- the physical UPS identity (`owner_state`, `owner_ready`), which says
+  whether the readings come from the enrolled UPS;
+- control admission (`maintenance_allowed`, `shutdown_allowed`), which
+  stays false in this module whatever the other two say.
 
 ## Node overview
 
@@ -77,8 +110,19 @@ The device picker refreshes inventory before requesting history. It clears
 old content on refresh and rejects late responses. When a selected device
 disappears, the user must select another device. A recent poll with no
 data shows the driver condition, blank current values and historical
-charts. Both normal and unavailable reports expire 180 seconds after
-the last poll. The poll time cannot establish driver freshness.
+charts. 180 seconds after the last poll, or when the node no longer
+calls the reading recent, the window switches to history only: charts
+and tables of the same node and device stay, every current value is
+blank and the status says "History only". A report for another node or
+device, or with a newest sample in the future, clears the window. The
+poll time cannot establish driver freshness.
+
+A newer node sends `owner_state`, `owner_ready` and
+`current_reading_withheld` together, and the window accepts them only
+as one coherent set: `owner_ready` exactly for `confirmed`, withheld
+exactly for `changed`, `unconfirmed` and `check_running`, and a withheld
+reading never marked recent. A report from an older node sends none of
+them. Any other mix is refused and nothing is shown.
 Closing the window or refreshing the parent clears the displayed data.
 
 ## Offline checks
@@ -88,6 +132,19 @@ From the checkout root use the Python development environment.
 ```sh
 python3 -B -m unittest tests.test_ups_api tests.test_ups_reader
 perl -T tests/ups_route.pl
+```
+
+The contract check feeds hand-written `ups-history-v1` reports, as an
+independent collector would send them, through the browser adapter and
+the static report. The cases in tests/fixtures/ups_contract_v1.json
+cover unknown and unverified owners, a changed UPS, stale data, a driver
+that stopped answering, a clock gap, an incompatible report version and
+a node with no or unreadable histories. The Python part also checks
+that this module sends exactly the fields the fixture uses.
+
+```sh
+node --test tests/ups_contract_ui_test.js
+python3 -B -m unittest tests.test_ups_contract
 ```
 
 The default Perl check uses test doubles. For the native registration
@@ -131,34 +188,26 @@ Physical UPS ownership and USB disconnect testing remain open.
 
 UPS owns its Perl module and browser asset. It never patches a PVE file.
 Its dpkg declaration requests the existing pve-toolkit-pve-refresh trigger.
-Core also watches index.html.tpl and Storage/Scan.pm for replacement by PVE.
+Core also watches index.html.tpl and Nodes.pm for replacement by PVE.
 The Core loader checks the optional module at runtime. Removing UPS leaves
 the shared Core integration in place for the other modules. Removing Core
 must remove its own markers from the current upstream files.
 
-The scan loader is inserted before the final Perl success statement.
-Every inserted line belongs to the marked block. Repeated refreshes no
-longer add a blank line per pass. The UI adapter requires a single complete
-bootstrap line. Unexpected layouts stop the update. Lifecycle scripts and
-host refresh entry points retain the private checkpoint refusal.
-Blank lines that the old version already added after `1;` stay in place.
-They are harmless and disappear at the next libpve-storage-perl update,
-which replaces the file.
+Core registers the Toolkit path in the Nodeinfo package of Nodes.pm.
+The UI adapter requires one complete bootstrap line. Unknown layouts
+stop the update. Host installation remains disabled.
 
 For an offline check, provide trusted extracted package trees. Set
 PVE_UPS_TEST_PERL to the shared usr/share/perl5 directory containing
 libpve-common-perl, libpve-access-control and the Perl dependencies.
-Extract pve-manager into the same tree for the UI template. Set
-PVE_UPS_TEST_STORAGE to the extraction root of libpve-storage-perl.
+Extract pve-manager into the same tree for the UI template.
 
 ```sh
 python3 -B -m unittest tests.test_ups_integration tests.test_ups_api
 ```
 
-The test modifies disposable copies of the template and Scan.pm. It
+The test modifies disposable copies of the template and Nodes.pm. It
 repeats the update, simulates an upstream replacement and checks removal
-twice. With pve-manager 9.3.1 and libpve-storage-perl 9.0.10 the native
-REST handler registered the standard scan methods and Core with the add-on
-absent and present. Storage services and external commands are substituted.
-The device is a query parameter. There is no variable segment beside the
-fixed scan paths. These checks do not run dpkg transactions.
+twice. The tests load Toolkit with the native REST handler, with and
+without UPS. The device is a query parameter on a fixed path. External
+commands are stubbed. These checks do not run dpkg transactions.

@@ -13,6 +13,10 @@ approved mutation allowlist. Do not use the hashes to authorize patching.
 | `/usr/share/perl5/PVE/APIServer/AnyEvent.pm` | libpve-http-server-perl 6.0.7 | `acf8024ffdfb0000b76897c55a5f0519769b4a6669563ad255671049b1004fd8` |
 | `/usr/share/perl5/PVE/API2/Qemu.pm` | qemu-server 9.2.24 | `6ad2514734cdc27ca1b88f4129c4ab430c3da165381b388b634f99fd3e1333d7` |
 
+Since Stage 97, `Scan.pm` and `AnyEvent.pm` are no longer patched; they are
+only cleaned of old blocks. `/usr/share/perl5/PVE/API2/Nodes.pm` (pve-manager)
+is a new anchor with no observed hash yet. See `docs/NATIVE_API_INTEGRATION.md`.
+
 ## Admission and next design
 
 The private Core refresh wrapper, integration CLI and both deferred-refresh

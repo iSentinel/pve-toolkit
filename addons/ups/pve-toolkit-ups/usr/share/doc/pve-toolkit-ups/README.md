@@ -14,6 +14,7 @@ with Python 3.11 or later and Loguru.
 usr/bin/pve-toolkit-ups --help
 usr/bin/pve-toolkit-ups observe --simulate low
 usr/bin/pve-toolkit-ups inventory --dry-run
+usr/bin/pve-toolkit-ups enroll --ups lab --dry-run
 usr/bin/pve-toolkit-ups collect --ups lab --dry-run
 usr/bin/pve-toolkit-ups history demo.db --simulate online
 usr/bin/pve-toolkit-ups history demo.db --show
@@ -26,20 +27,176 @@ Do not start multiple drivers for the same device. Use a private directory
 and one history file per device. PASS describes the observation only.
 A recent poll does not prove a fresh reading from the physical UPS.
 
+## Battery history
+
+Use `history demo.db --show` or `history demo.db --html` to review
+battery periods and minimum charge. Only time between consecutive battery
+readings counts. Calibration, missing polls and gaps over 180 seconds
+interrupt a period. An isolated reading has unknown duration. This summary
+does not establish mains outage duration.
+
+## History file limits
+
+Every history file is checked before use, both when it is read and when
+a sample is added:
+
+- The history file and its `-journal` file may each be at most 8 MiB.
+  A full history needs well under 2 MiB. Writes that would grow the file
+  past 8 MiB fail instead.
+- The file may contain only the `samples` table and the optional
+  `driver_errors` table, with their exact definitions. Any other table,
+  index, view or trigger, a changed column list or a newer format number
+  makes the file unreadable for the toolkit.
+- The file must use the classic rollback journal. A history switched to
+  WAL mode, or with `-wal` or `-shm` files next to it, is refused before
+  SQLite opens it, so nothing is replayed or changed. The `-journal` file
+  must be a plain file, not a link or folder, owned by the same account,
+  and not readable or writable by others. It may be at most 8 MiB plus
+  an allowance for page numbers, checksums and headers. This is a cap on
+  what is opened, not a proof of the largest journal SQLite could write.
+  A journal that breaks these rules is never deleted, so it can still be
+  examined; the history stays unavailable until someone looks at it.
+- After opening, the toolkit checks that the path still names the file
+  it examined first. This only notices a replacement; SQLite opens the
+  file by name and may already have recovered a journal at that point.
+  The real protection is the private 0700 directory: only the service
+  account can replace files there.
+- One read or one write may use at most 2 seconds of database work.
+  Waiting for another process that holds the file is limited separately.
+  Slow disk access is not covered by these limits. The PVE route stops
+  the helper after 6 seconds, and systemd stops a collector after 15.
+
+Only toolkit programs may write a history. The collector, `enroll`
+and the manual `history` command all take the same lock on the history
+file, so two of them never write it at once; a second writer fails at
+once instead of waiting.
+Other programs, such as the `sqlite3` shell, must not write a history.
+
+A file refused before SQLite opens it is left unchanged. The device list shows it only in the
+count of unavailable devices.
+
 ## Scheduled observations
 
 The archive includes inactive systemd templates. No schedule is enabled.
 Keep them inactive during private review. Static checks and isolated
 collector tests are possible without installing or starting any unit.
 
-Each instance selects one local NUT name. The collector needs an existing
-/var/lib/pve-toolkit-ups/NAME.db created by an explicit history observation
-for that same NUT device. The directory must have mode 0700 and the file
-must have mode 0600. Both must belong to the service account. The collector
-refuses empty, simulated, linked or mixed histories. It never starts a driver.
+Each instance selects one local NUT name. Before the first collection,
+enroll the device once:
+
+```sh
+usr/bin/pve-toolkit-ups enroll --ups lab
+```
+
+Enrollment creates /var/lib/pve-toolkit-ups (mode 0700) if needed and
+lab.db (mode 0600), reads the UPS once and saves that reading. It also
+saves a fingerprint of the maker, model and serial number the driver
+reports. The fingerprint is a keyed hash with a random key per history,
+so the values themselves are never stored, logged or shown. The key is
+stored next to the hash, so someone who can read the file could still
+test guessed serial numbers; the private folder is what protects it.
+Repeated or disagreeing identity fields make enrollment fail.
+
+Two units of the same model can only be told apart by the serial number.
+If the UPS reports none, enrollment fails unless you add
+`--accept-unverified`. The history then always shows the finding
+`identity_unverified`, because a swapped unit of the same model would not
+be noticed.
+
+If the UPS cannot be read, nothing is enrolled; run the command again
+later. Enrolling an already enrolled history fails and changes nothing.
+A file left behind by an enrollment that could not read the UPS (no
+owner, no samples) is completed by the next enrollment. Any history that
+already holds samples is never taken over. Histories in the older format
+0 have no owner: they stay readable, but `enroll`, `collect` and
+`history` never write them, and check this from the file header before
+SQLite opens the file. Move such a file aside and enroll the UPS to start
+a new one.
+
+The collector only writes enrolled histories of the current format. The
+manual `history` command never writes an enrolled history. The collector
+refuses empty, simulated, linked or mixed histories, and never starts a
+driver. Both files must belong to the service account.
+
+DEVICE_CHANGED and exit 1 mean a different UPS now answers to this name
+(another fingerprint, or no identity fields where some were enrolled). No
+sample is saved. The history is marked as blocked and stays blocked, even
+if the first UPS answers again later; the view shows the finding
+`device_changed`. To start a new history for the new UPS, move the old
+file out of the folder, or rename it so it no longer ends in `.db`, then
+enroll again. A missing reading cannot be checked and is still recorded
+as unavailable.
+
+Before each NUT query the collector saves an open check, and it closes
+that check in the same write that saves the result (a sample, or the
+block). If the collector stops in between, for example after a power
+cut or a full disk, it is not known which UPS answered. The next run
+then saves nothing and reports UNCONFIRMED and exit 1; the view shows
+`owner_unconfirmed`. Confirm the owner with:
+
+```sh
+usr/bin/pve-toolkit-ups enroll --ups lab --resume
+```
+
+This reads the UPS once. The enrolled UPS closes the check and
+collection continues; a different UPS blocks the history.
+
+Every report states the owner separately from the readings.
+`owner_state` is `confirmed` (enrolled with a serial number, no open
+check), `unverified` (enrolled without a serial number), `unknown` (not
+enrolled, or an older history), `changed`, `unconfirmed` or
+`check_running`. `owner_ready` is true only for `confirmed`. An
+unverified or unknown owner does not hide the readings; the view names
+the owner state next to them.
+
+While a history is blocked (`changed`) or its check is open, the
+newest reading is not shown as current: the report sets
+`current_reading_withheld: true` and `recent_sample: false`, adds the
+finding `current_reading_withheld`, and the view leaves the current
+values blank. The saved samples stay visible as history. An open check seen
+while the collector is running is named `owner_check_running`, because
+it normally closes within seconds. An open check with no collector
+running is `owner_unconfirmed` and needs the command above.
 
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
-reading was recorded. FAIL and exit 1 mean collection failed. A busy
-collector does not wait or append another sample. Exit 2 indicates invalid
-command syntax. A disconnected driver does not prove loss of mains power.
+reading was recorded. CLOCK_BEHIND and exit 1 mean the system clock is
+not later than the newest saved sample, for example after a time correction
+or a wrong hardware clock at boot. The `clock` field says which:
+`clock_set_back` (same boot, the wall clock was moved back),
+`after_reboot` (a new boot with a clock that is behind) or `unknown`.
+Nothing is saved and the existing history is not changed. Recording resumes once the clock passes that sample. A
+sample saved while the clock was ahead also blocks recording until then;
+the view marks such a sample as not recent. FAIL and exit 1 mean collection
+failed. A busy collector does not wait or append another sample. Exit 2
+indicates invalid command syntax.
+
+Each sample also stores the boot it was taken in and the time of the
+steady system clock, which does not move when the wall clock is changed.
+The history then marks `reboot` when a new boot starts and `clock_jump`
+when, within one boot, wall time and the steady clock moved apart by more
+than 30 seconds between two samples. `clock_unknown` marks a pair where
+neither can be ruled out: a sample without boot data next to any other
+sample, or a steady clock that did not move forward. These values are
+never shown. A sampling gap is marked when either the wall clock or the
+steady clock shows more than 180 seconds between two samples. As with a
+sampling gap, the charts are not joined, readings are not compared and
+battery time is not added across such a mark.
+
+Battery time between two samples of one boot is taken from the steady
+clock (`observed_time_basis: "steady_clock"`), so a small wall clock
+correction does not change it. Histories saved before boot data existed
+(format 0) only have the wall clock. Their samples carry
+`clock_known: false`, are not broken up, and their battery time is
+marked as an estimate (`observed_time_basis: "wall_clock_estimate"`).
+
+### Pre-release history format
+
+The open-check column was added to format 1 before any release, without
+a new format number. A history made by an earlier private test build is
+therefore refused as an unexpected schema. It is never changed or
+deleted. Keep it as it is (for example, export it with
+`sqlite3 lab.db .dump`), move it out of /var/lib/pve-toolkit-ups and
+enroll the UPS again to start a new history.
+
+A disconnected driver does not prove loss of mains power.

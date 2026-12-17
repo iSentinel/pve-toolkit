@@ -18,7 +18,7 @@ if [ -d /run/systemd/system ]; then systemctl unmask pve-toolkit-qa-maintenance.
 pvetk_enable pve-toolkit-qa-maintenance.timer
 pvetk_service start pve-toolkit-qa-maintenance.timer
 node=$(hostname -s)
-if ! timeout 25 pvesh get "/nodes/$node/scan/pve-toolkit-qa-status" --output-format json >/dev/null 2>&1; then
- echo "QA controller validated; live PVE API check is pending. After package installation run: pvesh get /nodes/$node/scan/pve-toolkit-qa-status --output-format json" >&2
+if ! timeout 25 pvesh get "/nodes/$node/toolkit/qa-status" --output-format json >/dev/null 2>&1; then
+ echo "QA controller validated; live PVE API check is pending. After package installation run: pvesh get /nodes/$node/toolkit/qa-status --output-format json" >&2
 fi
 exit 0
