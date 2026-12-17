@@ -180,3 +180,27 @@ gate. D4C live qualification remains open; no hook installation authorized.
   for normal and HA guests; successful, failed and timed-out restore;
   retained intent; unrelated guests still start. Per-guest admission,
   manual start and migration gates stay a separate stage (D4C).
+
+### D4D lab observation (owner-approved reboots, one virtual test node)
+
+Nested PVE test node (KVM guest), pve-manager 9.3.1, proxmox-ve 9.3.0,
+kernel 7.0.14-34-pve; cluster quorum held throughout. A temporary probe
+unit copied the exact `[Unit]` and `[Service]` order and timeout lines of
+the candidate unit (28aa109); only `ExecStart` was a stub that logged,
+slept and exited by mode. One disposable diskless VM with `onboot=1` was
+created and purged afterwards. No real SR-IOV hardware was touched.
+
+| Mode | Probe end | `pve-ha-lrm` start | `pve-guests` start | Onboot VM up | Result |
+| --- | --- | --- | --- | --- | --- |
+| success (60 s, exit 0) | +60.0 s | +0.03 s after | +2.9 s after | yes | PASS |
+| failure (60 s, exit 1) | failed at +61.1 s | +0.02 s after | +2.8 s after | yes | PASS |
+| timeout (sleep 900) | SIGTERM at exactly +600 s | same second | +2.2 s after | yes | PASS |
+
+- Stock `pve-guests.service` is already `After=pve-ha-lrm.service`, so
+  the observed chain is restore, then `pve-ha-lrm`, then `pve-guests`.
+- The stub ended on SIGTERM, so the uninterruptible-I/O path (final
+  SIGKILL timeout) stays NOT_RUN. HA guest start: NOT_RUN (no HA
+  resources on the lab; only the `pve-ha-lrm` start order was observed).
+  Retained intent after a timed-out real restore: NOT_RUN (stub only).
+- Cleanup: probe unit, script and mode file removed, `daemon-reload` and
+  `reset-failed`; no failed units; installed packages untouched.
