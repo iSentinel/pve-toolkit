@@ -1,7 +1,4 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
 set -e
 case "${1:-configure}" in configure|triggered) ;; *) exit 0 ;; esac
 # Clear only bytecode owned by this DEB before any Suite module import.

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Build guarded private DEBs twice in disposable directories; never install."""
+"""Build every private DEB twice and compare the results.
+
+By default no package file is kept. With ``--output DIR`` the first build of
+each standard package is copied to DIR under its normal Debian file name, so
+it can be installed on a lab node. Publication stays on hold (see
+PUBLICATION_HOLD).
+"""
 import argparse
 import hashlib
 import json
@@ -16,25 +22,26 @@ else:
 
 EPOCH = '1795824000'
 SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
-GUARD = '# PRIVATE CHECKPOINT LIFECYCLE HOLD'
 # Group and other write bits come from the umask of the machine that made the
 # checkout (umask 002 gives 0664 and 0775). They are ignored when the source
 # tree is checked and removed when the package is staged.
 UMASK_BITS = 0o022
+# Only the five standard packages are kept with --output. The optional QA
+# package still refuses to install.
+STANDARD_SCOPE = 'source/pve9'
 
 
-def check_guard(path: Path) -> None:
-    """Require the exact unconditional refusal before any lifecycle body."""
+def check_script(path: Path) -> None:
+    """Require a shell maintainer script that its owner may run.
+
+    The packages are no longer held: these scripts run when the package is
+    installed, upgraded or removed. The check only makes sure that dpkg can
+    start them.
+    """
     lines = path.read_text().splitlines()
-    prefix = [GUARD]
-    if path.name == 'postrm':
-        prefix.append('[ "${1:-}" = abort-install ] && exit 0')
-    prefix += ["printf '%s\\n' 'ERROR: private development checkpoint; "
-               "package lifecycle is not qualified.' >&2", 'exit 2']
     if (not lines or lines[0] not in ('#!/bin/sh', '#!/bin/bash')
-            or lines[1:1 + len(prefix)] != prefix
             or path.stat().st_mode & 0o777 & ~UMASK_BITS != 0o755):
-        raise ValueError('missing private lifecycle refusal')
+        raise ValueError('maintainer script needs a shell line and mode 0755')
 
 
 def validate_tree(package: Path) -> None:
@@ -51,7 +58,8 @@ def validate_tree(package: Path) -> None:
            for p in (package / 'DEBIAN').iterdir()):
         raise ValueError('unexpected control entry')
     for name in SCRIPTS:
-        check_guard(package / 'DEBIAN' / name)
+        if (package / 'DEBIAN' / name).exists():
+            check_script(package / 'DEBIAN' / name)
 
 
 def run(command: list[str]) -> bytes:
@@ -97,15 +105,27 @@ def build(package: Path, directory: Path) -> dict:
     control = directory / 'control'
     run(['/usr/bin/dpkg-deb', '-e', str(archive), str(control)])
     for name in SCRIPTS:
-        check_guard(control / name)
-        if (control / name).read_bytes() != (package / 'DEBIAN' / name).read_bytes():
+        source = package / 'DEBIAN' / name
+        copied = control / name
+        if source.exists() != copied.exists() or (
+                source.exists() and copied.read_bytes() != source.read_bytes()):
             raise ValueError('archive lifecycle script mismatch')
     return {'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
             'bytes': archive.stat().st_size}
 
 
-def check(root: Path) -> dict:
-    """Compare two isolated builds of every package; keep no DEB output."""
+def deb_name(package: Path) -> str:
+    """Return the Debian file name, for example pve-toolkit-core_0.1.0-1+pve9_all.deb."""
+    return f'{package.name}_{TARGET_VERSION}_all.deb'
+
+
+def check(root: Path, output: Path | None = None) -> dict:
+    """Compare two isolated builds of every package.
+
+    When ``output`` is given, the first archive of each standard package is
+    copied there; otherwise all archives are deleted with their temporary
+    folders.
+    """
     if not (root / 'PUBLICATION_HOLD').is_file():
         raise ValueError('private checkpoint marker required')
     rows = describe(root)['packages']
@@ -116,24 +136,32 @@ def check(root: Path) -> dict:
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             first = build(package, Path(a))
             second = build(package, Path(b))
+            keep = output is not None and row['scope'] == STANDARD_SCOPE
+            if keep and first == second:
+                output.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(Path(a) / 'private.deb', output / deb_name(package))
         results.append({'package': package.name, **first,
                         'reproducible': first == second})
     return {'packages': results, 'reproducible': all(r['reproducible'] for r in results),
             'epoch': EPOCH, 'builder': run(['/usr/bin/dpkg-deb', '--version']).decode().splitlines()[0],
-            'installation_qualified': False, 'publication_allowed': False,
-            'archives_retained': False}
+            'publication_allowed': False,
+            'archives_retained': output is not None}
 
 
 def main() -> int:
-    """Report disposable build results or fail without publishing archives."""
+    """Report build results; exit 0 only when every package is reproducible."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--root', type=Path, required=True,
+                        help='source checkout that contains PUBLICATION_HOLD')
+    parser.add_argument('--output', type=Path,
+                        help='keep the built DEB files in this folder')
     args = parser.parse_args()
+    output = args.output.resolve() if args.output else None
     try:
-        result = check(args.root.resolve())
+        result = check(args.root.resolve(), output)
     except (OSError, ValueError, subprocess.SubprocessError):
         print(json.dumps({'reproducible': False, 'error': 'private build check failed',
-                          'installation_qualified': False, 'publication_allowed': False}))
+                          'publication_allowed': False}))
         return 2
     print(json.dumps(result, indent=2))
     return 0 if result['reproducible'] else 2

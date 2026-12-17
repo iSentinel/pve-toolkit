@@ -1,6 +1,6 @@
 {
   "artifact_label": "pve9",
-  "build_kind": "Private development checkpoint; installation and publication disabled",
+  "build_kind": "Private development checkpoint; lab installation allowed, publication disabled",
   "core_package": "pve-toolkit-core_0.1.0-1+pve9_all.deb",
   "core_version": "0.1.0",
   "modules": {

@@ -5,27 +5,38 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.private_build_check import build, check, check_guard, validate_tree
+from tools.private_build_check import build, check, check_script, deb_name, validate_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 STORAGE = ROOT / 'source/pve9/pve-toolkit-storage'
 
 
 class PrivateBuildTests(unittest.TestCase):
-    """Verify package guards and deterministic archive behavior offline."""
+    """Verify package checks and deterministic archive behavior offline."""
 
     def test_reject_missing_hold(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, 'marker'):
                 check(Path(tmp))
 
-    def test_reject_altered_guard(self):
+    def test_reject_script_without_shell_line(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'preinst'
-            path.write_text('#!/bin/sh\n# PRIVATE CHECKPOINT LIFECYCLE HOLD\nexit 0\n')
+            path.write_text('exit 0\n')
             path.chmod(0o755)
-            with self.assertRaisesRegex(ValueError, 'refusal'):
-                check_guard(path)
+            with self.assertRaisesRegex(ValueError, 'shell line'):
+                check_script(path)
+
+    def test_reject_script_that_cannot_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'postinst'
+            path.write_text('#!/bin/sh\nexit 0\n')
+            path.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, 'mode 0755'):
+                check_script(path)
+
+    def test_deb_name(self):
+        self.assertEqual(deb_name(STORAGE), 'pve-toolkit-storage_0.1.0-1+pve9_all.deb')
 
     def test_reject_payload_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -52,6 +63,17 @@ class PrivateBuildTests(unittest.TestCase):
     def test_storage_archive_reproducible(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             self.assertEqual(build(STORAGE, Path(a)), build(STORAGE, Path(b)))
+
+    @unittest.skipUnless(Path('/usr/bin/dpkg-deb').is_file(), 'dpkg-deb required')
+    def test_output_keeps_one_deb_per_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = check(ROOT, Path(tmp))
+            names = sorted(p.name for p in Path(tmp).iterdir())
+        self.assertTrue(result['reproducible'])
+        self.assertTrue(result['archives_retained'])
+        self.assertFalse(result['publication_allowed'])
+        self.assertEqual(names, sorted(deb_name(p) for p in (ROOT / 'source/pve9').iterdir()))
+        self.assertFalse(any('addon-qa' in name for name in names))
 
     def test_build_refuses_unexpected_tree_before_archive_command(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -49,7 +49,7 @@ class DeferredRefreshLockTests(unittest.TestCase):
     def test_busy_toolkit_task_does_not_take_the_locks(self):
         """While a Toolkit task runs, the worker waits without any lock."""
         module = self.module
-        with patch.object(module, 'pending', side_effect=[self.rows, []]), \
+        with patch.object(module, 'pending', side_effect=[self.rows, [], []]), \
                 patch.object(module, 'suite_tasks_busy', return_value=['x']), \
                 patch.object(module, 'record_status'), \
                 patch.object(module, 'transaction_locks') as locks, \
@@ -120,10 +120,9 @@ class CorePurgeTests(unittest.TestCase):
     """Core postrm removes Python bytecode that dpkg does not know about."""
 
     def run_postrm(self, share: Path, action: str):
-        """Run the postrm body, without the lifecycle hold, in a folder."""
-        lines = CORE_POSTRM.read_text().splitlines()
-        body = '\n'.join(lines[5:]).replace('/usr/share/pve-toolkit',
-                                            str(share))
+        """Run the postrm script against a test folder."""
+        body = CORE_POSTRM.read_text().replace('/usr/share/pve-toolkit',
+                                               str(share))
         subprocess.run(['sh', '-c', body, 'postrm', action], check=True)
 
     def test_remove_deletes_bytecode_and_the_empty_folder(self):

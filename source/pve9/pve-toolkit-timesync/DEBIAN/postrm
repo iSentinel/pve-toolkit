@@ -1,8 +1,4 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-[ "${1:-}" = abort-install ] && exit 0
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
 set -e
 # Forget the service enable state on purge. Without this, deb-systemd-helper
 # still treats the units as installed, and a later install leaves them
