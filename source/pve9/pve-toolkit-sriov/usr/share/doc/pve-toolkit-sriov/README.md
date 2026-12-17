@@ -14,3 +14,74 @@ and privileges and forwards the call to the right node. The
 `pve-toolkit-sriovd` service then receives the call on a Unix socket in
 `/run/pve-toolkit-sriovd/` that only root can open. The service opens no
 network port. Run `pve-toolkit-sriovd --help` for its options.
+
+## State folder
+
+Jobs, backups and recovery markers are kept in `/var/lib/pve-toolkit-sriov`.
+The folder holds a file `state-id` with a random identifier. The same
+identifier is kept in a marker file outside the folder,
+`/etc/pve-toolkit/sriov-state.json`. Package removal, purge and SR-IOV
+backup restore do not touch the marker.
+
+The package creates the folder (owner root, mode 0700) and the marker only
+on a clean first install: there is no folder (not even an empty one), no
+marker and nothing in `/etc/pve-toolkit-sriov`. While it does this, it
+keeps a record `/etc/pve-toolkit/sriov-state.pending` with the new
+identifier and the kind of setup. A first install that was stopped half
+way is finished by the next install with the same identifier. An
+adoption that was stopped half way is finished only by running
+`state --adopt --confirm` again. A damaged record is never replaced
+automatically: check it and remove it by hand. In every other case the
+install changes nothing.
+The install stops with a message when the folder is a link or a file,
+belongs to another user, or can be written by group or others. After you
+fix the folder, finish the stopped install with
+`apt-get install ./pve-toolkit-sriov_*.deb` or `dpkg --configure -a`;
+`apt-get reinstall` fails on a half-configured package.
+
+Restore, `apply` and new SR-IOV jobs run only when the folder and the
+marker match. They refuse with "SR-IOV state folder needs review" when:
+
+- the node was upgraded from a release that did not set up the folder,
+  and earlier settings or data exist;
+- the folder was deleted or replaced after it was set up;
+- the folder exists without a marker, even when it is empty;
+- the marker or `state-id` is missing, unreadable, not a plain file
+  owned by root, writable by others, or does not hold a valid identifier.
+
+Limit: the check proves that the folder is the one this package set up.
+It does not notice when single files inside the folder (for example one
+job receipt) were deleted.
+
+This refusal is on purpose: retained jobs, backups and recovery markers
+may be lost, and the outcome of earlier changes is unknown. Reinstalling
+the package or rebooting does not clear it.
+
+Check the state at any time; this changes nothing and always exits with
+code 0, so read the `state` field (`initialized`, `clean`, `review` or
+`unsafe`):
+
+```sh
+pve-toolkit-sriovctl state
+```
+
+To recover, first look at the node without changing anything:
+
+```sh
+journalctl -b -u pve-toolkit-sriov-restore
+pve-toolkit-sriovctl status
+pve-toolkit-sriovctl preflight
+```
+
+Find out why the folder was lost and bring back its contents from a backup
+when there is one. Compare the VF state that `status` shows with the
+expected configuration. Only after this review record your decision as
+root:
+
+```sh
+pve-toolkit-sriovctl state --adopt --confirm
+```
+
+This creates a missing folder and writes a new identifier and marker. It
+does not run a restore; decide separately whether a restore should run.
+Guest start checks are separate and are not changed by this command.

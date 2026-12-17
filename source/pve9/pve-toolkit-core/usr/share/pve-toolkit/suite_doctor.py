@@ -605,7 +605,9 @@ def local_report() -> dict[str, Any]:
     installed = {row["id"] for row in packages if row["configured"]}
     services, service_ms = _measure(lambda: service_report(installed))
     api, api_ms = _measure(pve_api_report)
-    api, api_ms = _measure(api_integration_report)
+    # Keep the two results apart: "api" holds the pvesh /version probe and
+    # "api_integration" the Nodes.pm registration check. Both are checked.
+    integration, integration_ms = _measure(api_integration_report)
     qemu, qemu_ms = _measure(qemu_integration_report)
     platform, platform_ms = _measure(lambda: {**host_report(), "errors": validate_build_host()})
     node = socket.gethostname().split(".")[0]
@@ -613,13 +615,13 @@ def local_report() -> dict[str, Any]:
         "ok": True, "scope": "local", "node": node, "generated_utc": utc_now(),
         "suite_version": SUITE_VERSION, "core_version": CORE_VERSION,
         "packages": packages, "services": services, "api": api,
-        "api_integration": api, "qemu_integration": qemu, "platform": platform, "component_versions": {},
+        "api_integration": integration, "qemu_integration": qemu, "platform": platform, "component_versions": {},
     }
     tasks = _diagnostic_tasks(packages, installed, node)
     values, timings = _run_diagnostic_tasks(tasks)
     _merge_extended(report, values)
     timings.update({"packages": package_ms, "services": service_ms, "api": api_ms,
-                    "api_integration": api_ms, "qemu_integration": qemu_ms, "platform": platform_ms})
+                    "api_integration": integration_ms, "qemu_integration": qemu_ms, "platform": platform_ms})
     report["failures"] = failure_details(report)
     report["summary"] = summarize(report)
     report["ok"] = bool(report["summary"]["ok"])

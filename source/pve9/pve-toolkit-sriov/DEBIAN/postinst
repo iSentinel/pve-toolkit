@@ -18,6 +18,15 @@ if ! command -v mstfwmanager >/dev/null 2>&1 \
     echo 'pve-toolkit-sriov: optional online firmware manager is not installed; use the SR-IOV UI/CLI Install mlxup action when needed.'
 fi
 
+# Jobs, backups and recovery notes live in /var/lib/pve-toolkit-sriov.
+# The folder is created only on a clean first install: no folder, no
+# marker in /etc/pve-toolkit and no earlier SR-IOV settings. Otherwise
+# nothing is changed. When the folder and its marker do not match,
+# restore stays blocked until an administrator reviews the node and runs
+# 'pve-toolkit-sriovctl state --adopt --confirm'. An unsafe folder (a
+# link, a file, a foreign owner or writable by others) stops the install.
+echo 'pve-toolkit-sriov: checking the SR-IOV state folder'
+/usr/bin/pve-toolkit-sriovctl state --initialize
 echo 'pve-toolkit-sriov: validating Proxmox integration'
 /usr/lib/pve-toolkit-sriov/pve-integration/install.sh
 echo 'pve-toolkit-sriov: reloading systemd configuration'
