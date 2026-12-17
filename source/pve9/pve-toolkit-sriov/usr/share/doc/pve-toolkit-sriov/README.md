@@ -23,7 +23,9 @@ Functions. Proxmox VE starts guests only after this service has finished:
 `pve-guests` (guests with "Start at boot") and `pve-ha-lrm` (HA-managed
 guests) both wait for it. The wait is limited to 10 minutes. After that
 the restore is stopped, the service is marked failed and the restore
-record stays for review.
+record stays for review. If the restore is stuck inside the kernel and
+cannot be stopped, systemd still gives up after about 3 more minutes
+and lets guests start; the stuck process may remain until reboot.
 
 This is start order only. When the restore fails or is stopped, guests
 still start. A guest that uses a missing Virtual Function then fails to

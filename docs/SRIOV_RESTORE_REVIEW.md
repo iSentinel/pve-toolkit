@@ -160,6 +160,13 @@ gate. D4C live qualification remains open; no hook installation authorized.
   command exits, so both native guest starters wait for the restore to
   end. On timeout systemd stops the restore; the root-local intent is
   cleared only on success, so it stays for review.
+- `TimeoutStartSec` is not a hard bound. On timeout systemd sends SIGTERM,
+  then SIGKILL after `TimeoutStopSec` (default 90 s). A process stuck in
+  uninterruptible kernel I/O (for example a driver blocked on a
+  `sriov_numvfs` write) ignores both. systemd then marks the unit failed
+  after a further `TimeoutStopSec`, so the start jobs of the guest units
+  can proceed after about 600 + 90 + 90 s, while the stuck process may stay.
+  This stop behavior is source/manual based and NOT_RUN on PVE 9.3.
 - Order only, by design (see D4): no `Requires=`, `BindsTo=` or other hard
   dependency, and no drop-in on PVE units. A disabled restore unit is not
   pulled in. Manual starts during boot and migrations do not wait.
@@ -167,3 +174,9 @@ gate. D4C live qualification remains open; no hook installation authorized.
   and `systemd-analyze verify` with stub `pve-guests` / `pve-ha-lrm` units
   shaped like PVE 9.3: no ordering cycle. Real boot order, HA start and
   timeout behavior on a PVE 9.3 lab node: NOT_RUN.
+- Required before approval, on an authorized PVE 9.3 lab node: exact
+  installed `pve-guests` and `pve-ha-lrm` units and the enabled boot
+  transaction (`systemd-analyze critical-chain`, job order in the journal)
+  for normal and HA guests; successful, failed and timed-out restore;
+  retained intent; unrelated guests still start. Per-guest admission,
+  manual start and migration gates stay a separate stage (D4C).
