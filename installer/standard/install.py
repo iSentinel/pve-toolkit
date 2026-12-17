@@ -25,7 +25,6 @@ APT_LOCK_TIMEOUT = 600
 # interrupted dpkg transaction was started by this installer.
 STATE_DIR = Path('/var/lib/pve-toolkit-installer')
 RECEIPT = STATE_DIR / 'receipt.json'
-STAGED = STATE_DIR / 'staged'
 INSTALLER_LOCK = Path('/run/lock/pve-toolkit-installer.lock')
 
 MIN_INSTALL_FREE = 1024 * 1024 * 1024
@@ -102,6 +101,15 @@ def load_manifest(root: Path) -> dict:
 
 def package_paths(root: Path, manifest: dict, selected: list[str]) -> list[str]:
     """Validate package names and SHA256, then return absolute DEB paths."""
+    return list(verified_packages(root, manifest, selected))
+
+
+def verified_packages(root: Path, manifest: dict, selected: list[str]) -> dict[str, str]:
+    """Check each DEB against SHA256SUMS; return {absolute path: verified SHA-256}.
+
+    The digest is kept for the whole run, so a file replaced after this
+    check is found when its staged copy is compared again.
+    """
     names = [manifest['core_package']] + [
         manifest['modules'][key]['file'] for key in dict.fromkeys(selected)
     ]
@@ -109,7 +117,7 @@ def package_paths(root: Path, manifest: dict, selected: list[str]) -> list[str]:
     for line in (root / 'checksums/SHA256SUMS').read_text().splitlines():
         digest, name = line.split(maxsplit=1)
         sums[name.removeprefix('*')] = digest
-    paths = []
+    paths = {}
     for name in names:
         if Path(name).name != name or not name.endswith('.deb'):
             raise ValueError('Invalid package filename in manifest')
@@ -121,7 +129,7 @@ def package_paths(root: Path, manifest: dict, selected: list[str]) -> list[str]:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         if sums.get(rel) != digest:
             raise ValueError(f'SHA256 verification failed: {rel}')
-        paths.append(str(path.resolve()))
+        paths[str(path.resolve())] = digest
     return paths
 
 
@@ -636,49 +644,81 @@ def _file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def _stage_packages(paths: list[str]) -> list[str]:
-    """Copy the verified DEBs to a folder only root can change.
+def _fsync(path: Path) -> None:
+    """Write a file or folder to disk, so it survives a power loss."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
 
-    APT then reads the copies, so nobody can swap a file between the
-    checksum check and the install. Each copy is checked again.
+
+def _staged_dir(nonce: str) -> Path:
+    """Return the folder that holds the DEB copies of one installer run."""
+    return STATE_DIR / ('staged-' + nonce)
+
+
+def _stage_packages(packages: dict[str, str], nonce: str) -> list[str]:
+    """Copy the verified DEBs to a new folder only root can read.
+
+    Each copy must match the SHA-256 checked against SHA256SUMS, so a file
+    swapped after that check is refused. Copies of earlier runs stay until
+    the new receipt is on disk.
     """
-    shutil.rmtree(STAGED, ignore_errors=True)
     STATE_DIR.mkdir(mode=0o700, exist_ok=True)
     STATE_DIR.chmod(0o700)
-    STAGED.mkdir(mode=0o700)
+    folder = _staged_dir(nonce)
+    folder.mkdir(mode=0o700)
     staged = []
-    for raw in paths:
-        source, target = Path(raw), STAGED / Path(raw).name
-        shutil.copyfile(source, target)
+    for raw, digest in packages.items():
+        target = folder / Path(raw).name
+        shutil.copyfile(raw, target)
         target.chmod(0o600)
-        if _file_sha256(target) != _file_sha256(source):
-            raise RuntimeError('staged package changed while copying: ' + target.name)
+        if _file_sha256(target) != digest:
+            raise RuntimeError('package changed after its checksum was verified: ' + target.name)
+        _fsync(target)
         staged.append(str(target))
+    _fsync(folder)
+    _fsync(STATE_DIR)
     return staged
 
 
-def _receipt_rows(paths: list[str]) -> list[dict]:
+def _receipt_rows(packages: dict[str, str]) -> list[dict]:
     """Describe each DEB by package, version, architecture and SHA-256."""
     rows = []
-    for raw in paths:
+    for raw, digest in packages.items():
         package, version, arch = Path(raw).name.removesuffix('.deb').split('_')
         rows.append({'package': package, 'version': version, 'architecture': arch,
-                     'sha256': _file_sha256(Path(raw))})
+                     'sha256': digest})
     return rows
 
 
-def _write_receipt(paths: list[str], inventory: dict[str, tuple[str, str]]) -> None:
-    """Record this run before the first package change (root only, 0600)."""
-    rows = _receipt_rows(paths)
+def _write_receipt(packages: dict[str, str], nonce: str,
+                   inventory: dict[str, tuple[str, str]]) -> None:
+    """Record this run on disk before the first package change (root only).
+
+    The new receipt replaces the old one in one step and only after it is
+    on disk, so a power loss leaves either the old or the new receipt.
+    """
+    rows = _receipt_rows(packages)
     names = {row['package'] for row in rows}
-    data = {'schema': 'pve-toolkit/installer-receipt/1', 'nonce': uuid.uuid4().hex,
+    data = {'schema': 'pve-toolkit/installer-receipt/1', 'nonce': nonce,
             'created_at': time.time(), 'packages': rows,
             'pre_state': {name: list(row) for name, row in inventory.items()
                           if name.split(':', 1)[0] in names}}
     temporary = RECEIPT.with_suffix('.tmp')
     temporary.write_text(json.dumps(data, indent=2) + '\n')
     temporary.chmod(0o600)
+    _fsync(temporary)
     os.replace(temporary, RECEIPT)
+    _fsync(STATE_DIR)
+
+
+def _remove_other_staged(keep: str | None) -> None:
+    """Delete DEB copies of earlier runs; keep the folder of run ``keep``."""
+    for folder in STATE_DIR.glob('staged-*'):
+        if folder.name != 'staged-' + str(keep):
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _load_receipt() -> dict | None:
@@ -694,18 +734,19 @@ def _load_receipt() -> dict | None:
     return data
 
 
-def _require_receipt(receipt: dict | None, manifest: dict, paths: list[str]) -> None:
+def _require_receipt(receipt: dict | None, manifest: dict, packages: dict[str, str]) -> None:
     """Resume only an interrupted run that this installer recorded.
 
     Every unfinished Suite package must be listed in the receipt with the
-    installed version, and the receipt must name the same DEB (SHA-256)
-    that this run carries. Otherwise the operator has to look at dpkg.
+    installed version, and the receipt must name the same verified DEB
+    (SHA-256) that this run carries. Otherwise the operator has to look at
+    dpkg; a missing or unreadable receipt always stops the installer.
     """
     if receipt is None:
         raise RuntimeError('dpkg has an unfinished Suite package, but no installer receipt '
                            f'exists ({RECEIPT}); check dpkg --audit and repair it by hand')
     recorded = {row.get('package'): row for row in receipt['packages'] if isinstance(row, dict)}
-    current = {row['package']: row for row in _receipt_rows(paths)}
+    current = {row['package']: row for row in _receipt_rows(packages)}
     names = _candidate_package_versions(manifest)
     for label, status, version in package_matrix(manifest):
         if status in {'not installed', *USABLE_DPKG_STATES}:
@@ -719,9 +760,10 @@ def _require_receipt(receipt: dict | None, manifest: dict, paths: list[str]) -> 
 
 
 def _clear_receipt() -> None:
-    """Remove the receipt and staged copies after APT has finished."""
+    """Remove the receipt and all staged copies after APT has finished."""
     RECEIPT.unlink(missing_ok=True)
-    shutil.rmtree(STAGED, ignore_errors=True)
+    _fsync(STATE_DIR)
+    _remove_other_staged(None)
 
 
 def _apt_install(manifest: dict, selected: list[str], paths: list[str], args) -> None:
@@ -739,15 +781,22 @@ def _apt_install(manifest: dict, selected: list[str], paths: list[str], args) ->
 
 
 def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> None:
-    """Check, record, stage and install; resume only a recorded interrupted run."""
-    paths = package_paths(root, manifest, selected)
-    verify_deb_metadata(paths)
+    """Check, stage, record and install; resume only a recorded interrupted run.
+
+    Every package command uses the root-only staged copies, after their
+    bytes and control fields were checked again.
+    """
+    packages = verified_packages(root, manifest, selected)
+    verify_deb_metadata(list(packages))
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
     if recovery:
-        _require_receipt(_load_receipt(), manifest, paths)
-    staged = _stage_packages(paths)
-    _write_receipt(staged, _dpkg_inventory())
+        _require_receipt(_load_receipt(), manifest, packages)
+    nonce = uuid.uuid4().hex
+    staged = _stage_packages(packages, nonce)
+    verify_deb_metadata(staged)
+    _write_receipt(packages, nonce, _dpkg_inventory())
+    _remove_other_staged(nonce)
     if recovery:
         _recover_interrupted_suite(staged)
     _apt_install(manifest, selected, staged, args)

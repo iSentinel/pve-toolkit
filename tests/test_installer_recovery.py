@@ -2,6 +2,7 @@
 
 Every dpkg call is replaced by fixed text; nothing on the host is read.
 """
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -107,18 +108,18 @@ class RecoveryTests(unittest.TestCase):
             self.assertNotIn(legacy, text)
 
 
-def make_debs(folder: Path) -> list[str]:
-    """Write two small fake DEB files and return their paths."""
-    paths = []
+def make_debs(folder: Path) -> dict[str, str]:
+    """Write two small fake DEB files; return {path: SHA-256}."""
+    packages = {}
     for name in ('pve-toolkit-core', 'pve-toolkit-vnvme'):
         path = folder / f'{name}_0.1.0-1+pve9_all.deb'
         path.write_bytes(name.encode())
-        paths.append(str(path))
-    return paths
+        packages[str(path)] = hashlib.sha256(name.encode()).hexdigest()
+    return packages
 
 
 class ReceiptTests(unittest.TestCase):
-    """The receipt records a run before dpkg changes anything."""
+    """The receipt records a run on disk before dpkg changes anything."""
 
     def setUp(self):
         self.module = load()
@@ -127,23 +128,23 @@ class ReceiptTests(unittest.TestCase):
         self.root = Path(temp.name)
         state = self.root / 'state'
         for name, value in (('STATE_DIR', state), ('RECEIPT', state / 'receipt.json'),
-                            ('STAGED', state / 'staged'),
                             ('INSTALLER_LOCK', self.root / 'installer.lock')):
             patcher = patch.object(self.module, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.paths = make_debs(self.root)
+        self.packages = make_debs(self.root)
 
-    def record(self):
+    def record(self, nonce='a' * 32):
         """Stage the fake DEBs and write a receipt for them."""
-        staged = self.module._stage_packages(self.paths)
-        self.module._write_receipt(staged, {CORE: (OK, '0.0.9'), 'libx': (OK, '1')})
+        staged = self.module._stage_packages(self.packages, nonce)
+        self.module._write_receipt(self.packages, nonce,
+                                   {CORE: (OK, '0.0.9'), 'libx': (OK, '1')})
         return staged
 
     def require(self, matrix):
         """Run _require_receipt() with a fixed package state."""
         with patch.object(self.module, 'package_matrix', return_value=matrix):
-            self.module._require_receipt(self.module._load_receipt(), MANIFEST, self.paths)
+            self.module._require_receipt(self.module._load_receipt(), MANIFEST, self.packages)
 
     def test_receipt_and_copies_are_root_only(self):
         staged = self.record()
@@ -154,6 +155,11 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual([row['package'] for row in receipt['packages']],
                          [CORE, 'pve-toolkit-vnvme'])
         self.assertEqual(receipt['pre_state'], {CORE: [OK, '0.0.9']})
+
+    def test_file_swapped_after_verification_is_refused(self):
+        Path(next(iter(self.packages))).write_bytes(b'swapped')
+        with self.assertRaisesRegex(RuntimeError, 'changed after its checksum'):
+            self.module._stage_packages(self.packages, 'b' * 32)
 
     def test_matching_receipt_allows_recovery(self):
         self.record()
@@ -168,41 +174,88 @@ class ReceiptTests(unittest.TestCase):
             with self.subTest(matrix=matrix):
                 with self.assertRaisesRegex(RuntimeError, 'does not match'):
                     self.require(matrix)
-        Path(self.paths[0]).write_bytes(b'another build')
+        self.packages[next(iter(self.packages))] = '0' * 64
         with self.assertRaisesRegex(RuntimeError, 'does not match'):
             self.require([('core', HALF, '0.1.0-1+pve9')])
 
-    def run_transaction(self, recovery, apt_error=None):
+    def test_unreadable_receipt_stops_recovery(self):
+        self.module.STATE_DIR.mkdir()
+        self.module.RECEIPT.write_text('{not json')
+        with self.assertRaisesRegex(RuntimeError, 'cannot read installer receipt'):
+            self.module._load_receipt()
+
+    def test_power_loss_before_new_receipt_keeps_old_run(self):
+        """If the new receipt never reaches disk, the old receipt and copies stay."""
+        old = self.record()
+        before = self.module.RECEIPT.read_bytes()
+        with patch.object(self.module.os, 'replace', side_effect=OSError('power loss')):
+            self.module._stage_packages(self.packages, 'c' * 32)
+            with self.assertRaises(OSError):
+                self.module._write_receipt(self.packages, 'c' * 32, {})
+        self.assertEqual(self.module.RECEIPT.read_bytes(), before)
+        self.assertTrue(Path(old[0]).is_file())
+
+    def run_transaction(self, recovery, apt_error=None, metadata=None):
         """Run _run_transaction() with every host step replaced."""
         calls = []
         module = self.module
-        with patch.object(module, 'package_paths', return_value=self.paths), \
-                patch.object(module, 'verify_deb_metadata'), \
+
+        def apt(*args):
+            calls.append(('apt', module.RECEIPT.exists()))
+            if apt_error:
+                raise apt_error
+        with patch.object(module, 'verified_packages', return_value=self.packages), \
+                patch.object(module, 'verify_deb_metadata', side_effect=metadata), \
                 patch.object(module, '_host_storage_preflight'), \
                 patch.object(module, 'check_dpkg_state', return_value=recovery), \
                 patch.object(module, '_dpkg_inventory', return_value={}), \
                 patch.object(module, '_recover_interrupted_suite',
                              side_effect=lambda p: calls.append('recover')), \
-                patch.object(module, '_apt_install', side_effect=apt_error or (
-                    lambda *a: calls.append(('apt', module.RECEIPT.exists())))):
-            module._run_transaction(self.root, MANIFEST, ['virtual-nvme'], None)
+                patch.object(module, '_apt_install', side_effect=apt):
+            try:
+                module._run_transaction(self.root, MANIFEST, ['virtual-nvme'], None)
+            finally:
+                self.calls = calls
         return calls
 
     def test_receipt_written_before_apt_and_removed_after(self):
+        old = self.record()
         self.assertEqual(self.run_transaction(False), [('apt', True)])
         self.assertFalse(self.module.RECEIPT.exists())
-        self.assertFalse(self.module.STAGED.exists())
+        self.assertFalse(list(self.module.STATE_DIR.glob('staged-*')))
+        self.assertFalse(Path(old[0]).exists())
 
-    def test_failed_apt_keeps_receipt(self):
+    def test_failed_apt_keeps_receipt_and_copies(self):
         error = subprocess.CalledProcessError(100, 'apt-get')
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_transaction(False, error)
         self.assertTrue(self.module.RECEIPT.exists())
+        self.assertEqual(len(list(self.module.STATE_DIR.glob('staged-*'))), 1)
+
+    def test_staged_copy_metadata_is_checked_before_dpkg(self):
+        def check(paths):
+            if str(self.module.STATE_DIR) in paths[0]:
+                raise ValueError('DEB control identity differs')
+        with self.assertRaisesRegex(ValueError, 'control identity'):
+            self.run_transaction(False, metadata=check)
+        self.assertEqual(self.calls, [])
+
+    def test_swapped_file_never_reaches_dpkg(self):
+        self.record()
+        Path(next(iter(self.packages))).write_bytes(b'swapped')
+        with patch.object(self.module, 'package_matrix',
+                          return_value=[('core', HALF, '0.1.0-1+pve9')]):
+            with self.assertRaisesRegex(RuntimeError, 'changed after its checksum'):
+                self.run_transaction(True)
+        self.assertEqual(self.calls, [])
 
     def test_recovery_without_receipt_changes_nothing(self):
-        with self.assertRaisesRegex(RuntimeError, 'no installer receipt'):
-            self.run_transaction(True)
-        self.assertFalse(self.module.STAGED.exists())
+        with patch.object(self.module, 'package_matrix',
+                          return_value=[('core', HALF, '0.1.0-1+pve9')]):
+            with self.assertRaisesRegex(RuntimeError, 'no installer receipt'):
+                self.run_transaction(True)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(self.module.STATE_DIR.exists())
 
     def test_second_installer_is_refused(self):
         with self.module._installer_lock():
