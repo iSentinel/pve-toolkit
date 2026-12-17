@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from tools.ups_runtime import ups_history, ups_inventory
-from tools.ups_runtime import ups_observation, ups_reader
+from tools.ups_runtime import ups_observation, ups_reader, ups_report
 
 ROOT = Path(__file__).resolve().parents[1]
 UPS = ROOT / "addons/ups/pve-toolkit-ups/usr/share"
@@ -55,6 +55,9 @@ class SharedLimitTests(unittest.TestCase):
             with self.subTest(name=name):
                 found = _value(text, rf"const {name} = (\d+);")
                 self.assertEqual(int(found), expected)
+        found = _value(text, r"const BREAKS = \[([^\]]+)\];")
+        self.assertEqual(tuple(re.findall(r"'([a-z_]+)'", found)),
+                         ups_report.BREAKS)
 
 
 class CoreCopyTests(unittest.TestCase):

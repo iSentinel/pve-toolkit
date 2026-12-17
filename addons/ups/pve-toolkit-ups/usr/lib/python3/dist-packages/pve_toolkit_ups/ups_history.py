@@ -16,7 +16,7 @@ from pathlib import Path
 from loguru import logger
 
 from . import ups_observation as ups
-from .ups_report import render
+from .ups_report import BREAKS, render
 
 KEEP = 1440
 GAP_SECONDS = 180
@@ -38,8 +38,11 @@ ERRORS_SQL = ("CREATE TABLE driver_errors ("
               "ON DELETE CASCADE, reason TEXT NOT NULL)")
 # Format 1 adds who the history belongs to and, for every sample, which
 # boot it was taken in and the steady clock at that moment.
+# "blocked" holds the time a different UPS was first seen under this
+# name. From then on the history is never written again.
 ENROLLMENT_SQL = ("CREATE TABLE enrollment (device TEXT NOT NULL, "
-                  "fingerprint TEXT NOT NULL, enrolled TEXT NOT NULL)")
+                  "fingerprint TEXT NOT NULL, enrolled TEXT NOT NULL, "
+                  "blocked TEXT)")
 ACQUISITIONS_SQL = ("CREATE TABLE acquisitions ("
                     "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
                     "ON DELETE CASCADE, boot TEXT NOT NULL, "
@@ -159,6 +162,28 @@ def check_file(path: Path) -> os.stat_result:
         raise ValueError("unrecognized history database")
     check_sidecar(path)
     return info
+
+
+def file_version(path: Path) -> int | None:
+    """Read the format number from the file header, without SQLite.
+
+    Writers call this before opening, so SQLite never touches (or
+    recovers a journal of) a history they would refuse. None means an
+    empty file that is about to become a new history.
+    """
+    with path.open("rb") as stream:
+        header = stream.read(64)
+    if not header:
+        return None
+    if len(header) < 64:
+        raise ValueError("unrecognized history database")
+    return int.from_bytes(header[60:64], "big")
+
+
+def require_current(path: Path) -> None:
+    """Refuse to write a history in an older format."""
+    if file_version(path) not in (None, VERSION):
+        raise ValueError("older UPS history is kept read-only")
 
 
 def limit_time(db: sqlite3.Connection, seconds: float) -> None:
@@ -328,9 +353,39 @@ def enroll(db: sqlite3.Connection, device: str, fingerprint: str,
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM enrollment").fetchone():
             raise ValueError("UPS history is already enrolled")
-        db.execute("INSERT INTO enrollment VALUES (?, ?, ?)",
+        db.execute("INSERT INTO enrollment VALUES (?, ?, ?, NULL)",
                    (device, fingerprint, utc_text(stamp)))
         insert(db, f"nut:{device}", stamp, reading, None, acquired)
+
+
+def block(db: sqlite3.Connection, stamp: datetime) -> None:
+    """Mark an enrolled history as taken over by a different UPS."""
+    limit_time(db, QUERY_SECONDS)
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE enrollment SET blocked = ? WHERE blocked IS NULL",
+                   (utc_text(stamp),))
+
+
+def owner_findings(db: sqlite3.Connection) -> list[str]:
+    """Describe the owner of a history for the report.
+
+    "identity_unverified" means the UPS reported no serial number at
+    enrollment. "device_changed" means a different UPS was seen and the
+    history is no longer written. Format 0 histories have no owner.
+    """
+    if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+        return ["owner_unknown"]
+    row = db.execute("SELECT fingerprint, blocked FROM enrollment "
+                     "LIMIT 1").fetchone()
+    if row is None:
+        return ["owner_unknown"]
+    findings = []
+    if row[0].startswith("unverified:"):
+        findings.append("identity_unverified")
+    if row[1] is not None:
+        findings.append("device_changed")
+    return findings
 
 
 def changes(previous: dict | None, current: dict) -> list[str]:
@@ -412,6 +467,7 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
                                   (now - last).total_seconds())
         if last and (now - last).total_seconds() > GAP_SECONDS:
             events.append("sampling_gap")
+        if any(event in BREAKS for event in events):
             previous = None
         if reading is None:
             if not last or previous or events:
@@ -429,9 +485,10 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
     return result
 
 
-def diagnostics(rows: list[dict], recent: bool) -> dict:
+def diagnostics(rows: list[dict], recent: bool,
+                owner: list[str] | None = None) -> dict:
     """Summarize reported warnings without granting maintenance permission."""
-    findings = []
+    findings = list(owner or [])
     current = rows[-1]["snapshot"] if rows else None
     if current is None:
         findings.append("unavailable")
@@ -463,7 +520,8 @@ def battery_summary(rows: list[dict]) -> dict:
 
     A single observation identifies a period but cannot establish its
     duration. Only add time between consecutive battery readings from
-    the same stream. Never extend the final reading to the report time.
+    the same stream, never across a gap, reboot or clock jump. Never
+    extend the final reading to the report time.
     """
     periods = samples = 0
     minimum = previous = None
@@ -475,6 +533,8 @@ def battery_summary(rows: list[dict]) -> dict:
             previous = None
             continue
         stamp = datetime.fromisoformat(row["time"])
+        if any(event in BREAKS for event in row["events"]):
+            previous = None
         if previous is None or row["source"] != previous[0]:
             periods += 1
         else:
@@ -493,8 +553,12 @@ def battery_summary(rows: list[dict]) -> dict:
             "minimum_charge_percent": minimum}
 
 
-def report(rows: list[dict], now: datetime) -> dict:
-    """Mark missing, old and future observations as unusable."""
+def report(rows: list[dict], now: datetime,
+           owner: list[str] | None = None) -> dict:
+    """Mark missing, old and future observations as unusable.
+
+    owner holds extra findings from owner_findings(), if read.
+    """
     fresh = False
     if rows and rows[-1]["snapshot"] is not None:
         age = now - datetime.fromisoformat(rows[-1]["time"])
@@ -503,7 +567,7 @@ def report(rows: list[dict], now: datetime) -> dict:
             "reported_at": now.isoformat(), "samples": rows,
             "driver_freshness_verified": False,
             "battery_summary": battery_summary(rows),
-            "diagnostics": diagnostics(rows, fresh)}
+            "diagnostics": diagnostics(rows, fresh, owner)}
 
 
 def arguments() -> argparse.Namespace:
@@ -572,12 +636,16 @@ def record(db: sqlite3.Connection, args: argparse.Namespace,
 
 def write(args: argparse.Namespace) -> tuple[bool, list[dict]]:
     """Add one sample under the write lock and return the newest rows."""
-    with locked(args.database, create=True), \
-            closing(connect(args.database, True)) as db:
-        if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
-            raise ValueError("older UPS history is kept read-only")
-        success = record(db, args)
-        return success, timeline(db, 2)
+    with locked(args.database, create=True):
+        require_current(args.database)
+        with closing(connect(args.database, True)) as db:
+            # Enrolled histories are written only by the collector,
+            # which checks that the reading comes from the owner.
+            if db.execute("SELECT 1 FROM enrollment").fetchone():
+                raise ValueError("enrolled UPS history is written by the "
+                                 "collector only")
+            success = record(db, args)
+            return success, timeline(db, 2)
 
 
 def main() -> int:

@@ -44,8 +44,11 @@ METRICS = {
 # Fields that tell one physical UPS from another. NUT 2.8 uses the
 # "device." names, older drivers the "ups." names. Their values are only
 # used to build a fingerprint and are never stored or shown as text.
-# A stored fingerprint: "unknown", or format, key and hash in hex.
-FINGERPRINT = re.compile(r"unknown|v1:[0-9a-f]{32}:[0-9a-f]{64}")
+# A stored owner fingerprint: format, key and hash in hex. The prefix
+# "unverified:" marks an owner enrolled without a serial number; "none"
+# then means the driver reported no maker or model either.
+_HASH = r"v1:[0-9a-f]{32}:[0-9a-f]{64}"
+FINGERPRINT = re.compile(rf"{_HASH}|unverified:(?:{_HASH}|none)")
 IDENTITY = (("device.mfr", "ups.mfr"), ("device.model", "ups.model"),
             ("device.serial", "ups.serial"))
 
@@ -165,15 +168,23 @@ def identity(data: bytes) -> list[str] | None:
     """Return maker, model and serial number, or None if none is given.
 
     A missing field is an empty string, so the list always has three
-    entries. The result is private: pass it only to a fingerprint.
+    entries. A field given twice, or old and new names with different
+    values, is refused. The result is private: pass it only to a
+    fingerprint.
     """
     values = {}
     for line in data.decode("utf-8").split("\n"):
         key, separator, value = line.partition(":")
         if separator and any(key in names for names in IDENTITY):
-            values.setdefault(key, value.strip())
-    found = [next((values[name] for name in names if values.get(name)), "")
-             for names in IDENTITY]
+            if key in values:
+                raise ValueError("duplicate UPS identity field")
+            values[key] = value.strip()
+    found = []
+    for names in IDENTITY:
+        given = {values[name] for name in names if values.get(name)}
+        if len(given) > 1:
+            raise ValueError("conflicting UPS identity fields")
+        found.append(given.pop() if given else "")
     return found if any(found) else None
 
 
@@ -185,18 +196,32 @@ class DeviceChanged(Exception):
     """
 
 
-def fingerprint(found: list[str] | None, salt: bytes | None = None) -> str:
+def fingerprint(found: list[str], salt: bytes | None = None) -> str:
     """Turn maker, model and serial into a keyed hash that hides them.
 
     A new random key is made for each history, so the same UPS gives
-    different fingerprints in different histories. "unknown" means the
-    driver reported none of the three fields.
+    different fingerprints in different histories and the stored value
+    does not show the serial number. The key is stored next to the hash,
+    so this does not stop someone who can read the file from testing
+    guessed serial numbers; the private folder is what protects it.
     """
-    if found is None:
-        return "unknown"
     salt = salt if salt is not None else secrets.token_bytes(16)
     digest = hmac.new(salt, json.dumps(found).encode(), hashlib.sha256)
     return f"v1:{salt.hex()}:{digest.hexdigest()}"
+
+
+def owner_fingerprint(found: list[str] | None, unverified: bool) -> str:
+    """Choose the fingerprint to store at enrollment.
+
+    Two units of the same model can only be told apart by the serial
+    number, so enrollment without one is refused unless unverified is
+    set. The history then carries an "identity_unverified" finding.
+    """
+    if found and found[2]:
+        return fingerprint(found)
+    if not unverified:
+        raise ValueError("UPS reports no serial number")
+    return "unverified:" + (fingerprint(found) if found else "none")
 
 
 def check_identity(data: bytes, stored: str) -> None:
@@ -205,11 +230,12 @@ def check_identity(data: bytes, stored: str) -> None:
     stored must already match FINGERPRINT.
     """
     found = identity(data)
-    if stored == "unknown" or found is None:
-        same = stored == fingerprint(found)
+    expected = stored.removeprefix("unverified:")
+    if expected == "none" or found is None:
+        same = expected == "none" and found is None
     else:
-        salt = bytes.fromhex(stored.split(":")[1])
-        same = hmac.compare_digest(stored, fingerprint(found, salt))
+        salt = bytes.fromhex(expected.split(":")[1])
+        same = hmac.compare_digest(expected, fingerprint(found, salt))
     if not same:
         raise DeviceChanged("a different UPS answers to this name")
 

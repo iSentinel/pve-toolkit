@@ -79,6 +79,43 @@ class EnrollTests(FolderTest):
         found = ups.identity(FIRST)
         self.assertNotEqual(ups.fingerprint(found), ups.fingerprint(found))
 
+    def test_serial_required(self) -> None:
+        """Without a serial number, enrollment needs an explicit choice."""
+        self.query.return_value = answer(b"device.model: M1\n")
+        self.assertEqual(self.enroll()[0], 1)
+        status, _ = run(ups_enroll.main, "--ups", "lab",
+                        "--accept-unverified")
+        self.assertEqual(status, 0)
+        with patch.object(ups_api.socket, "gethostname",
+                          return_value="pve1"):
+            report = ups_api.response("pve1", "lab")
+        self.assertIn("identity_unverified",
+                      report["diagnostics"]["findings"])
+
+    def test_conflicting_identity(self) -> None:
+        """Repeated or disagreeing identity fields are refused."""
+        for extra in (b"device.serial: SN-0001\n",
+                      b"ups.serial: SN-0009\n"):
+            with self.subTest(extra=extra):
+                self.query.return_value = answer(FIRST + extra)
+                self.assertEqual(self.enroll()[0], 1)
+
+    def test_old_history_with_journal(self) -> None:
+        """Writers refuse a format 0 file before SQLite can recover it."""
+        self.folder.mkdir(mode=0o700)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(history.SAMPLES_SQL)
+            db.execute(f"PRAGMA application_id = {history.APP_ID}")
+        self.path.chmod(0o600)
+        journal = self.path.with_name(self.path.name + "-journal")
+        journal.write_bytes(b"\0" * 512)
+        journal.chmod(0o600)
+        original = (self.path.read_bytes(), journal.read_bytes())
+        self.assertEqual(self.enroll()[0], 1)
+        self.assertEqual(run_history(self.path), 1)
+        self.assertEqual((self.path.read_bytes(), journal.read_bytes()),
+                         original)
+
     def test_enroll_twice(self) -> None:
         """A second enrollment fails and changes nothing."""
         self.enroll()
@@ -141,15 +178,44 @@ class IdentityTests(FolderTest):
         super().setUp()
         self.enroll()
 
+    def rows(self) -> list[dict]:
+        """Read the saved samples without writing."""
+        with closing(history.connect(self.path, False)) as db:
+            return history.timeline(db)
+
     def test_other_ups(self) -> None:
-        """A new UPS under the same name saves nothing."""
-        original = self.path.read_bytes()
+        """A new UPS under the same name saves no sample and blocks."""
+        before = self.rows()
         for identity in (SECOND, b""):
             with self.subTest(identity=identity):
                 self.query.return_value = answer(identity)
                 self.assertEqual(self.collect(), (
                     1, {"result": "DEVICE_CHANGED", "recorded": False}))
-                self.assertEqual(self.path.read_bytes(), original)
+                self.assertEqual(self.rows(), before)
+
+    def test_block_lasts(self) -> None:
+        """After a change, even the first UPS is no longer recorded."""
+        self.query.return_value = answer(SECOND)
+        self.collect()
+        self.query.reset_mock()
+        self.query.return_value = answer()
+        self.assertEqual(self.collect(), (
+            1, {"result": "DEVICE_CHANGED", "recorded": False}))
+        self.query.assert_not_called()
+        with patch.object(ups_api.socket, "gethostname",
+                          return_value="pve1"):
+            report = ups_api.response("pve1", "lab")
+        self.assertIn("device_changed", report["diagnostics"]["findings"])
+
+    def test_manual_append_refused(self) -> None:
+        """The history command never writes an enrolled history."""
+        self.query.return_value = answer(SECOND)
+        original = self.path.read_bytes()
+        argv = ["history", str(self.path), "--ups", "lab"]
+        with patch.object(sys, "argv", argv), \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(history.main(), 1)
+        self.assertEqual(self.path.read_bytes(), original)
 
     def test_same_ups(self) -> None:
         """The enrolled UPS keeps recording, also in other field names."""
@@ -222,6 +288,31 @@ class ClockTests(unittest.TestCase):
         self.assertNotIn("clock_jump", events[1])
         self.assertIn("clock_jump", events[2])
         self.assertIn("reboot", events[3])
+
+    def test_battery_time_breaks(self) -> None:
+        """Battery time is never added across a reboot or a clock jump."""
+        battery = ups.snapshot(ups.simulate("battery"))
+        for seconds, boot, steady in ((60, BOOT_A, 160.0),
+                                      (120, BOOT_B, 5.0),
+                                      (180, BOOT_B, 100.0)):
+            history.append(self.db, "nut:lab",
+                           START + timedelta(seconds=seconds),
+                           battery, None, (boot, steady))
+        summary = history.battery_summary(history.timeline(self.db))
+        self.assertEqual((summary["periods"], summary["samples"]), (3, 3))
+        self.assertIsNone(summary["observed_seconds"])
+
+    def test_no_comparison_across_reboot(self) -> None:
+        """A warning that ended before a reboot is not reported as cleared."""
+        history.append(self.db, "nut:lab", START + timedelta(seconds=60),
+                       ups.snapshot(ups.simulate("low")), None,
+                       (BOOT_A, 160.0))
+        history.append(self.db, "nut:lab", START + timedelta(seconds=120),
+                       ups.snapshot(ups.simulate("battery")), None,
+                       (BOOT_B, 5.0))
+        events = history.timeline(self.db)[-1]["events"]
+        self.assertIn("reboot", events)
+        self.assertNotIn("low_battery_cleared", events)
 
     def test_not_exposed(self) -> None:
         """Boot ids and steady clock values never leave the history."""

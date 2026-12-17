@@ -33,10 +33,11 @@ class CollectTests(unittest.TestCase):
         """Enroll a history the way the enroll command does.
 
         Simulated readings report no maker, model or serial number, so
-        the owner fingerprint is "unknown".
+        the owner is "unverified:none".
         """
         with closing(history.connect(self.folder / f"{name}.db", True)) as db:
-            history.enroll(db, name, "unknown", datetime.now(timezone.utc),
+            history.enroll(db, name, "unverified:none",
+                           datetime.now(timezone.utc),
                            ups.snapshot(ups.simulate("online")), None)
 
     def invoke(self, *args: str) -> tuple[int, dict]:

@@ -8,6 +8,8 @@
     const MAX_DEVICES = 16;
     const MAX_SAMPLES = 120;
     const KEEP_SAMPLES = 1440;
+    // Events after which the chart line must not be joined.
+    const BREAKS = ['sampling_gap', 'reboot', 'clock_jump'];
 
     function validate(report) {
         const info = report && report.diagnostics;
@@ -54,7 +56,7 @@
             const x = 3 + 194 * (stamp - start) / span;
             const y = 61 - 58 * (value / top);
             const move = previous === null || stamp - previous > 180000 ||
-                row.events.includes('sampling_gap');
+                row.events.some(event => BREAKS.includes(event));
             points.push((move ? 'M' : 'L') + x.toFixed(3) + ',' + y.toFixed(2));
             if (move) {points.push('l0.01,0');}
             previous = stamp;

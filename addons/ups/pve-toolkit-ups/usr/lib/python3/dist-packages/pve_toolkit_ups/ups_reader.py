@@ -89,11 +89,12 @@ def read_window(path: Path, node: str, device: str,
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
         db.execute("BEGIN")
         rows = history.timeline(db, min(limit, WINDOW))
+        owner = history.owner_findings(db)
     if not rows:
         raise ValueError("no UPS history")
     for row in rows:
         validate_sample(row, device)
-    result = history.report(rows, datetime.now(timezone.utc))
+    result = history.report(rows, datetime.now(timezone.utc), owner)
     result["node"] = node
     if len(json.dumps(result, allow_nan=False)) > MAX_BYTES:
         raise ValueError("UPS report exceeds response limit")

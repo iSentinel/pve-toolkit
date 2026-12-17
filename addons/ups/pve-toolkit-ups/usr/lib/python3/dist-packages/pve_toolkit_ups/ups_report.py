@@ -3,6 +3,10 @@
 from datetime import datetime
 from html import escape
 
+# Events after which two samples must not be compared or joined. The
+# history and the browser view use the same list.
+BREAKS = ("sampling_gap", "reboot", "clock_jump")
+
 STYLE = """
 *{box-sizing:border-box}
 body{background:#f3f5f8;color:#152c42;margin:0;font:15px/1.5 system-ui}
@@ -62,7 +66,8 @@ def graph(rows: list[dict], key: str, title: str, unit: str,
             continue
         x = 4 + 992 * (stamp - times[0]) / span
         y = 116 - 112 * value / top
-        move = start or "sampling_gap" in row["events"]
+        # Never join a line across a gap, reboot or clock jump.
+        move = start or any(event in BREAKS for event in row["events"])
         point = f"{x:.3f},{y:.2f}"
         path.append(("M" if move else "L") + point)
         if move:

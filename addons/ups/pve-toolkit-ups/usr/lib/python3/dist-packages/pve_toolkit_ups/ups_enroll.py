@@ -49,11 +49,12 @@ def check_empty(db: sqlite3.Connection) -> None:
         raise ValueError("UPS history already holds samples")
 
 
-def enroll(name: str, folder: Path) -> None:
+def enroll(name: str, folder: Path, unverified: bool = False) -> None:
     """Enroll one UPS and save its first reading.
 
     Nothing is saved if the UPS cannot be read. Enrolling a UPS that is
-    already enrolled fails and changes nothing.
+    already enrolled fails and changes nothing. A UPS without a serial
+    number is enrolled only with unverified set.
     """
     if not ups.NAME.fullmatch(name):
         raise ValueError("invalid local UPS name")
@@ -61,13 +62,14 @@ def enroll(name: str, folder: Path) -> None:
     path = folder / f"{name}.db"
     with ups_history.locked(path, create=True):
         ups_api.private(path, stat.S_IFREG, 0o600)
+        ups_history.require_current(path)
         with closing(ups_history.connect(path, True)) as db:
             check_empty(db)
             raw = ups.query(name)
             reading = ups.snapshot(raw)
-            ups_history.enroll(db, name, ups.fingerprint(ups.identity(raw)),
-                               datetime.now(timezone.utc), reading,
-                               ups_history.acquisition())
+            owner = ups.owner_fingerprint(ups.identity(raw), unverified)
+            ups_history.enroll(db, name, owner, datetime.now(timezone.utc),
+                               reading, ups_history.acquisition())
 
 
 def main() -> int:
@@ -76,6 +78,10 @@ def main() -> int:
                                      formatter_class=argparse.
                                      RawDescriptionHelpFormatter)
     parser.add_argument("--ups", required=True, help="Local NUT name")
+    parser.add_argument("--accept-unverified", action="store_true",
+                        help="Enroll a UPS that reports no serial number. "
+                        "Another unit of the same model could then not "
+                        "be told apart; the history says so")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show the plan without reading or writing")
     args = parser.parse_args()
@@ -85,7 +91,7 @@ def main() -> int:
             print(json.dumps({"command": command, "dry_run": True,
                               "folder": str(ups_api.DIRECTORY)}))
             return 0
-        enroll(args.ups, ups_api.DIRECTORY)
+        enroll(args.ups, ups_api.DIRECTORY, args.accept_unverified)
     except (OSError, ValueError, sqlite3.Error,
             subprocess.TimeoutExpired) as exc:
         reason = ("history database error" if isinstance(exc, sqlite3.Error)

@@ -92,25 +92,40 @@ Enrollment creates /var/lib/pve-toolkit-ups (mode 0700) if needed and
 lab.db (mode 0600), reads the UPS once and saves that reading. It also
 saves a fingerprint of the maker, model and serial number the driver
 reports. The fingerprint is a keyed hash with a random key per history,
-so the values themselves are never stored, logged or shown. If the UPS
-cannot be read, nothing is enrolled; run the command again later.
-Enrolling an already enrolled history fails and changes nothing. A file
-left behind by an enrollment that could not read the UPS (no owner, no
-samples) is completed by the next enrollment. Any history that already
-holds samples is never taken over. Histories in the older format 0 have
-no owner: they stay readable, but `enroll`, `collect` and `history` never
-write them. Move such a file aside and enroll the UPS to start a new one.
+so the values themselves are never stored, logged or shown. The key is
+stored next to the hash, so someone who can read the file could still
+test guessed serial numbers; the private folder is what protects it.
+Repeated or disagreeing identity fields make enrollment fail.
 
-The collector only writes enrolled histories of the current format. It
+Two units of the same model can only be told apart by the serial number.
+If the UPS reports none, enrollment fails unless you add
+`--accept-unverified`. The history then always shows the finding
+`identity_unverified`, because a swapped unit of the same model would not
+be noticed.
+
+If the UPS cannot be read, nothing is enrolled; run the command again
+later. Enrolling an already enrolled history fails and changes nothing.
+A file left behind by an enrollment that could not read the UPS (no
+owner, no samples) is completed by the next enrollment. Any history that
+already holds samples is never taken over. Histories in the older format
+0 have no owner: they stay readable, but `enroll`, `collect` and
+`history` never write them, and check this from the file header before
+SQLite opens the file. Move such a file aside and enroll the UPS to start
+a new one.
+
+The collector only writes enrolled histories of the current format. The
+manual `history` command never writes an enrolled history. The collector
 refuses empty, simulated, linked or mixed histories, and never starts a
 driver. Both files must belong to the service account.
 
 DEVICE_CHANGED and exit 1 mean a different UPS now answers to this name
-(another fingerprint, or no maker, model and serial at all). Nothing is
-saved and the old history stays as it is. To start a new history for the
-new UPS, move the old file out of the folder, or rename it so it no
-longer ends in `.db`, then enroll again. A missing reading cannot be
-checked and is still recorded as unavailable.
+(another fingerprint, or no identity fields where some were enrolled). No
+sample is saved. The history is marked as blocked and stays blocked, even
+if the first UPS answers again later; the view shows the finding
+`device_changed`. To start a new history for the new UPS, move the old
+file out of the folder, or rename it so it no longer ends in `.db`, then
+enroll again. A missing reading cannot be checked and is still recorded
+as unavailable.
 
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
@@ -129,4 +144,10 @@ Each sample also stores the boot it was taken in and the time of the
 steady system clock, which does not move when the wall clock is changed.
 The history then marks `reboot` when a new boot starts and `clock_jump`
 when, within one boot, wall time and the steady clock moved apart by more
-than 30 seconds between two samples. These values are never shown. A disconnected driver does not prove loss of mains power.
+than 30 seconds between two samples. These values are never shown. As
+with a sampling gap, the charts are not joined, readings are not compared
+and battery time is not added across such a mark. When either sample has
+no boot data, for example one saved by an older
+version, no claim about the clock is made.
+
+A disconnected driver does not prove loss of mains power.
