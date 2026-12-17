@@ -72,6 +72,33 @@ def enroll(name: str, folder: Path, unverified: bool = False) -> None:
                                reading, ups_history.acquisition())
 
 
+def resume(name: str, folder: Path) -> None:
+    """Finish an interrupted owner check by reading the UPS again.
+
+    The same UPS clears the check. A different one blocks the history,
+    as the collector would have done.
+    """
+    path = folder / f"{name}.db"
+    with ups_history.locked(path):
+        ups_api.private(path, stat.S_IFREG, 0o600)
+        ups_history.require_current(path)
+        with closing(ups_history.connect(path, True, create=False)) as db:
+            row = db.execute("SELECT device, fingerprint, blocked, pending "
+                             "FROM enrollment").fetchall()
+            if len(row) != 1 or row[0][0] != name:
+                raise ValueError("UPS history is not enrolled")
+            if row[0][2] is not None:
+                raise ValueError("UPS history is blocked")
+            if row[0][3] is None:
+                raise ValueError("no unfinished check to confirm")
+            try:
+                ups.check_identity(ups.query(name), row[0][1])
+            except ups.DeviceChanged:
+                ups_history.block(db, datetime.now(timezone.utc))
+                raise ValueError("a different UPS answers to this name")
+            ups_history.set_owner_state(db, "pending", None)
+
+
 def main() -> int:
     """Print one JSON line: PASS with the device, or FAIL with a reason."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
@@ -82,6 +109,9 @@ def main() -> int:
                         help="Enroll a UPS that reports no serial number. "
                         "Another unit of the same model could then not "
                         "be told apart; the history says so")
+    parser.add_argument("--resume", action="store_true",
+                        help="Confirm the owner after an interrupted check "
+                        "(the collector reports UNCONFIRMED)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show the plan without reading or writing")
     args = parser.parse_args()
@@ -91,7 +121,10 @@ def main() -> int:
             print(json.dumps({"command": command, "dry_run": True,
                               "folder": str(ups_api.DIRECTORY)}))
             return 0
-        enroll(args.ups, ups_api.DIRECTORY, args.accept_unverified)
+        if args.resume:
+            resume(args.ups, ups_api.DIRECTORY)
+        else:
+            enroll(args.ups, ups_api.DIRECTORY, args.accept_unverified)
     except (OSError, ValueError, sqlite3.Error,
             subprocess.TimeoutExpired) as exc:
         reason = ("history database error" if isinstance(exc, sqlite3.Error)
@@ -99,7 +132,8 @@ def main() -> int:
         logger.error("UPS enrollment failed ({})", reason)
         print(json.dumps({"result": "FAIL", "error": reason}))
         return 1
-    print(json.dumps({"result": "PASS", "enrolled": args.ups}))
+    key = "resumed" if args.resume else "enrolled"
+    print(json.dumps({"result": "PASS", key: args.ups}))
     return 0
 
 

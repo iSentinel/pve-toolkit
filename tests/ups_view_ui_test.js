@@ -238,4 +238,6 @@ test('battery summary distinguishes isolated observations and zero charge', () =
     assert.equal(fields().get('Minimum charge on battery'), '0 %');
     report.battery_summary.observed_seconds = 120;
     assert.equal(fields().get('Observed battery time'), '120 s');
+    report.battery_summary.observed_time_clock_verified = false;
+    assert.equal(fields().get('Observed battery time'), '120 s (wall clock only)');
 });

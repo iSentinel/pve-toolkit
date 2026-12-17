@@ -19,7 +19,7 @@ def verify_stream(db: sqlite3.Connection, name: str) -> str:
     db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
     if db.execute("PRAGMA user_version").fetchone()[0] != ups_history.VERSION:
         raise ValueError("UPS history is not enrolled for this device")
-    owners = db.execute("SELECT device, fingerprint, blocked "
+    owners = db.execute("SELECT device, fingerprint, blocked, pending "
                         "FROM enrollment LIMIT 2").fetchall()
     if len(owners) != 1 or owners[0][0] != name or \
             not ups_observation.FINGERPRINT.fullmatch(owners[0][1]):
@@ -28,6 +28,8 @@ def verify_stream(db: sqlite3.Connection, name: str) -> str:
         # A different UPS was seen before. This stays so even if the
         # first UPS answers again, until the history is replaced.
         raise ups_observation.DeviceChanged("history is blocked")
+    if owners[0][3] is not None:
+        raise ups_history.OwnerUnconfirmed("earlier check unfinished")
     rows = db.execute("SELECT source FROM samples LIMIT ?",
                       (ups_history.KEEP + 1,)).fetchall()
     if not rows or len(rows) > ups_history.KEEP:
@@ -50,12 +52,19 @@ def collect(name: str) -> bool:
         ups_history.require_current(path)
         with closing(ups_history.connect(path, True, create=False)) as db:
             expected = verify_stream(db, name)
+            # Saved before the query, cleared with its result.
+            ups_history.set_owner_state(db, "pending",
+                                        datetime.now(timezone.utc))
             try:
                 return ups_history.record(db, argparse.Namespace(
                     ups=name, simulate=None,
                 ), expected)
             except ups_observation.DeviceChanged:
                 ups_history.block(db, datetime.now(timezone.utc))
+                raise
+            except ups_history.ClockBehind:
+                # The identity check passed or nothing was read.
+                ups_history.set_owner_state(db, "pending", None)
                 raise
 
 
@@ -71,6 +80,13 @@ def outcome(name: str) -> dict:
                        "Move it aside and enroll again to start a new "
                        "one.", name)
         return {"result": "DEVICE_CHANGED"}
+    except ups_history.OwnerUnconfirmed:
+        logger.warning("UPS sample not saved: an earlier check of {} was "
+                       "interrupted before its result was saved, so it is "
+                       "not known which UPS answered. Run 'pve-toolkit-ups "
+                       "enroll --ups {} --resume' to check again.",
+                       name, name)
+        return {"result": "UNCONFIRMED"}
     except ups_history.ClockBehind as exc:
         # Not a broken history: say plainly what to wait for.
         logger.warning("UPS sample not saved: the system clock is earlier "

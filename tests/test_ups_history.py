@@ -51,6 +51,7 @@ class HistoryTests(unittest.TestCase):
         report = history.report(rows, self.start + timedelta(hours=1))
         self.assertEqual(report["battery_summary"], {
             "periods": 2, "samples": 4, "observed_seconds": 185,
+            "observed_time_clock_verified": False,
             "minimum_charge_percent": 8,
         })
         page = render(report)
@@ -86,6 +87,7 @@ class HistoryTests(unittest.TestCase):
         for rows in ([], history.timeline(self.db)):
             self.assertEqual(history.battery_summary(rows), {
                 "periods": 0, "samples": 0, "observed_seconds": None,
+                "observed_time_clock_verified": True,
                 "minimum_charge_percent": None,
             })
 

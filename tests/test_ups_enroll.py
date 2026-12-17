@@ -207,6 +207,50 @@ class IdentityTests(FolderTest):
             report = ups_api.response("pve1", "lab")
         self.assertIn("device_changed", report["diagnostics"]["findings"])
 
+    def resume(self) -> tuple[int, dict]:
+        """Run "enroll --ups lab --resume"."""
+        return run(ups_enroll.main, "--ups", "lab", "--resume")
+
+    def test_failed_block_is_not_forgotten(self) -> None:
+        """If saving the block fails, the next run still saves nothing."""
+        self.query.return_value = answer(SECOND)
+        with patch.object(history, "block",
+                          side_effect=sqlite3.OperationalError("disk full")):
+            self.assertEqual(self.collect()[1]["result"], "FAIL")
+        # The first UPS answers again, as after a restart.
+        self.query.reset_mock()
+        self.query.return_value = answer()
+        before = self.rows()
+        self.assertEqual(self.collect(), (
+            1, {"result": "UNCONFIRMED", "recorded": False}))
+        self.query.assert_not_called()
+        self.assertEqual(self.rows(), before)
+        with patch.object(ups_api.socket, "gethostname",
+                          return_value="pve1"):
+            report = ups_api.response("pve1", "lab")
+        self.assertIn("owner_unconfirmed", report["diagnostics"]["findings"])
+
+    def test_resume_same_ups(self) -> None:
+        """Resume with the enrolled UPS lets collection continue."""
+        with patch.object(history, "record", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.collect()
+        self.assertEqual(self.resume(), (0, {"result": "PASS",
+                                             "resumed": "lab"}))
+        self.assertEqual(self.collect(), (0, {"result": "PASS",
+                                              "recorded": True}))
+        self.assertEqual(self.resume()[0], 1)
+
+    def test_resume_other_ups(self) -> None:
+        """Resume with a different UPS blocks the history."""
+        with patch.object(history, "record", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.collect()
+        self.query.return_value = answer(SECOND)
+        self.assertEqual(self.resume()[0], 1)
+        self.query.return_value = answer()
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+
     def test_manual_append_refused(self) -> None:
         """The history command never writes an enrolled history."""
         self.query.return_value = answer(SECOND)
@@ -313,6 +357,30 @@ class ClockTests(unittest.TestCase):
         events = history.timeline(self.db)[-1]["events"]
         self.assertIn("reboot", events)
         self.assertNotIn("low_battery_cleared", events)
+
+    def test_unknown_clock_edge(self) -> None:
+        """A sample without boot data next to one with it is a break."""
+        battery = ups.snapshot(ups.simulate("battery"))
+        history.append(self.db, "nut:lab", START + timedelta(seconds=60),
+                       battery, None, (BOOT_A, 160.0))
+        history.append(self.db, "nut:lab", START + timedelta(seconds=120),
+                       battery, None, None)
+        rows = history.timeline(self.db)
+        self.assertIn("clock_unknown", rows[-1]["events"])
+        self.assertFalse(rows[-1]["clock_known"])
+        self.assertIsNone(
+            history.battery_summary(rows)["observed_seconds"])
+
+    def test_verified_battery_time(self) -> None:
+        """Battery time within one steady boot is marked verified."""
+        battery = ups.snapshot(ups.simulate("battery"))
+        for seconds, steady in ((60, 160.0), (120, 220.0)):
+            history.append(self.db, "nut:lab",
+                           START + timedelta(seconds=seconds),
+                           battery, None, (BOOT_A, steady))
+        summary = history.battery_summary(history.timeline(self.db))
+        self.assertEqual(summary["observed_seconds"], 60)
+        self.assertTrue(summary["observed_time_clock_verified"])
 
     def test_not_exposed(self) -> None:
         """Boot ids and steady clock values never leave the history."""

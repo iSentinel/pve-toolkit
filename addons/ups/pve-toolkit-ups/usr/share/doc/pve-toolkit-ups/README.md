@@ -127,6 +127,20 @@ file out of the folder, or rename it so it no longer ends in `.db`, then
 enroll again. A missing reading cannot be checked and is still recorded
 as unavailable.
 
+Before each NUT query the collector saves an open check, and it closes
+that check in the same write that saves the result (a sample, or the
+block). If the collector stops in between, for example after a power
+cut or a full disk, it is not known which UPS answered. The next run
+then saves nothing and reports UNCONFIRMED and exit 1; the view shows
+`owner_unconfirmed`. Confirm the owner with:
+
+```sh
+usr/bin/pve-toolkit-ups enroll --ups lab --resume
+```
+
+This reads the UPS once. The enrolled UPS closes the check and
+collection continues; a different UPS blocks the history.
+
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
 reading was recorded. CLOCK_BEHIND and exit 1 mean the system clock is
@@ -144,10 +158,12 @@ Each sample also stores the boot it was taken in and the time of the
 steady system clock, which does not move when the wall clock is changed.
 The history then marks `reboot` when a new boot starts and `clock_jump`
 when, within one boot, wall time and the steady clock moved apart by more
-than 30 seconds between two samples. These values are never shown. As
-with a sampling gap, the charts are not joined, readings are not compared
-and battery time is not added across such a mark. When either sample has
-no boot data, for example one saved by an older
-version, no claim about the clock is made.
+than 30 seconds between two samples, and `clock_unknown` where a sample
+without boot data follows or precedes one with it. These values are never
+shown. As with a sampling gap, the charts are not joined, readings are
+not compared and battery time is not added across such a mark. Samples
+without boot data, for example in an older history, carry
+`clock_known: false`. Battery time that relies on such samples is marked
+"wall clock only" (`observed_time_clock_verified: false`).
 
 A disconnected driver does not prove loss of mains power.

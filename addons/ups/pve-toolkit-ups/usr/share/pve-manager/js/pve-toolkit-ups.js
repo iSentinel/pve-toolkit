@@ -9,7 +9,7 @@
     const MAX_SAMPLES = 120;
     const KEEP_SAMPLES = 1440;
     // Events after which the chart line must not be joined.
-    const BREAKS = ['sampling_gap', 'reboot', 'clock_jump'];
+    const BREAKS = ['sampling_gap', 'reboot', 'clock_jump', 'clock_unknown'];
 
     function validate(report) {
         const info = report && report.diagnostics;
@@ -126,7 +126,8 @@
         return [
             [t('Battery periods in chart'), data.periods],
             [t('Battery samples outside calibration'), data.samples],
-            [t('Observed battery time'), seconds == null ? '—' : seconds + ' s'],
+            [t('Observed battery time'), seconds == null ? '—' : seconds + ' s' +
+                (data.observed_time_clock_verified === false ? ' (' + t('wall clock only') + ')' : '')],
             [t('Minimum charge on battery'), charge == null ? '—' : charge + ' %'],
         ];
     }

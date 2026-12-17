@@ -60,6 +60,7 @@ class RouteTests(unittest.TestCase):
         report = api.response("pve1", "lab")
         self.assertEqual(report["battery_summary"], {
             "periods": 1, "samples": 120, "observed_seconds": 119,
+            "observed_time_clock_verified": False,
             "minimum_charge_percent": 65,
         })
 

@@ -5,7 +5,7 @@ from html import escape
 
 # Events after which two samples must not be compared or joined. The
 # history and the browser view use the same list.
-BREAKS = ("sampling_gap", "reboot", "clock_jump")
+BREAKS = ("sampling_gap", "reboot", "clock_jump", "clock_unknown")
 
 STYLE = """
 *{box-sizing:border-box}
@@ -104,6 +104,9 @@ def event_table(rows: list[dict]) -> str:
 def battery_section(summary: dict) -> str:
     """Keep historical battery use separate from the latest measurements."""
     seconds = display(summary["observed_seconds"], "s")
+    if summary.get("observed_time_clock_verified") is False \
+            and summary["observed_seconds"] is not None:
+        seconds += " (wall clock only)"
     charge = display(summary["minimum_charge_percent"], "%")
     return f"""<section><h2>Battery operation in this window</h2>
     <p>Periods: {summary['periods']} · Samples: {summary['samples']} ·

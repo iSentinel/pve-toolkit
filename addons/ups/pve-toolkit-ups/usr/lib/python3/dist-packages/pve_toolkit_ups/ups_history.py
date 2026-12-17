@@ -39,10 +39,12 @@ ERRORS_SQL = ("CREATE TABLE driver_errors ("
 # Format 1 adds who the history belongs to and, for every sample, which
 # boot it was taken in and the steady clock at that moment.
 # "blocked" holds the time a different UPS was first seen under this
-# name. From then on the history is never written again.
+# name. From then on the history is never written again. "pending" is
+# set before each NUT query and cleared in the same write that saves
+# its result, so a crash in between is noticed at the next start.
 ENROLLMENT_SQL = ("CREATE TABLE enrollment (device TEXT NOT NULL, "
                   "fingerprint TEXT NOT NULL, enrolled TEXT NOT NULL, "
-                  "blocked TEXT)")
+                  "blocked TEXT, pending TEXT)")
 ACQUISITIONS_SQL = ("CREATE TABLE acquisitions ("
                     "stamp TEXT PRIMARY KEY REFERENCES samples(stamp) "
                     "ON DELETE CASCADE, boot TEXT NOT NULL, "
@@ -102,6 +104,14 @@ class ClockBehind(ValueError):
         self.kind = kind
         super().__init__(f"clock is not later than the newest sample "
                          f"({kind})")
+
+
+class OwnerUnconfirmed(Exception):
+    """An earlier owner check was interrupted before its result was saved.
+
+    That check may have seen a different UPS, so nothing is recorded
+    until "enroll --ups NAME --resume" confirms the owner again.
+    """
 
 
 def boot_id() -> str | None:
@@ -329,15 +339,19 @@ def insert(db: sqlite3.Connection, source: str, stamp: datetime,
 
 def append(db: sqlite3.Connection, source: str, stamp: datetime,
            reading: dict | None, reason: str | None = None,
-           acquired: tuple[str, float] | None = None) -> None:
+           acquired: tuple[str, float] | None = None,
+           finish: bool = False) -> None:
     """Keep a single chronological stream and trim it in one transaction.
 
     acquired is the boot id and steady clock of the reading, if known.
+    finish also closes the open owner check in the same transaction.
     """
     limit_time(db, QUERY_SECONDS)
     with db:
         db.execute("BEGIN IMMEDIATE")
         insert(db, source, stamp, reading, reason, acquired)
+        if finish:
+            db.execute("UPDATE enrollment SET pending = NULL")
 
 
 def enroll(db: sqlite3.Connection, device: str, fingerprint: str,
@@ -353,18 +367,33 @@ def enroll(db: sqlite3.Connection, device: str, fingerprint: str,
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM enrollment").fetchone():
             raise ValueError("UPS history is already enrolled")
-        db.execute("INSERT INTO enrollment VALUES (?, ?, ?, NULL)",
+        db.execute("INSERT INTO enrollment VALUES (?, ?, ?, NULL, NULL)",
                    (device, fingerprint, utc_text(stamp)))
         insert(db, f"nut:{device}", stamp, reading, None, acquired)
 
 
-def block(db: sqlite3.Connection, stamp: datetime) -> None:
-    """Mark an enrolled history as taken over by a different UPS."""
+def set_owner_state(db: sqlite3.Connection, column: str,
+                    stamp: datetime | None) -> None:
+    """Commit one owner state change: start, close or block a check.
+
+    Blocking also closes the open check in the same transaction.
+    """
     limit_time(db, QUERY_SECONDS)
+    value = utc_text(stamp) if stamp else None
     with db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("UPDATE enrollment SET blocked = ? WHERE blocked IS NULL",
-                   (utc_text(stamp),))
+        if column == "blocked":
+            db.execute("UPDATE enrollment SET blocked = ?, pending = NULL "
+                       "WHERE blocked IS NULL", (value,))
+        elif column == "pending":
+            db.execute("UPDATE enrollment SET pending = ?", (value,))
+        else:
+            raise ValueError("unknown owner state")
+
+
+def block(db: sqlite3.Connection, stamp: datetime) -> None:
+    """Mark an enrolled history as taken over by a different UPS."""
+    set_owner_state(db, "blocked", stamp)
 
 
 def owner_findings(db: sqlite3.Connection) -> list[str]:
@@ -372,11 +401,13 @@ def owner_findings(db: sqlite3.Connection) -> list[str]:
 
     "identity_unverified" means the UPS reported no serial number at
     enrollment. "device_changed" means a different UPS was seen and the
-    history is no longer written. Format 0 histories have no owner.
+    history is no longer written. "owner_unconfirmed" means a check was
+    interrupted and must be confirmed with enroll --resume. Format 0
+    histories have no owner.
     """
     if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
         return ["owner_unknown"]
-    row = db.execute("SELECT fingerprint, blocked FROM enrollment "
+    row = db.execute("SELECT fingerprint, blocked, pending FROM enrollment "
                      "LIMIT 1").fetchone()
     if row is None:
         return ["owner_unknown"]
@@ -385,6 +416,8 @@ def owner_findings(db: sqlite3.Connection) -> list[str]:
         findings.append("identity_unverified")
     if row[1] is not None:
         findings.append("device_changed")
+    elif row[2] is not None:
+        findings.append("owner_unconfirmed")
     return findings
 
 
@@ -437,12 +470,19 @@ def clock_events(before: tuple | None, after: tuple | None,
                  seconds: float) -> list[str]:
     """Compare two samples' boot data with the wall time between them.
 
-    before and after are (boot id, steady clock). "reboot" marks a new
-    boot. "clock_jump" marks wall time that moved by more than
-    CLOCK_TOLERANCE seconds apart from the steady clock in one boot.
+    before and after are (boot id, steady clock), with None values when
+    a sample has no boot data. "reboot" marks a new boot. "clock_jump"
+    marks wall time that moved by more than CLOCK_TOLERANCE seconds
+    apart from the steady clock in one boot. "clock_unknown" marks the
+    edge between a sample with boot data and one without, where neither
+    can be ruled out. Two samples without boot data get no mark; their
+    rows say clock_known false instead.
     """
-    if not before or not after or None in before or None in after:
+    known = [bool(side) and None not in side for side in (before, after)]
+    if not any(known):
         return []
+    if not all(known):
+        return ["clock_unknown"]
     if before[0] != after[0]:
         return ["reboot"]
     if abs(seconds - (after[1] - before[1])) > CLOCK_TOLERANCE:
@@ -480,7 +520,8 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
             events.extend(changes(previous, reading))
         result.append({"time": stamp, "source": source,
                        "snapshot": reading, "events": events,
-                       "error": reason})
+                       "error": reason,
+                       "clock_known": None not in acquired})
         previous, last, clock = reading, now, acquired
     return result
 
@@ -526,6 +567,7 @@ def battery_summary(rows: list[dict]) -> dict:
     periods = samples = 0
     minimum = previous = None
     elapsed = timedelta()
+    verified = True
     for row in rows:
         reading = row["snapshot"]
         if (not reading or reading["mode"] != "battery"
@@ -541,15 +583,18 @@ def battery_summary(rows: list[dict]) -> dict:
             interval = stamp - previous[1]
             if 0 < interval.total_seconds() <= GAP_SECONDS:
                 elapsed += interval
+                # Without boot data the time rests on the wall clock only.
+                verified = verified and previous[2] and row["clock_known"]
             else:
                 periods += 1
         samples += 1
-        previous = (row["source"], stamp)
+        previous = (row["source"], stamp, row["clock_known"])
         charge = reading.get("charge_percent")
         if charge is not None and (minimum is None or charge < minimum):
             minimum = charge
     return {"periods": periods, "samples": samples,
             "observed_seconds": elapsed.total_seconds() or None,
+            "observed_time_clock_verified": verified,
             "minimum_charge_percent": minimum}
 
 
@@ -612,7 +657,8 @@ def record(db: sqlite3.Connection, args: argparse.Namespace,
     """Record failures explicitly so old values cannot appear current.
 
     expected is the enrolled fingerprint. When it is given, a reading
-    from a different UPS raises DeviceChanged and nothing is saved.
+    from a different UPS raises DeviceChanged and nothing is saved, and
+    saving a sample also closes the open owner check.
     """
     source = "simulator" if args.simulate else f"nut:{args.ups}"
     existing = db.execute("SELECT source FROM samples LIMIT 1").fetchone()
@@ -630,7 +676,7 @@ def record(db: sqlite3.Connection, args: argparse.Namespace,
             reason = exc.reason
         logger.error("UPS unavailable ({})", ups.failure_reason(exc))
     append(db, source, datetime.now(timezone.utc), reading, reason,
-           acquisition())
+           acquisition(), finish=expected is not None)
     return reading is not None
 
 
