@@ -230,5 +230,30 @@ candidate unit was used as a temporary `/etc/systemd/system` override.
   backup (sizes, modes and MD5 match, no marker); control reboot shows
   the packaged unit active and no failed units. Audit log entries from
   the test failure were kept.
-- Still NOT_RUN: a real restore that times out at 600 s, and the final
-  SIGKILL path for uninterruptible I/O.
+- A real restore timeout was qualified separately (next section).
+
+### D4D real restore timeout (same node, owner-approved)
+
+Python modules and `pve-toolkit-sriovctl` matched the candidate by MD5.
+Candidate unit as temporary override plus a lab-only drop-in
+`TimeoutStartSec=120` (the 600 s value itself was shown with the stub);
+`TimeoutStopUSec` stayed 90 s. Fault injection used supported settings
+only: the same non-existent-PCI config and
+`PVETK_SRIOV_RESTORE_ATTEMPTS=60`, `PVETK_SRIOV_RESTORE_RETRY_SECONDS=10`,
+so the real restore kept waiting after writing its intent.
+
+- Restore started; intent marker written 1.4 s later; retries every 10 s.
+- At exactly 120 s: "start operation timed out. Terminating", main
+  process killed by SIGTERM (no SIGKILL needed), `Result=timeout`.
+- `pve-ha-lrm` started in the same 10 ms, `pve-guests` 2.2 s later, the
+  disposable onboot VM 5.3 s later.
+- Marker `job-publication.pending` remained (23 bytes, 0600 root,
+  `root-local:restore-all`); a manual `pve-toolkit-sriovctl restore` was
+  refused ("requires independent review", exit 1) and the marker stayed.
+- Result: PASS. Cleanup: VM, drop-in, override and temporary config
+  removed; `/etc/pve-toolkit`, `/etc/default/pve-toolkit-sriov` and the
+  state folder restored from backup (MD5, owners and modes match, no
+  marker); control reboot: packaged unit active, no drop-ins, no failed
+  units, HA idle.
+- Still NOT_RUN by design: the final SIGKILL path for uninterruptible
+  hardware I/O (not induced; see the stop-limit note above).
