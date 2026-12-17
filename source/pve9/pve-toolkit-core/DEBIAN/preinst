@@ -1,2 +1,50 @@
 #!/bin/sh
+# Checks that run before dpkg unpacks pve-toolkit-core.
+#
+# installer/standard/install.py runs the same checks first. This copy also
+# covers a direct "dpkg -i" or "apt install ./file.deb". If a check fails,
+# nothing is unpacked and the host stays as it was.
+set -eu
+case "${1:-install}" in install|upgrade) ;; *) exit 0 ;; esac
+
+fail() {
+    printf 'pve-toolkit-core: %s\n' "$1" >&2
+    exit 1
+}
+
+# Debian 13 is the only supported base system.
+release=$(cut -d. -f1 /etc/debian_version 2>/dev/null || true)
+[ "$release" = 13 ] || fail "Debian 13 is required (found: ${release:-unknown})"
+
+# Proxmox VE 9.3 or a later 9.x release must be installed.
+pve=$(dpkg-query -W -f='${Status}|${Version}' pve-manager 2>/dev/null || true)
+case "$pve" in
+    'install ok installed|'* | 'hold ok installed|'*) ;;
+    *) fail 'an installed Proxmox VE (pve-manager) is required' ;;
+esac
+version=${pve#*|}
+if ! dpkg --compare-versions "$version" ge 9.3 \
+        || ! dpkg --compare-versions "$version" lt 10.0; then
+    fail "Proxmox VE 9.3 or later 9.x is required (found pve-manager $version)"
+fi
+
+# Patching keeps a copy of each PVE file, so / needs free space (1 GiB).
+free_kib=$(df -Pk / | awk 'NR == 2 { print $4 }')
+[ "${free_kib:-0}" -ge 1048576 ] \
+    || fail "at least 1 GiB must be free on / (free: ${free_kib:-0} KiB)"
+
+# A PVE file far larger than normal points to a damaged install; Core will
+# not patch it. The limits match PVE_ANCHOR_LIMITS in install.py.
+check_size() {
+    [ -e "$1" ] || return 0
+    size=$(stat -c %s "$1")
+    [ "$size" -le "$2" ] \
+        || fail "$1 is $size bytes, more than the expected $2; repair the PVE package first"
+}
+check_size /usr/share/pve-manager/index.html.tpl 8388608
+check_size /usr/share/perl5/PVE/API2/Nodes.pm 8388608
+check_size /usr/share/perl5/PVE/API2/Storage/Scan.pm 8388608
+check_size /usr/share/perl5/PVE/APIServer/AnyEvent.pm 16777216
+check_size /usr/share/perl5/PVE/API2/Qemu.pm 33554432
+check_size /usr/share/perl5/PVE/VZDump/QemuServer.pm 8388608
 exit 0

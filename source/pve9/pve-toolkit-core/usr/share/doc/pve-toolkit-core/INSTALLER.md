@@ -26,7 +26,9 @@ apt-get install ./pve-toolkit-core_0.1.0-1+pve9_all.deb \
     ./pve-toolkit-vnvme_0.1.0-1+pve9_all.deb
 ```
 
-Core is required; the other four are optional. The package scripts patch the PVE files listed in `docs/NATIVE_API_INTEGRATION.md`, then reload `pvedaemon` and `pveproxy` once APT has finished. After a PVE package update, dpkg triggers apply the patches again.
+Core is required; the other four are optional. Before anything is unpacked, the Core `preinst` checks that the node runs Debian 13 and Proxmox VE 9.3 or a later 9.x, that `/` has at least 1 GiB free and that the PVE files Core patches have a normal size. These checks also apply to a direct `dpkg -i`.
+
+`installer/standard/install.py --all --yes` does the same install with more checks: it verifies the DEB checksums, copies the DEBs to `/var/lib/pve-toolkit-installer/staged` (root only) and writes `/var/lib/pve-toolkit-installer/receipt.json` before the first package change. If dpkg is interrupted, the next installer run resumes only when the receipt names the same packages, versions and files; otherwise it stops and asks you to check `dpkg --audit`. Only one installer runs at a time. Other APT or dpkg commands started at the same time are not blocked by the installer; dpkg's own lock covers them. The package scripts patch the PVE files listed in `docs/NATIVE_API_INTEGRATION.md`, then reload `pvedaemon` and `pveproxy` once APT has finished. After a PVE package update, dpkg triggers apply the patches again.
 
 ## Check
 

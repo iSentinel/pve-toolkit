@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -13,10 +15,18 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+import uuid
 
 
 
 APT_LOCK_TIMEOUT = 600
+# Private installer state, readable by root only. The receipt names the
+# exact packages of the current run, so a later run can tell whether an
+# interrupted dpkg transaction was started by this installer.
+STATE_DIR = Path('/var/lib/pve-toolkit-installer')
+RECEIPT = STATE_DIR / 'receipt.json'
+STAGED = STATE_DIR / 'staged'
+INSTALLER_LOCK = Path('/run/lock/pve-toolkit-installer.lock')
 
 MIN_INSTALL_FREE = 1024 * 1024 * 1024
 ORPHAN_TEMP_BLOCK_BYTES = 512 * 1024 * 1024
@@ -604,6 +614,146 @@ def _dry_run(root: Path, manifest: dict, selected: list[str], args) -> int:
     return 0
 
 
+@contextmanager
+def _installer_lock():
+    """Allow only one installer run at a time on this node.
+
+    This does not stop other APT or dpkg commands; dpkg's own lock covers
+    those while a package command runs.
+    """
+    INSTALLER_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with INSTALLER_LOCK.open('a+') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('another PVE Toolkit installer is running') from None
+        yield
+
+
+def _file_sha256(path: Path) -> str:
+    """Return the SHA-256 of a file."""
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def _stage_packages(paths: list[str]) -> list[str]:
+    """Copy the verified DEBs to a folder only root can change.
+
+    APT then reads the copies, so nobody can swap a file between the
+    checksum check and the install. Each copy is checked again.
+    """
+    shutil.rmtree(STAGED, ignore_errors=True)
+    STATE_DIR.mkdir(mode=0o700, exist_ok=True)
+    STATE_DIR.chmod(0o700)
+    STAGED.mkdir(mode=0o700)
+    staged = []
+    for raw in paths:
+        source, target = Path(raw), STAGED / Path(raw).name
+        shutil.copyfile(source, target)
+        target.chmod(0o600)
+        if _file_sha256(target) != _file_sha256(source):
+            raise RuntimeError('staged package changed while copying: ' + target.name)
+        staged.append(str(target))
+    return staged
+
+
+def _receipt_rows(paths: list[str]) -> list[dict]:
+    """Describe each DEB by package, version, architecture and SHA-256."""
+    rows = []
+    for raw in paths:
+        package, version, arch = Path(raw).name.removesuffix('.deb').split('_')
+        rows.append({'package': package, 'version': version, 'architecture': arch,
+                     'sha256': _file_sha256(Path(raw))})
+    return rows
+
+
+def _write_receipt(paths: list[str], inventory: dict[str, tuple[str, str]]) -> None:
+    """Record this run before the first package change (root only, 0600)."""
+    rows = _receipt_rows(paths)
+    names = {row['package'] for row in rows}
+    data = {'schema': 'pve-toolkit/installer-receipt/1', 'nonce': uuid.uuid4().hex,
+            'created_at': time.time(), 'packages': rows,
+            'pre_state': {name: list(row) for name, row in inventory.items()
+                          if name.split(':', 1)[0] in names}}
+    temporary = RECEIPT.with_suffix('.tmp')
+    temporary.write_text(json.dumps(data, indent=2) + '\n')
+    temporary.chmod(0o600)
+    os.replace(temporary, RECEIPT)
+
+
+def _load_receipt() -> dict | None:
+    """Return the receipt of an earlier run, or None if there is none."""
+    try:
+        data = json.loads(RECEIPT.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f'cannot read installer receipt {RECEIPT}: {exc}') from None
+    if not isinstance(data, dict) or not isinstance(data.get('packages'), list):
+        raise RuntimeError(f'installer receipt {RECEIPT} is malformed')
+    return data
+
+
+def _require_receipt(receipt: dict | None, manifest: dict, paths: list[str]) -> None:
+    """Resume only an interrupted run that this installer recorded.
+
+    Every unfinished Suite package must be listed in the receipt with the
+    installed version, and the receipt must name the same DEB (SHA-256)
+    that this run carries. Otherwise the operator has to look at dpkg.
+    """
+    if receipt is None:
+        raise RuntimeError('dpkg has an unfinished Suite package, but no installer receipt '
+                           f'exists ({RECEIPT}); check dpkg --audit and repair it by hand')
+    recorded = {row.get('package'): row for row in receipt['packages'] if isinstance(row, dict)}
+    current = {row['package']: row for row in _receipt_rows(paths)}
+    names = _candidate_package_versions(manifest)
+    for label, status, version in package_matrix(manifest):
+        if status in {'not installed', *USABLE_DPKG_STATES}:
+            continue
+        package = names[label][0]
+        row = recorded.get(package)
+        if (row is None or row.get('version') != version or package not in current
+                or row.get('sha256') != current[package]['sha256']):
+            raise RuntimeError(f'installer receipt does not match unfinished {package} {version}; '
+                               'check dpkg --audit and repair it by hand')
+
+
+def _clear_receipt() -> None:
+    """Remove the receipt and staged copies after APT has finished."""
+    RECEIPT.unlink(missing_ok=True)
+    shutil.rmtree(STAGED, ignore_errors=True)
+
+
+def _apt_install(manifest: dict, selected: list[str], paths: list[str], args) -> None:
+    """Install the staged DEBs with APT; print the package states on failure."""
+    command = (["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"]
+               + (["-y"] if args.yes else []) + paths)
+    print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
+    print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; "
+          "keep this terminal open.", flush=True)
+    try:
+        subprocess.run(command, check=True)
+    except subprocess.CalledProcessError:
+        print_package_matrix(manifest)
+        raise
+
+
+def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> None:
+    """Check, record, stage and install; resume only a recorded interrupted run."""
+    paths = package_paths(root, manifest, selected)
+    verify_deb_metadata(paths)
+    _host_storage_preflight()
+    recovery = check_dpkg_state(manifest, selected)
+    if recovery:
+        _require_receipt(_load_receipt(), manifest, paths)
+    staged = _stage_packages(paths)
+    _write_receipt(staged, _dpkg_inventory())
+    if recovery:
+        _recover_interrupted_suite(staged)
+    _apt_install(manifest, selected, staged, args)
+    _clear_receipt()
+
+
 def _install_selected(root: Path, manifest: dict, selected: list[str], args, parser) -> int:
     """Validate prerequisites, install packages, and refresh Proxmox integration."""
     if os.geteuid() != 0:
@@ -611,20 +761,8 @@ def _install_selected(root: Path, manifest: dict, selected: list[str], args, par
     print("Checking Proxmox VE version...", flush=True)
     validate_platform(parser, manifest)
     print("Checking module prerequisites...", flush=True)
-    paths = package_paths(root, manifest, selected)
-    verify_deb_metadata(paths)
-    _host_storage_preflight()
-    recovery = check_dpkg_state(manifest, selected)
-    if recovery:
-        _recover_interrupted_suite(paths)
-    command = ["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"] + (["-y"] if args.yes else []) + paths
-    print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
-    print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; keep this terminal open.", flush=True)
-    try:
-        subprocess.run(command, check=True)
-    except subprocess.CalledProcessError:
-        print_package_matrix(manifest)
-        raise
+    with _installer_lock():
+        _run_transaction(root, manifest, selected, args)
     return 0 if _post_install_checks() else 2
 
 

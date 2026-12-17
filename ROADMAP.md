@@ -11,7 +11,8 @@ Private development only. Lab installation and removal of the five standard pack
 - [ ] Audit remaining internal generic names and dormant/unreachable lifecycle and QA code; retain explicit refusal until qualified.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution.
 - [x] Install hold lifted for the five standard packages on lab nodes (2026-12-15). Publication, the optional QA package and QA campaign admission stay on hold.
-- [ ] Repeat install, refresh, PVE update and purge on the lab nodes with the committed refresh and installer entry points (offline tests only so far).
+- [x] Core preinst checks Debian 13, Proxmox VE 9.3–9.x, free space and PVE file sizes, also for direct dpkg; the installer records a root-only receipt and staged DEBs before changing packages and resumes only a recorded interrupted run (offline tests only).
+- [x] Repeated install, reinstall, PVE package replacement, interrupted-install recovery, upgrade, reboot and purge on the two lab nodes with the committed entry points (combined PR 6 + PR 7 run, 2026-12-15). The new preinst checks and installer receipt are not yet run on the lab.
 
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
