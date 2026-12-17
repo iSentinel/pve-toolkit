@@ -975,6 +975,6 @@ if __name__ == '__main__':
     except EOFError:
         print("\nInstallation cancelled: input was closed.", file=sys.stderr)
         raise SystemExit(130) from None
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f'Installation failed: {exc}', file=sys.stderr)
         raise SystemExit(1) from None

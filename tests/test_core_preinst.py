@@ -65,9 +65,18 @@ class CorePreinstTests(unittest.TestCase):
         for action in ('install', 'upgrade', 'abort-upgrade'):
             self.assertEqual(self.run_preinst(action).returncode, 0)
 
+    def test_pve_manager_in_the_middle_of_an_update_passes(self):
+        """APT may run this preinst before pve-manager is fully configured."""
+        for state in ('install ok triggers-pending', 'install ok triggers-awaited',
+                      'install ok unpacked', 'hold ok half-configured'):
+            with self.subTest(state=state):
+                self.host(pve=state + '|9.3.2')
+                self.assertEqual(self.run_preinst('upgrade').returncode, 0)
+
     def test_unsupported_hosts_are_refused(self):
         cases = ({'debian': '12.9'}, {'pve': 'install ok installed|8.4.1'},
                  {'pve': 'install ok installed|10.0.1'}, {'pve': 'deinstall ok config-files|9.3.1'},
+                 {'pve': 'install reinstreq half-installed|9.3.1'},
                  {'pve': ''}, {'free_kib': 1000})
         for case in cases:
             with self.subTest(case=case):
