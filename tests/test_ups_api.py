@@ -56,11 +56,12 @@ class RouteTests(unittest.TestCase):
                 stamp = start + timedelta(seconds=index)
                 state = "battery" if index else "low"
                 history.append(db, "nut:lab", stamp,
-                               ups.snapshot(ups.simulate(state)))
+                               ups.snapshot(ups.simulate(state)), None,
+                               ("boot-a", 1000.0 + index))
         report = api.response("pve1", "lab")
         self.assertEqual(report["battery_summary"], {
             "periods": 1, "samples": 120, "observed_seconds": 119,
-            "observed_time_clock_verified": False,
+            "observed_time_basis": "steady_clock",
             "minimum_charge_percent": 65,
         })
 

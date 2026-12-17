@@ -238,6 +238,46 @@ test('battery summary distinguishes isolated observations and zero charge', () =
     assert.equal(fields().get('Minimum charge on battery'), '0 %');
     report.battery_summary.observed_seconds = 120;
     assert.equal(fields().get('Observed battery time'), '120 s');
+    report.battery_summary.observed_time_basis = 'steady_clock';
+    assert.equal(fields().get('Observed battery time'), '120 s');
+    report.battery_summary.observed_time_basis = 'wall_clock_estimate';
+    assert.equal(fields().get('Observed battery time'), '120 s (wall clock estimate)');
+    // A report from an older node uses the earlier field name.
+    delete report.battery_summary.observed_time_basis;
     report.battery_summary.observed_time_clock_verified = false;
-    assert.equal(fields().get('Observed battery time'), '120 s (wall clock only)');
+    assert.equal(fields().get('Observed battery time'), '120 s (wall clock estimate)');
+});
+
+test('a reading from a changed or unconfirmed UPS is never shown as current', async () => {
+    for (const [finding, label] of [
+        ['device_changed', 'a different UPS answered'],
+        ['owner_unconfirmed', 'UPS not confirmed'],
+        ['owner_check_running', 'UPS check in progress'],
+    ]) {
+        const report = live('a');
+        report.samples[0].snapshot.charge_percent = 87;
+        report.recent_sample = false;
+        report.owner_ready = false;
+        report.diagnostics.findings = [finding, 'current_reading_withheld'];
+        let visible;
+        const ui = window.upsHistoryController(() => report, x => {visible = x;}, String, String);
+        try {
+            assert.equal(await ui.refresh('a', 'lab'), true);
+            const html = visible.items[0].dockedItems[0].html;
+            assert.ok(html.includes('Current reading withheld: ' + label));
+            assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
+            const fields = new Map(visible.items[0].store.data.map(row => [row.name, row.value]));
+            assert.ok(fields.get('Last mode').includes(label));
+            assert.equal(fields.has('Flags'), false);
+            // The reading itself stays in the history table.
+            assert.equal(visible.items[1].store.data[0].charge, 87);
+            // A withheld reading claimed as recent is refused.
+            report.recent_sample = true;
+            assert.equal(await ui.refresh('a', 'lab'), false);
+            assert.equal(visible, null);
+        } finally {ui.clear();}
+    }
+    const report = live('a');
+    report.owner_ready = 'yes';
+    assert.throws(() => view(report), /Unsupported UPS history/);
 });

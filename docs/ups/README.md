@@ -27,8 +27,11 @@ window. A response to a single write covers just that one observation.
 The JSON field `battery_summary` includes the number of observed periods
 (`periods`), battery readings (`samples`), elapsed seconds between
 consecutive battery readings (`observed_seconds`) and the lowest recorded
-charge during those readings (`minimum_charge_percent`). Zero charge is a
-measurement. An unknown charge or duration appears as null in JSON and a
+charge during those readings (`minimum_charge_percent`).
+`observed_time_basis` says which clock measured that time:
+`steady_clock` (not changed by wall clock corrections) or
+`wall_clock_estimate` (older histories without boot data). Zero charge
+is a measurement. An unknown charge or duration appears as null in JSON and a
 dash in the interface.
 
 A missing reading, a gap longer than 180 seconds, a different mode or

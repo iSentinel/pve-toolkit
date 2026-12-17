@@ -92,6 +92,10 @@ def read_window(path: Path, node: str, device: str,
         owner = history.owner_findings(db)
     if not rows:
         raise ValueError("no UPS history")
+    if "owner_unconfirmed" in owner:
+        # The collector may be in the middle of a normal check.
+        owner[owner.index("owner_unconfirmed")] = history.pending_finding(
+            path, busy)
     for row in rows:
         validate_sample(row, device)
     result = history.report(rows, datetime.now(timezone.utc), owner)

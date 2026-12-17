@@ -16,7 +16,9 @@
         if (!report || report.schema !== 'ups-history-v1' || !info ||
             info.maintenance_allowed !== false || info.shutdown_allowed !== false ||
             !Array.isArray(info.findings) || !Array.isArray(report.samples) ||
-            !report.samples.length || report.samples.length > KEEP_SAMPLES) {
+            !report.samples.length || report.samples.length > KEEP_SAMPLES ||
+            ![undefined, true, false].includes(report.owner_ready) ||
+            (withheld(report) && report.recent_sample !== false)) {
             throw new Error('Unsupported UPS history');
         }
         const source = report.samples[0].source;
@@ -29,6 +31,25 @@
             }
             last = row.time;
         }
+    }
+
+    // Older nodes send no "owner_ready"; their readings are never withheld.
+    // A withheld reading stays in the history but is not shown as current,
+    // because a different or unconfirmed UPS may have given it.
+    function withheld(report) {
+        return report.owner_ready === false;
+    }
+
+    // Name why the newest reading is not shown, from the node's findings.
+    function withheldLabel(report, t) {
+        const findings = report.diagnostics.findings;
+        if (findings.includes('device_changed')) {
+            return t('Current reading withheld: a different UPS answered');
+        }
+        if (findings.includes('owner_check_running')) {
+            return t('Current reading withheld: UPS check in progress');
+        }
+        return t('Current reading withheld: UPS not confirmed');
     }
 
     function utc(value) {
@@ -82,6 +103,8 @@
     function summary(report, t, encode) {
         const rows = report.samples;
         const latest = rows.at(-1);
+        const hidden = withheld(report);
+        const status = hidden ? withheldLabel(report, t) : pollLabel(latest, t);
         const metrics = [
             ['charge_percent', t('Battery charge'), '%'],
             ['load_percent', t('Load'), '%'],
@@ -90,7 +113,7 @@
             ['output_volts', t('Output voltage'), 'V'],
         ];
         const cards = metrics.map(([key, title, unit]) => {
-            const value = latest.snapshot?.[key];
+            const value = hidden ? null : latest.snapshot?.[key];
             const text = Number.isFinite(value) ? value + ' ' + unit : '—';
             return '<div class="pvetk-suite-module-card" style="min-width:165px;max-width:none">' +
                 encode(title) + '<div style="font-size:22px;line-height:32px;font-weight:600">' +
@@ -99,7 +122,7 @@
         const interval = utc(rows[0].time) + ' – ' + utc(latest.time) + ' UTC';
         return {xtype: 'component', dock: 'top', padding: 12, maxHeight: 280,
             scrollable: 'y', html: '<div style="display:flex;flex-wrap:wrap;gap:6px 24px">' +
-                '<span role="status"><b>' + encode(pollLabel(latest, t)) + '</b> · ' +
+                '<span role="status"><b>' + encode(status) + '</b> · ' +
                 encode(utc(latest.time)) + ' UTC</span><span>' + encode(t('Chart period')) +
                 ' · ' + encode(interval) + '</span></div>' +
                 '<div class="pvetk-suite-cards" style="margin-top:10px">' +
@@ -123,11 +146,14 @@
         if (!data) {return [];}
         const seconds = data.observed_seconds;
         const charge = data.minimum_charge_percent;
+        // Older nodes said "observed_time_clock_verified" instead.
+        const estimate = data.observed_time_basis === 'wall_clock_estimate' ||
+            data.observed_time_clock_verified === false;
         return [
             [t('Battery periods in chart'), data.periods],
             [t('Battery samples outside calibration'), data.samples],
             [t('Observed battery time'), seconds == null ? '—' : seconds + ' s' +
-                (data.observed_time_clock_verified === false ? ' (' + t('wall clock only') + ')' : '')],
+                (estimate ? ' (' + t('wall clock estimate') + ')' : '')],
             [t('Minimum charge on battery'), charge == null ? '—' : charge + ' %'],
         ];
     }
@@ -152,7 +178,8 @@
             [t('Report time UTC'), utc(report.reported_at || report.samples.at(-1).time)],
             [t('Recent measurement'), report.recent_sample ? t('Yes') : t('No')],
             [t('Driver freshness'), t('Unverified')],
-            [t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags],
+            ...(withheld(report) ? [[t('Last mode'), withheldLabel(report, t)]] :
+                [[t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags]]),
             [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],
             [t('Maintenance and shutdown'), t('Disabled')],
             ...batteryRows(report.battery_summary, t),
@@ -177,7 +204,9 @@
         if (report.node !== node || report.samples.length > MAX_SAMPLES ||
             report.samples[0].source !== 'nut:' + device) {return null;}
         const latest = report.samples.at(-1);
-        if (report.recent_sample !== (latest.snapshot !== null)) {return null;}
+        // A withheld reading is shown as history only, never as recent.
+        const usable = latest.snapshot !== null && !withheld(report);
+        if (report.recent_sample !== usable) {return null;}
         const stamp = Date.parse(latest.time);
         const age = Date.now() - stamp;
         return age >= 0 && age < 180000 ? stamp + 180000 : null;

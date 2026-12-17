@@ -141,6 +141,15 @@ usr/bin/pve-toolkit-ups enroll --ups lab --resume
 This reads the UPS once. The enrolled UPS closes the check and
 collection continues; a different UPS blocks the history.
 
+While a history is blocked (`device_changed`) or its check is open, the
+newest reading is not shown as current: the report sets
+`owner_ready: false` and `recent_sample: false`, adds
+`current_reading_withheld`, and the view leaves the current values
+blank. The saved samples stay visible as history. An open check seen
+while the collector is running is named `owner_check_running`, because
+it normally closes within seconds. An open check with no collector
+running is `owner_unconfirmed` and needs the command above.
+
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing
 reading was recorded. CLOCK_BEHIND and exit 1 mean the system clock is
@@ -158,12 +167,26 @@ Each sample also stores the boot it was taken in and the time of the
 steady system clock, which does not move when the wall clock is changed.
 The history then marks `reboot` when a new boot starts and `clock_jump`
 when, within one boot, wall time and the steady clock moved apart by more
-than 30 seconds between two samples, and `clock_unknown` where a sample
-without boot data follows or precedes one with it. These values are never
-shown. As with a sampling gap, the charts are not joined, readings are
-not compared and battery time is not added across such a mark. Samples
-without boot data, for example in an older history, carry
-`clock_known: false`. Battery time that relies on such samples is marked
-"wall clock only" (`observed_time_clock_verified: false`).
+than 30 seconds between two samples. `clock_unknown` marks a pair where
+neither can be ruled out: a sample without boot data next to any other
+sample, or a steady clock that did not move forward. These values are
+never shown. As with a sampling gap, the charts are not joined, readings
+are not compared and battery time is not added across such a mark.
+
+Battery time between two samples of one boot is taken from the steady
+clock (`observed_time_basis: "steady_clock"`), so a small wall clock
+correction does not change it. Histories saved before boot data existed
+(format 0) only have the wall clock. Their samples carry
+`clock_known: false`, are not broken up, and their battery time is
+marked as an estimate (`observed_time_basis: "wall_clock_estimate"`).
+
+### Pre-release history format
+
+The open-check column was added to format 1 before any release, without
+a new format number. A history made by an earlier private test build is
+therefore refused as an unexpected schema. It is never changed or
+deleted. Keep it as it is (for example, export it with
+`sqlite3 lab.db .dump`), move it out of /var/lib/pve-toolkit-ups and
+enroll the UPS again to start a new history.
 
 A disconnected driver does not prove loss of mains power.

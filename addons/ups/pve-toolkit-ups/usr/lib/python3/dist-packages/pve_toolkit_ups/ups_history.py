@@ -10,7 +10,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from loguru import logger
@@ -78,6 +78,9 @@ BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 # 1 is the classic rollback journal, 2 is WAL, which is never used here.
 HEADER = b"SQLite format 3\x00"
 DRIVER_ERRORS = {"driver_starting", "driver_stale", "driver_disconnected"}
+# Owner findings under which the newest reading is not shown as current.
+# The saved samples stay readable as history.
+WITHHELD = ("device_changed", "owner_unconfirmed", "owner_check_running")
 EVENT_FLAGS = {
     "LB": "low_battery",
     "CAL": "calibration",
@@ -421,6 +424,32 @@ def owner_findings(db: sqlite3.Connection) -> list[str]:
     return findings
 
 
+def pending_finding(path: Path, busy: float = 2.0) -> str:
+    """Tell a running owner check from one that was left unfinished.
+
+    The collector marks a check as open before it asks NUT and closes
+    it in the write that saves the answer, so a reader can see an open
+    check while it runs. "owner_check_running" means a writer holds
+    the history lock now, or the check closed while this was asked.
+    "owner_unconfirmed" means the check is still open while no writer
+    runs: it was interrupted and needs enroll --resume. The shared lock
+    is held only for one short read, and only in this case.
+    """
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return "owner_check_running"
+        if not os.path.samestat(os.fstat(fd), path.lstat()):
+            raise ValueError("UPS history changed")
+        with closing(connect(path, False, busy=busy)) as db:
+            still_open = "owner_unconfirmed" in owner_findings(db)
+        return "owner_unconfirmed" if still_open else "owner_check_running"
+    finally:
+        os.close(fd)
+
+
 def changes(previous: dict | None, current: dict) -> list[str]:
     """Compare consecutive readings without guessing mains availability."""
     events = []
@@ -467,27 +496,47 @@ def legacy(reading: dict | None, reason: str | None) -> tuple:
 
 
 def clock_events(before: tuple | None, after: tuple | None,
-                 seconds: float) -> list[str]:
+                 seconds: float, strict: bool) -> list[str]:
     """Compare two samples' boot data with the wall time between them.
 
     before and after are (boot id, steady clock), with None values when
     a sample has no boot data. "reboot" marks a new boot. "clock_jump"
     marks wall time that moved by more than CLOCK_TOLERANCE seconds
-    apart from the steady clock in one boot. "clock_unknown" marks the
-    edge between a sample with boot data and one without, where neither
-    can be ruled out. Two samples without boot data get no mark; their
-    rows say clock_known false instead.
+    apart from the steady clock in one boot. "clock_unknown" marks a
+    pair where a reboot or a clock change cannot be ruled out: boot data
+    is missing on one side, or the steady clock did not move forward.
+    strict is set for format 1 histories, which always save boot data
+    when the system provides it; there, two samples without boot data
+    are "clock_unknown" too. Older histories never saved boot data, so
+    such pairs get no mark and their rows say clock_known false.
     """
     known = [bool(side) and None not in side for side in (before, after)]
     if not any(known):
-        return []
+        return ["clock_unknown"] if strict else []
     if not all(known):
         return ["clock_unknown"]
     if before[0] != after[0]:
         return ["reboot"]
-    if abs(seconds - (after[1] - before[1])) > CLOCK_TOLERANCE:
+    steady = after[1] - before[1]
+    if steady <= 0:
+        return ["clock_unknown"]  # the steady clock never goes back
+    if abs(seconds - steady) > CLOCK_TOLERANCE:
         return ["clock_jump"]
     return []
+
+
+def steady_seconds(before: tuple | None, after: tuple,
+                   events: list[str]) -> float | None:
+    """Return the steady clock time between two samples of one boot.
+
+    It is None when either sample lacks boot data or the pair is marked
+    with any clock or continuity event, so it is only given for time
+    that the steady clock itself confirms.
+    """
+    if (events or not before or None in before or None in after
+            or before[0] != after[0]):
+        return None
+    return round(after[1] - before[1], 6)
 
 
 def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
@@ -495,18 +544,20 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
     if not 1 <= limit <= KEEP:
         raise ValueError("invalid history length")
     limit_time(db, QUERY_SECONDS)
+    strict = db.execute("PRAGMA user_version").fetchone()[0] == VERSION
     result = []
     previous = last = clock = None
     for stamp, source, data, reason, *acquired in reversed(
             history_rows(db, limit)):
         now = datetime.fromisoformat(stamp)
         reading, reason = legacy(json.loads(data) if data else None, reason)
-        events = []
+        events, steady = [], None
         if last:
-            events = clock_events(clock, acquired,
-                                  (now - last).total_seconds())
-        if last and (now - last).total_seconds() > GAP_SECONDS:
-            events.append("sampling_gap")
+            seconds = (now - last).total_seconds()
+            events = clock_events(clock, acquired, seconds, strict)
+            if seconds > GAP_SECONDS:
+                events.append("sampling_gap")
+            steady = steady_seconds(clock, acquired, events)
         if any(event in BREAKS for event in events):
             previous = None
         if reading is None:
@@ -521,37 +572,51 @@ def timeline(db: sqlite3.Connection, limit: int = KEEP) -> list[dict]:
         result.append({"time": stamp, "source": source,
                        "snapshot": reading, "events": events,
                        "error": reason,
-                       "clock_known": None not in acquired})
+                       "clock_known": None not in acquired,
+                       "steady_seconds": steady})
         previous, last, clock = reading, now, acquired
     return result
 
 
+def reading_findings(current: dict) -> list[str]:
+    """List what the newest reading itself reports as worth attention."""
+    findings = []
+    if current["mode"] != "online":
+        findings.append("mode_" + current["mode"])
+    for flag, label in EVENT_FLAGS.items():
+        if flag in current["flags"]:
+            findings.append(label)
+    if "CHRG" in current["flags"]:
+        findings.append("charging")
+    if "DISCHRG" in current["flags"]:
+        findings.append("discharging")
+    for field in ("charge_percent", "runtime_seconds", "load_percent"):
+        if current.get(field) is None:
+            findings.append("missing_" + field)
+    if (current.get("load_percent") or 0) > 100:
+        findings.append("load_above_100_percent")
+    return findings
+
+
 def diagnostics(rows: list[dict], recent: bool,
                 owner: list[str] | None = None) -> dict:
-    """Summarize reported warnings without granting maintenance permission."""
+    """Summarize reported warnings without granting maintenance permission.
+
+    When the owner findings withhold the newest reading, it is not
+    described as current: only "current_reading_withheld" is added.
+    """
     findings = list(owner or [])
     current = rows[-1]["snapshot"] if rows else None
     if current is None:
         findings.append("unavailable")
         if rows and rows[-1].get("error"):
             findings.append(rows[-1]["error"])
+    elif any(item in WITHHELD for item in findings):
+        findings.append("current_reading_withheld")
     else:
         if not recent:
             findings.append("stale_or_future_sample")
-        if current["mode"] != "online":
-            findings.append("mode_" + current["mode"])
-        for flag, label in EVENT_FLAGS.items():
-            if flag in current["flags"]:
-                findings.append(label)
-        if "CHRG" in current["flags"]:
-            findings.append("charging")
-        if "DISCHRG" in current["flags"]:
-            findings.append("discharging")
-        for field in ("charge_percent", "runtime_seconds", "load_percent"):
-            if current.get(field) is None:
-                findings.append("missing_" + field)
-        if (current.get("load_percent") or 0) > 100:
-            findings.append("load_above_100_percent")
+        findings.extend(reading_findings(current))
     return {"findings": findings, "maintenance_allowed": False,
             "shutdown_allowed": False}
 
@@ -561,13 +626,16 @@ def battery_summary(rows: list[dict]) -> dict:
 
     A single observation identifies a period but cannot establish its
     duration. Only add time between consecutive battery readings from
-    the same stream, never across a gap, reboot or clock jump. Never
-    extend the final reading to the report time.
+    the same stream, never across a gap, reboot or clock change, and
+    never extend the final reading to the report time. Time confirmed
+    by the steady clock is used where a row has it. Otherwise (only in
+    histories saved before boot data existed) the wall clock gives an
+    estimate, and the basis says so.
     """
     periods = samples = 0
-    minimum = previous = None
-    elapsed = timedelta()
-    verified = True
+    previous = None
+    steady = estimated = 0.0
+    charges = []
     for row in rows:
         reading = row["snapshot"]
         if (not reading or reading["mode"] != "battery"
@@ -580,35 +648,45 @@ def battery_summary(rows: list[dict]) -> dict:
         if previous is None or row["source"] != previous[0]:
             periods += 1
         else:
-            interval = stamp - previous[1]
-            if 0 < interval.total_seconds() <= GAP_SECONDS:
-                elapsed += interval
-                # Without boot data the time rests on the wall clock only.
-                verified = verified and previous[2] and row["clock_known"]
-            else:
+            interval = (stamp - previous[1]).total_seconds()
+            if not 0 < interval <= GAP_SECONDS:
                 periods += 1
+            elif row.get("steady_seconds") is not None:
+                steady += row["steady_seconds"]
+            else:
+                estimated += interval
         samples += 1
-        previous = (row["source"], stamp, row["clock_known"])
-        charge = reading.get("charge_percent")
-        if charge is not None and (minimum is None or charge < minimum):
-            minimum = charge
+        previous = (row["source"], stamp)
+        if reading.get("charge_percent") is not None:
+            charges.append(reading["charge_percent"])
     return {"periods": periods, "samples": samples,
-            "observed_seconds": elapsed.total_seconds() or None,
-            "observed_time_clock_verified": verified,
-            "minimum_charge_percent": minimum}
+            "observed_seconds": round(steady + estimated, 3) or None,
+            "observed_time_basis": time_basis(steady, estimated),
+            "minimum_charge_percent": min(charges, default=None)}
+
+
+def time_basis(steady: float, estimated: float) -> str | None:
+    """Name the clock behind an observed battery time, if there is one."""
+    if estimated:
+        return "wall_clock_estimate"
+    return "steady_clock" if steady else None
 
 
 def report(rows: list[dict], now: datetime,
            owner: list[str] | None = None) -> dict:
     """Mark missing, old and future observations as unusable.
 
-    owner holds extra findings from owner_findings(), if read.
+    owner holds extra findings from owner_findings(), if read. When they
+    withhold the newest reading (see WITHHELD), owner_ready is false and
+    no sample counts as recent, while the samples stay as history.
     """
+    ready = not any(item in WITHHELD for item in owner or [])
     fresh = False
-    if rows and rows[-1]["snapshot"] is not None:
+    if ready and rows and rows[-1]["snapshot"] is not None:
         age = now - datetime.fromisoformat(rows[-1]["time"])
         fresh = 0 <= age.total_seconds() <= GAP_SECONDS
     return {"schema": "ups-history-v1", "recent_sample": fresh,
+            "owner_ready": ready,
             "reported_at": now.isoformat(), "samples": rows,
             "driver_freshness_verified": False,
             "battery_summary": battery_summary(rows),

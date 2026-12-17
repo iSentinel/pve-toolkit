@@ -27,10 +27,14 @@ class HistoryTests(unittest.TestCase):
         self.start = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
     def add(self, second: int, scenario: str | None) -> None:
-        """Append a known sample or an explicit loss of communication."""
+        """Append a sample, or a lost reading, with steady boot data.
+
+        The steady clock runs with the wall clock, as on a normal host.
+        """
         value = ups.snapshot(ups.simulate(scenario)) if scenario else None
         stamp = self.start + timedelta(seconds=second)
-        history.append(self.db, "simulator", stamp, value)
+        history.append(self.db, "simulator", stamp, value,
+                       acquired=("boot-a", 1000.0 + second))
 
     def test_public_samples(self) -> None:
         """Replay numeric fields from the public NUT DDL examples."""
@@ -51,7 +55,7 @@ class HistoryTests(unittest.TestCase):
         report = history.report(rows, self.start + timedelta(hours=1))
         self.assertEqual(report["battery_summary"], {
             "periods": 2, "samples": 4, "observed_seconds": 185,
-            "observed_time_clock_verified": False,
+            "observed_time_basis": "steady_clock",
             "minimum_charge_percent": 8,
         })
         page = render(report)
@@ -87,7 +91,7 @@ class HistoryTests(unittest.TestCase):
         for rows in ([], history.timeline(self.db)):
             self.assertEqual(history.battery_summary(rows), {
                 "periods": 0, "samples": 0, "observed_seconds": None,
-                "observed_time_clock_verified": True,
+                "observed_time_basis": None,
                 "minimum_charge_percent": None,
             })
 
@@ -247,7 +251,7 @@ class HistoryTests(unittest.TestCase):
         for index in (1, 2):
             history.append(self.db, "simulator",
                            self.start + timedelta(seconds=index),
-                           None, "driver_stale")
+                           None, "driver_stale", ("boot-a", 1000.0 + index))
         rows = history.timeline(self.db)
         info = history.report(rows, self.start + timedelta(seconds=3))
         self.assertIn("driver_stale", info["diagnostics"]["findings"])

@@ -104,9 +104,11 @@ def event_table(rows: list[dict]) -> str:
 def battery_section(summary: dict) -> str:
     """Keep historical battery use separate from the latest measurements."""
     seconds = display(summary["observed_seconds"], "s")
-    if summary.get("observed_time_clock_verified") is False \
-            and summary["observed_seconds"] is not None:
-        seconds += " (wall clock only)"
+    # Older reports said "observed_time_clock_verified" instead.
+    estimate = (summary.get("observed_time_basis") == "wall_clock_estimate"
+                or summary.get("observed_time_clock_verified") is False)
+    if estimate and summary["observed_seconds"] is not None:
+        seconds += " (wall clock estimate)"
     charge = display(summary["minimum_charge_percent"], "%")
     return f"""<section><h2>Battery operation in this window</h2>
     <p>Periods: {summary['periods']} · Samples: {summary['samples']} ·
@@ -114,6 +116,26 @@ def battery_section(summary: dict) -> str:
     <small>Only intervals between consecutive battery readings count.
     Calibration and gaps are excluded. Mains outage duration is unknown.
     </small></section>"""
+
+
+def latest_section(report: dict, reading: dict, withheld: bool) -> str:
+    """Describe the newest sample and the findings above the cards."""
+    last = report["samples"][-1]
+    mode = escape(reading.get("mode", "unavailable"))
+    flags = escape(" ".join(reading.get("flags", [])))
+    html = (f"<h2>{escape(last['source'])} · "
+            f"{len(report['samples'])} samples</h2>")
+    if withheld:
+        html += ('<p class="warn">Current reading withheld: the UPS '
+                 'answering to this name is not confirmed</p>')
+    elif not report["recent_sample"]:
+        html += '<p class="warn">No recent usable reading at export</p>'
+    html += f"<p>Last sample · {clock(last)} · {mode} · {flags}</p>"
+    findings = report["diagnostics"]["findings"]
+    if findings:
+        message = ", ".join(findings).replace("_", " ")
+        html += f'<p class="warn">{escape(message)}</p>'
+    return html
 
 
 def render(report: dict) -> str:
@@ -129,19 +151,11 @@ def render(report: dict) -> str:
     {escape(report['reported_at'])}</header>"""
     if not rows:
         return header + "<p>No observations</p></main></html>"
-    last = rows[-1]
-    reading = last["snapshot"] or {}
-    source = escape(last["source"])
-    mode = escape(reading.get("mode", "unavailable"))
-    flags = escape(" ".join(reading.get("flags", [])))
-    header += f"<h2>{source} · {len(rows)} samples</h2>"
-    if not report["recent_sample"]:
-        header += '<p class="warn">No recent usable reading at export</p>'
-    header += f"<p>Last sample · {clock(last)} · {mode} · {flags}</p>"
-    findings = report["diagnostics"]["findings"]
-    if findings:
-        message = ", ".join(findings).replace("_", " ")
-        header += f'<p class="warn">{escape(message)}</p>'
+    # A withheld reading may come from a different or unconfirmed UPS,
+    # so it is kept in the history but not shown as the latest values.
+    withheld = report.get("owner_ready") is False
+    reading = {} if withheld else rows[-1]["snapshot"] or {}
+    header += latest_section(report, reading, withheld)
     cards = "".join(
         f"<article>{title}<strong>{display(reading.get(key), unit)}"
         "</strong></article>" for key, title, unit, _ in METRICS

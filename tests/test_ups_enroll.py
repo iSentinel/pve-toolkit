@@ -15,9 +15,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.ups_runtime import ups_api, ups_collect, ups_enroll
+from tools.ups_runtime import ups_api, ups_collect, ups_enroll, ups_reader
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
+from tools.ups_runtime.ups_report import render
 
 FIRST = b"device.mfr: Maker\ndevice.model: M1\ndevice.serial: SN-0001\n"
 SECOND = b"device.mfr: Maker\ndevice.model: M1\ndevice.serial: SN-0002\n"
@@ -275,6 +276,72 @@ class IdentityTests(FolderTest):
                                               "recorded": True}))
 
 
+class OwnerReadinessTests(FolderTest):
+    """A reading whose owner is lost or unconfirmed is not current."""
+
+    def setUp(self) -> None:
+        """Enroll the first UPS, which saves one recent reading."""
+        super().setUp()
+        self.enroll()
+
+    def read(self) -> dict:
+        """Read the report the way the node API does."""
+        return ups_reader.read_window(self.path, "pve1", "lab")
+
+    def set_pending(self) -> None:
+        """Leave an owner check open, as an interrupted collector would."""
+        with closing(history.connect(self.path, True, create=False)) as db:
+            history.set_owner_state(db, "pending",
+                                    datetime.now(timezone.utc))
+
+    def assert_withheld(self, report: dict, finding: str) -> None:
+        """The history is kept, but nothing is shown as current."""
+        findings = report["diagnostics"]["findings"]
+        self.assertFalse(report["recent_sample"])
+        self.assertFalse(report["owner_ready"])
+        self.assertIn(finding, findings)
+        self.assertIn("current_reading_withheld", findings)
+        self.assertNotIn("stale_or_future_sample", findings)
+        self.assertIsNotNone(report["samples"][-1]["snapshot"])
+        page = render(report)
+        self.assertIn("Current reading withheld", page)
+        self.assertIn("<article>Charge<strong>—</strong>", page)
+
+    def test_confirmed(self) -> None:
+        """An enrolled UPS with a new reading is current."""
+        report = self.read()
+        self.assertTrue(report["recent_sample"])
+        self.assertTrue(report["owner_ready"])
+
+    def test_device_changed(self) -> None:
+        """After a different UPS answered, the last reading is withheld."""
+        self.query.return_value = answer(SECOND)
+        self.collect()
+        self.assert_withheld(self.read(), "device_changed")
+
+    def test_unfinished_check(self) -> None:
+        """An open check with no writer running needs --resume."""
+        self.set_pending()
+        self.assert_withheld(self.read(), "owner_unconfirmed")
+
+    def test_check_running(self) -> None:
+        """An open check while the collector runs is named as running."""
+        self.set_pending()
+        with history.locked(self.path):
+            report = self.read()
+        self.assert_withheld(report, "owner_check_running")
+        self.assertNotIn("owner_unconfirmed",
+                         report["diagnostics"]["findings"])
+
+    def test_check_closed_meanwhile(self) -> None:
+        """A check that closed after the first look is not unconfirmed."""
+        self.assertEqual(history.pending_finding(self.path),
+                         "owner_check_running")
+        self.set_pending()
+        self.assertEqual(history.pending_finding(self.path),
+                         "owner_unconfirmed")
+
+
 class LockTests(unittest.TestCase):
     """All writers share one lock per history."""
 
@@ -371,16 +438,61 @@ class ClockTests(unittest.TestCase):
         self.assertIsNone(
             history.battery_summary(rows)["observed_seconds"])
 
-    def test_verified_battery_time(self) -> None:
-        """Battery time within one steady boot is marked verified."""
+    def battery(self, *samples: tuple) -> list[dict]:
+        """Add battery readings as (seconds, clock data) and read them."""
         battery = ups.snapshot(ups.simulate("battery"))
-        for seconds, steady in ((60, 160.0), (120, 220.0)):
+        for seconds, acquired in samples:
             history.append(self.db, "nut:lab",
                            START + timedelta(seconds=seconds),
-                           battery, None, (BOOT_A, steady))
-        summary = history.battery_summary(history.timeline(self.db))
+                           battery, None, acquired)
+        return history.timeline(self.db)
+
+    def test_verified_battery_time(self) -> None:
+        """Battery time within one boot comes from the steady clock."""
+        rows = self.battery((60, (BOOT_A, 160.0)), (120, (BOOT_A, 220.0)))
+        summary = history.battery_summary(rows)
         self.assertEqual(summary["observed_seconds"], 60)
-        self.assertTrue(summary["observed_time_clock_verified"])
+        self.assertEqual(summary["observed_time_basis"], "steady_clock")
+
+    def test_small_wall_clock_correction(self) -> None:
+        """A small wall clock step is no jump, and is not counted."""
+        rows = self.battery((60, (BOOT_A, 160.0)), (120, (BOOT_A, 210.0)))
+        self.assertEqual(rows[-1]["events"], [])
+        self.assertEqual(rows[-1]["steady_seconds"], 50)
+        summary = history.battery_summary(rows)
+        self.assertEqual(summary["observed_seconds"], 50)
+        self.assertEqual(summary["observed_time_basis"], "steady_clock")
+
+    def test_steady_clock_not_moving(self) -> None:
+        """A steady clock that stands still or goes back is a break."""
+        for steady in (160.0, 150.0):
+            with self.subTest(steady=steady):
+                self.setUp()
+                rows = self.battery((60, (BOOT_A, 160.0)),
+                                    (120, (BOOT_A, steady)))
+                self.assertIn("clock_unknown", rows[-1]["events"])
+                self.assertIsNone(rows[-1]["steady_seconds"])
+                self.assertIsNone(
+                    history.battery_summary(rows)["observed_seconds"])
+
+    def test_both_missing_in_new_format(self) -> None:
+        """Two samples without boot data break a format 1 history."""
+        rows = self.battery((60, None), (120, None))
+        self.assertIn("clock_unknown", rows[-1]["events"])
+        summary = history.battery_summary(rows)
+        self.assertEqual((summary["periods"], summary["samples"]), (2, 2))
+        self.assertIsNone(summary["observed_seconds"])
+        self.assertIsNone(summary["observed_time_basis"])
+
+    def test_old_format_is_an_estimate(self) -> None:
+        """Format 0 never had boot data: its time is a wall estimate."""
+        self.db.execute("PRAGMA user_version = 0")
+        rows = self.battery((60, None), (120, None))
+        self.assertEqual(rows[-1]["events"], [])
+        summary = history.battery_summary(rows)
+        self.assertEqual(summary["observed_seconds"], 60)
+        self.assertEqual(summary["observed_time_basis"],
+                         "wall_clock_estimate")
 
     def test_not_exposed(self) -> None:
         """Boot ids and steady clock values never leave the history."""

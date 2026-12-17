@@ -59,12 +59,24 @@ The sandbox isolates devices, permits loopback IP traffic and makes the
 system tree read-only except for private history and temporary storage.
 No package script creates or changes the owner of the history directory.
 
-Registration is separate. A trusted operator must have populated NAME.db
-using the history command for that local NUT name. The collector locks
-that file without waiting, checks every source and refuses to initialize
-a file. Other devices can be polled independently. The lock coordinates
+Registration is separate. A trusted operator must have created NAME.db
+with `pve-toolkit-ups enroll --ups NAME`. The collector locks that file
+without waiting, checks every source and refuses to initialize a file.
+Other devices can be polled independently. The lock coordinates
 collectors. Do not schedule separate manual history writers in parallel.
 The GET route remains read-only and does not require an active timer.
+
+### One collector per UPS
+
+Each UPS has exactly one collector and one history owner: the
+pve-toolkit-ups-collect@NAME instance that writes NAME.db. Do not enable
+a second collector for the same device, from this package or any other
+tool, on this node or another one. The native PVE route and the node
+window are a read-only adapter: they read the history and never ask NUT
+or write. A future UPS Manager may replace the collector only by taking
+over this role, not by running beside it, and must read and write the
+same versioned report (`ups-history-v1`). Changing that report needs a
+new schema name and checks for both versions in mixed clusters.
 
 ## Node overview
 
