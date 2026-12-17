@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import time
 from pathlib import Path
+import uuid
 
 
 
 APT_LOCK_TIMEOUT = 600
+# Private installer state, readable by root only. The receipt names the
+# exact packages of the current run, so a later run can tell whether an
+# interrupted dpkg transaction was started by this installer.
+STATE_DIR = Path('/var/lib/pve-toolkit-installer')
+RECEIPT = STATE_DIR / 'receipt.json'
+INSTALLER_LOCK = Path('/run/lock/pve-toolkit-installer.lock')
 
 MIN_INSTALL_FREE = 1024 * 1024 * 1024
 ORPHAN_TEMP_BLOCK_BYTES = 512 * 1024 * 1024
@@ -92,6 +102,15 @@ def load_manifest(root: Path) -> dict:
 
 def package_paths(root: Path, manifest: dict, selected: list[str]) -> list[str]:
     """Validate package names and SHA256, then return absolute DEB paths."""
+    return list(verified_packages(root, manifest, selected))
+
+
+def verified_packages(root: Path, manifest: dict, selected: list[str]) -> dict[str, str]:
+    """Check each DEB against SHA256SUMS; return {absolute path: verified SHA-256}.
+
+    The digest is kept for the whole run, so a file replaced after this
+    check is found when its staged copy is compared again.
+    """
     names = [manifest['core_package']] + [
         manifest['modules'][key]['file'] for key in dict.fromkeys(selected)
     ]
@@ -99,7 +118,7 @@ def package_paths(root: Path, manifest: dict, selected: list[str]) -> list[str]:
     for line in (root / 'checksums/SHA256SUMS').read_text().splitlines():
         digest, name = line.split(maxsplit=1)
         sums[name.removeprefix('*')] = digest
-    paths = []
+    paths = {}
     for name in names:
         if Path(name).name != name or not name.endswith('.deb'):
             raise ValueError('Invalid package filename in manifest')
@@ -111,7 +130,7 @@ def package_paths(root: Path, manifest: dict, selected: list[str]) -> list[str]:
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         if sums.get(rel) != digest:
             raise ValueError(f'SHA256 verification failed: {rel}')
-        paths.append(str(path.resolve()))
+        paths[str(path.resolve())] = digest
     return paths
 
 
@@ -277,10 +296,7 @@ def check_dpkg_state(manifest: dict, selected: list[str] | None = None) -> None:
         return False
     if _recoverable_suite_state(manifest, selected, broken, unfinished,
                                 audit.stdout, inventory):
-        details = '; '.join(label + ' ' + status + ' ' + version
-                            for label, status, version in broken)
-        print('Resuming interrupted Suite package transaction with verified local DEBs: ' +
-              details, flush=True)
+        # The caller prints the resume message once the receipt matches.
         return True
     details='; '.join(label+': '+status+' '+version for label,status,version in broken)
     raise RuntimeError('dpkg has unfinished package operations: '+(details or audit.stdout.strip())+
@@ -604,6 +620,278 @@ def _dry_run(root: Path, manifest: dict, selected: list[str], args) -> int:
     return 0
 
 
+@contextmanager
+def _installer_lock():
+    """Allow only one installer run at a time on this node.
+
+    This does not stop other APT or dpkg commands; dpkg's own lock covers
+    those while a package command runs.
+    """
+    INSTALLER_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with INSTALLER_LOCK.open('a+') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('another PVE Toolkit installer is running') from None
+        yield
+
+
+def _file_sha256(path: Path) -> str:
+    """Return the SHA-256 of a file."""
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def _fsync(path: Path) -> None:
+    """Write a file or folder to disk, so it survives a power loss."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def _admit_state_dir() -> None:
+    """Create the state folder, or accept an existing one only if it is safe.
+
+    An existing folder must be a real folder (not a link) owned by root
+    with no access for others. Anything else stops the installer; it is
+    not repaired, because someone else may have prepared it. The parent is
+    synced every time: an earlier run may have created the folder and
+    stopped before its entry was on disk.
+    """
+    try:
+        STATE_DIR.mkdir(mode=0o700)
+    except FileExistsError:
+        info = STATE_DIR.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077):
+            raise RuntimeError(f'installer state folder {STATE_DIR} is not a private folder '
+                               'owned by root; check it by hand') from None
+    _fsync(STATE_DIR.parent)
+
+
+def _staged_dir(nonce: str) -> Path:
+    """Return the folder that holds the DEB copies of one installer run."""
+    return STATE_DIR / ('staged-' + nonce)
+
+
+def _stage_packages(packages: dict[str, str], nonce: str) -> list[str]:
+    """Copy the verified DEBs to a new folder only root can read.
+
+    Each copy must match the SHA-256 checked against SHA256SUMS, so a file
+    swapped after that check is refused. Copies of earlier runs stay until
+    the new receipt is on disk.
+    """
+    _admit_state_dir()
+    folder = _staged_dir(nonce)
+    folder.mkdir(mode=0o700)
+    staged = []
+    for raw, digest in packages.items():
+        target = folder / Path(raw).name
+        shutil.copyfile(raw, target)
+        target.chmod(0o600)
+        if _file_sha256(target) != digest:
+            raise RuntimeError('package changed after its checksum was verified: ' + target.name)
+        _fsync(target)
+        staged.append(str(target))
+    _fsync(folder)
+    _fsync(STATE_DIR)
+    return staged
+
+
+def _receipt_rows(packages: dict[str, str]) -> list[dict]:
+    """Describe each DEB by package, version, architecture and SHA-256."""
+    rows = []
+    for raw, digest in packages.items():
+        package, version, arch = Path(raw).name.removesuffix('.deb').split('_')
+        rows.append({'package': package, 'version': version, 'architecture': arch,
+                     'sha256': digest})
+    return rows
+
+
+def _write_receipt(packages: dict[str, str], nonce: str,
+                   inventory: dict[str, tuple[str, str]]) -> None:
+    """Record this run on disk before the first package change (root only).
+
+    The new receipt replaces the old one in one step and only after it is
+    on disk, so a power loss leaves either the old or the new receipt.
+    """
+    rows = _receipt_rows(packages)
+    names = {row['package'] for row in rows}
+    data = {'schema': RECEIPT_SCHEMA, 'nonce': nonce,
+            'created_at': time.time(), 'packages': rows,
+            'pre_state': {name: list(row) for name, row in inventory.items()
+                          if name.split(':', 1)[0] in names}}
+    temporary = RECEIPT.with_suffix('.tmp')
+    temporary.unlink(missing_ok=True)  # removes a left-over file or link itself
+    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(handle, 'w') as stream:
+        stream.write(json.dumps(data, indent=2) + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, RECEIPT)
+    _fsync(STATE_DIR)
+
+
+def _remove_other_staged(keep: str | None) -> None:
+    """Delete DEB copies of earlier runs; keep the folder of run ``keep``."""
+    for folder in STATE_DIR.glob('staged-*'):
+        if folder.name != 'staged-' + str(keep):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+RECEIPT_SCHEMA = 'pve-toolkit/installer-receipt/1'
+RECEIPT_KEYS = {'schema', 'nonce', 'created_at', 'packages', 'pre_state'}
+PACKAGE_KEYS = {'package', 'version', 'architecture', 'sha256'}
+
+
+def _check_receipt_file() -> None:
+    """Require a regular file that only root can read and change."""
+    info = RECEIPT.lstat()
+    if (not RECEIPT.is_file() or RECEIPT.is_symlink() or info.st_uid != os.geteuid()
+            or info.st_nlink != 1 or info.st_mode & 0o777 != 0o600
+            or info.st_size > 64 * 1024):
+        raise RuntimeError(f'installer receipt {RECEIPT} is not a private regular file')
+
+
+def _text(value, pattern: str) -> bool:
+    """Return True for a real string that fully matches the pattern."""
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def _valid_package_row(row) -> bool:
+    """Check one package row of a receipt."""
+    return (isinstance(row, dict) and set(row) == PACKAGE_KEYS
+            and _text(row['package'], r'pve-toolkit-[a-z0-9-]+')
+            and _text(row['version'], r'[0-9][A-Za-z0-9.+~:-]*')
+            and row['architecture'] == 'all'
+            and _text(row['sha256'], r'[0-9a-f]{64}'))
+
+
+def _valid_pre_state(state) -> bool:
+    """Check the dpkg state recorded before the run: name -> [status, version]."""
+    return isinstance(state, dict) and len(state) <= 32 and all(
+        _text(name, r'pve-toolkit-[a-z0-9-]+(:[a-z0-9]+)?')
+        and isinstance(row, list) and len(row) == 2
+        and all(isinstance(item, str) for item in row) and _valid_status_row(*row)
+        for name, row in state.items())
+
+
+def _receipt_is_valid(data) -> bool:
+    """Return True only for a receipt in the exact format this installer writes."""
+    if not isinstance(data, dict) or set(data) != RECEIPT_KEYS:
+        return False
+    created = data['created_at']
+    packages = data['packages']
+    if (data['schema'] != RECEIPT_SCHEMA or not _text(data['nonce'], r'[0-9a-f]{32}')
+            or type(created) not in (int, float) or not 0 <= created <= 1e11
+            or not _valid_pre_state(data['pre_state'])
+            or not isinstance(packages, list) or not 0 < len(packages) <= 16
+            or not all(_valid_package_row(row) for row in packages)):
+        return False
+    names = [row['package'] for row in packages]
+    return len(names) == len(set(names))
+
+
+def _unique_keys(pairs: list) -> dict:
+    """Build a JSON object, refusing a key that appears twice."""
+    keys = [key for key, _value in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError('duplicate key in JSON object')
+    return dict(pairs)
+
+
+def _load_receipt() -> dict | None:
+    """Return the receipt of an earlier run, or None if there is none.
+
+    A receipt that is not exactly in the expected format, or that others
+    could have changed, stops the installer instead of being trusted.
+    """
+    if not RECEIPT.exists() and not RECEIPT.is_symlink():
+        return None
+    _check_receipt_file()
+    try:
+        data = json.loads(RECEIPT.read_text(), object_pairs_hook=_unique_keys)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RuntimeError(f'cannot read installer receipt {RECEIPT}: {exc}') from None
+    if not _receipt_is_valid(data):
+        raise RuntimeError(f'installer receipt {RECEIPT} is malformed; check it by hand')
+    return data
+
+
+def _require_receipt(receipt: dict | None, manifest: dict, packages: dict[str, str]) -> None:
+    """Resume only an interrupted run that this installer recorded.
+
+    Every unfinished Suite package must be listed in the receipt with the
+    installed version, and the receipt must name the same verified DEB
+    (SHA-256) that this run carries. Otherwise the operator has to look at
+    dpkg; a missing or unreadable receipt always stops the installer.
+    """
+    if receipt is None:
+        raise RuntimeError('dpkg has an unfinished Suite package, but no installer receipt '
+                           f'exists ({RECEIPT}); check dpkg --audit and repair it by hand')
+    recorded = {row['package']: row for row in receipt['packages']}
+    current = {row['package']: row for row in _receipt_rows(packages)}
+    names = _candidate_package_versions(manifest)
+    for label, status, version in package_matrix(manifest):
+        if status in {'not installed', *USABLE_DPKG_STATES}:
+            continue
+        package = names[label][0]
+        row = recorded.get(package)
+        if (row is None or row.get('version') != version or package not in current
+                or row.get('sha256') != current[package]['sha256']):
+            raise RuntimeError(f'installer receipt does not match unfinished {package} {version}; '
+                               'check dpkg --audit and repair it by hand')
+
+
+def _clear_receipt() -> None:
+    """Remove the receipt and all staged copies after APT has finished."""
+    RECEIPT.unlink(missing_ok=True)
+    _fsync(STATE_DIR)
+    _remove_other_staged(None)
+
+
+def _apt_install(manifest: dict, selected: list[str], paths: list[str], args) -> None:
+    """Install the staged DEBs with APT; print the package states on failure."""
+    command = (["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"]
+               + (["-y"] if args.yes else []) + paths)
+    print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
+    print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; "
+          "keep this terminal open.", flush=True)
+    try:
+        subprocess.run(command, check=True)
+    except subprocess.CalledProcessError:
+        print_package_matrix(manifest)
+        raise
+
+
+def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> None:
+    """Check, stage, record and install; resume only a recorded interrupted run.
+
+    Every package command uses the root-only staged copies, after their
+    bytes and control fields were checked again.
+    """
+    packages = verified_packages(root, manifest, selected)
+    verify_deb_metadata(list(packages))
+    _host_storage_preflight()
+    recovery = check_dpkg_state(manifest, selected)
+    _admit_state_dir()
+    if recovery:
+        _require_receipt(_load_receipt(), manifest, packages)
+        print('Resuming the interrupted Suite package transaction recorded in '
+              f'{RECEIPT}', flush=True)
+    nonce = uuid.uuid4().hex
+    staged = _stage_packages(packages, nonce)
+    verify_deb_metadata(staged)
+    _write_receipt(packages, nonce, _dpkg_inventory())
+    _remove_other_staged(nonce)
+    if recovery:
+        _recover_interrupted_suite(staged)
+    _apt_install(manifest, selected, staged, args)
+    _clear_receipt()
+
+
 def _install_selected(root: Path, manifest: dict, selected: list[str], args, parser) -> int:
     """Validate prerequisites, install packages, and refresh Proxmox integration."""
     if os.geteuid() != 0:
@@ -611,20 +899,8 @@ def _install_selected(root: Path, manifest: dict, selected: list[str], args, par
     print("Checking Proxmox VE version...", flush=True)
     validate_platform(parser, manifest)
     print("Checking module prerequisites...", flush=True)
-    paths = package_paths(root, manifest, selected)
-    verify_deb_metadata(paths)
-    _host_storage_preflight()
-    recovery = check_dpkg_state(manifest, selected)
-    if recovery:
-        _recover_interrupted_suite(paths)
-    command = ["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"] + (["-y"] if args.yes else []) + paths
-    print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
-    print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; keep this terminal open.", flush=True)
-    try:
-        subprocess.run(command, check=True)
-    except subprocess.CalledProcessError:
-        print_package_matrix(manifest)
-        raise
+    with _installer_lock():
+        _run_transaction(root, manifest, selected, args)
     return 0 if _post_install_checks() else 2
 
 
@@ -718,6 +994,6 @@ if __name__ == '__main__':
     except EOFError:
         print("\nInstallation cancelled: input was closed.", file=sys.stderr)
         raise SystemExit(130) from None
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f'Installation failed: {exc}', file=sys.stderr)
         raise SystemExit(1) from None
