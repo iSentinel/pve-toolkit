@@ -178,11 +178,64 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'does not match'):
             self.require([('core', HALF, '0.1.0-1+pve9')])
 
-    def test_unreadable_receipt_stops_recovery(self):
-        self.module.STATE_DIR.mkdir()
-        self.module.RECEIPT.write_text('{not json')
-        with self.assertRaisesRegex(RuntimeError, 'cannot read installer receipt'):
+    def write_raw(self, data, mode=0o600):
+        """Replace the receipt with the given text or JSON value."""
+        self.module.STATE_DIR.mkdir(exist_ok=True)
+        text = data if isinstance(data, str) else json.dumps(data)
+        self.module.RECEIPT.write_text(text)
+        self.module.RECEIPT.chmod(mode)
+
+    def test_bad_receipts_stop_recovery(self):
+        self.record()
+        good = json.loads(self.module.RECEIPT.read_text())
+        row = good['packages'][0]
+        cases = {
+            'not json': '{not json',
+            'unknown schema': {**good, 'schema': 'pve-toolkit/installer-receipt/2'},
+            'extra key': {**good, 'note': 'x'},
+            'bad nonce': {**good, 'nonce': 'xyz'},
+            'no packages': {**good, 'packages': []},
+            'duplicate package': {**good, 'packages': [row, row]},
+            'bad digest': {**good, 'packages': [{**row, 'sha256': 'abc'}]},
+            'bad architecture': {**good, 'packages': [{**row, 'architecture': 'amd64'}]},
+            'foreign package': {**good, 'packages': [{**row, 'package': 'openssh-server'}]},
+            'missing field': {**good, 'packages': [{k: v for k, v in row.items()
+                                                    if k != 'version'}]},
+        }
+        for name, data in cases.items():
+            with self.subTest(name=name):
+                self.write_raw(data)
+                with self.assertRaisesRegex(RuntimeError, 'malformed|cannot read'):
+                    self.module._load_receipt()
+
+    def test_receipt_others_can_change_is_refused(self):
+        self.record()
+        self.module.RECEIPT.chmod(0o644)
+        with self.assertRaisesRegex(RuntimeError, 'not a private regular file'):
             self.module._load_receipt()
+        target = self.module.STATE_DIR / 'other.json'
+        self.module.RECEIPT.rename(target)
+        self.module.RECEIPT.symlink_to(target)
+        with self.assertRaisesRegex(RuntimeError, 'not a private regular file'):
+            self.module._load_receipt()
+
+    def test_new_state_folder_is_synced_in_its_parent(self):
+        synced = []
+        with patch.object(self.module, '_fsync', side_effect=synced.append):
+            self.module._stage_packages(self.packages, 'd' * 32)
+        self.assertEqual(synced[0], self.module.STATE_DIR.parent)
+
+    def test_sync_error_after_rename_stops_before_dpkg(self):
+        real = self.module._fsync
+
+        def fail_on_folder(path):
+            if path == self.module.STATE_DIR and self.module.RECEIPT.exists():
+                raise OSError('sync failed')
+            real(path)
+        with patch.object(self.module, '_fsync', side_effect=fail_on_folder):
+            with self.assertRaisesRegex(OSError, 'sync failed'):
+                self.run_transaction(False)
+        self.assertEqual(self.calls, [])
 
     def test_power_loss_before_new_receipt_keeps_old_run(self):
         """If the new receipt never reaches disk, the old receipt and copies stay."""

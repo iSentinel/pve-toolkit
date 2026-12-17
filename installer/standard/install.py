@@ -665,7 +665,9 @@ def _stage_packages(packages: dict[str, str], nonce: str) -> list[str]:
     swapped after that check is refused. Copies of earlier runs stay until
     the new receipt is on disk.
     """
-    STATE_DIR.mkdir(mode=0o700, exist_ok=True)
+    if not STATE_DIR.exists():
+        STATE_DIR.mkdir(mode=0o700)
+        _fsync(STATE_DIR.parent)  # the new folder entry lives in the parent
     STATE_DIR.chmod(0o700)
     folder = _staged_dir(nonce)
     folder.mkdir(mode=0o700)
@@ -702,7 +704,7 @@ def _write_receipt(packages: dict[str, str], nonce: str,
     """
     rows = _receipt_rows(packages)
     names = {row['package'] for row in rows}
-    data = {'schema': 'pve-toolkit/installer-receipt/1', 'nonce': nonce,
+    data = {'schema': RECEIPT_SCHEMA, 'nonce': nonce,
             'created_at': time.time(), 'packages': rows,
             'pre_state': {name: list(row) for name, row in inventory.items()
                           if name.split(':', 1)[0] in names}}
@@ -721,16 +723,55 @@ def _remove_other_staged(keep: str | None) -> None:
             shutil.rmtree(folder, ignore_errors=True)
 
 
+RECEIPT_SCHEMA = 'pve-toolkit/installer-receipt/1'
+RECEIPT_KEYS = {'schema', 'nonce', 'created_at', 'packages', 'pre_state'}
+PACKAGE_KEYS = {'package', 'version', 'architecture', 'sha256'}
+
+
+def _check_receipt_file() -> None:
+    """Require a regular file that only root can read and change."""
+    info = RECEIPT.lstat()
+    if (not RECEIPT.is_file() or RECEIPT.is_symlink() or info.st_uid != os.geteuid()
+            or info.st_mode & 0o777 != 0o600 or info.st_size > 64 * 1024):
+        raise RuntimeError(f'installer receipt {RECEIPT} is not a private regular file')
+
+
+def _receipt_is_valid(data) -> bool:
+    """Return True only for a receipt in the exact format this installer writes."""
+    if (not isinstance(data, dict) or set(data) != RECEIPT_KEYS
+            or data['schema'] != RECEIPT_SCHEMA
+            or not re.fullmatch(r'[0-9a-f]{32}', str(data['nonce']))
+            or not isinstance(data['created_at'], (int, float))
+            or not isinstance(data['pre_state'], dict)
+            or not isinstance(data['packages'], list) or not 0 < len(data['packages']) <= 16):
+        return False
+    names = []
+    for row in data['packages']:
+        if (not isinstance(row, dict) or set(row) != PACKAGE_KEYS
+                or not re.fullmatch(r'pve-toolkit-[a-z0-9-]+', str(row['package']))
+                or not re.fullmatch(r'[0-9][A-Za-z0-9.+~:-]*', str(row['version']))
+                or row['architecture'] != 'all'
+                or not re.fullmatch(r'[0-9a-f]{64}', str(row['sha256']))):
+            return False
+        names.append(row['package'])
+    return len(names) == len(set(names))
+
+
 def _load_receipt() -> dict | None:
-    """Return the receipt of an earlier run, or None if there is none."""
+    """Return the receipt of an earlier run, or None if there is none.
+
+    A receipt that is not exactly in the expected format, or that others
+    could have changed, stops the installer instead of being trusted.
+    """
+    if not RECEIPT.exists() and not RECEIPT.is_symlink():
+        return None
+    _check_receipt_file()
     try:
         data = json.loads(RECEIPT.read_text())
-    except FileNotFoundError:
-        return None
     except (OSError, ValueError) as exc:
         raise RuntimeError(f'cannot read installer receipt {RECEIPT}: {exc}') from None
-    if not isinstance(data, dict) or not isinstance(data.get('packages'), list):
-        raise RuntimeError(f'installer receipt {RECEIPT} is malformed')
+    if not _receipt_is_valid(data):
+        raise RuntimeError(f'installer receipt {RECEIPT} is malformed; check it by hand')
     return data
 
 
@@ -745,7 +786,7 @@ def _require_receipt(receipt: dict | None, manifest: dict, packages: dict[str, s
     if receipt is None:
         raise RuntimeError('dpkg has an unfinished Suite package, but no installer receipt '
                            f'exists ({RECEIPT}); check dpkg --audit and repair it by hand')
-    recorded = {row.get('package'): row for row in receipt['packages'] if isinstance(row, dict)}
+    recorded = {row['package']: row for row in receipt['packages']}
     current = {row['package']: row for row in _receipt_rows(packages)}
     names = _candidate_package_versions(manifest)
     for label, status, version in package_matrix(manifest):
