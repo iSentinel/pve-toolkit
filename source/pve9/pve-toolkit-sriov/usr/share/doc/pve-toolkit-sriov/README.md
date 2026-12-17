@@ -15,6 +15,30 @@ and privileges and forwards the call to the right node. The
 `/run/pve-toolkit-sriovd/` that only root can open. The service opens no
 network port. Run `pve-toolkit-sriovd --help` for its options.
 
+## Boot restore and guest start
+
+At boot, `pve-toolkit-sriov-restore.service` runs
+`pve-toolkit-sriovctl restore` once to bring back the saved Virtual
+Functions. Proxmox VE starts guests only after this service has finished:
+`pve-guests` (guests with "Start at boot") and `pve-ha-lrm` (HA-managed
+guests) both wait for it. The wait is limited to 10 minutes. After that
+the restore is stopped, the service is marked failed and the restore
+record stays for review. If the restore is stuck inside the kernel and
+cannot be stopped, systemd still gives up after about 3 more minutes
+and lets guests start; the stuck process may remain until reboot.
+
+This is start order only. When the restore fails or is stopped, guests
+still start. A guest that uses a missing Virtual Function then fails to
+start in Proxmox VE; other guests are not affected. Check the result with:
+
+```sh
+systemctl status pve-toolkit-sriov-restore
+journalctl -b -u pve-toolkit-sriov-restore
+```
+
+Guests started by hand during boot, before the restore has finished, do
+not wait.
+
 ## State folder
 
 Jobs, backups and recovery markers are kept in `/var/lib/pve-toolkit-sriov`.

@@ -148,3 +148,112 @@ actual VM config, mapping, migration, HA action or reservation was tested.
 unknown slots, custom arguments, overrides and foreign-node claims cannot
 prove complete destination scope. It is not a native collector or startup
 gate. D4C live qualification remains open; no hook installation authorized.
+
+## Stage 96B-D4D — guest start waits for boot restore
+
+- Before: the restore oneshot had `Before=pve-guests.service` only and no
+  start timeout. HA-managed guests are started by `pve-ha-lrm`, not by
+  `pve-guests`, so they did not wait. A oneshot unit has no start timeout
+  by default, so a stuck restore could hold back every guest forever.
+- Now: `Before=pve-guests.service pve-ha-lrm.service` and
+  `TimeoutStartSec=600`. A oneshot counts as started only after its
+  command exits, so both native guest starters wait for the restore to
+  end. On timeout systemd stops the restore; the root-local intent is
+  cleared only on success, so it stays for review.
+- `TimeoutStartSec` is not a hard bound. On timeout systemd sends SIGTERM,
+  then SIGKILL after `TimeoutStopSec` (default 90 s). A process stuck in
+  uninterruptible kernel I/O (for example a driver blocked on a
+  `sriov_numvfs` write) ignores both. systemd then marks the unit failed
+  after a further `TimeoutStopSec`, so the start jobs of the guest units
+  can proceed after about 600 + 90 + 90 s, while the stuck process may stay.
+  This stop behavior is source/manual based and NOT_RUN on PVE 9.3.
+- Order only, by design (see D4): no `Requires=`, `BindsTo=` or other hard
+  dependency, and no drop-in on PVE units. A disabled restore unit is not
+  pulled in. Manual starts during boot and migrations do not wait.
+- Offline checks: `tests/test_sriov_boot_order.py` (fails on the old unit)
+  and `systemd-analyze verify` with stub `pve-guests` / `pve-ha-lrm` units
+  shaped like PVE 9.3: no ordering cycle. Real boot order, HA start and
+  timeout behavior on a PVE 9.3 lab node: NOT_RUN.
+- Required before approval, on an authorized PVE 9.3 lab node: exact
+  installed `pve-guests` and `pve-ha-lrm` units and the enabled boot
+  transaction (`systemd-analyze critical-chain`, job order in the journal)
+  for normal and HA guests; successful, failed and timed-out restore;
+  retained intent; unrelated guests still start. Per-guest admission,
+  manual start and migration gates stay a separate stage (D4C).
+
+### D4D lab observation (owner-approved reboots, one virtual test node)
+
+Nested PVE test node (KVM guest), pve-manager 9.3.1, proxmox-ve 9.3.0,
+kernel 7.0.14-34-pve; cluster quorum held throughout. A temporary probe
+unit copied the exact `[Unit]` and `[Service]` order and timeout lines of
+the candidate unit (28aa109); only `ExecStart` was a stub that logged,
+slept and exited by mode. One disposable diskless VM with `onboot=1` was
+created and purged afterwards. No real SR-IOV hardware was touched.
+
+| Mode | Probe end | `pve-ha-lrm` start | `pve-guests` start | Onboot VM up | Result |
+| --- | --- | --- | --- | --- | --- |
+| success (60 s, exit 0) | +60.0 s | +0.03 s after | +2.9 s after | yes | PASS |
+| failure (60 s, exit 1) | failed at +61.1 s | +0.02 s after | +2.8 s after | yes | PASS |
+| timeout (sleep 900) | SIGTERM at exactly +600 s | same second | +2.2 s after | yes | PASS |
+
+- Stock `pve-guests.service` is already `After=pve-ha-lrm.service`, so
+  the observed chain is restore, then `pve-ha-lrm`, then `pve-guests`.
+- The stub ended on SIGTERM, so the uninterruptible-I/O path (final
+  SIGKILL timeout) stays NOT_RUN. HA guest start: NOT_RUN (no HA
+  resources on the lab; only the `pve-ha-lrm` start order was observed).
+  Retained intent after a timed-out real restore: NOT_RUN (stub only).
+- Cleanup: probe unit, script and mode file removed, `daemon-reload` and
+  `reset-failed`; no failed units; installed packages untouched.
+
+### D4D follow-up lab observation (same node, owner-approved)
+
+Installed pve-toolkit-sriov Python files matched the candidate byte for
+byte (MD5 of all 44 files); only the restore unit differed, so the
+candidate unit was used as a temporary `/etc/systemd/system` override.
+
+- HA guest start: PASS. Disposable diskless VM as HA resource
+  (`--state started`, strict node-affinity rule to the test node), stub
+  probe (60 s, exit 0). Probe ended; `pve-ha-lrm` started in the same
+  millisecond; LRM took its lock 12.3 s later and started the HA guest
+  12.3 s after the probe ended. `pve-guests` did not touch the HA guest.
+- Retained intent after a real failed restore: PASS. A temporary
+  persisted config for a non-existent PCI address (valid by `validate()`)
+  made the real `pve-toolkit-sriovctl restore` fail after the intent was
+  written: marker written 0.7 s after start, unit failed 12.9 s after
+  start (`ok=false`, `changed=false`, `outcome_uncertain=false`). The
+  marker `job-publication.pending` (23 bytes, mode 0600, root,
+  `root-local:restore-all`) remained; a second manual restore was refused
+  ("requires independent review"). `pve-ha-lrm` and `pve-guests` started
+  after the unit failed, and the onboot VM started.
+- Cleanup: HA resource, rule and VM removed; override unit and temporary
+  config removed; state folders restored from a permission-preserving
+  backup (sizes, modes and MD5 match, no marker); control reboot shows
+  the packaged unit active and no failed units. Audit log entries from
+  the test failure were kept.
+- A real restore timeout was qualified separately (next section).
+
+### D4D real restore timeout (same node, owner-approved)
+
+Python modules and `pve-toolkit-sriovctl` matched the candidate by MD5.
+Candidate unit as temporary override plus a lab-only drop-in
+`TimeoutStartSec=120` (the 600 s value itself was shown with the stub);
+`TimeoutStopUSec` stayed 90 s. Fault injection used supported settings
+only: the same non-existent-PCI config and
+`PVETK_SRIOV_RESTORE_ATTEMPTS=60`, `PVETK_SRIOV_RESTORE_RETRY_SECONDS=10`,
+so the real restore kept waiting after writing its intent.
+
+- Restore started; intent marker written 1.4 s later; retries every 10 s.
+- At exactly 120 s: "start operation timed out. Terminating", main
+  process killed by SIGTERM (no SIGKILL needed), `Result=timeout`.
+- `pve-ha-lrm` started in the same 10 ms, `pve-guests` 2.2 s later, the
+  disposable onboot VM 5.3 s later.
+- Marker `job-publication.pending` remained (23 bytes, 0600 root,
+  `root-local:restore-all`); a manual `pve-toolkit-sriovctl restore` was
+  refused ("requires independent review", exit 1) and the marker stayed.
+- Result: PASS. Cleanup: VM, drop-in, override and temporary config
+  removed; `/etc/pve-toolkit`, `/etc/default/pve-toolkit-sriov` and the
+  state folder restored from backup (MD5, owners and modes match, no
+  marker); control reboot: packaged unit active, no drop-ins, no failed
+  units, HA idle.
+- Still NOT_RUN by design: the final SIGKILL path for uninterruptible
+  hardware I/O (not induced; see the stop-limit note above).
