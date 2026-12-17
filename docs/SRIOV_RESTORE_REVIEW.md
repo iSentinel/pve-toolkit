@@ -148,3 +148,22 @@ actual VM config, mapping, migration, HA action or reservation was tested.
 unknown slots, custom arguments, overrides and foreign-node claims cannot
 prove complete destination scope. It is not a native collector or startup
 gate. D4C live qualification remains open; no hook installation authorized.
+
+## Stage 96B-D4D — guest start waits for boot restore
+
+- Before: the restore oneshot had `Before=pve-guests.service` only and no
+  start timeout. HA-managed guests are started by `pve-ha-lrm`, not by
+  `pve-guests`, so they did not wait. A oneshot unit has no start timeout
+  by default, so a stuck restore could hold back every guest forever.
+- Now: `Before=pve-guests.service pve-ha-lrm.service` and
+  `TimeoutStartSec=600`. A oneshot counts as started only after its
+  command exits, so both native guest starters wait for the restore to
+  end. On timeout systemd stops the restore; the root-local intent is
+  cleared only on success, so it stays for review.
+- Order only, by design (see D4): no `Requires=`, `BindsTo=` or other hard
+  dependency, and no drop-in on PVE units. A disabled restore unit is not
+  pulled in. Manual starts during boot and migrations do not wait.
+- Offline checks: `tests/test_sriov_boot_order.py` (fails on the old unit)
+  and `systemd-analyze verify` with stub `pve-guests` / `pve-ha-lrm` units
+  shaped like PVE 9.3: no ordering cycle. Real boot order, HA start and
+  timeout behavior on a PVE 9.3 lab node: NOT_RUN.

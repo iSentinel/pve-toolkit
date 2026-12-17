@@ -35,6 +35,7 @@ Private development only. Installation, removal, publication and QA campaign adm
 - [x] Stage 96B-D4B (offline slice): union resolved current/effective pending PCI claims; reject conflicting PF/VF identity; review current/pending hook identity against pinned candidate bytes without granting authority.
 - [x] Stage 96B-D4C (partial read-only slice): inspect installed native PCI parser/selection and pending contracts; probe direct BDF and conflicting host/mapping rejection. Project all native alternatives and incomplete/foreign-node claims without reservation or authority.
 - [ ] Stage 96B-D4C: verify native PCI mapping/pending/migration resolution, explicit hook ownership and manual/startall/HA/migration/reboot evidence on an authorized isolated lab; see docs/SRIOV_RESTORE_REVIEW.md.
+- [x] Stage 96B-D4D: restore oneshot ordered before `pve-guests` and `pve-ha-lrm` with a 600 s bounded wait; order only, offline checks. Lab boot NOT_RUN.
 - [ ] Stage 96B-D4: qualify systemd boot/guest startup ordering and failure policy, per-PF durable recovery, competing writers and real adapter/reboot behavior. `Before=pve-guests.service` alone is not a failure gate.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
 - [x] Stage 96B-E1: corroborate native Time Sync task status owner, including split token ID; inconsistent or incomplete owner fields withhold results. Offline regression only.

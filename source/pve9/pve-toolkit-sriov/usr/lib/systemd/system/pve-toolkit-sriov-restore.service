@@ -2,13 +2,20 @@
 Description=Restore persisted SR-IOV Virtual Functions
 After=systemd-modules-load.service systemd-udev-settle.service pve-cluster.service
 Wants=systemd-udev-settle.service pve-cluster.service
-Before=pve-guests.service
+# Guests start only after restore has finished. pve-guests starts the
+# normal guests at boot; pve-ha-lrm starts the HA-managed guests. This is
+# order only: a failed restore does not stop guests from starting.
+Before=pve-guests.service pve-ha-lrm.service
 
 [Service]
 Type=oneshot
 EnvironmentFile=-/etc/default/pve-toolkit-sriov
 ExecStart=/usr/bin/pve-toolkit-sriovctl restore
 RemainAfterExit=yes
+# A oneshot service has no start limit by default, so a stuck restore
+# would hold every guest back forever. Stop waiting after ten minutes;
+# the unit is then marked failed and the restore record stays for review.
+TimeoutStartSec=600
 
 [Install]
 WantedBy=multi-user.target
