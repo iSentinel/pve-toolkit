@@ -209,6 +209,9 @@ class ReceiptTests(unittest.TestCase):
             'bad pre-state': {**good, 'pre_state': {CORE: ['broken', '1']}},
             'foreign pre-state': {**good, 'pre_state': {'openssh-server': [OK, '1']}},
             'duplicate key': json.dumps(good)[:-1] + ', "nonce": "' + 'e' * 32 + '"}',
+            'huge timestamp': {**good, 'created_at': 10 ** 400},
+            'negative timestamp': {**good, 'created_at': -1},
+            'deep nesting': '[' * 20000 + ']' * 20000,
         }
         for name, data in cases.items():
             with self.subTest(name=name):
@@ -226,6 +229,38 @@ class ReceiptTests(unittest.TestCase):
         self.module.RECEIPT.symlink_to(target)
         with self.assertRaisesRegex(RuntimeError, 'not a private regular file'):
             self.module._load_receipt()
+
+    def test_unsafe_state_folder_is_refused_before_any_change(self):
+        outside = self.root / 'outside'
+        outside.mkdir(mode=0o700)
+        cases = {'link': lambda d: d.symlink_to(outside),
+                 'file': lambda d: d.write_text('x'),
+                 'open to others': lambda d: (d.mkdir(), d.chmod(0o755))}
+        if os.geteuid() == 0:
+            cases['other owner'] = lambda d: (d.mkdir(mode=0o700), os.chown(d, 1, 1))
+        for name, make in cases.items():
+            with self.subTest(name=name):
+                state = self.module.STATE_DIR
+                make(state)
+                with self.assertRaisesRegex(RuntimeError, 'not a private folder'):
+                    self.run_transaction(False)
+                self.assertEqual(self.calls, [])
+                self.assertEqual(list(outside.iterdir()), [])
+                if state.is_symlink() or state.is_file():
+                    state.unlink()
+                else:
+                    state.rmdir()
+
+    def test_left_over_temp_link_is_not_followed(self):
+        target = self.root / 'target.txt'
+        target.write_text('keep')
+        self.record()
+        temporary = self.module.RECEIPT.with_suffix('.tmp')
+        temporary.symlink_to(target)
+        self.record('e' * 32)
+        self.assertEqual(target.read_text(), 'keep')
+        self.assertFalse(temporary.exists() or temporary.is_symlink())
+        self.assertEqual(self.module._load_receipt()['nonce'], 'e' * 32)
 
     def test_receipt_with_second_link_is_refused(self):
         self.record()
@@ -327,7 +362,7 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'no installer receipt'):
                 self.run_transaction(True)
         self.assertEqual(self.calls, [])
-        self.assertFalse(self.module.STATE_DIR.exists())
+        self.assertEqual(list(self.module.STATE_DIR.iterdir()), [])
 
     def test_second_installer_is_refused(self):
         with self.module._installer_lock():

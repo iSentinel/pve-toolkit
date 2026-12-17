@@ -7,11 +7,11 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
-import math
 import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -651,6 +651,26 @@ def _fsync(path: Path) -> None:
         os.close(handle)
 
 
+def _admit_state_dir() -> None:
+    """Create the state folder, or accept an existing one only if it is safe.
+
+    An existing folder must be a real folder (not a link) owned by root
+    with no access for others. Anything else stops the installer; it is
+    not repaired, because someone else may have prepared it. The parent is
+    synced every time: an earlier run may have created the folder and
+    stopped before its entry was on disk.
+    """
+    try:
+        STATE_DIR.mkdir(mode=0o700)
+    except FileExistsError:
+        info = STATE_DIR.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o077):
+            raise RuntimeError(f'installer state folder {STATE_DIR} is not a private folder '
+                               'owned by root; check it by hand') from None
+    _fsync(STATE_DIR.parent)
+
+
 def _staged_dir(nonce: str) -> Path:
     """Return the folder that holds the DEB copies of one installer run."""
     return STATE_DIR / ('staged-' + nonce)
@@ -663,11 +683,7 @@ def _stage_packages(packages: dict[str, str], nonce: str) -> list[str]:
     swapped after that check is refused. Copies of earlier runs stay until
     the new receipt is on disk.
     """
-    STATE_DIR.mkdir(mode=0o700, exist_ok=True)
-    # Sync the parent every time: an earlier run may have created the
-    # folder and stopped before its entry was on disk.
-    _fsync(STATE_DIR.parent)
-    STATE_DIR.chmod(0o700)
+    _admit_state_dir()
     folder = _staged_dir(nonce)
     folder.mkdir(mode=0o700)
     staged = []
@@ -708,9 +724,12 @@ def _write_receipt(packages: dict[str, str], nonce: str,
             'pre_state': {name: list(row) for name, row in inventory.items()
                           if name.split(':', 1)[0] in names}}
     temporary = RECEIPT.with_suffix('.tmp')
-    temporary.write_text(json.dumps(data, indent=2) + '\n')
-    temporary.chmod(0o600)
-    _fsync(temporary)
+    temporary.unlink(missing_ok=True)  # removes a left-over file or link itself
+    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(handle, 'w') as stream:
+        stream.write(json.dumps(data, indent=2) + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
     os.replace(temporary, RECEIPT)
     _fsync(STATE_DIR)
 
@@ -766,7 +785,7 @@ def _receipt_is_valid(data) -> bool:
     created = data['created_at']
     packages = data['packages']
     if (data['schema'] != RECEIPT_SCHEMA or not _text(data['nonce'], r'[0-9a-f]{32}')
-            or type(created) not in (int, float) or not math.isfinite(created)
+            or type(created) not in (int, float) or not 0 <= created <= 1e11
             or not _valid_pre_state(data['pre_state'])
             or not isinstance(packages, list) or not 0 < len(packages) <= 16
             or not all(_valid_package_row(row) for row in packages)):
@@ -794,7 +813,7 @@ def _load_receipt() -> dict | None:
     _check_receipt_file()
     try:
         data = json.loads(RECEIPT.read_text(), object_pairs_hook=_unique_keys)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise RuntimeError(f'cannot read installer receipt {RECEIPT}: {exc}') from None
     if not _receipt_is_valid(data):
         raise RuntimeError(f'installer receipt {RECEIPT} is malformed; check it by hand')
@@ -857,6 +876,7 @@ def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> N
     verify_deb_metadata(list(packages))
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
+    _admit_state_dir()
     if recovery:
         _require_receipt(_load_receipt(), manifest, packages)
         print('Resuming the interrupted Suite package transaction recorded in '
