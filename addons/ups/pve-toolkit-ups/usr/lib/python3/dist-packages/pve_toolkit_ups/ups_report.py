@@ -29,6 +29,7 @@ th{background:#edf2f6}
 .warn{color:#923600;background:#fff2dd;padding:10px}
 @media print{section,.grid{break-inside:avoid}body{background:white}}
 """
+SCHEMA = "ups-history-v1"
 METRICS = (
     ("charge_percent", "Charge", "%", "#007768"),
     ("load_percent", "Load", "%", "#3456ab"),
@@ -153,7 +154,16 @@ def latest_section(report: dict, reading: dict, withheld: bool) -> str:
 
 
 def render(report: dict) -> str:
-    """Label synthetic data and separate old readings from current reports."""
+    """Label synthetic data and separate old readings from current reports.
+
+    This is an internal step of the history command: it only turns a
+    report that this module built into HTML. It is not an input boundary
+    for reports from other programs; those are checked by the node
+    window. A report of another schema is still refused here, so an
+    unknown format is never drawn as if it were understood.
+    """
+    if report.get("schema") != SCHEMA:
+        raise ValueError("unsupported UPS report schema")
     rows = report["samples"]
     header = f"""<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">

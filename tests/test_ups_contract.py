@@ -63,15 +63,26 @@ class ContractTests(unittest.TestCase):
                                  set(mine["battery_summary"]))
 
     def test_static_report_reads_every_case(self) -> None:
-        """Withheld, owner and stale states appear in the HTML report."""
+        """The HTML report shows each case's values or refuses it."""
         for case in load()["reports"]:
             expect = case["expect"]
+            report = with_times(case["report"])
             with self.subTest(case=case["case"]):
-                page = render(with_times(case["report"]))
+                if expect.get("refused"):
+                    with self.assertRaises(ValueError):
+                        render(report)
+                    continue
+                page = render(report)
+                withheld = bool(expect.get("withheld"))
                 self.assertEqual("Current reading withheld" in page,
-                                 bool(expect.get("withheld")))
-                if expect.get("recent") is False and not expect.get(
-                        "withheld"):
+                                 withheld)
+                # Cards are blank when withheld or when the last poll
+                # had no reading; otherwise they show the last charge.
+                blank = withheld or report["samples"][-1]["snapshot"] is None
+                card = "<article>Charge<strong>{}</strong>"
+                shown = "—" if blank else "100 %"
+                self.assertIn(card.format(shown), page)
+                if not expect.get("recent") and not withheld:
                     self.assertIn("No recent usable reading", page)
 
 

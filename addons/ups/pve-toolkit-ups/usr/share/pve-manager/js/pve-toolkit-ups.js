@@ -17,10 +17,7 @@
             info.maintenance_allowed !== false || info.shutdown_allowed !== false ||
             !Array.isArray(info.findings) || !Array.isArray(report.samples) ||
             !report.samples.length || report.samples.length > KEEP_SAMPLES ||
-            ![undefined, true, false].includes(report.owner_ready) ||
-            ![undefined, true, false].includes(report.current_reading_withheld) ||
-            (report.owner_state !== undefined && !Object.hasOwn(OWNERS, report.owner_state)) ||
-            (withheld(report) && report.recent_sample !== false)) {
+            !ownerContract(report)) {
             throw new Error('Unsupported UPS history');
         }
         const source = report.samples[0].source;
@@ -41,6 +38,26 @@
     // given it.
     function withheld(report) {
         return report.current_reading_withheld === true;
+    }
+
+    // Owner states under which the newest reading must be withheld.
+    const WITHHELD_STATES = ['changed', 'unconfirmed', 'check_running'];
+
+    // A report from a newer node sends all three owner fields, and they
+    // must agree: owner_ready only for "confirmed", withheld exactly for
+    // the WITHHELD_STATES, and a withheld reading is never recent. An
+    // unverified or unknown owner is not withheld. An older node sends
+    // none of the three; any other mix is refused.
+    function ownerContract(report) {
+        const fields = [report.owner_state, report.owner_ready,
+            report.current_reading_withheld];
+        const given = fields.filter(value => value !== undefined).length;
+        if (given === 0) {return true;}
+        if (given !== 3 || !Object.hasOwn(OWNERS, report.owner_state)) {return false;}
+        const withheldState = WITHHELD_STATES.includes(report.owner_state);
+        return report.owner_ready === (report.owner_state === 'confirmed') &&
+            report.current_reading_withheld === withheldState &&
+            (!withheldState || report.recent_sample === false);
     }
 
     // Plain words for the owner states a node reports.
@@ -113,11 +130,20 @@
         }
     }
 
-    function summary(report, t, encode) {
+    // Say why the current values are blank, or return null when the
+    // newest reading may be shown as current.
+    function hiddenReason(report, historyOnly, t) {
+        if (withheld(report)) {return withheldLabel(report, t);}
+        if (historyOnly) {return t('History only: no recent measurement');}
+        return null;
+    }
+
+    function summary(report, historyOnly, t, encode) {
         const rows = report.samples;
         const latest = rows.at(-1);
-        const hidden = withheld(report);
-        const status = hidden ? withheldLabel(report, t) : pollLabel(latest, t);
+        const reason = hiddenReason(report, historyOnly, t);
+        const hidden = reason !== null;
+        const status = hidden ? reason : pollLabel(latest, t);
         const metrics = [
             ['charge_percent', t('Battery charge'), '%'],
             ['load_percent', t('Load'), '%'],
@@ -172,8 +198,11 @@
     }
 
     // The caller provides the Toolkit translator and Ext.String.htmlEncode.
-    root.upsHistoryView = function (report, translate, encode) {
+    // historyOnly keeps the charts and tables but blanks every current
+    // value, for a report whose newest reading is no longer recent.
+    root.upsHistoryView = function (report, translate, encode, historyOnly = false) {
         validate(report);
+        const reason = hiddenReason(report, historyOnly, translate);
         const rows = report.samples.slice().reverse().map(row => {
             const sample = row.snapshot || {};
             return {
@@ -189,11 +218,12 @@
         const overview = [
             [t('Source'), report.samples[0].source],
             [t('Report time UTC'), utc(report.reported_at || report.samples.at(-1).time)],
-            [t('Recent measurement'), report.recent_sample ? t('Yes') : t('No')],
+            [t('Recent measurement'),
+                report.recent_sample && !historyOnly ? t('Yes') : t('No')],
             [t('Driver freshness'), t('Unverified')],
             ...(report.owner_state === undefined ? [] :
                 [[t('UPS owner'), t(OWNERS[report.owner_state])]]),
-            ...(withheld(report) ? [[t('Last mode'), withheldLabel(report, t)]] :
+            ...(reason !== null ? [[t('Last mode'), reason]] :
                 [[t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags]]),
             [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],
             [t('Maintenance and shutdown'), t('Disabled')],
@@ -201,7 +231,7 @@
         ].map(([name, value]) => ({name, value}));
         return {xtype: 'tabpanel', activeTab: 0, items: [
             {...grid(t('Overview'), {name: t('Field'), value: t('Value')}, overview, encode),
-                dockedItems: [summary(report, t, encode)]},
+                dockedItems: [summary(report, historyOnly, t, encode)]},
             grid(t('History'), {
                 time: t('Time UTC'), mode: t('Mode'), reason: t('Missing data'),
                 flags: t('Flags'),
@@ -213,18 +243,28 @@
         ]};
     };
 
+    // Decide how a report may be shown on this node and device:
+    // null refuses it (wrong node or device, a newest sample in the
+    // future, or a recent flag that the samples contradict). Otherwise
+    // the result says whether the newest reading is current ("live") and
+    // until when ("deadline"). A newest reading that is 180 seconds old
+    // or more, or that the node no longer calls recent, is history only:
+    // charts and tables stay, every current value is blank.
     // An unavailable poll can be recent. Its charts remain historical and
     // the measurement cards must never reuse values from a previous poll.
-    function liveDeadline(report, node, device) {
+    function liveState(report, node, device) {
         if (report.node !== node || report.samples.length > MAX_SAMPLES ||
             report.samples[0].source !== 'nut:' + device) {return null;}
         const latest = report.samples.at(-1);
         // A withheld reading is shown as history only, never as recent.
         const usable = latest.snapshot !== null && !withheld(report);
-        if (report.recent_sample !== usable) {return null;}
+        if (report.recent_sample && !usable) {return null;}
         const stamp = Date.parse(latest.time);
         const age = Date.now() - stamp;
-        return age >= 0 && age < 180000 ? stamp + 180000 : null;
+        if (age < 0) {return null;}
+        const deadline = stamp + 180000;
+        const live = age < 180000 && report.recent_sample === usable;
+        return {live, deadline: live ? deadline : null};
     }
 
     // Clear the old node's data before reading another device.
@@ -232,13 +272,17 @@
         let generation = 0;
         let expiry;
 
-        function expire(requested, deadline) {
+        // When the newest reading gets too old, keep the same report as
+        // history only. A newer request or clear() cancels this.
+        function expire(requested, deadline, report) {
             if (requested !== generation) {return;}
             const remaining = deadline - Date.now();
             if (remaining <= 0) {
-                clear();
+                expiry = undefined;
+                display(root.upsHistoryView(report, translate, encode, true));
             } else {
-                expiry = root.setTimeout(() => expire(requested, deadline), remaining);
+                expiry = root.setTimeout(
+                    () => expire(requested, deadline, report), remaining);
             }
         }
 
@@ -255,10 +299,10 @@
             try {
                 const report = await read(node, device);
                 if (requested !== generation) {return false;}
-                const deadline = liveDeadline(report, node, device);
-                if (!deadline) {return false;}
-                display(root.upsHistoryView(report, translate, encode));
-                expire(requested, deadline);
+                const state = liveState(report, node, device);
+                if (!state) {return false;}
+                display(root.upsHistoryView(report, translate, encode, !state.live));
+                if (state.live) {expire(requested, state.deadline, report);}
                 return true;
             } catch {
                 if (requested === generation) {clear();}

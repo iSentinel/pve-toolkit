@@ -110,8 +110,19 @@ The device picker refreshes inventory before requesting history. It clears
 old content on refresh and rejects late responses. When a selected device
 disappears, the user must select another device. A recent poll with no
 data shows the driver condition, blank current values and historical
-charts. Both normal and unavailable reports expire 180 seconds after
-the last poll. The poll time cannot establish driver freshness.
+charts. 180 seconds after the last poll, or when the node no longer
+calls the reading recent, the window switches to history only: charts
+and tables of the same node and device stay, every current value is
+blank and the status says "History only". A report for another node or
+device, or with a newest sample in the future, clears the window. The
+poll time cannot establish driver freshness.
+
+A newer node sends `owner_state`, `owner_ready` and
+`current_reading_withheld` together, and the window accepts them only
+as one coherent set: `owner_ready` exactly for `confirmed`, withheld
+exactly for `changed`, `unconfirmed` and `check_running`, and a withheld
+reading never marked recent. A report from an older node sends none of
+them. Any other mix is refused and nothing is shown.
 Closing the window or refreshing the parent clears the displayed data.
 
 ## Offline checks

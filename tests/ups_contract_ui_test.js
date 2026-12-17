@@ -55,6 +55,12 @@ for (const {case: name, report, expect} of fixture.reports) {
         assert.equal(fields.get('UPS owner'), expect.owner);
         const html = visible.items[0].dockedItems[0].html;
         assert.equal(html.includes('Current reading withheld'), Boolean(expect.withheld));
+        assert.equal(html.includes('History only'), Boolean(expect.history_only));
+        if (expect.withheld || expect.history_only) {
+            // No current value is shown, but the history table keeps it.
+            assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
+            assert.equal(visible.items[1].store.data[0].charge, 100);
+        }
         if (expect.chart_segments) {
             // Each unjoined part of the charge line starts with "M".
             const line = html.match(/stroke="Highlight"[^>]*d="([^"]*)"/)[1];

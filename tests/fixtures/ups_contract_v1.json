@@ -214,9 +214,156 @@
    }
   },
   {
+   "case": "unconfirmed_owner",
+   "expect": {
+    "shown": true,
+    "recent": false,
+    "owner": "not confirmed",
+    "withheld": true
+   },
+   "report": {
+    "schema": "ups-history-v1",
+    "recent_sample": false,
+    "current_reading_withheld": true,
+    "owner_state": "unconfirmed",
+    "owner_ready": false,
+    "driver_freshness_verified": false,
+    "samples": [
+     {
+      "age_seconds": 70,
+      "source": "nut:lab",
+      "snapshot": {
+       "mode": "online",
+       "flags": [
+        "OL"
+       ],
+       "charge_percent": 100,
+       "load_percent": 20,
+       "runtime_seconds": 1800,
+       "input_volts": 230,
+       "output_volts": 230
+      },
+      "error": null,
+      "events": [],
+      "clock_known": true,
+      "steady_seconds": null
+     },
+     {
+      "age_seconds": 10,
+      "source": "nut:lab",
+      "snapshot": {
+       "mode": "online",
+       "flags": [
+        "OL"
+       ],
+       "charge_percent": 100,
+       "load_percent": 20,
+       "runtime_seconds": 1800,
+       "input_volts": 230,
+       "output_volts": 230
+      },
+      "error": null,
+      "events": [],
+      "clock_known": true,
+      "steady_seconds": null
+     }
+    ],
+    "battery_summary": {
+     "periods": 0,
+     "samples": 0,
+     "observed_seconds": null,
+     "observed_time_basis": null,
+     "minimum_charge_percent": null
+    },
+    "diagnostics": {
+     "findings": [
+      "owner_unconfirmed",
+      "current_reading_withheld"
+     ],
+     "maintenance_allowed": false,
+     "shutdown_allowed": false
+    }
+   }
+  },
+  {
+   "case": "check_running_owner",
+   "expect": {
+    "shown": true,
+    "recent": false,
+    "owner": "check in progress",
+    "withheld": true
+   },
+   "report": {
+    "schema": "ups-history-v1",
+    "recent_sample": false,
+    "current_reading_withheld": true,
+    "owner_state": "check_running",
+    "owner_ready": false,
+    "driver_freshness_verified": false,
+    "samples": [
+     {
+      "age_seconds": 70,
+      "source": "nut:lab",
+      "snapshot": {
+       "mode": "online",
+       "flags": [
+        "OL"
+       ],
+       "charge_percent": 100,
+       "load_percent": 20,
+       "runtime_seconds": 1800,
+       "input_volts": 230,
+       "output_volts": 230
+      },
+      "error": null,
+      "events": [],
+      "clock_known": true,
+      "steady_seconds": null
+     },
+     {
+      "age_seconds": 10,
+      "source": "nut:lab",
+      "snapshot": {
+       "mode": "online",
+       "flags": [
+        "OL"
+       ],
+       "charge_percent": 100,
+       "load_percent": 20,
+       "runtime_seconds": 1800,
+       "input_volts": 230,
+       "output_volts": 230
+      },
+      "error": null,
+      "events": [],
+      "clock_known": true,
+      "steady_seconds": null
+     }
+    ],
+    "battery_summary": {
+     "periods": 0,
+     "samples": 0,
+     "observed_seconds": null,
+     "observed_time_basis": null,
+     "minimum_charge_percent": null
+    },
+    "diagnostics": {
+     "findings": [
+      "owner_check_running",
+      "current_reading_withheld"
+     ],
+     "maintenance_allowed": false,
+     "shutdown_allowed": false
+    }
+   }
+  },
+  {
    "case": "stale_data",
    "expect": {
-    "shown": false
+    "shown": true,
+    "recent": false,
+    "owner": "confirmed",
+    "history_only": true
    },
    "report": {
     "schema": "ups-history-v1",
