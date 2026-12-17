@@ -204,3 +204,31 @@ created and purged afterwards. No real SR-IOV hardware was touched.
   Retained intent after a timed-out real restore: NOT_RUN (stub only).
 - Cleanup: probe unit, script and mode file removed, `daemon-reload` and
   `reset-failed`; no failed units; installed packages untouched.
+
+### D4D follow-up lab observation (same node, owner-approved)
+
+Installed pve-toolkit-sriov Python files matched the candidate byte for
+byte (MD5 of all 44 files); only the restore unit differed, so the
+candidate unit was used as a temporary `/etc/systemd/system` override.
+
+- HA guest start: PASS. Disposable diskless VM as HA resource
+  (`--state started`, strict node-affinity rule to the test node), stub
+  probe (60 s, exit 0). Probe ended; `pve-ha-lrm` started in the same
+  millisecond; LRM took its lock 12.3 s later and started the HA guest
+  12.3 s after the probe ended. `pve-guests` did not touch the HA guest.
+- Retained intent after a real failed restore: PASS. A temporary
+  persisted config for a non-existent PCI address (valid by `validate()`)
+  made the real `pve-toolkit-sriovctl restore` fail after the intent was
+  written: marker written 0.7 s after start, unit failed 12.9 s after
+  start (`ok=false`, `changed=false`, `outcome_uncertain=false`). The
+  marker `job-publication.pending` (23 bytes, mode 0600, root,
+  `root-local:restore-all`) remained; a second manual restore was refused
+  ("requires independent review"). `pve-ha-lrm` and `pve-guests` started
+  after the unit failed, and the onboot VM started.
+- Cleanup: HA resource, rule and VM removed; override unit and temporary
+  config removed; state folders restored from a permission-preserving
+  backup (sizes, modes and MD5 match, no marker); control reboot shows
+  the packaged unit active and no failed units. Audit log entries from
+  the test failure were kept.
+- Still NOT_RUN: a real restore that times out at 600 s, and the final
+  SIGKILL path for uninterruptible I/O.
