@@ -5,6 +5,7 @@ Every dpkg call is replaced by fixed text; nothing on the host is read.
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -201,6 +202,13 @@ class ReceiptTests(unittest.TestCase):
             'foreign package': {**good, 'packages': [{**row, 'package': 'openssh-server'}]},
             'missing field': {**good, 'packages': [{k: v for k, v in row.items()
                                                     if k != 'version'}]},
+            'numeric version': {**good, 'packages': [{**row, 'version': 1}]},
+            'bool timestamp': {**good, 'created_at': True},
+            'infinite timestamp': json.dumps(good).replace(
+                str(good['created_at']), 'Infinity'),
+            'bad pre-state': {**good, 'pre_state': {CORE: ['broken', '1']}},
+            'foreign pre-state': {**good, 'pre_state': {'openssh-server': [OK, '1']}},
+            'duplicate key': json.dumps(good)[:-1] + ', "nonce": "' + 'e' * 32 + '"}',
         }
         for name, data in cases.items():
             with self.subTest(name=name):
@@ -219,10 +227,21 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'not a private regular file'):
             self.module._load_receipt()
 
-    def test_new_state_folder_is_synced_in_its_parent(self):
+    def test_receipt_with_second_link_is_refused(self):
+        self.record()
+        os.link(self.module.RECEIPT, self.module.STATE_DIR / 'second-link')
+        with self.assertRaisesRegex(RuntimeError, 'not a private regular file'):
+            self.module._load_receipt()
+
+    def test_state_folder_is_synced_in_its_parent_on_retry(self):
+        """A first run that failed to sync the parent is fixed by the next run."""
+        with patch.object(self.module, '_fsync', side_effect=OSError('sync failed')):
+            with self.assertRaises(OSError):
+                self.module._stage_packages(self.packages, 'd' * 32)
+        self.assertTrue(self.module.STATE_DIR.is_dir())
         synced = []
         with patch.object(self.module, '_fsync', side_effect=synced.append):
-            self.module._stage_packages(self.packages, 'd' * 32)
+            self.module._stage_packages(self.packages, 'f' * 32)
         self.assertEqual(synced[0], self.module.STATE_DIR.parent)
 
     def test_sync_error_after_rename_stops_before_dpkg(self):

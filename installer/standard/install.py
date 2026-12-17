@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -665,9 +666,10 @@ def _stage_packages(packages: dict[str, str], nonce: str) -> list[str]:
     swapped after that check is refused. Copies of earlier runs stay until
     the new receipt is on disk.
     """
-    if not STATE_DIR.exists():
-        STATE_DIR.mkdir(mode=0o700)
-        _fsync(STATE_DIR.parent)  # the new folder entry lives in the parent
+    STATE_DIR.mkdir(mode=0o700, exist_ok=True)
+    # Sync the parent every time: an earlier run may have created the
+    # folder and stopped before its entry was on disk.
+    _fsync(STATE_DIR.parent)
     STATE_DIR.chmod(0o700)
     folder = _staged_dir(nonce)
     folder.mkdir(mode=0o700)
@@ -732,29 +734,56 @@ def _check_receipt_file() -> None:
     """Require a regular file that only root can read and change."""
     info = RECEIPT.lstat()
     if (not RECEIPT.is_file() or RECEIPT.is_symlink() or info.st_uid != os.geteuid()
-            or info.st_mode & 0o777 != 0o600 or info.st_size > 64 * 1024):
+            or info.st_nlink != 1 or info.st_mode & 0o777 != 0o600
+            or info.st_size > 64 * 1024):
         raise RuntimeError(f'installer receipt {RECEIPT} is not a private regular file')
+
+
+def _text(value, pattern: str) -> bool:
+    """Return True for a real string that fully matches the pattern."""
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def _valid_package_row(row) -> bool:
+    """Check one package row of a receipt."""
+    return (isinstance(row, dict) and set(row) == PACKAGE_KEYS
+            and _text(row['package'], r'pve-toolkit-[a-z0-9-]+')
+            and _text(row['version'], r'[0-9][A-Za-z0-9.+~:-]*')
+            and row['architecture'] == 'all'
+            and _text(row['sha256'], r'[0-9a-f]{64}'))
+
+
+def _valid_pre_state(state) -> bool:
+    """Check the dpkg state recorded before the run: name -> [status, version]."""
+    return isinstance(state, dict) and len(state) <= 32 and all(
+        _text(name, r'pve-toolkit-[a-z0-9-]+(:[a-z0-9]+)?')
+        and isinstance(row, list) and len(row) == 2
+        and all(isinstance(item, str) for item in row) and _valid_status_row(*row)
+        for name, row in state.items())
 
 
 def _receipt_is_valid(data) -> bool:
     """Return True only for a receipt in the exact format this installer writes."""
-    if (not isinstance(data, dict) or set(data) != RECEIPT_KEYS
-            or data['schema'] != RECEIPT_SCHEMA
-            or not re.fullmatch(r'[0-9a-f]{32}', str(data['nonce']))
-            or not isinstance(data['created_at'], (int, float))
-            or not isinstance(data['pre_state'], dict)
-            or not isinstance(data['packages'], list) or not 0 < len(data['packages']) <= 16):
+    if not isinstance(data, dict) or set(data) != RECEIPT_KEYS:
         return False
-    names = []
-    for row in data['packages']:
-        if (not isinstance(row, dict) or set(row) != PACKAGE_KEYS
-                or not re.fullmatch(r'pve-toolkit-[a-z0-9-]+', str(row['package']))
-                or not re.fullmatch(r'[0-9][A-Za-z0-9.+~:-]*', str(row['version']))
-                or row['architecture'] != 'all'
-                or not re.fullmatch(r'[0-9a-f]{64}', str(row['sha256']))):
-            return False
-        names.append(row['package'])
+    created = data['created_at']
+    packages = data['packages']
+    if (data['schema'] != RECEIPT_SCHEMA or not _text(data['nonce'], r'[0-9a-f]{32}')
+            or type(created) not in (int, float) or not math.isfinite(created)
+            or not _valid_pre_state(data['pre_state'])
+            or not isinstance(packages, list) or not 0 < len(packages) <= 16
+            or not all(_valid_package_row(row) for row in packages)):
+        return False
+    names = [row['package'] for row in packages]
     return len(names) == len(set(names))
+
+
+def _unique_keys(pairs: list) -> dict:
+    """Build a JSON object, refusing a key that appears twice."""
+    keys = [key for key, _value in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError('duplicate key in JSON object')
+    return dict(pairs)
 
 
 def _load_receipt() -> dict | None:
@@ -767,7 +796,7 @@ def _load_receipt() -> dict | None:
         return None
     _check_receipt_file()
     try:
-        data = json.loads(RECEIPT.read_text())
+        data = json.loads(RECEIPT.read_text(), object_pairs_hook=_unique_keys)
     except (OSError, ValueError) as exc:
         raise RuntimeError(f'cannot read installer receipt {RECEIPT}: {exc}') from None
     if not _receipt_is_valid(data):
