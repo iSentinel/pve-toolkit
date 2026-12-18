@@ -1,1 +1,1 @@
-Private development checkpoint. Never publish: the license, copyright and artifact audits are not done. Installing the five standard packages on lab nodes is allowed; the optional QA package stays on hold.
+Private development checkpoint. Never publish: the license, copyright and artifact audits are not done. Installing the five standard packages and the optional UPS package on lab nodes is allowed; the optional QA package stays on hold.

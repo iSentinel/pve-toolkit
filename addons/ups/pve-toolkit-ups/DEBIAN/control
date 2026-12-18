@@ -9,4 +9,4 @@ Suggests: nut-client
 Description: Optional read-only UPS observations for PVE Toolkit
  Reads an existing local NUT client, records history and exports reports.
  Includes offline simulation, an optional native GET route and ExtJS view.
- Private development build with package lifecycle disabled.
+ Private development build for lab testing; not published.

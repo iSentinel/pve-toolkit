@@ -177,11 +177,12 @@ HTTP 403 at both checks and must never invoke the history command.
 
 ## Remaining acceptance
 
-On a dedicated PVE 9.3 lab after installation is authorized, verify
-absence, partial installation, complete installation and rollback.
+Installation on lab nodes is authorized; a physical UPS is not needed
+for it. On a dedicated PVE 9.3 lab, verify absence, partial
+installation, complete installation and rollback.
 Check authenticated non-root access, restricted API tokens, wrong-node
 denial, revocation across requests, web asset availability and the
-unavailable-driver display. Keep all lifecycle and publication holds.
+unavailable-driver display. Publication stays on hold.
 Physical UPS ownership and USB disconnect testing remain open.
 
 ## Shared integration and updates

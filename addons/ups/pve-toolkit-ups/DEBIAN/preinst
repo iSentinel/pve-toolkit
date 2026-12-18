@@ -1,4 +1,11 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
+set -e
+# Remove old bytecode of this package before new files are unpacked.
+# Saved UPS histories are not touched.
+case "${1:-install}" in install|upgrade) ;; *) exit 0 ;; esac
+MODULE_DIR=/usr/lib/python3/dist-packages/pve_toolkit_ups
+if [ -d "$MODULE_DIR" ]; then
+    find "$MODULE_DIR" -type d -name __pycache__ -prune -exec rm -rf -- {} +
+    find "$MODULE_DIR" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
+fi
+exit 0

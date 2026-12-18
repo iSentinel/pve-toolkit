@@ -1,4 +1,10 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
+set -e
+# Stop collectors that an operator started by hand. Nothing is enabled
+# by the package, so there is nothing to disable. Histories stay.
+case "${1:-}" in remove|deconfigure) ;; *) exit 0 ;; esac
+if [ -d /run/systemd/system ]; then
+    systemctl stop 'pve-toolkit-ups-collect@*.timer' \
+        'pve-toolkit-ups-collect@*.service' >/dev/null 2>&1 || true
+fi
+exit 0

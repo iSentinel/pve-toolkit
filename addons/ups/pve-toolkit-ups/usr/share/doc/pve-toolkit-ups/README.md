@@ -1,11 +1,30 @@
 # PVE Toolkit UPS
 
-Private prototype. Package installation, removal and publication are held.
-The executable is intended for checks in an extracted private archive.
-It starts no service and never controls a UPS. The matching Core
-build supports an optional node overview window and native GET handler.
-The handler reads private local history only. No background collector
-is configured. Native PVE qualification is pending.
+Private prototype for lab nodes. It may be installed and removed there,
+also without a physical UPS; it is not published. It starts no service
+and never controls a UPS. The matching Core build supports an optional
+node overview window and native GET handler. The handler reads private
+local history only. No background collector is configured. Native PVE
+qualification is pending.
+
+## Install on a lab node
+
+Install the five standard packages first, then this package next to
+them. Installing it does not enable any collector, and nothing changes
+until a UPS is enrolled.
+
+```sh
+apt install ./pve-toolkit-ups_0.1.0-1+pve9_all.deb
+apt remove pve-toolkit-ups
+```
+
+Installing and removing reload the PVE API and page loader through
+Core, so the UPS window appears or disappears. Removal stops collectors
+that were started by hand. Saved histories in /var/lib/pve-toolkit-ups
+are kept, also on purge; delete them yourself if they are no longer
+needed. Without a UPS the window says that no devices are recorded.
+
+The commands below also work from an extracted archive.
 
 Use the following commands from the extracted archive root in an environment
 with Python 3.11 or later and Loguru.

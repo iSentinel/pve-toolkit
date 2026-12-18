@@ -1,4 +1,7 @@
-"""Test the extracted UPS package without installation or lifecycle scripts."""
+"""Test the extracted UPS package and read its maintainer scripts.
+
+Nothing is installed and no maintainer script is run.
+"""
 
 import json
 import subprocess
@@ -49,6 +52,26 @@ class PackageTests(unittest.TestCase):
         self.assertTrue(self.command.stat().st_mode & 0o111)
         view = self.prefix / "usr/share/pve-manager/js/pve-toolkit-ups.js"
         self.assertTrue(view.is_file())
+
+    def test_maintainer_scripts(self) -> None:
+        """Install and removal reload PVE and never delete histories."""
+        scripts = {name: (PACKAGE / "DEBIAN" / name).read_text()
+                   for name in ("preinst", "postinst", "prerm", "postrm")}
+        self.assertIn("runtime_check.py --package pve-toolkit-ups",
+                      scripts["postinst"])
+        self.assertIn("pvetk_request_refresh", scripts["postinst"])
+        self.assertIn("dpkg-trigger --no-await pve-toolkit-pve-refresh",
+                      scripts["postrm"])
+        for name, text in scripts.items():
+            # Only the commands count, not the explaining comments.
+            code = "\n".join(
+                line for line in text.splitlines()
+                if not line.lstrip().startswith("#"))
+            with self.subTest(script=name):
+                self.assertNotIn("/var/lib/pve-toolkit-ups", code)
+                # The package never enables or starts a collector.
+                self.assertNotIn("systemctl enable", code)
+                self.assertNotIn("systemctl start", code)
 
     def test_schedule(self) -> None:
         """Require a single timer template with no automatic activation."""

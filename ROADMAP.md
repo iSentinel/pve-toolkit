@@ -1,7 +1,7 @@
 # PVE Toolkit 0.1.0 — development roadmap
 
 Target: Proxmox VE 9.3, Debian 13. Five standard packages and two optional packages (QA and UPS).
-Private development only. Lab installation and removal of the five standard packages are allowed; publication, the optional QA and UPS packages and QA campaign admission are HOLD.
+Private development only. Lab installation and removal of the five standard packages and the optional UPS package are allowed; publication, the optional QA package and QA campaign admission are HOLD.
 
 ## Current source and architecture
 - [x] Product-specific package metadata, version, names, UI and private proxy routes.

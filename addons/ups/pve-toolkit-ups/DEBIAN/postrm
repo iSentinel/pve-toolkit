@@ -1,5 +1,13 @@
 #!/bin/sh
-# PRIVATE CHECKPOINT LIFECYCLE HOLD
-[ "${1:-}" = abort-install ] && exit 0
-printf '%s\n' 'ERROR: private development checkpoint; package lifecycle is not qualified.' >&2
-exit 2
+set -e
+# Ask Core to drop the UPS route and window from the PVE API and page
+# loader. Nothing happens when Core is already gone. Saved histories in
+# /var/lib/pve-toolkit-ups are kept, also on purge.
+case "${1:-}" in remove|purge) ;; *) exit 0 ;; esac
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+if [ "${1}" = remove ] && command -v dpkg-trigger >/dev/null 2>&1; then
+    dpkg-trigger --no-await pve-toolkit-pve-refresh || true
+fi
+exit 0
