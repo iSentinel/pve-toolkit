@@ -43,6 +43,10 @@ permission check, so a caller without Sys.Audit learns nothing from it.
 
 ### Clusters where only some nodes have the package
 
+**Requirement: in a cluster, install the same UPS package version on
+every node.** Only this layout is supported. A cluster where some nodes
+lack the package works only in part, as described below.
+
 PVE looks up the route on the node that receives the request, before it
 forwards the request to the node named in the path. Two limits follow:
 

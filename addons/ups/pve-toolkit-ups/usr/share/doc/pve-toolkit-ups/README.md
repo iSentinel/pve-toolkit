@@ -13,6 +13,10 @@ Install the five standard packages first, then this package next to
 them. Installing it does not enable any collector, and nothing changes
 until a UPS is enrolled.
 
+In a cluster, install the same version on every node. A node without
+the package refuses every UPS request with HTTP 501, also for nodes
+that have it.
+
 ```sh
 apt install ./pve-toolkit-ups_0.1.0-1+pve9_all.deb
 apt remove pve-toolkit-ups
