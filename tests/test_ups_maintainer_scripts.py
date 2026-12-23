@@ -150,7 +150,9 @@ class RemoveTests(Sandbox):
     LIST = ("systemctl list-units --plain --no-legend "
             "--state=active,activating pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service")
-    UNIT = "pve-toolkit-ups-collect@lab.timer loaded active waiting\n"
+    # The timer instance for a UPS named "lab".
+    TIMER = "pve-toolkit-ups-collect@" + "lab" + ".timer"
+    UNIT = TIMER + " loaded active waiting\n"
 
     def test_remove_stops_collectors(self) -> None:
         """Removal stops collectors and checks that none is left."""
@@ -165,7 +167,7 @@ class RemoveTests(Sandbox):
         self.answer("systemctl-list-units", 0, self.UNIT)
         status, errors = self.run_script("prerm", "remove")
         self.assertEqual(status, 1)
-        self.assertIn("pve-toolkit-ups-collect@lab.timer", errors)
+        self.assertIn(self.TIMER, errors)
         self.assertIn("systemctl stop UNIT", errors)
 
     def test_stop_reported_ok_but_unit_left(self) -> None:

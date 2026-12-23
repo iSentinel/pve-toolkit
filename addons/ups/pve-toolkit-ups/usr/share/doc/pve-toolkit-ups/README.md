@@ -221,10 +221,11 @@ be done.
   again. The old file stays readable with the history command.
 
 ```sh
-systemctl stop 'pve-toolkit-ups-collect@lab.timer'
-mv /var/lib/pve-toolkit-ups/lab.db /var/lib/pve-toolkit-ups/lab.db.clock-ahead
-usr/bin/pve-toolkit-ups enroll --ups lab
-systemctl start 'pve-toolkit-ups-collect@lab.timer'
+NAME=lab
+systemctl stop "pve-toolkit-ups-collect@${NAME}.timer"
+mv "/var/lib/pve-toolkit-ups/$NAME.db" "/var/lib/pve-toolkit-ups/$NAME.db.clock-ahead"
+usr/bin/pve-toolkit-ups enroll --ups "$NAME"
+systemctl start "pve-toolkit-ups-collect@${NAME}.timer"
 ```
 
 Only files named NAME.db are listed as devices, so the kept file does
