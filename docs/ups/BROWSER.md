@@ -36,8 +36,10 @@ An offline export remains available for historical review. The separate
 live controller clears its display after 180 seconds without a new reading.
 
 The check uses the real ExtJS grid, tab panel and Toolkit registry in
-Chrome. The node inventory, authenticated request path, PVE login,
-permissions, installed module lifecycle and physical UPS remain untested.
+Chrome. It does not cover the node inventory, the authenticated request
+path, PVE login, permissions, the installed module lifecycle or a
+physical UPS. Permissions and the package lifecycle were checked on lab
+nodes through the API; see [the integration review](INTEGRATION.md).
 
 ## Optional node window
 

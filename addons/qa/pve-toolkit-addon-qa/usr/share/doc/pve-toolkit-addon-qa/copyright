@@ -1,0 +1,33 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: PVE Toolkit
+Comment:
+ Private development build. This file states the licence of the package.
+ It does not approve publication; see PUBLICATION_HOLD in the source.
+ .
+ Owner statement of 2026-12-23: all code of PVE Toolkit belongs to the
+ owner and was written by AI tools under the owner's direction.
+ .
+ The package uses programs and libraries from system packages, listed in
+ the Depends, Recommends and Suggests fields of its control file. It
+ includes no copy of them and no copy of Proxmox VE, Ext JS or any other
+ third-party code. See the copyright files of those packages for their
+ terms.
+
+Files: *
+Copyright: 2026 Sentinel
+License: AGPL-3.0-or-later
+
+License: AGPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as
+ published by the Free Software Foundation, either version 3 of the
+ License, or (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ GNU Affero General Public License for more details.
+ .
+ The complete text of the GNU Affero General Public License version 3
+ is in /usr/share/doc/pve-toolkit-core/AGPL-3, installed by the
+ pve-toolkit-core package, and at https://www.gnu.org/licenses/.

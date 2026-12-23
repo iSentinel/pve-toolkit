@@ -9,10 +9,10 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Independent package ownership boundaries; no automatic adoption or removal of foreign configuration.
 - [x] Current-state documentation and independent QA source scope.
 - [ ] Audit remaining internal generic names and dormant/unreachable lifecycle and QA code; retain explicit refusal until qualified.
-- [ ] Validate all bundled code rights, licenses and third-party notices before any distribution.
+- [ ] Validate all bundled code rights, licenses and third-party notices before any distribution. Owner statement, licence choice and package `copyright` files are recorded under PRV-4; the final review before distribution is still open.
 - [x] Install hold lifted for the five standard packages on lab nodes (2026-12-15). Publication, the optional QA package and QA campaign admission stay on hold.
-- [x] Core preinst checks Debian 13, Proxmox VE 9.3–9.x, free space and PVE file sizes, also for direct dpkg; the installer records a root-only receipt and staged DEBs before changing packages and resumes only a recorded interrupted run (offline tests only).
-- [x] Repeated install, reinstall, PVE package replacement, interrupted-install recovery, upgrade, reboot and purge on the two lab nodes with the committed entry points (combined PR 6 + PR 7 run, 2026-12-15). The new preinst checks and installer receipt are not yet run on the lab.
+- [x] Core preinst checks Debian 13, Proxmox VE 9.3–9.x, free space and PVE file sizes, also for direct dpkg; the installer records a root-only receipt and staged DEBs before changing packages and resumes only a recorded interrupted run. Lab run on PVE 9.3.1 (PR 10, 2026-12-17): supported and unsupported host, full install, resume after an interrupted run, missing receipt and unsafe state folder PASS on one lab node at the merged head; the earlier head also ran on both nodes.
+- [x] Repeated install, reinstall, PVE package replacement, interrupted-install recovery, upgrade, reboot and purge on the two lab nodes with the committed entry points (combined PR 6 + PR 7 run, 2026-12-15).
 
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
@@ -589,7 +589,8 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Kept by decision: `Qemu.pm` pre-start hook and nine operation guards (known upgrade risk).
 - [x] Offline: 1,381 Python tests (37 failures, all from the missing `/proc/self/net/tcp6` in the build container) and 122 JavaScript tests pass. Six private packages rebuild, 286 files, no collisions.
 - [x] PVE update survival: patches are idempotent (repeat install gives identical bytes, removal gives stock bytes), dpkg triggers cover all three patched files and the triggered refresh reloads the PVE API through `pve-api-updates`. Covered by `tests/test_integration_idempotence.py`.
-- [ ] Qualify on a PVE 9.3 lab node: Nodes.pm anchor, pvedaemon reload, socket permissions, cluster forwarding. Installation and publication stay on hold.
+- [x] Qualified on the two-node PVE 9.3.1 lab (2026-12-15): Nodes.pm anchor, `pvedaemon` and `pveproxy` reload, `0600 root` sockets in `0700` folders and cluster forwarding both ways. See the lab results in docs/NATIVE_API_INTEGRATION.md.
+- [ ] Browser rendering of the Toolkit UI on a lab node is not tested. Publication stays on hold.
 
 ## Privacy and release readiness (PRV), 2026-12-15
 
@@ -598,10 +599,11 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [x] PRV-1: commit metadata rule in ENGINEERING_RULES.md, `CLAUDE.md` pointer, commit-msg hook `tools/git-hooks/commit-msg` and approved identities in `tools/privacy_policy.json`.
 - [x] PRV-2: `tools/privacy_audit.py` with tests (`tests/test_privacy_audit.py`), pinned gitleaks 8.30.1 and `.gitleaks.toml`. Checks commit metadata, all files of HEAD, all file versions in the selected history (including later removed ones and link targets) and pull request text in CI; private file names are reported as neutral ids. Full history of all refs: PASS with gitleaks 0 findings; 59 commits before the baseline `d746763` use legacy identities (warning only; blocked on newer commits). See docs/PRIVACY_AUDIT.md.
 - [x] PRV-3: owner approved removing session links (2026-12-15). They existed only on the PR 1 branch; its commit messages were rewritten (new head `009cd86`, trees unchanged) and the policy exceptions removed. Old commits may stay reachable on GitHub by SHA until GitHub removes them.
-- [ ] PRV-4: deferred until publication (private repository, packages not distributed). Recommended license if all code is project-authored: AGPL-3.0-or-later, matching Proxmox VE; component origin must be confirmed first. The release check keeps failing without package `copyright` files.
+- [x] PRV-4: owner statement (2026-12-23): all code in this repository belongs to the owner and was written by AI tools under the owner's direction. Licence chosen by the owner (2026-12-23): AGPL-3.0-or-later, matching Proxmox VE. The choice covers the licence only; it does not approve publication. Source scan of the same day: no bundled third-party library, no licence text, no foreign copyright header and no binary file other than the Debian changelogs; Python, Loguru, Rich, Questionary, cryptography, Perl, Ext JS, Proxmox VE and NUT are used from system packages only. Done: `LICENSE` in the repository, the same text in the Core package (`/usr/share/doc/pve-toolkit-core/AGPL-3`) and a `copyright` file in all seven packages; the UPS file credits the public NUT device data library for the adapted numeric examples; `tests/test_package_copyright.py` keeps them in step. Still open elsewhere in this file: the review of the historical library and prior repository, and the final rights validation before any distribution.
 - [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.
-- [ ] PRV-6: package scan works (`scan --build-debs`); all six packages currently FAIL only because `copyright` files are missing (blocked by PRV-4).
-- [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml`. Not yet run on GitHub; a release receipt needs PRV-3, PRV-4 and PRV-6.
+- [x] PRV-6: package scan (`scan --build-debs`) passes for all seven packages now that each has a `copyright` file (2026-12-23, without gitleaks; CI runs gitleaks on the source).
+- [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml` runs on GitHub for pull requests and pushes; green on the `stage96bb3` head `a9b6128` (2026-12-23). PRV-4 and PRV-6 are done; a release receipt still needs the release check with gitleaks and built packages on the exact candidate.
+- [ ] PRV-8: before any distribution, decide how recipients get the corresponding source of every package (AGPL-3.0 section 6) and how users who reach the Toolkit through the PVE web interface are offered the source of a modified version (section 13). Finish the review of the historical library and prior repository. `PUBLICATION_HOLD` is an internal release gate, not an extra licence restriction.
 - [ ] Publication remains HOLD.
 
 ## Optional UPS monitoring for PVE 9.3
@@ -629,6 +631,14 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [x] Summarize observed battery periods, sample count, elapsed intervals
   and lowest charge in the node window and offline exports. Test isolated
   samples, calibration, missing polls and the 120-sample API boundary.
-- [ ] Qualify actual PVE login, mixed-node asset delivery, package upgrade
-  and purge on an approved lab. Verify physical device ownership and loss
-  of communication. Installation and release remain on hold.
+- [x] Install hold lifted for lab nodes (PR 11, 2026-12-23). Lab runs on
+  two PVE 9.3 nodes without a physical UPS: install, reinstall, upgrade,
+  PVE package replacement, removal and purge PASS; real users and API
+  tokens get 200, 403, 404 and 401 as expected, also through the other
+  node. A cluster where only some nodes have the package is not
+  supported; see [the integration review](docs/ups/INTEGRATION.md).
+- [ ] Check the node window after a real browser login on a lab node,
+  including the script comparison between nodes. NOT_RUN.
+- [ ] Unplug and reconnect a physical UPS: the history must stay and the
+  current readings must clear. Verify device ownership. NOT_RUN, waits
+  for hardware. Release remains on hold.
