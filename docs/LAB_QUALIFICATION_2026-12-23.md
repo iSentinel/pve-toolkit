@@ -33,6 +33,12 @@ Time Sync, Virtual NVMe and UPS. It ran on each node with six test users
 VM, and all of these), each by login ticket and by API token, plus two
 tokens with rights smaller than their owner.
 
+After this run the tool was changed following review: test names carry a
+run ID and only recorded names are deleted, `--dry-run` changes nothing,
+the evidence file is written safely, a task start needs a task ID, and
+writes that accept unknown parameters are never sent. The changed tool
+has offline tests only; it has NOT been run on the lab again.
+
 | Check | Rows per node | Verdict |
 | --- | --- | --- |
 | Refused identity gets 403, allowed identity passes the permission check; local, forwarded from the other node, and to the other node where no rights were granted | 4,242 | PASS |

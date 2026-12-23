@@ -4,13 +4,14 @@ Run as root on one node of a Proxmox VE *lab* cluster. The tool:
 
 1. reads every route below ``/nodes/{node}/toolkit`` and its permission
    rule from the installed PVE API classes;
-2. creates temporary test users, roles and API tokens (all named
-   ``pvetk-acl-...``) with rights on this node only;
+2. creates temporary test users, roles and API tokens with rights on this
+   node only; their names carry a random run ID and are written to a
+   root-only record before they are created;
 3. sends each route with each test identity, by login ticket and by API
    token, directly and through the other cluster node;
 4. compares every HTTP status with the status the rule requires;
 5. optionally starts read-only Time Sync tasks and reads routes for real;
-6. removes the test users, roles and tokens again.
+6. removes exactly the users and roles named in its own record.
 
 Permission requests carry a parameter that no route accepts. PVE checks
 the permission first (403) and the parameters second (400), so no route
@@ -20,12 +21,14 @@ Never run this on a production cluster: it creates users and tokens.
 """
 
 import argparse
+import fcntl
 import http.client
 import json
 import os
 import secrets
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import time
@@ -45,6 +48,10 @@ API_ROOT = "/api2/json"
 TOOLKIT_ROOT = "/nodes/{node}/toolkit"
 CA_FILE = "/etc/pve/pve-root-ca.pem"
 TASK_WAIT = 120  # seconds to wait for one native task
+# Records of what each run created; only these names are ever deleted.
+STATE_DIR = Path("/var/lib/pve-toolkit-lab-acl")
+# Held while a run changes users or roles on this node.
+LOCK_FILE = Path("/run/lock/pve-toolkit-lab-acl.lock")
 EXIT_PASS, EXIT_FAIL, EXIT_SETUP, EXIT_INCOMPLETE = 0, 1, 2, 3
 
 NODE = "/nodes/{node}"
@@ -214,26 +221,109 @@ def pveum(*arguments: str) -> str:
     return run(["pveum", *arguments])
 
 
-def cleanup() -> None:
-    """Delete every test user and role; safe to repeat."""
-    users = json.loads(pveum("user", "list", "--output-format", "json"))
-    for user in users:
-        if user["userid"].startswith(USER_PREFIX):
-            pveum("user", "delete", user["userid"])
-            logger.info("Removed test user {}", user["userid"])
-    roles = json.loads(pveum("role", "list", "--output-format", "json"))
-    for role in roles:
-        if role["roleid"].startswith(ROLE_PREFIX):
-            pveum("role", "delete", role["roleid"])
+def write_private(path: Path, text: str) -> None:
+    """Write a root-only file; never follow a link or keep old modes.
+
+    The text goes to a new file that must not exist yet, and that file
+    then replaces ``path``. A link at ``path`` is replaced, not followed.
+    """
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    handle = os.open(temporary, flags, 0o600)
+    try:
+        with os.fdopen(handle, "w") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    mode = stat.S_IMODE(os.lstat(path).st_mode)
+    if mode != 0o600 or path.is_symlink():
+        raise RuntimeError(f"{path} is not a private regular file")
 
 
-def grant(profile: str, lab: Lab, subject: list) -> None:
+class Ledger:
+    """The users and roles one run creates, saved before each creation."""
+
+    def __init__(self, run_id: str, folder: Path = STATE_DIR) -> None:
+        self.run_id = run_id
+        self.path = folder / f"run-{run_id}.json"
+        self.names = {"users": [], "roles": []}
+
+    def user(self, profile: str) -> str:
+        """Return the user name of a profile in this run."""
+        return f"{USER_PREFIX}{self.run_id}-{profile}@{REALM}"
+
+    def role(self, profile: str, index: int) -> str:
+        """Return a role name of a profile in this run."""
+        return f"{ROLE_PREFIX}{self.run_id}-{profile}-{index}"
+
+    def record(self, kind: str, name: str) -> bool:
+        """Save a name that is about to be created; False if known."""
+        if name in self.names[kind]:
+            return False
+        self.names[kind].append(name)
+        write_private(self.path, json.dumps(
+            {"run_id": self.run_id, **self.names}) + "\n")
+        return True
+
+
+def admit_state_dir(folder: Path = STATE_DIR) -> None:
+    """Create the record folder, or refuse one that is not private."""
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = os.lstat(folder)
+    private = stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid() \
+        and stat.S_IMODE(info.st_mode) == 0o700
+    if not private:
+        raise RuntimeError(f"{folder} must be a root-only folder (0700)")
+
+
+def take_lock(path: Path = LOCK_FILE) -> int:
+    """Allow one changing run per node; return the open lock."""
+    handle = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(handle)
+        raise RuntimeError("another run of this tool is active on this "
+                           "node") from None
+    return handle
+
+
+def remove_owned(record: Path) -> None:
+    """Delete the users and roles named in one record, then the record.
+
+    A name is deleted only when the record lists it, it carries the
+    record's run ID and it still exists. Other accounts are never touched.
+    """
+    owned = json.loads(record.read_text())
+    plan = (("users", "user", "userid", USER_PREFIX),
+            ("roles", "role", "roleid", ROLE_PREFIX))
+    for kind, noun, key, prefix in plan:
+        listed = json.loads(pveum(noun, "list", "--output-format", "json"))
+        existing = {item[key] for item in listed}
+        for name in owned[kind]:
+            ours = name.startswith(f"{prefix}{owned['run_id']}-")
+            if ours and name in existing:
+                pveum(noun, "delete", name)
+                logger.info("Removed test {} {}", noun, name)
+    record.unlink()
+
+
+def leftovers(folder: Path = STATE_DIR) -> list[Path]:
+    """Return the records of earlier runs that did not finish."""
+    return sorted(folder.glob("run-*.json")) if folder.is_dir() else []
+
+
+def grant(profile: str, lab: Lab, subject: list, ledger: Ledger) -> None:
     """Give the profile's rights to a user or token (``subject``)."""
     grants = grants_of(profile, lab)
     for index, (path, privileges) in enumerate(grants.items()):
-        role = f"{ROLE_PREFIX}{profile}-{index}"
-        roles = json.loads(pveum("role", "list", "--output-format", "json"))
-        if role not in {item["roleid"] for item in roles}:
+        role = ledger.role(profile, index)
+        if ledger.record("roles", role):
             pveum("role", "add", role, "--privs", ",".join(privileges))
         pveum("acl", "modify", path, *subject, "--roles", role,
               "--propagate", "0")
@@ -285,15 +375,16 @@ def login(lab: Lab, userid: str, password: str) -> tuple[dict, str]:
     return cookie, ticket["CSRFPreventionToken"]
 
 
-def create_principals(lab: Lab) -> list[Principal]:
+def create_principals(lab: Lab, ledger: Ledger) -> list[Principal]:
     """Create the test users and tokens and return how each one signs."""
     principals = []
     for profile in PROFILES:
-        userid = f"{USER_PREFIX}{profile}@{REALM}"
+        userid = ledger.user(profile)
         password = secrets.token_urlsafe(24)
+        ledger.record("users", userid)
         pveum("user", "add", userid, "--password", password,
               "--comment", "PVE Toolkit lab permission check")
-        grant(profile, lab, ["--users", userid])
+        grant(profile, lab, ["--users", userid], ledger)
         cookie, csrf = login(lab, userid, password)
         principals.append(Principal(f"{profile}:ticket", profile, userid,
                                     cookie, csrf))
@@ -301,9 +392,9 @@ def create_principals(lab: Lab) -> list[Principal]:
             f"{profile}:token", profile, f"{userid}!same",
             add_token(userid, "same", separate=False)))
     for owner, token, profile in LIMITED_TOKENS:
-        userid = f"{USER_PREFIX}{owner}@{REALM}"
+        userid = ledger.user(owner)
         header = add_token(userid, token, separate=True)
-        grant(profile, lab, ["--tokens", f"{userid}!{token}"])
+        grant(profile, lab, ["--tokens", f"{userid}!{token}"], ledger)
         principals.append(Principal(f"{owner}:token-{token}", profile,
                                     f"{userid}!{token}", header))
     return principals
@@ -343,12 +434,28 @@ def judge(check: str, route: Route, who: str, entry: str, target: str,
 
 def expected_status(route: Route, principal: Principal, lab: Lab,
                     target: str) -> int | None:
-    """Return 403 when refused, 400 when allowed, None when not testable."""
+    """Return 403 when refused, 400 when allowed, None when not testable.
+
+    A write that accepts unknown parameters is never sent, also when the
+    rule refuses the identity: if the permission check were broken, the
+    request could reach the handler.
+    """
+    if not sendable(route):
+        return None
     values = {"node": target, "vmid": lab.vmid}
     allowed = is_allowed(route, grants_of(principal.profile, lab), values)
     if allowed is None or (allowed and not route.strict):
         return None
     return 400 if allowed else 403
+
+
+def sendable(route: Route) -> bool:
+    """Tell whether a request can never run the route's handler by mistake.
+
+    Reads are harmless. A write is sent only when PVE refuses the unknown
+    parameter that every test request carries.
+    """
+    return route.method == "GET" or route.strict
 
 
 def paths_of(lab: Lab) -> list[tuple[str, str]]:
@@ -382,16 +489,19 @@ def sessions(lab: Lab, routes: list[Route],
     """Check requests without a login and writes without a CSRF token."""
     rows = []
     full = next(who for who in principals if who.name == "full:ticket")
+    here = (lab.node, lab.node)
     for route in routes:
         world = (route.permissions or {}).get("user") == "world"
-        answer = probe(lab, route, lab.node, lab.node, {})
-        rows.append(judge("no-login", route, "nobody", lab.node, lab.node,
-                          None if world else 401, answer))
+        extra = {UNKNOWN_PARAMETER: "1"} if route.strict else {}
+        ready = sendable(route)
+        answer = probe(lab, route, *here, {}, extra) if ready else None
+        rows.append(judge("no-login", route, "nobody", *here,
+                          401 if ready and not world else None, answer))
         if route.method != "GET":
-            answer = probe(lab, route, lab.node, lab.node,
-                           signed(full, route.method, csrf=False))
-            rows.append(judge("no-csrf", route, full.name, lab.node,
-                              lab.node, 401, answer))
+            answer = probe(lab, route, *here, signed(
+                full, route.method, csrf=False), extra) if ready else None
+            rows.append(judge("no-csrf", route, full.name, *here,
+                              401 if ready else None, answer))
     return rows
 
 
@@ -449,7 +559,9 @@ def task_rows(lab: Lab, owner: Principal, action: str, upid: str,
     log = request(host, "GET", path + "/log", owner.headers, {}, lab.timeout)
     other = request(host, "GET", path + "/status", stranger.headers, {},
                     lab.timeout)
+    stopped = (state.get("http"), state.get("status"))
     return [
+        row("task-stopped", (200, "stopped"), stopped, state.get("http")),
         row("task-owner", (user, token), seen, state.get("http")),
         row("task-result", "OK", state.get("exitstatus"), state.get("http")),
         row("task-log-owner", 200, log[0], log[0]),
@@ -476,10 +588,14 @@ def tasks(lab: Lab, routes: list[Route],
                 lab.hosts[lab.node], "POST",
                 fill(route.path, {"node": lab.node}),
                 signed(owner, "POST"), {"action": action}, lab.timeout)
-            rows.append(judge("task-start", route, name, lab.node, lab.node,
-                              200, answer))
             upid = (answer[2].get("data") or {}).get("upid")
-            if answer[0] == 200 and upid:
+            valid = (answer[0] == 200 and isinstance(upid, str)
+                     and upid.startswith("UPID:"))
+            rows.append(Row(
+                "task-start", route.path, "POST", name, lab.node, lab.node,
+                "200 with a UPID", answer[0], "PASS" if valid else "FAIL",
+                "" if valid else f"{answer[1]}; UPID: {upid!r}"))
+            if valid:
                 state = wait_task(lab, upid, owner.headers)
                 rows += task_rows(lab, owner, action, upid, state,
                                   by_name["none:ticket"])
@@ -506,8 +622,7 @@ def write_evidence(output: Path, lab: Lab, routes: list[Route],
         "routes": len(routes), "totals": totals,
         "profiles": PROFILES, "rows": [asdict(item) for item in rows],
     }
-    output.touch(mode=0o600)
-    output.write_text(json.dumps(evidence, indent=1) + "\n")
+    write_private(output, json.dumps(evidence, indent=1) + "\n")
     return totals
 
 
@@ -536,8 +651,8 @@ def parse_arguments(arguments: list | None = None) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true",
                         help="list routes and identities; change nothing")
     parser.add_argument("--cleanup-only", action="store_true",
-                        help="only remove test users and roles of an "
-                             "earlier, interrupted run")
+                        help="only remove what the records of earlier, "
+                             "interrupted runs on this node list")
     return parser.parse_args(arguments)
 
 
@@ -555,37 +670,66 @@ def build_lab(options: argparse.Namespace) -> Lab:
     return Lab(node, options.peer, options.vmid, hosts, options.timeout)
 
 
-def execute(options: argparse.Namespace) -> int:
-    """Run the selected checks and return the exit code."""
-    lab = build_lab(options)
-    cleanup()
-    if options.cleanup_only:
-        return EXIT_PASS
+def dry_run(lab: Lab) -> int:
+    """List routes, profiles and unfinished runs; change nothing."""
     routes = discover_routes()
     logger.info("{} Toolkit routes found on {}", len(routes), lab.node)
-    if options.dry_run:
-        for route in routes:
-            logger.info("{} {} {}", route.method, route.path,
-                        json.dumps(route.permissions))
-        logger.info("Test profiles: {}", ", ".join(PROFILES))
-        return EXIT_PASS
-    started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    for route in routes:
+        logger.info("{} {} {}", route.method, route.path,
+                    json.dumps(route.permissions))
+    logger.info("Test profiles: {}", ", ".join(PROFILES))
+    for record in leftovers():
+        logger.warning("Unfinished earlier run: {} (use --cleanup-only)",
+                       record)
+    return EXIT_PASS
+
+
+def collect(options: argparse.Namespace, lab: Lab,
+            routes: list[Route]) -> list[Row]:
+    """Create the identities, run the checks, remove the identities."""
+    ledger = Ledger(secrets.token_hex(4))
     try:
-        principals = create_principals(lab)
+        principals = create_principals(lab, ledger)
         rows = matrix(lab, routes, principals)
         rows += sessions(lab, routes, principals)
         rows += tasks(lab, routes, principals) if options.tasks else []
         rows += smoke(lab, routes, principals) if options.read else []
     finally:
-        cleanup()
-    totals = write_evidence(options.output, lab, routes, rows, started)
-    logger.info("Result: {} (evidence: {})", totals, options.output)
+        if ledger.path.exists():
+            remove_owned(ledger.path)
+    return rows
+
+
+def report(totals: dict, rows: list[Row]) -> int:
+    """Log failed rows and return the exit code for the totals."""
     for item in rows:
         if item.verdict == "FAIL":
             logger.error("FAIL {}", asdict(item))
     if totals.get("FAIL"):
         return EXIT_FAIL
     return EXIT_PASS if set(totals) <= {"PASS"} else EXIT_INCOMPLETE
+
+
+def execute(options: argparse.Namespace) -> int:
+    """Run the selected checks and return the exit code."""
+    lab = build_lab(options)
+    if options.dry_run:
+        return dry_run(lab)
+    lock = take_lock()
+    try:
+        admit_state_dir()
+        for record in leftovers():
+            remove_owned(record)
+        if options.cleanup_only:
+            return EXIT_PASS
+        routes = discover_routes()
+        started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        rows = collect(options, lab, routes)
+        totals = write_evidence(options.output, lab, routes, rows, started)
+        logger.info("Result: {} (evidence: {})", totals, options.output)
+        return report(totals, rows)
+    finally:
+        os.close(lock)
 
 
 def main(arguments: list | None = None) -> int:

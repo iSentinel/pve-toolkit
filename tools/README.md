@@ -42,20 +42,31 @@ What it does:
 
 1. Reads all Toolkit routes and their permission rules from the installed
    PVE API classes, so new routes are covered without editing the tool.
-2. Creates test users, roles and API tokens named `pvetk-acl-...`, with
-   rights on the local node and one test VM only. Each user gets a random
-   password, passed once to `pveum` on the command line.
+2. Creates test users, roles and API tokens with rights on the local node
+   and one test VM only. Their names carry a random run ID
+   (`pvetk-acl-<run>-...`, `ToolkitAcl-<run>-...`) and are saved in a
+   root-only record in `/var/lib/pve-toolkit-lab-acl/` before they are
+   created. Each user gets a random password, passed once to `pveum` on
+   the command line.
 3. Sends every route with every identity, by login ticket and by token:
    to the local node, to the local node through the other node, and to
    the other node (where the identities have no rights).
 4. Compares each HTTP status with the expected one: 403 when the rule
    refuses the identity, 400 when it allows it, 401 without a login and
    for a write without the CSRF token.
-5. Removes the test users, roles and tokens, also after an error.
+5. Removes the users and roles listed in its own record, also after an
+   error. It never deletes by name pattern, so accounts of other runs or
+   people stay.
+
+Only one changing run per node is allowed at a time (lock file
+`/run/lock/pve-toolkit-lab-acl.lock`). A run first removes what the
+records of earlier, interrupted runs on this node list.
 
 The requests of step 3 carry a parameter that no route accepts. PVE checks
 the permission before the parameters, so an allowed request ends with 400
-and **no route handler runs**. Two optional checks do run handlers:
+and **no route handler runs**. A write route that accepts unknown
+parameters is never sent, whatever its rule says, and is reported as
+`NOT_RUN`. Two optional checks do run handlers:
 
 * `--tasks` starts the read-only Time Sync actions `host.inspect` and
   `node.inspect` and checks the native task: owner, token, result, and
@@ -75,11 +86,11 @@ python3 -B tools/lab_acl_matrix.py --vmid 9001 --cleanup-only
 | `--vmid ID` | Existing test VM on this node (required). |
 | `--peer NAME` | Other cluster node; adds the forwarding checks. |
 | `--peer-host HOST` | Address of the other node's web service, when its node name does not resolve. |
-| `--output FILE` | Evidence file, JSON, readable by root only. |
+| `--output FILE` | Evidence file, JSON, readable by root only. An existing file or link of that name is replaced, never written through. |
 | `--tasks`, `--read` | Optional checks described above. |
 | `--timeout SEC` | Limit for one request (default 60). |
-| `--dry-run` | List routes and profiles; change nothing. |
-| `--cleanup-only` | Remove what an interrupted run left behind. |
+| `--dry-run` | List routes, profiles and unfinished runs; change nothing. |
+| `--cleanup-only` | Remove what the records of interrupted runs list. |
 
 Verdicts in the evidence file: `PASS`, `FAIL`, `NOT_RUN` (the rule is of a
 kind the tool cannot judge, or the route accepts unknown parameters) and
