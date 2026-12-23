@@ -100,7 +100,9 @@ All rules live in `tools/privacy_policy.json`:
 - `rules`: search patterns, where they apply (`message`, `content`, `name`)
   and whether they block or only warn;
 - `allowed_email_domains`: domains that are fine in text, such as
-  `example.invalid` and `lists.proxmox.com`;
+  `example.invalid` and `lists.proxmox.com`. `timer` and `service` are
+  listed because a systemd unit such as `name@lab.timer` looks like an
+  address but is not one; neither is an internet domain;
 - `identities.approved`: commit identities for new work
   (`*@pve-toolkit.invalid`, the GitHub noreply address, `noreply@anthropic.com`);
 - `identities.legacy`: older project identities. They give only a warning,
