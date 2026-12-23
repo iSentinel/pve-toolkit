@@ -254,8 +254,9 @@ Not tested: browser UI rendering.
 
 * The lab runs above used packages with the holds removed by hand. The
   committed entry points (`integration.py`, `deferred_refresh.py`,
-  `pve-toolkit-pve-refresh`, `installer/standard/install.py`) have offline
-  tests only; repeat install, refresh, PVE update and purge on the lab.
+  `pve-toolkit-pve-refresh`, `installer/standard/install.py`) were run on
+  the lab later (2026-12-15 and 2026-12-17); see ROADMAP.md.
+* Browser UI rendering on a lab node is not tested.
 * `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
   `Nodes.pm` yet.
 * `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.

@@ -1,4 +1,37 @@
-# PVE Toolkit 0.1.0 — native API integration, 2026-12-14
+# PVE Toolkit 0.1.0 — checkpoint, 2026-12-23
+
+State of `stage96bb3` after pull requests 1 to 11. No pull request or
+issue is open. The privacy check on GitHub is green on `a9b6128`.
+
+Merged since 2026-12-15:
+
+- Install hold lifted for the five standard packages (PR 6) and for the
+  optional UPS package (PR 11), lab nodes only.
+- Package lifecycle fixes from the lab, and the SR-IOV state folder at
+  boot (PR 4, PR 7).
+- Core preinst host checks and the installer receipt with staged
+  packages (PR 10); run on the lab on 2026-12-17.
+- SR-IOV restore ordered before guest start with a 600 s limit (PR 9);
+  order, failure, timeout, HA guest start and the kept intent PASS on one
+  lab node. The final SIGKILL path for stuck hardware I/O is NOT_RUN.
+- Optional read-only UPS monitoring with a node history (PR 3, 5, 8, 11);
+  lifecycle and permissions PASS on two lab nodes without a physical UPS.
+
+Decisions of the owner on 2026-12-23: all code belongs to the owner and
+was written by AI tools under the owner's direction; the licence is
+AGPL-3.0-or-later. Publication stays on hold.
+
+Next:
+
+1. Add the licence text and the package `copyright` files (PRV-4, PRV-6).
+2. Unplug and reconnect a physical UPS (waits for hardware).
+3. Check the Toolkit UI and the UPS node window in a real browser on a
+   lab node.
+4. Qualification that needs an isolated lab or hardware: non-root ACL
+   and tokens for all modules, native tasks, crash and recovery, Virtual
+   NVMe durable recovery, SR-IOV with a real adapter. See ROADMAP.md.
+
+## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at
 `/nodes/{node}/toolkit/...`. PVE now does ticket, CSRF, TFA, token and
@@ -7,7 +40,7 @@ services listen on root-only Unix sockets instead of HTTPS ports. PVE files
 patched: `index.html.tpl`, `Nodes.pm`, and the `Qemu.pm` hook and guards
 (kept on purpose, known risk). Details: docs/NATIVE_API_INTEGRATION.md.
 
-Offline results: 1,381 Python tests, the only 37 failures need
+Offline results on 2026-12-14: 1,381 Python tests, the only 37 failures need
 `/proc/self/net/tcp6`, which this container lacks; 122 JavaScript tests
 pass; six private packages rebuild with 286 files and no collisions.
 
@@ -29,5 +62,5 @@ Their maintainer scripts, `pve-toolkit-pve-refresh`, `integration.py`,
 the Core INSTALLER.md. Publication (license and rights review not done),
 the optional QA package and QA campaign admission stay on hold.
 
-Next: repeat install, refresh, PVE update and purge on the lab nodes with
-the committed entry points, which so far have offline tests only.
+The lab repeat of install, refresh, PVE update and purge with the
+committed entry points was done on 2026-12-15 (ROADMAP.md).
