@@ -201,12 +201,21 @@ HTTP 403 at both checks and must never invoke the history command.
 ## Remaining acceptance
 
 Installation on lab nodes is authorized; a physical UPS is not needed
-for it. On a dedicated PVE 9.3 lab, verify absence, partial
-installation, complete installation and rollback.
-Check authenticated non-root access, restricted API tokens, wrong-node
-denial, revocation across requests, web asset availability and the
-unavailable-driver display. Publication stays on hold.
-Physical UPS ownership and USB disconnect testing remain open.
+for it. Publication stays on hold.
+
+Done on two PVE 9.3 lab nodes without a physical UPS (2026-12-18 and
+2026-12-23): absence, installation on one node only, installation on
+both nodes, upgrade, PVE package replacement, removal, purge and
+rollback. Authenticated non-root access, restricted API tokens,
+wrong-node denial, revocation across requests and an unknown device
+name gave the expected 200, 403, 404 and 401, also through the other
+node. The histories in these runs came from the built-in simulation.
+
+Still open:
+
+- The node window after a real browser login, including web asset
+  availability and the unavailable-driver display.
+- Physical UPS ownership and USB disconnect testing.
 
 ## Shared integration and updates
 
@@ -219,7 +228,7 @@ must remove its own markers from the current upstream files.
 
 Core registers the Toolkit path in the Nodeinfo package of Nodes.pm.
 The UI adapter requires one complete bootstrap line. Unknown layouts
-stop the update. Host installation remains disabled.
+stop the update.
 
 For an offline check, provide trusted extracted package trees. Set
 PVE_UPS_TEST_PERL to the shared usr/share/perl5 directory containing
