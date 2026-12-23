@@ -28,6 +28,17 @@ BEGIN {
     for my $name (qw(INotify RPCEnvironment API2/PVEToolkit)) {
         $INC{"PVE/$name.pm"} = __FILE__;
     }
+    # Stand-in for PVE::Exception: raise() dies with the message and code.
+    unless (@ARGV && $ARGV[0] eq '--native') {
+        $INC{'PVE/Exception.pm'} = __FILE__;
+        *PVE::Exception::import = sub {
+            no strict 'refs';
+            *{caller() . '::raise'} = sub {
+                my ($msg, %param) = @_;
+                die bless({msg => $msg, code => $param{code}}, 'PVE::Exception');
+            };
+        };
+    }
     if (@ARGV && $ARGV[0] eq '--native') {
         require PVE::RESTHandler;
         @PVE::API2::PVEToolkit::ISA = ('PVE::RESTHandler');
@@ -58,6 +69,8 @@ our ($calls, $failure, $capture);
 my $skipped = 0;
 my %scripts = (
     client => 'exit 3',
+    # The helper's exit code for a UPS name with no history.
+    unknown => 'exit 4',
     size => 'print "x" x 131073',
     invalid => 'print "{}\n"',
     lines => 'print "{}\n{}\n"',
@@ -190,6 +203,23 @@ for my $failure (qw(size client invalid lines timeout linger)) {
     $Fake::failure = $failure;
     eval { request({node => 'pve1'}); };
     like($@, qr/^UPS history unavailable/, 'generic failure');
+}
+# An unknown UPS name is "404 Not Found", not a server fault.
+unless ($native) {
+    $Fake::failure = 'unknown';
+    eval { request({node => 'pve1', device => 'lab'}); };
+    is(ref($@), 'PVE::Exception', 'unknown device raises an API error');
+    is($@->{code}, 404, 'unknown device is 404');
+    like($@->{msg}, qr/^No UPS history with this name/, 'unknown device message');
+    is($PVE::RPCEnvironment::checks, 2, 'rechecked before the 404');
+    $PVE::RPCEnvironment::revoke = 1;
+    eval { request({node => 'pve1', device => 'lab'}); };
+    like($@, qr/^UPS audit permission required/, 'late denial wins over 404');
+    $PVE::RPCEnvironment::revoke = 0;
+    # The same exit code without a device is an ordinary failure.
+    eval { request({node => 'pve1'}); };
+    like($@, qr/^UPS history unavailable/, 'list never answers 404');
+    $Fake::failure = '';
 }
 # The real capture code, called directly with stand-in commands.
 my $limit = do { no warnings 'once'; $PVEToolkitUPSHistory::MAX_OUTPUT };

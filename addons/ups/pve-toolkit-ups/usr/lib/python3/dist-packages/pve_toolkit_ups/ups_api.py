@@ -26,6 +26,9 @@ LIST_BUSY = 0.2
 # Device states in the list: readable, held by a writer, damaged or of
 # an unknown format, or not looked at before the time ran out.
 STATES = ("ok", "busy", "unreadable", "not_checked")
+# Exit code when the named UPS has no history here. The native route
+# turns it into "404 Not Found"; every other failure is exit 1.
+UNKNOWN_DEVICE = 4
 UNREADABLE = (ValueError, sqlite3.Error, KeyError, TypeError,
               OverflowError, RecursionError)
 
@@ -38,6 +41,10 @@ def private(path: Path, kind: int, mode: int) -> None:
         raise PermissionError("unsafe UPS history permissions")
     if kind == stat.S_IFREG and info.st_nlink != 1:
         raise PermissionError("unexpected UPS history link")
+
+
+class UnknownDevice(ValueError):
+    """The requested UPS name is valid but has no history on this node."""
 
 
 def inventory(folder: Path) -> dict[str, Path]:
@@ -72,7 +79,7 @@ def response(node: str, device: str | None) -> dict:
     files = inventory(DIRECTORY)
     if device is not None:
         if device not in files:
-            raise ValueError("unknown local UPS")
+            raise UnknownDevice("unknown local UPS")
         return read_window(files[device], node, device)
     return device_list(node, files)
 
@@ -145,6 +152,9 @@ def main() -> int:
         data = response(args.node, args.device)
         print(json.dumps(data, allow_nan=False))
         return 0
+    except UnknownDevice:
+        logger.warning("UPS history requested for a name with no history")
+        return UNKNOWN_DEVICE
     except (OSError, *UNREADABLE) as exc:
         logger.error("UPS history unavailable ({})", type(exc).__name__)
         return 1

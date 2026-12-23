@@ -36,6 +36,25 @@ during one request. The helper has a six-second command timeout and a
 128 KiB response limit. Client parameters cannot supply paths or hosts.
 The request never runs upsc or writes a sample.
 
+A valid device name with no history on the node answers HTTP 404. The
+helper reports this case with exit code 4; every other failure stays a
+general HTTP 500 without details. The 404 is sent only after the second
+permission check, so a caller without Sys.Audit learns nothing from it.
+
+### Clusters where only some nodes have the package
+
+PVE looks up the route on the node that receives the request, before it
+forwards the request to the node named in the path. Two limits follow:
+
+- A node without the UPS package answers HTTP 501 for every UPS request,
+  also for a node that has the package. Open the web interface on a node
+  that has the package, or install the package on all nodes.
+- A node with the package lists `ups` in the Toolkit index of every node,
+  because the index is built from the packages of the answering node.
+  A request forwarded to a node without the package then answers 501.
+
+Nothing is damaged in either case; the request is only refused.
+
 ## Local histories
 
 The helper searches only /var/lib/pve-toolkit-ups on the selected node.

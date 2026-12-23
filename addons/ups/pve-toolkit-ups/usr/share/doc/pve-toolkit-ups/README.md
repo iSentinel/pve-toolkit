@@ -27,6 +27,9 @@ Removal does not hide a failed step:
 - If a collector cannot be stopped, removal stops with exit 1 before
   any file is removed and names the unit. Stop it with
   `systemctl stop UNIT` and remove the package again.
+  A refused removal can leave `pve-toolkit-core` waiting for its
+  trigger (`dpkg -l` shows `it`). This is harmless and clears with the
+  next successful package operation or with `dpkg --configure -a`.
 - If the PVE refresh cannot be queued, it is run at once. If that fails
   too, removal ends with exit 1 after the files are gone, because the
   removed UPS route may still be listed. Run `pve-toolkit-pve-refresh`
