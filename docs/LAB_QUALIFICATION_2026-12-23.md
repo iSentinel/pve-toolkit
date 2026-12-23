@@ -142,7 +142,8 @@ matrix in `docs/NATIVE_ACL_QUALIFICATION.md`.
 
 ## Follow-up to the REVIEW items
 
-Changed after the run (offline tests only, not yet seen on the lab):
+Changed after the run and then checked on the lab the same day (commit
+`2fab525`, results below):
 
 * Installer: new `--reinstall` option, and a note when a selected package
   is already installed in the same version. APT compares versions only, so
@@ -151,6 +152,23 @@ Changed after the run (offline tests only, not yet seen on the lab):
 * SR-IOV: "Configure firmware / VFs" explains that an adapter must be
   selected instead of ignoring the click; two cut column titles are wider.
 * Russian text for "Power Management".
+
+| Follow-up case on the lab | Observed | Verdict |
+| --- | --- | --- |
+| Installer over a same-version build, no option | exit 0, note names the packages and `--reinstall`; installed bytes unchanged | PASS |
+| Installer with `--reinstall` | all packages replaced; `pvedaemon` reloaded only; patched PVE files unchanged | PASS |
+| `--reinstall` run killed while packages were configured, then retried without the option | the installer resumes from its receipt and installs the recorded packages; no mix of old and new files; receipt removed | PASS |
+| Same, retried with the option | all new files, `dpkg --audit` clean | PASS |
+| Kill while packages are unpacked; receipt that does not match | | NOT_RUN |
+| Refresh twice, `pve-manager` reinstall, purge, fresh install | patches unchanged, re-applied by the trigger, stock files after purge | PASS |
+| Time Sync task with an unexpected or missing VM ID, direct and through the other node | 400 with the message; 403 without rights, 401 without login or CSRF token; a valid task still runs | PASS |
+| "Configure firmware / VFs" without a selection, English and Russian | message box with the hint | PASS |
+| "Power Management" in Russian | translated | PASS |
+| Column titles at 1600 px | "Runtime cap." readable; "FW SR-IOV" lies beyond the visible width and needs sideways scrolling | REVIEW |
+
+New REVIEW findings from this check: several Russian column titles in the
+SR-IOV adapter grid are cut, SR-IOV tab titles stay English in the Russian
+UI, and the hint box shows the error icon.
 
 Left as they are, on purpose:
 
