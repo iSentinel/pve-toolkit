@@ -36,8 +36,23 @@ tokens with rights smaller than their owner.
 After this run the tool was changed following review: test names carry a
 run ID and only recorded names are deleted, `--dry-run` changes nothing,
 the evidence file is written safely, a task start needs a task ID, and
-writes that accept unknown parameters are never sent. The changed tool
-has offline tests only; it has NOT been run on the lab again.
+writes that accept unknown parameters are never sent.
+
+The changed tool (commit `3e12c2e`) ran on the lab again the same day,
+with packages built from that commit. Totals, the same on both nodes:
+4,242 permission rows, 101 no-login rows, 42 no-CSRF rows and 36 task
+rows PASS; 90 reads PASS and 16 REVIEW (as below); no FAIL, no NOT_RUN.
+
+| Tool safety case | Observed | Verdict |
+| --- | --- | --- |
+| Run killed with SIGKILL during the matrix | six users and six roles of one run ID stay; the root-only record lists exactly them | PASS |
+| `--dry-run` with these leftovers | warns about the unfinished run; user database, record and its time stamp unchanged | PASS |
+| `--cleanup-only` | removes only the recorded names; a hand-made user and role with the same name prefix and all other accounts stay; `user.cfg` has its earlier hash | PASS |
+| Second run on the same node | exit code 2, nothing changed; the first run finishes | PASS |
+| Runs on both nodes at the same time | both finish with the same totals; neither removes the other's accounts | PASS |
+| Evidence file over an existing 0644 file and over a link | a root-only regular file replaces it; the link target is untouched | PASS |
+| After all runs | `user.cfg` and the ACL list equal the state before the runs | PASS |
+| Kill between saving a name and creating the account | | NOT_RUN |
 
 | Check | Rows per node | Verdict |
 | --- | --- | --- |
