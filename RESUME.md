@@ -19,15 +19,15 @@ Merged since 2026-12-15:
 
 Decisions of the owner on 2026-12-23: all code belongs to the owner and
 was written by AI tools under the owner's direction; the licence is
-AGPL-3.0-or-later. Publication stays on hold.
+AGPL-3.0-or-later. `LICENSE` and a `copyright` file in every package
+state it (PRV-4, PRV-6). Publication stays on hold.
 
 Next:
 
-1. Add the licence text and the package `copyright` files (PRV-4, PRV-6).
-2. Unplug and reconnect a physical UPS (waits for hardware).
-3. Check the Toolkit UI and the UPS node window in a real browser on a
+1. Unplug and reconnect a physical UPS (waits for hardware).
+2. Check the Toolkit UI and the UPS node window in a real browser on a
    lab node.
-4. Qualification that needs an isolated lab or hardware: non-root ACL
+3. Qualification that needs an isolated lab or hardware: non-root ACL
    and tokens for all modules, native tasks, crash and recovery, Virtual
    NVMe durable recovery, SR-IOV with a real adapter. See ROADMAP.md.
 

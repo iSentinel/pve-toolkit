@@ -7,5 +7,6 @@ pve-toolkit-ups (0.1.0-1+pve9) unstable; urgency=medium
   * Allow installation and removal on lab nodes; keep publication disabled.
   * Keep saved histories on removal and purge.
   * Answer 404 instead of 500 for a UPS name with no history.
+  * State the licence (AGPL-3.0-or-later) in the copyright file.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Tue, 15 Dec 2026 00:00:00 +0000
