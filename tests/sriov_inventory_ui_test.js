@@ -53,6 +53,12 @@ test('adapter metrics encode data and preserve unknown and zero', () => {
     assert.equal(column(grid, 'firmware_sriov_enabled').renderer(null, {}, rec({firmware_query_ok:true})), 'Unknown');
     assert.equal(grid.itemdblclick, undefined);
 });
+test('configure without a selected adapter explains what to do', () => {
+    const {S, errors} = fixture(), grid = S.views.adapters.factory('node');
+    grid.tbar.items[2].handler();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0][1], /select an adapter first/);
+});
 test('adapter reload rejects duplicate PCI and ignores earlier responses', async () => {
     const {S, requests, errors} = fixture(), grid = S.views.adapters.factory('node');
     grid.afterrender(); grid.tbar.items[0].handler();

@@ -371,5 +371,44 @@ class ReceiptTests(unittest.TestCase):
                     pass
 
 
+class ReinstallTests(unittest.TestCase):
+    """APT keeps a package of an unchanged version unless told otherwise."""
+
+    def setUp(self):
+        self.module = load()
+        self.version = self.module._candidate_package_versions(
+            MANIFEST, [])['core'][1]
+
+    def options(self, reinstall):
+        return self.module.build_parser(MANIFEST).parse_args(
+            ['--all', '--yes'] + (['--reinstall'] if reinstall else []))
+
+    def test_reinstall_is_passed_to_apt_only_on_request(self):
+        plain = self.module._apt_command(self.options(False), ['./a.deb'])
+        forced = self.module._apt_command(self.options(True), ['./a.deb'])
+        self.assertNotIn('--reinstall', plain)
+        self.assertEqual(forced[-2:], ['--reinstall', './a.deb'])
+        self.assertEqual(plain[-2:], ['-y', './a.deb'])
+
+    def note(self, installed, reinstall):
+        """Return what the installer prints for one installed version."""
+        with patch.object(self.module, 'installed_package_version',
+                          return_value=installed), \
+                patch('builtins.print') as shown:
+            self.module._note_same_version(MANIFEST, [],
+                                           self.options(reinstall))
+        return ' '.join(str(call.args[0]) for call in shown.call_args_list)
+
+    def test_same_version_is_announced_with_the_remedy(self):
+        text = self.note(self.version, reinstall=False)
+        self.assertIn(CORE, text)
+        self.assertIn('--reinstall', text)
+
+    def test_no_note_for_other_version_absence_or_reinstall(self):
+        self.assertEqual(self.note('0.0.1-1', reinstall=False), '')
+        self.assertEqual(self.note(None, reinstall=False), '')
+        self.assertEqual(self.note(self.version, reinstall=True), '')
+
+
 if __name__ == '__main__':
     unittest.main()

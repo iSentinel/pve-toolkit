@@ -253,6 +253,20 @@ class ServiceRoundTrip(unittest.TestCase):
             self.calls[0][:3], ('GET', '/api/nodes/n1/v1/vms', {})
         )
 
+    def test_task_vm_id_mistakes_are_request_errors(self):
+        """A wrong or missing VM ID is the caller's mistake: HTTP 400."""
+        cases = (({'action': 'host.inspect', 'vmid': 100}, 'Unexpected VM ID'),
+                 ({'action': 'vm.inspect'}, 'VM ID required'))
+        for param, text in cases:
+            with self.subTest(action=param['action']):
+                answer = perl(
+                    CALL_METHOD, MODULES['timesync'],
+                    'pve_toolkit_timesync_task', self.socket,
+                    json.dumps({'node': 'n1', **param}))
+                self.assertEqual(answer['error'],
+                                 {'code': 400, 'msg': text + '\n'})
+        self.assertEqual(self.calls, [])
+
     def test_service_error_keeps_status(self):
         self._serve(409, {'error': {'message': 'busy'}})
         answer = self._call('timesync', 'timesync_status', {'node': 'n1'})
