@@ -18,8 +18,8 @@ class PrivatePayloadTests(unittest.TestCase):
 
     def test_current_package_set_has_no_collisions(self):
         packages = [*(ROOT / 'source/pve9').iterdir(),
-                    *(ROOT / 'addons/qa').iterdir()]
-        self.assertEqual(check_collisions(packages), 286)
+                    *(ROOT / 'addons').glob('*/*')]
+        self.assertEqual(check_collisions(packages), 305)
         self.assertEqual(sum(check_conffiles(p) for p in packages), 3)
 
     def test_shared_directories_are_allowed(self):

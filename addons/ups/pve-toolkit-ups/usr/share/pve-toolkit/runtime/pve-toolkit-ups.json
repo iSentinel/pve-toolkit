@@ -1,0 +1,26 @@
+{
+  "commands": [
+    "python3"
+  ],
+  "depends": "python3 (>= 3.11), python3-loguru, perl, libpve-common-perl, libpve-access-control, pve-manager (>= 9.3), pve-manager (<< 10.0), pve-toolkit-core (>= 0.1.0-1+pve9)",
+  "perl": [
+    "PVE::RPCEnvironment",
+    "PVE::Exception",
+    "PVE::INotify",
+    "PVE::JSONSchema",
+    "IO::Select",
+    "POSIX",
+    "Time::HiRes"
+  ],
+  "python": [
+    "loguru",
+    "pve_toolkit_ups",
+    "pve_toolkit_ups.ups_observation",
+    "pve_toolkit_ups.ups_history",
+    "pve_toolkit_ups.ups_inventory",
+    "pve_toolkit_ups.ups_reader",
+    "pve_toolkit_ups.ups_collect",
+    "pve_toolkit_ups.ups_enroll",
+    "pve_toolkit_ups.ups_api"
+  ]
+}

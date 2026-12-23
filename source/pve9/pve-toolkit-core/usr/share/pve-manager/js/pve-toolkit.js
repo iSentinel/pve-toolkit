@@ -509,11 +509,21 @@
                 S.number((S.modules[right] || {}).order);
         });
     };
-    S.loadScriptOnce = function (id, url, ok, fail) {
+    S.loadScriptOnce = function (id, url, ok, fail, integrity) {
         var existing = document.getElementById(id), script = existing, timer;
+        // A single tab can only use one implementation of a global module.
+        if (integrity && existing && existing.integrity !== integrity) {
+            fail();
+            return;
+        }
         if (existing && existing.getAttribute('data-loaded') === '1') { ok(); return; }
         if (!script) {
-            script = document.createElement('script'); script.id = id; script.src = url; script.async = false;
+            script = document.createElement('script');
+            if (integrity) {
+                if (!('integrity' in script)) { fail(); return; }
+                script.integrity = integrity;
+            }
+            script.id = id; script.src = url; script.async = false;
         }
         function cleanup() {
             window.clearTimeout(timer);
@@ -940,6 +950,46 @@
             card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
     };
 
+    // The optional card is offered only for a ready node-local package.
+    S.upsAvailable = function (snapshot, node) {
+        var inv = snapshot.inventory[node], ups = inv && inv.modules && inv.modules.ups;
+        return !!(inv && inv.api && ups && ups.installed === true && ups.ready === true &&
+            ups.package === 'pve-toolkit-ups' && ups.version &&
+            typeof ups.ui_integrity === 'string' && /^sha256-[A-Za-z0-9+/]{43}=$/.test(ups.ui_integrity) &&
+            snapshot.nodes.some(function (row) { return row.node === node && row.status === 'online'; }));
+    };
+
+    S.openUPS = function (owner) {
+        var node = owner.nodename, generation = owner.generation, integrity = owner.upsIntegrity;
+        function current() {
+            return S.alive(owner) && owner.nodename === node && owner.generation === generation &&
+                owner.upsIntegrity === integrity && !owner.pending && !owner.upsButton.hidden;
+        }
+        function failed() {
+            if (current()) {
+                Ext.Msg.alert(pvetkGettext('Power Management'), pvetkGettext(
+                    'Cannot load the matching UPS interface. Check the web node and selected node packages, then reload this page.'));
+            }
+        }
+        if (!current() || !integrity) { return; }
+        var url = '/pve2/js/pve-toolkit-ups.js?ver=' + encodeURIComponent(owner.upsVersion) +
+            '&integrity=' + encodeURIComponent(integrity);
+        S.loadScriptOnce('pve-toolkit-ups-ui', url, function () {
+            if (!current()) { return; }
+            var ui = window.PVEToolkitUPS;
+            if (!ui || ui.integrity !== integrity || typeof ui.open !== 'function') { failed(); return; }
+            if (S.alive(owner.upsWindow)) { owner.upsWindow.toFront(); return; }
+            owner.upsWindow = ui.open(node, S, pvetkGettext);
+        }, failed, integrity);
+    };
+
+    S.resetUPS = function (owner) {
+        if (S.alive(owner.upsWindow)) { owner.upsWindow.destroy(); }
+        owner.upsWindow = null;
+        owner.upsIntegrity = null;
+        if (S.alive(owner.upsButton)) { owner.upsButton.hide(); }
+    };
+
     Ext.define('PVEToolkit.Overview', {
         extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitOverview', border: false, layout: 'border',
         initComponent: function () {
@@ -966,10 +1016,12 @@
             me.refreshButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
             me.detailsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('View details'), iconCls: 'fa fa-info-circle', disabled: true,
                 handler: function () { var selection = me.tabs.getActiveTab().getSelectionModel().getSelection(); if (selection.length) { me.showDetails(selection[0]); } }});
-            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton]};
+            me.upsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Power Management'),
+                hidden: true, iconCls: 'fa fa-plug', handler: function () { S.openUPS(me); }});
+            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton, me.upsButton]};
             me.items = [me.summary, me.tabs];
             me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.updateFreshness(); }, interval: 1000}); },
-                beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
+                beforedestroy: function () { S.resetUPS(me); me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
             Ext.panel.Panel.prototype.initComponent.call(me);
         },
         scopeText: function () { return !this.clusterScope && this.nodename ? pvetkGettext('Node') + ': ' + this.nodename : pvetkGettext('Datacenter'); },
@@ -989,6 +1041,12 @@
         },
         renderPage: function (snapshot) {
             var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
+            if (!me.clusterScope && me.nodename && S.upsAvailable(snapshot, me.nodename)) {
+                var ups = snapshot.inventory[me.nodename].modules.ups;
+                me.upsVersion = ups.version;
+                me.upsIntegrity = ups.ui_integrity;
+                me.upsButton.show();
+            }
             var rows = [], modules = [], visibility = [], counts = S.severityCounts(snapshot.alerts);
             function metric(value) { return value === null ? pvetkGettext('Unknown') : S.formatPct(value); }
             Ext.Array.each(snapshot.nodes, function (node) {
@@ -1017,6 +1075,7 @@
         },
         reload: function () {
             var me = this; if (me.pending) { return; }
+            S.resetUPS(me);
             var generation = ++me.generation; me.pending = true; me.sampleAt = null; me.refreshButton.setDisabled(true); me.detailsButton.setDisabled(true);
             Ext.Array.each(me.tabs.items.items, function (grid) { grid.store.removeAll(); });
             me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Loading'))); me.tabs.setLoading(true);

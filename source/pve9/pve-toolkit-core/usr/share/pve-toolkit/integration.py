@@ -189,7 +189,8 @@ def _validate_anchor(path: Path) -> None:
 def _read_anchor(path: Path) -> str:
     """Read one validated PVE anchor without following a growth cascade."""
     _validate_anchor(path)
-    return path.read_text()
+    with path.open(encoding="utf-8", newline="") as source:
+        return source.read()
 
 
 def _validate_replacement(path: Path, text: str) -> None:
@@ -291,10 +292,13 @@ def _ui_block() -> str:
 def install_ui(path: Path) -> None:
     """Install browser assets required before native PVE menus are built."""
     text = strip_block(_read_anchor(path), UI_BEGIN, UI_END)
-    anchor = next((line for line in text.splitlines() if _adapter()["ui"] in line), None)
-    if not anchor:
-        raise RuntimeError("PVE UI bootstrap anchor not found")
-    write_atomic(path, text.replace(anchor, anchor + "\n" + _ui_block(), 1))
+    marker = _adapter()["ui"]
+    anchors = [line for line in text.splitlines(keepends=True)
+               if marker in line]
+    if len(anchors) != 1 or not anchors[0].endswith("\n"):
+        raise RuntimeError("expected one complete PVE UI bootstrap line")
+    anchor = anchors[0]
+    write_atomic(path, text.replace(anchor, anchor + _ui_block() + "\n", 1))
 
 
 def _nodes_block() -> str:

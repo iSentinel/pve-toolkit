@@ -1,7 +1,7 @@
 # PVE Toolkit 0.1.0 — development roadmap
 
-Target: Proxmox VE 9.3, Debian 13. Five standard packages and one optional QA package.
-Private development only. Lab installation and removal of the five standard packages are allowed; publication, the optional QA package and QA campaign admission are HOLD.
+Target: Proxmox VE 9.3, Debian 13. Five standard packages and two optional packages (QA and UPS).
+Private development only. Lab installation and removal of the five standard packages and the optional UPS package are allowed; publication, the optional QA package and QA campaign admission are HOLD.
 
 ## Current source and architecture
 - [x] Product-specific package metadata, version, names, UI and private proxy routes.
@@ -603,3 +603,32 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] PRV-6: package scan works (`scan --build-debs`); all six packages currently FAIL only because `copyright` files are missing (blocked by PRV-4).
 - [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml`. Not yet run on GitHub; a release receipt needs PRV-3, PRV-4 and PRV-6.
 - [ ] Publication remains HOLD.
+
+## Optional UPS monitoring for PVE 9.3
+
+- [x] Add a private, read-only add-on for an existing local NUT server.
+  Keep all standard installer profiles unchanged and lifecycle guards active.
+  See [the UPS guide](docs/ups/README.md).
+- [x] Record a bounded history per device, export offline reports and
+  distinguish stale data, driver disconnects and communication recovery.
+  Exercise the inactive timer templates in an isolated Debian guest.
+- [x] Register UPS at /toolkit/ups through the Core Nodes.pm integration.
+- [x] Read history through a protected, fixed GET route using the selected
+  node's Sys.Audit permission. Test synthetic users, restricted tokens,
+  optional package absence and native PVE method registration.
+- [x] Use the existing Core integration and dpkg trigger. Test repeated
+  application, upstream replacement and byte-exact removal on copies.
+- [x] Check the Ext JS view using a local browser and simulated API calls.
+- [x] Show the count of unavailable UPS histories alongside the working
+  device selector. Clear the count on recovery or access denial.
+- [x] Compare the selected node's UPS script with the file served by the
+  web node. Test missing files, different builds with the same version
+  and retry after failure in a local browser.
+- [x] Keep history visible after a recent failed poll, clear current values
+  and test driver recovery, report expiry and access denial.
+- [x] Summarize observed battery periods, sample count, elapsed intervals
+  and lowest charge in the node window and offline exports. Test isolated
+  samples, calibration, missing polls and the 120-sample API boundary.
+- [ ] Qualify actual PVE login, mixed-node asset delivery, package upgrade
+  and purge on an approved lab. Verify physical device ownership and loss
+  of communication. Installation and release remain on hold.

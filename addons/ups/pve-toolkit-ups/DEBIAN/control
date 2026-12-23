@@ -1,0 +1,12 @@
+Package: pve-toolkit-ups
+Version: 0.1.0-1+pve9
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: PVE Toolkit Maintainer <noreply@localhost>
+Depends: python3 (>= 3.11), python3-loguru, perl, libpve-common-perl, libpve-access-control, pve-manager (>= 9.3), pve-manager (<< 10.0), pve-toolkit-core (>= 0.1.0-1+pve9)
+Suggests: nut-client
+Description: Optional read-only UPS observations for PVE Toolkit
+ Reads an existing local NUT client, records history and exports reports.
+ Includes offline simulation, an optional native GET route and ExtJS view.
+ Private development build for lab testing; not published.

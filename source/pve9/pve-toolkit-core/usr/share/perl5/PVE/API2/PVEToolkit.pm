@@ -58,6 +58,15 @@ sub _register_optional_modules {
 
 _register_optional_modules();
 
+# UPS registers one fixed GET method directly on the Toolkit class.
+if (-f '/usr/share/pve-toolkit/optional-api/UPSHistory.pm') {
+    eval {
+        require '/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
+        push @REGISTERED_MODULES, 'ups';
+        1;
+    } or warn "PVE Toolkit: UPS API registration failed: $@";
+}
+
 sub _node { return get_standard_option('pve-node'); }
 
 # Read current RPC user/token permissions at the selected node. This is a display
@@ -91,6 +100,18 @@ __PACKAGE__->register_method({
 sub _with_module_capabilities {
     my ($data) = @_;
     for my $row (@{ $data->{modules} // [] }) {
+        if (($row->{id} // '') eq 'ups') {
+            my ($class, $info);
+            eval { ($class, $info) = __PACKAGE__->find_handler('GET', 'ups', {}); 1 };
+            if (!$class || ref($info) ne 'HASH'
+                    || ($info->{name} // '') ne 'pve_toolkit_ups_history'
+                    || ($info->{method} // '') ne 'GET') {
+                $row->{ready} = JSON::PP::false;
+                $row->{state} = 'error';
+                $row->{readiness_reason} = 'UPS history API is not registered';
+            }
+            next;
+        }
         next if ($row->{id} // '') ne 'timesync';
         my ($class, $info);
         eval { ($class, $info) = __PACKAGE__->find_handler('POST', 'timesync/task', {}); 1 };

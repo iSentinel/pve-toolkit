@@ -1,0 +1,237 @@
+# Power Management integration
+
+This is a private build. The Core and UPS packages must be tested as a
+pair. Neither has been installed. The standard and QA installer profiles
+are unchanged. The optional package includes inactive systemd
+templates. It provides no driver, credentials or UPS control.
+It suggests nut-client because
+the Debian package conflicts with apcupsd.
+
+## Native GET
+
+Core loads the package-owned optional-api/UPSHistory.pm when present.
+The handler registers GET /nodes/{node}/toolkit/ups in the
+shared Toolkit namespace. No private HTTP proxy is added.
+
+| Parameter | Response |
+| --- | --- |
+| Explicit node, no device | ups-devices-v1 with local names and node |
+| Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
+
+The device list has three parts. `devices` holds the readable names.
+`unavailable` counts the other histories. `states` names every history
+once with `ok`, `busy` (another program is writing it), `unreadable`
+(damaged, wrong format or not enrolled correctly) or `not_checked` (the
+3 second listing time ran out first). No paths or error texts are sent.
+The PVE route refuses a list whose states do not match the names and the
+count. The browser view also accepts a list without `states` from a node
+with an older package, and then shows only the count.
+
+The native RPC context supplies the caller, including any token suffix.
+The declared privilege is Sys.Audit on /nodes/{node}. The protected
+handler checks the node, actor and privilege before and after a bounded
+Python helper. The checks use the current RPC environment and its ACL
+cache. They do not guarantee immediate detection of an external change
+during one request. The helper has a six-second command timeout and a
+128 KiB response limit. Client parameters cannot supply paths or hosts.
+The request never runs upsc or writes a sample.
+
+A valid device name with no history on the node answers HTTP 404. The
+helper reports this case with exit code 4; every other failure stays a
+general HTTP 500 without details. The 404 is sent only after the second
+permission check, so a caller without Sys.Audit learns nothing from it.
+
+### Clusters where only some nodes have the package
+
+**Requirement: in a cluster, install the same UPS package version on
+every node.** Only this layout is supported. A cluster where some nodes
+lack the package works only in part, as described below.
+
+PVE looks up the route on the node that receives the request, before it
+forwards the request to the node named in the path. Two limits follow:
+
+- A node without the UPS package answers HTTP 501 for every UPS request,
+  also for a node that has the package. Open the web interface on a node
+  that has the package, or install the package on all nodes.
+- A node with the package lists `ups` in the Toolkit index of every node,
+  because the index is built from the packages of the answering node.
+  A request forwarded to a node without the package then answers 501.
+
+Nothing is damaged in either case; the request is only refused.
+
+## Local histories
+
+The helper searches only /var/lib/pve-toolkit-ups on the selected node.
+The directory must belong to the execution account with mode 0700. Each
+NAME.db must be a regular private file with mode 0600, a single link,
+the same owner and source nut:NAME. Use only the Toolkit history format.
+It accepts at most 16 devices and 64 directory entries. A missing directory
+returns an empty list. Untrusted files or invalid records fail the query.
+A simulated history cannot populate this endpoint. The package does not
+create that directory. The existing history CLI writes a single sample
+when explicitly invoked. No polling schedule is configured.
+
+## Scheduled collection
+
+The static pve-toolkit-ups-collect@.timer template targets one matching
+oneshot service. Neither file has an Install section. There is no active
+instance or startup hook. The intended first poll is five seconds after
+activation. Later polls are due 60 seconds after each service completion.
+The service timeout is 15 seconds. The client timeout is five seconds.
+The sandbox isolates devices, permits loopback IP traffic and makes the
+system tree read-only except for private history and temporary storage.
+No package script creates or changes the owner of the history directory.
+
+Registration is separate. A trusted operator must have created NAME.db
+with `pve-toolkit-ups enroll --ups NAME`. The collector locks that file
+without waiting, checks every source and refuses to initialize a file.
+Other devices can be polled independently. The lock coordinates
+collectors. Do not schedule separate manual history writers in parallel.
+The GET route remains read-only and does not require an active timer.
+
+### One collector per UPS
+
+Each UPS has exactly one collector and one history owner: the
+pve-toolkit-ups-collect@NAME instance that writes NAME.db. Do not enable
+a second collector for the same device, from this package or any other
+tool, on this node or another one. The native PVE route and the node
+window are a read-only adapter: they read the history and never ask NUT
+or write. A future UPS Manager may replace the collector only by taking
+over this role, not by running beside it, and must read and write the
+same versioned report (`ups-history-v1`). Changing that report needs a
+new schema name and checks for both versions in mixed clusters.
+
+The PVE side is a read-only projection of that report. It never opens
+another collector's database or depends on its SQLite layout; a future
+UPS Manager provides an adapter that produces the same versioned report.
+Three things stay separate and are checked on their own:
+
+- the contract version (`schema`), which only says how to read the
+  report;
+- the physical UPS identity (`owner_state`, `owner_ready`), which says
+  whether the readings come from the enrolled UPS;
+- control admission (`maintenance_allowed`, `shutdown_allowed`), which
+  stays false in this module whatever the other two say.
+
+## Node overview
+
+The Power Management button is hidden unless an online node reports the
+configured UPS package, its runtime assets and the registered GET handler.
+The selected node reports a SHA-256 digest of its UPS JavaScript file.
+Missing, empty, redirected or oversized files (over 256 KiB) prevent
+readiness. The browser requests the file from the web node with that
+digest in the cache key and the script integrity attribute. A matching
+version string alone cannot identify the file across private rebuilds.
+
+One page can use one verified UPS build. A missing or mismatched file
+blocks the view before it can request any UPS history. If the browser
+already loaded another build, check both packages and reload the page
+after aligning them. This detects inconsistent deployment. It does not
+establish the origin of a package or grant any API rights.
+
+The device picker refreshes inventory before requesting history. It clears
+old content on refresh and rejects late responses. When a selected device
+disappears, the user must select another device. A recent poll with no
+data shows the driver condition, blank current values and historical
+charts. 180 seconds after the last poll, or when the node no longer
+calls the reading recent, the window switches to history only: charts
+and tables of the same node and device stay, every current value is
+blank and the status says "History only". A report for another node or
+device, or with a newest sample in the future, clears the window. The
+poll time cannot establish driver freshness.
+
+A newer node sends `owner_state`, `owner_ready` and
+`current_reading_withheld` together, and the window accepts them only
+as one coherent set: `owner_ready` exactly for `confirmed`, withheld
+exactly for `changed`, `unconfirmed` and `check_running`, and a withheld
+reading never marked recent. A report from an older node sends none of
+them. Any other mix is refused and nothing is shown.
+Closing the window or refreshing the parent clears the displayed data.
+
+## Offline checks
+
+From the checkout root use the Python development environment.
+
+```sh
+python3 -B -m unittest tests.test_ups_api tests.test_ups_reader
+perl -T tests/ups_route.pl
+```
+
+The contract check feeds hand-written `ups-history-v1` reports, as an
+independent collector would send them, through the browser adapter and
+the static report. The cases in tests/fixtures/ups_contract_v1.json
+cover unknown and unverified owners, a changed UPS, stale data, a driver
+that stopped answering, a clock gap, an incompatible report version and
+a node with no or unreadable histories. The Python part also checks
+that this module sends exactly the fields the fixture uses.
+
+```sh
+node --test tests/ups_contract_ui_test.js
+python3 -B -m unittest tests.test_ups_contract
+```
+
+The default Perl check uses test doubles. For the native registration
+check, point PVE_UPS_TEST_PERL at a trusted extracted usr/share/perl5 tree
+with the required Perl modules and their dependencies.
+
+```sh
+PVE_UPS_TEST_PERL=/path/to/usr/share/perl5 python3 -B -m unittest tests.test_ups_api
+```
+
+The native run used libpve-common-perl 9.2.9 with PVE::RESTHandler,
+PVE::JSONSchema and PVE::Cmd. Routing, RPC permission behavior and the
+asset directory were reviewed against pve-manager 9.3.1 and
+libpve-access-control 9.2.4. The fixture substitutes the caller, node,
+history directory and module search path. It invokes the real Python
+reader on disposable SQLite data. No ticket, identity store, PVE proxy
+or running cluster is involved. See [browser checks](BROWSER.md).
+
+## Native ACL evaluation with synthetic users
+
+The same PVE_UPS_TEST_PERL setting runs tests/ups_acl.pl. The fixture
+loads the native RPC environment, access control parser and permission
+checks. It supplies temporary user.cfg files through init_request, replaces
+cluster access, login providers, worker dependencies, the local node and
+the history command, and runs no authentication. Fifteen scenarios exercise
+both the declared route ACL and direct GET. They cover group propagation,
+NoAccess, a different node, a different privilege, restricted and shared
+tokens, unknown tokens and revocation between requests. A denial must be
+HTTP 403 at both checks and must never invoke the history command.
+
+## Remaining acceptance
+
+Installation on lab nodes is authorized; a physical UPS is not needed
+for it. On a dedicated PVE 9.3 lab, verify absence, partial
+installation, complete installation and rollback.
+Check authenticated non-root access, restricted API tokens, wrong-node
+denial, revocation across requests, web asset availability and the
+unavailable-driver display. Publication stays on hold.
+Physical UPS ownership and USB disconnect testing remain open.
+
+## Shared integration and updates
+
+UPS owns its Perl module and browser asset. It never patches a PVE file.
+Its dpkg declaration requests the existing pve-toolkit-pve-refresh trigger.
+Core also watches index.html.tpl and Nodes.pm for replacement by PVE.
+The Core loader checks the optional module at runtime. Removing UPS leaves
+the shared Core integration in place for the other modules. Removing Core
+must remove its own markers from the current upstream files.
+
+Core registers the Toolkit path in the Nodeinfo package of Nodes.pm.
+The UI adapter requires one complete bootstrap line. Unknown layouts
+stop the update. Host installation remains disabled.
+
+For an offline check, provide trusted extracted package trees. Set
+PVE_UPS_TEST_PERL to the shared usr/share/perl5 directory containing
+libpve-common-perl, libpve-access-control and the Perl dependencies.
+Extract pve-manager into the same tree for the UI template.
+
+```sh
+python3 -B -m unittest tests.test_ups_integration tests.test_ups_api
+```
+
+The test modifies disposable copies of the template and Nodes.pm. It
+repeats the update, simulates an upstream replacement and checks removal
+twice. The tests load Toolkit with the native REST handler, with and
+without UPS. The device is a query parameter on a fixed path. External
+commands are stubbed. These checks do not run dpkg transactions.

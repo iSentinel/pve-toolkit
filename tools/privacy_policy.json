@@ -61,7 +61,9 @@
     "localhost",
     "proxmox.com",
     "anthropic.com",
-    "github.com"
+    "github.com",
+    "timer",
+    "service"
   ],
   "identities": {
     "approved": [

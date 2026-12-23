@@ -7,7 +7,7 @@ from tools.package_contract import OPTIONAL, STANDARD, TARGET_VERSION, parse_con
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = sorted(ROOT.glob('source/pve9/*/DEBIAN/control')) + sorted(
-    ROOT.glob('addons/qa/*/DEBIAN/control'))
+    ROOT.glob('addons/*/*/DEBIAN/control'))
 
 
 class PackageMetadataTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class PackageMetadataTests(unittest.TestCase):
             self.assertEqual(fields['Version'], TARGET_VERSION)
             names.add(fields['Package'])
         self.assertEqual(names, STANDARD | OPTIONAL)
-        self.assertEqual(len(CONTROLS), 6)
+        self.assertEqual(len(CONTROLS), 7)
 
     def test_platform_and_core_dependency(self):
         for path in CONTROLS:
@@ -33,7 +33,8 @@ class PackageMetadataTests(unittest.TestCase):
                 self.assertIn(f'pve-toolkit-core (>= {TARGET_VERSION})', depends)
             if fields['Package'] in STANDARD:
                 for key in ('Depends', 'Recommends', 'Suggests', 'Pre-Depends'):
-                    self.assertNotIn('pve-toolkit-addon-qa', fields.get(key, ''))
+                    for addon in OPTIONAL:
+                        self.assertNotIn(addon, fields.get(key, ''))
 
     def test_runtime_dependency_metadata(self):
         for path in CONTROLS:

@@ -1,0 +1,11 @@
+PVE Toolkit UPS module
+
+Private development material. Copyright ownership and redistribution
+terms are pending project review. This package grants no license to
+publish or redistribute any part of the Toolkit.
+
+The package uses system-provided Python, Loguru, Perl, Proxmox VE,
+systemd and optionally Network UPS Tools. It includes no copy of those
+programs, Ext JS, hardware drivers or third-party device captures.
+Consult the copyright files of the respective system packages for their
+terms and attribution.

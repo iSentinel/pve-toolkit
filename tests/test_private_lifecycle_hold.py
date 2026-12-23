@@ -1,14 +1,17 @@
 """Check which packages may run their maintainer scripts.
 
-The five standard packages are no longer held and must not carry the old
-refusal. The optional QA package keeps it until QA is qualified.
+The five standard packages and the optional UPS package are no longer
+held and must not carry the old refusal. The optional QA package keeps
+it until QA is qualified.
 """
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STANDARD = sorted((ROOT / 'source/pve9').iterdir())
-QA = sorted((ROOT / 'addons/qa').iterdir())
+# UPS may be installed on lab nodes; QA still refuses installation.
+UPS = ROOT / 'addons/ups/pve-toolkit-ups'
+ADDONS = sorted(path for path in (ROOT / 'addons').glob('*/*') if path != UPS)
 SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
 GUARD = '# PRIVATE CHECKPOINT LIFECYCLE HOLD'
 
@@ -26,7 +29,7 @@ class PackageLifecycleTests(unittest.TestCase):
         self.assertEqual(len(STANDARD), 5)
 
     def test_standard_scripts_have_no_refusal(self):
-        for package in STANDARD:
+        for package in [*STANDARD, UPS]:
             for path in scripts(package):
                 with self.subTest(path=path):
                     text = path.read_text()
@@ -35,7 +38,9 @@ class PackageLifecycleTests(unittest.TestCase):
                     self.assertTrue(path.stat().st_mode & 0o111)
 
     def test_qa_scripts_keep_refusal(self):
-        for package in QA:
+        names = [path.name for path in ADDONS]
+        self.assertEqual(names, ['pve-toolkit-addon-qa'])
+        for package in ADDONS:
             for path in scripts(package):
                 with self.subTest(path=path):
                     lines = path.read_text().splitlines()

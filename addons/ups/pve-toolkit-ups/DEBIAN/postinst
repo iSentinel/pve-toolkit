@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+case "${1:-configure}" in configure|triggered) ;; *) exit 0 ;; esac
+# Clear only bytecode owned by this DEB before any module import.
+/usr/bin/py3clean -p pve-toolkit-ups
+/usr/bin/python3 /usr/share/pve-toolkit/runtime_check.py --package pve-toolkit-ups
+# shellcheck source=service_helpers.sh
+. /usr/share/pve-toolkit/service_helpers.sh
+# Make the collector templates known. No timer is enabled or started:
+# collection stays off until an operator enrolls a UPS and starts it.
+pvetk_daemon_reload
+# Ask Core to reload the PVE API and page loader once at the end of the
+# package transaction, so the UPS route and window appear.
+pvetk_request_refresh
+exit 0

@@ -27,9 +27,13 @@ class StorageEntryHoldTests(unittest.TestCase):
             path = STORAGE / 'usr/sbin' / name
             self.assertEqual(path.read_bytes(), (ROOT / 'tools' / source).read_bytes())
             self.assertTrue(path.stat().st_mode & 0o111)
-            result = subprocess.run([sys.executable, '-S', str(path), '--help'],
-                                    capture_output=True, timeout=5, env={**os.environ,
-                                    "PYTHONPATH": str(STORAGE / "usr/lib/python3/dist-packages")})
+            # Help must leave the package tree unchanged for archive checks.
+            library = STORAGE / "usr/lib/python3/dist-packages"
+            result = subprocess.run(
+                [sys.executable, '-B', '-S', str(path), '--help'],
+                capture_output=True, timeout=5,
+                env={**os.environ, "PYTHONPATH": str(library)},
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_no_autoconnect_unit_or_logrotate(self):

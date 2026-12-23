@@ -1,0 +1,19 @@
+[Unit]
+Description=Record a local NUT observation for %i
+After=nut-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pve-toolkit-ups collect --ups %i
+TimeoutStartSec=15s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/pve-toolkit-ups
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
