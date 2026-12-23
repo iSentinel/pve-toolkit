@@ -36,7 +36,8 @@ from urllib.parse import quote, urlencode
 from loguru import logger
 
 USER_PREFIX = "pvetk-acl-"
-ROLE_PREFIX = "PVETKAcl-"
+# PVE refuses custom role names that start with "PVE".
+ROLE_PREFIX = "ToolkitAcl-"
 REALM = "pve"
 # A parameter name that no route declares; PVE answers 400 for it.
 UNKNOWN_PARAMETER = "pvetk-acl-unknown"
@@ -71,6 +72,8 @@ use strict; use warnings; use JSON;
 use PVE::RESTHandler; use PVE::API2::Nodes;
 my $tree = PVE::RESTHandler::api_dump('PVE::API2::Nodes::Nodeinfo',
     '/nodes/{node}');
+# Drop code references, which JSON cannot print.
+$tree = PVE::RESTHandler::api_dump_remove_refs($tree);
 print JSON->new->canonical->allow_blessed->convert_blessed->encode($tree);
 """
 
@@ -468,8 +471,11 @@ def tasks(lab: Lab, routes: list[Route],
     for name in ("audit:ticket", "audit:token", "full:token-limited"):
         for action in ("host.inspect", "node.inspect"):
             owner = by_name[name]
-            answer = probe(lab, route, lab.node, lab.node,
-                           signed(owner, "POST"), {"action": action})
+            # Not probe(): it would add a VM ID, which these actions refuse.
+            answer = request(
+                lab.hosts[lab.node], "POST",
+                fill(route.path, {"node": lab.node}),
+                signed(owner, "POST"), {"action": action}, lab.timeout)
             rows.append(judge("task-start", route, name, lab.node, lab.node,
                               200, answer))
             upid = (answer[2].get("data") or {}).get("upid")

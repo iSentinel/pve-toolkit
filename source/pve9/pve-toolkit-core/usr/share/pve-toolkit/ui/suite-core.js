@@ -130,6 +130,16 @@
     S.modules = S.modules || {};
     S.order = S.order || [];
     S.alive = function (c) { return c && !c.destroyed && !c.destroying && !c.isDestroyed; };
+    // Add a module view to its card. When a view fails while it is built,
+    // ExtJS leaves layouts suspended and every later view stays blank.
+    // Restore the earlier suspend count, then show the error on the card.
+    S.addModuleView = function (card, makeConfig, title) {
+        var before = Ext.Component.layoutSuspendCount || 0, guard = 0;
+        try { card.add(makeConfig()); } catch (e) {
+            while ((Ext.Component.layoutSuspendCount || 0) > before && guard++ < 32) { Ext.resumeLayouts(true); }
+            card.add({xtype:'component',padding:20,html:S.statusHtml('error','Unable to open '+title+': '+e.message)});
+        }
+    };
     S.escape = function (v) { return Ext.String.htmlEncode(String(v === undefined || v === null ? '' : v)); };
 
     S.showOperationalReport = function (config) {
@@ -816,7 +826,7 @@
             S.loadInventory(me.nodename,function(map){
                 if(!S.alive(me)){return;} me.setLoading(false); var row=map[me.moduleId]; me.removeAll(true);
                 if(!row || !row.installed || row.ready === false){me.add({xtype:'component',padding:20,html:S.statusHtml('warning',((row && row.readiness_reason) || (meta.title+' is not installed'))+' on node '+me.nodename+'.')});return;}
-                S.ensureModuleReady(meta,row,function(loaded){if(!S.alive(me)){return;}try{me.add(loaded.makeConfig(me.nodename));}catch(e){me.add({xtype:'component',padding:20,html:S.statusHtml('error','Unable to open '+meta.title+': '+e.message)});}},function(message){if(S.alive(me)){me.add({xtype:'component',padding:20,html:S.statusHtml('error',message||('Unable to load '+meta.title+' UI.'))});}});
+                S.ensureModuleReady(meta,row,function(loaded){if(!S.alive(me)){return;}S.addModuleView(me,function(){return loaded.makeConfig(me.nodename);},meta.title);},function(message){if(S.alive(me)){me.add({xtype:'component',padding:20,html:S.statusHtml('error',message||('Unable to load '+meta.title+' UI.'))});}});
             },function(resp){if(S.alive(me)){me.setLoading(false);me.removeAll(true);me.add({xtype:'component',padding:20,html:S.statusHtml('error',(resp&&resp.htmlStatus)||'Suite API unavailable on this node.')});}});
         }
     });

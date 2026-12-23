@@ -279,3 +279,23 @@ test('malformed and duplicate native rows withhold observed count', () => {
         assert.equal(rows.get(id).state, 'Unavailable');
     }
 });
+
+test('the view calls its parent class directly, because strict mode breaks callParent', () => {
+    const calls = [];
+    let definition;
+    vm.runInNewContext(fragment, {
+        Ext: {define: (name, body) => { definition = body; },
+            create: () => ({}), apply: Object.assign,
+            String: {htmlEncode: value => value},
+            grid: {Panel: {prototype: {initComponent: function () { calls.push(this); }}}},
+            state: {Manager: {get: () => ({}), getProvider: () => ({})}}},
+        Proxmox: {Utils: {API2Request: () => {}}},
+        window: {PVEToolkit: {registerModule: () => {}}},
+        gettext: text => text, pvetkGettext: text => text,
+    });
+    const panel = Object.assign({}, definition, {nodename: 'pve-01',
+        callParent: () => { throw new TypeError('callParent is not usable in strict mode'); }});
+    panel.initComponent();
+    assert.deepEqual(calls, [panel]);
+    assert.doesNotMatch(source.replace(/\/\/.*$/gm, ''), /callParent\s*\(/);
+});

@@ -205,3 +205,26 @@ test('a stale global or an unsupported browser cannot open the UPS view', () => 
     S.openUPS(owner);
     assert.equal(refused, 2);
 });
+test('a module view that fails to build shows an error and resumes layouts', () => {
+    const {S, Ext} = fixture();
+    const added = [];
+    Ext.Component = {layoutSuspendCount: 1};
+    Ext.resumeLayouts = () => { Ext.Component.layoutSuspendCount -= 1; };
+    // Like ExtJS add(): suspend layouts, then build the view.
+    const card = {add: config => { added.push(config); }};
+    S.addModuleView(card, () => {
+        Ext.Component.layoutSuspendCount += 2;
+        throw new Error('broken view');
+    }, 'Storage <inventory>');
+    assert.equal(Ext.Component.layoutSuspendCount, 1);
+    assert.equal(added.length, 1);
+    assert.match(added[0].html, /Unable to open Storage &lt;inventory&gt;: broken view/);
+});
+test('a module view that builds is added once and layouts stay untouched', () => {
+    const {S, Ext} = fixture();
+    const added = [];
+    Ext.Component = {layoutSuspendCount: 0};
+    Ext.resumeLayouts = () => { throw new Error('unexpected resume'); };
+    S.addModuleView({add: config => added.push(config)}, () => ({xtype: 'panel'}), 'SR-IOV');
+    assert.deepEqual(added, [{xtype: 'panel'}]);
+});
