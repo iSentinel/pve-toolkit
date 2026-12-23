@@ -21,6 +21,7 @@
     "pve_toolkit_ups.ups_reader",
     "pve_toolkit_ups.ups_collect",
     "pve_toolkit_ups.ups_enroll",
+    "pve_toolkit_ups.ups_schedule",
     "pve_toolkit_ups.ups_api"
   ]
 }

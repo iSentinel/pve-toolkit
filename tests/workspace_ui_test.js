@@ -16,8 +16,9 @@ function fixture(document) {
         Array: {each: (rows, callback) => rows.forEach(callback)},
         defer: callback => deferred.push(callback),
         String: {htmlEncode: value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}};
-    vm.runInNewContext(core, {window, document, Ext, gettext: value => value});
-    return {S: window.PVEToolkit, classes, deferred, window, Ext};
+    const context = {window, document, Ext, gettext: value => value};
+    vm.runInNewContext(core, context);
+    return {S: window.PVEToolkit, classes, deferred, window, Ext, context};
 }
 function snapshot(overrides = {}) {
     return {state: 'Partial', nodes: [{}, {}], observedNodes: 1, cpu: 25, ram: 40, storage: 50, ...overrides};
@@ -143,68 +144,120 @@ test('coalesced waiters receive the same validated state and rows', () => {
 
 const uiIntegrity = 'sha256-' + 'A'.repeat(43) + '=';
 
-test('UPS button requires a ready optional package on the selected online node', () => {
+const readyUPS = {package: 'pve-toolkit-ups', ui_integrity: uiIntegrity, ready: true, installed: true, version: '0.1.0'};
+
+test('the UPS tab requires a ready optional package', () => {
     const {S} = fixture();
-    const ups = {package: 'pve-toolkit-ups', ui_integrity: uiIntegrity, ready: true, installed: true, version: '0.1.0'};
-    const snapshot = {inventory: {a: {api: true, modules: {ups}}},
-        nodes: [{node: 'a', status: 'online'}]};
-    assert.equal(S.upsAvailable(snapshot, 'a'), true);
-    assert.equal(S.upsAvailable(snapshot, 'b'), false);
+    assert.equal(S.upsReady(readyUPS), true);
+    assert.equal(S.upsReady(undefined), false);
     for (const change of [{ready: false}, {installed: false}, {version: ''}, {package: 'other'},
         {ui_integrity: undefined}, {ui_integrity: 'sha256-bad'}]) {
-        snapshot.inventory.a.modules.ups = {...ups, ...change};
-        assert.equal(S.upsAvailable(snapshot, 'a'), false);
+        assert.equal(S.upsReady({...readyUPS, ...change}), false);
     }
-    snapshot.inventory.a.modules.ups = ups;
-    snapshot.nodes[0].status = 'offline';
-    assert.equal(S.upsAvailable(snapshot, 'a'), false);
-    delete snapshot.inventory.a.modules.ups;
-    snapshot.nodes[0].status = 'online';
-    assert.equal(S.upsAvailable(snapshot, 'a'), false);
 });
 
-test('superseded UPS asset completion cannot open a window', () => {
-    const {S} = fixture();
+// A UPS card as ExtJS would create it, with a list of what it shows.
+function upsCard({S, classes}, inventory) {
+    S.loadInventory = (node, ok, fail) => { inventory ? ok(inventory) : fail(); };
+    const card = {nodename: 'a', shown: [], add(item) {this.shown.push(item);},
+        removeAll() {this.shown = [];}};
+    return Object.assign(Object.create(classes['PVEToolkit.UPSCard']), card);
+}
+
+test('a closed UPS tab ignores a script that finishes later', () => {
+    const page = fixture();
     let finish;
-    S.loadScriptOnce = (id, url, done) => {finish = done;};
-    const owner = {nodename: 'a', generation: 3, upsIntegrity: uiIntegrity, upsButton: {hidden: false}};
-    S.openUPS(owner);
-    owner.generation++;
+    page.S.loadScriptOnce = (id, url, done) => {finish = done;};
+    page.window.PVEToolkitUPS = {integrity: uiIntegrity, create() {assert.fail('built a closed tab');}};
+    const card = upsCard(page, {ups: readyUPS});
+    card.loadView();
+    card.destroyed = true;
     finish();
-    assert.equal(owner.upsWindow, undefined);
+    assert.deepEqual(card.shown, []);
 });
 
 test('a loaded UPS script cannot serve a different build with the same version', () => {
     const existing = {integrity: uiIntegrity, getAttribute: () => '1'};
-    const {S, Ext, window} = fixture({getElementById: () => existing});
-    let opened = 0, refused = 0;
-    Ext.Msg = {alert() {refused++;}};
-    window.PVEToolkitUPS = {integrity: uiIntegrity, open() {opened++;}};
-    const owner = {generation: 1, upsButton: {hidden: false}, upsVersion: '1'};
-    S.openUPS({...owner, nodename: 'a', upsIntegrity: uiIntegrity});
-    S.openUPS({...owner, nodename: 'b', upsIntegrity: uiIntegrity.replace('A', 'B')});
-    assert.equal(opened, 1);
-    assert.equal(refused, 1);
+    const page = fixture({getElementById: () => existing});
+    page.Ext.Component = {layoutSuspendCount: 0};
+    page.window.PVEToolkitUPS = {integrity: uiIntegrity, create: node => ({view: node})};
+    const same = upsCard(page, {ups: readyUPS});
+    same.loadView();
+    assert.deepEqual(same.shown, [{view: 'a'}]);
+    const other = upsCard(page, {ups: {...readyUPS, ui_integrity: uiIntegrity.replace('A', 'B')}});
+    other.loadView();
+    assert.match(other.shown[0].html, /Cannot load the matching UPS interface/);
 });
 
-test('a stale global or an unsupported browser cannot open the UPS view', () => {
-    const document = {getElementById: () => null, createElement: () => ({})};
-    const {S, Ext, window} = fixture(document);
-    let refused = 0;
-    Ext.Msg = {alert() {refused++;}};
-    window.PVEToolkitUPS = {open() {assert.fail('used stale global');}};
-    const owner = {nodename: 'a', generation: 1, upsButton: {hidden: false},
-        upsVersion: '1', upsIntegrity: uiIntegrity};
-    S.openUPS(owner);
-    assert.equal(refused, 1);
-    S.loadScriptOnce = (id, url, done, fail, integrity) => {
+test('a stale global or an unsupported browser cannot open the UPS tab', () => {
+    const page = fixture({getElementById: () => null, createElement: () => ({})});
+    page.window.PVEToolkitUPS = {create() {assert.fail('used stale global');}};
+    const card = upsCard(page, {ups: readyUPS});
+    card.loadView();
+    assert.match(card.shown[0].html, /Cannot load the matching UPS interface/);
+    page.S.loadScriptOnce = (id, url, done, fail, integrity) => {
         assert.equal(integrity, uiIntegrity);
         assert.ok(url.includes(encodeURIComponent(integrity)));
         done();
     };
-    S.openUPS(owner);
-    assert.equal(refused, 2);
+    card.loadView();
+    assert.match(card.shown[0].html, /Cannot load the matching UPS interface/);
 });
+
+test('the UPS tab says why it is empty', () => {
+    const page = fixture();
+    const removed = upsCard(page, {});
+    removed.loadView();
+    assert.match(removed.shown[0].html, /UPS package is not ready/);
+    const silent = upsCard(page, null);
+    silent.loadView();
+    assert.match(silent.shown[0].html, /Suite API unavailable/);
+});
+
+// Build the menu of one node page the way PVE does.
+function nodeMenu(page) {
+    const {S, Ext, window} = page;
+    const late = [];
+    function Config() {}
+    Config.prototype.initComponent = () => 'native';
+    window.PVE = {panel: {Config}};
+    page.context.PVE = window.PVE;
+    Ext.state = {Manager: {get: () => ({nodes: {'Sys.Audit': 1}})}};
+    Ext.isArray = Array.isArray;
+    S.installMenu();
+    const panel = Object.assign(new Config(), {hstateid: 'nodetab', items: [],
+        pveSelNode: {data: {node: 'a'}}, insertNodes: items => late.push(...items)});
+    assert.equal(panel.initComponent(), 'native');
+    return {ids: panel.items.map(item => item.itemId), late};
+}
+
+test('the node menu gets the UPS entry only when the package is ready', () => {
+    for (const [inventory, count] of [[{ups: readyUPS}, 1], [{}, 0],
+        [{ups: {...readyUPS, ready: false}}, 0], [null, 0]]) {
+        const page = fixture();
+        page.S.loadInventory = (node, ok, fail) => {
+            if (inventory) {ok(inventory);} else if (fail) {fail();}
+        };
+        const {ids, late} = nodeMenu(page);
+        assert.ok(ids.includes('pve-toolkit-support'));
+        assert.ok(!ids.includes('pve-toolkit-ups'));
+        assert.equal(late.length, count);
+        if (count) {
+            assert.equal(late[0].xtype, 'pveToolkitUPSCard');
+            assert.deepEqual([...late[0].groups], ['pve-toolkit-root']);
+        }
+    }
+});
+
+test('a known UPS node has the entry from the start and only once', () => {
+    const page = fixture();
+    page.S.moduleInventory.a = {ups: readyUPS};
+    page.S.loadInventory = () => assert.fail('unneeded request');
+    const {ids, late} = nodeMenu(page);
+    assert.equal(ids.filter(id => id === 'pve-toolkit-ups').length, 1);
+    assert.equal(late.length, 0);
+});
+
 test('a module view that fails to build shows an error and resumes layouts', () => {
     const {S, Ext} = fixture();
     const added = [];

@@ -74,8 +74,11 @@ when explicitly invoked. No polling schedule is configured.
 ## Scheduled collection
 
 The static pve-toolkit-ups-collect@.timer template targets one matching
-oneshot service. Neither file has an Install section. There is no active
-instance or startup hook. The intended first poll is five seconds after
+oneshot service. The timer has an Install section for timers.target, so
+`pve-toolkit-ups schedule --ups NAME --enable` can start it at boot. The
+package itself enables no instance and has no startup hook. Removing the
+package disables the template, which removes the boot links of all its
+instances; an upgrade keeps them. The intended first poll is five seconds after
 activation. Later polls are due 60 seconds after each service completion.
 The service timeout is 15 seconds. The client timeout is five seconds.
 The sandbox isolates devices, permits loopback IP traffic and makes the
@@ -95,7 +98,7 @@ Each UPS has exactly one collector and one history owner: the
 pve-toolkit-ups-collect@NAME instance that writes NAME.db. Do not enable
 a second collector for the same device, from this package or any other
 tool, on this node or another one. The native PVE route and the node
-window are a read-only adapter: they read the history and never ask NUT
+tab are a read-only adapter: they read the history and never ask NUT
 or write. A future UPS Manager may replace the collector only by taking
 over this role, not by running beside it, and must read and write the
 same versioned report (`ups-history-v1`). Changing that report needs a
@@ -115,8 +118,15 @@ Three things stay separate and are checked on their own:
 
 ## Node overview
 
-The Power Management button is hidden unless an online node reports the
-configured UPS package, its runtime assets and the registered GET handler.
+Core adds the Power Management entry to the node menu only when the node
+reports the configured UPS package, its runtime assets and the registered
+GET handler. The menu is built before that answer arrives, so Core adds
+the entry afterwards with `insertNodes`, the function of
+`PVE.panel.Config` that PVE uses for its own late entries. If a later PVE
+release drops that function, the entry stays away and nothing else
+changes. No further PVE file is patched. Opening the tab checks the
+package once more.
+
 The selected node reports a SHA-256 digest of its UPS JavaScript file.
 Missing, empty, redirected or oversized files (over 256 KiB) prevent
 readiness. The browser requests the file from the web node with that
@@ -134,19 +144,24 @@ old content on refresh and rejects late responses. When a selected device
 disappears, the user must select another device. A recent poll with no
 data shows the driver condition, blank current values and historical
 charts. 180 seconds after the last poll, or when the node no longer
-calls the reading recent, the window switches to history only: charts
+calls the reading recent, the tab switches to history only: charts
 and tables of the same node and device stay, every current value is
 blank and the status says "History only". A report for another node or
-device, or with a newest sample in the future, clears the window. The
+device, or with a newest sample in the future, clears the tab. The
 poll time cannot establish driver freshness.
 
 A newer node sends `owner_state`, `owner_ready` and
-`current_reading_withheld` together, and the window accepts them only
+`current_reading_withheld` together, and the tab accepts them only
 as one coherent set: `owner_ready` exactly for `confirmed`, withheld
 exactly for `changed`, `unconfirmed` and `check_running`, and a withheld
 reading never marked recent. A report from an older node sends none of
 them. Any other mix is refused and nothing is shown.
-Closing the window or refreshing the parent clears the displayed data.
+The tab repeats both requests every 20 seconds and keeps the shown report
+until the next one has arrived. A refused or invalid answer clears it at
+once, and a report that is not replaced still becomes history only after
+180 seconds. A `check_running` answer does not replace a shown report,
+because the collector opens such a check for a moment before every
+reading. Closing the tab stops the requests and clears the data.
 
 ## Offline checks
 
@@ -213,8 +228,11 @@ node. The histories in these runs came from the built-in simulation.
 
 Still open:
 
-- The node window after a real browser login, including web asset
+- The node tab, its menu entry (including `insertNodes`) and automatic
+  refresh after a real browser login, including web asset
   availability and the unavailable-driver display.
+- `schedule --enable`, a node reboot and package removal with a running
+  systemd, to see that collection returns and later stays off.
 - Physical UPS ownership and USB disconnect testing.
 
 ## Shared integration and updates

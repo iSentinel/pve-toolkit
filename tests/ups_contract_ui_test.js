@@ -51,11 +51,11 @@ for (const {case: name, report, expect} of fixture.reports) {
         if (!expect.shown) {return;}
         const fields = new Map(visible.items[0].store.data
             .map(row => [row.name, row.value]));
-        assert.equal(fields.get('Recent measurement'), expect.recent ? 'Yes' : 'No');
-        assert.equal(fields.get('UPS owner'), expect.owner);
+        assert.equal(fields.get('Reading is recent'), expect.recent ? 'Yes' : 'No');
+        assert.equal(fields.get('UPS identity'), expect.owner);
         const html = visible.items[0].dockedItems[0].html;
-        assert.equal(html.includes('Current reading withheld'), Boolean(expect.withheld));
-        assert.equal(html.includes('History only'), Boolean(expect.history_only));
+        assert.equal(html.includes('Current values are hidden'), Boolean(expect.withheld));
+        assert.equal(html.includes('only the history is shown'), Boolean(expect.history_only));
         if (expect.withheld || expect.history_only) {
             // No current value is shown, but the history table keeps it.
             assert.equal((html.match(/>—<\/div>/g) || []).length, 5);

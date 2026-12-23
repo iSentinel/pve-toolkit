@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
-# Stop collectors that an operator started by hand. Nothing is enabled
-# by the package, so there is nothing to disable. Histories stay.
+# Stop the collectors that an operator started or scheduled, and on
+# removal also take them out of the boot sequence. Histories stay.
 # Collectors keep running over an upgrade and use the new files.
 case "${1:-}" in remove|deconfigure) ;; *) exit 0 ;; esac
 [ -d /run/systemd/system ] || exit 0
@@ -21,6 +21,13 @@ if [ -n "$left" ]; then
     echo "$left" >&2
     echo 'Stop them with "systemctl stop UNIT" and remove the package' \
         'again.' >&2
+    exit 1
+fi
+[ "$1" = remove ] || exit 0
+# Disabling the template removes the boot links of all its timers.
+if ! systemctl disable --quiet 'pve-toolkit-ups-collect@.timer'; then
+    echo 'pve-toolkit-ups: cannot switch off scheduled collection,' \
+        'so the package is not removed. See the systemctl message above.' >&2
     exit 1
 fi
 exit 0

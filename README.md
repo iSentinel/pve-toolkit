@@ -12,8 +12,8 @@ Developer tools, including the UI bundle builder: tools/README.md.
 Privacy checks for commits, files and packages: docs/PRIVACY_AUDIT.md.
 
 [Power Management development tools](docs/ups/README.md) provide offline
-examples, local NUT observation, inactive collection templates and a
-node history view. See the [private integration review](docs/ups/INTEGRATION.md).
+examples, local NUT observation, a collection timer that is off by default
+and a node history tab. See the [private integration review](docs/ups/INTEGRATION.md).
 
 Use GET /nodes/{node}/toolkit/ups for device names and add the
 optional device query parameter for history.
@@ -36,6 +36,6 @@ history. See [how observed time is calculated](docs/ups/README.md#battery-operat
 If some UPS histories cannot be read, the toolbar shows how many are
 unavailable. You can still select devices with readable histories.
 
-The node window checks that the web node serves the selected node's UPS
+The node tab checks that the web node serves the selected node's UPS
 browser build. Recent driver failures leave current values blank while
-preserving the history. See [the node window guide](docs/ups/README.md#reading-the-node-window).
+preserving the history. See [the node tab guide](docs/ups/README.md#reading-the-node-tab).

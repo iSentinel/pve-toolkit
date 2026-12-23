@@ -1,4 +1,4 @@
-/* UPS history export view and read-only node window. */
+/* UPS history export view and read-only node tab. */
 (function (root) {
     'use strict';
 
@@ -10,6 +10,81 @@
     const KEEP_SAMPLES = 1440;
     // Events after which the chart line must not be joined.
     const BREAKS = ['sampling_gap', 'reboot', 'clock_jump', 'clock_unknown'];
+    // A reading of this age (in milliseconds) is no longer current. The
+    // collector asks once a minute, so this means three missed readings.
+    const STALE_MS = 180000;
+    // How often an open tab asks the node again.
+    const REFRESH_MS = 20000;
+
+    // Plain words for every code a node reports as an event, a finding, a
+    // power state or a driver error. tests/test_ups_limits.py checks that
+    // no code of the Python helper is missing here.
+    const LABELS = {
+        mode_online: 'On mains power',
+        mode_battery: 'On battery',
+        mode_bypass: 'Bypass: the load is not protected',
+        mode_off: 'UPS output is off',
+        mode_unknown: 'Unknown power state',
+        low_battery: 'Battery low',
+        calibration: 'Battery calibration',
+        overload: 'Overload',
+        replace_battery: 'Battery needs replacing',
+        alarm: 'UPS alarm',
+        forced_shutdown: 'Forced shutdown announced',
+        charging: 'Battery charging',
+        discharging: 'Battery discharging',
+        unavailable: 'No reading from the UPS',
+        driver_disconnected: 'UPS driver disconnected',
+        driver_starting: 'UPS driver starting',
+        driver_stale: 'UPS driver data is out of date',
+        communication_restored: 'Readings are back',
+        sampling_gap: 'Pause in collection',
+        reboot: 'Node restarted',
+        clock_jump: 'Node clock was changed',
+        clock_unknown: 'Time since the previous reading is uncertain',
+        missing_charge_percent: 'Battery charge not reported',
+        missing_runtime_seconds: 'Battery time left not reported',
+        missing_load_percent: 'Load not reported',
+        load_above_100_percent: 'Load above 100 %',
+        stale_or_future_sample: 'No recent reading',
+        current_reading_withheld: 'Current values are hidden',
+        device_changed: 'A different UPS answered',
+        owner_unconfirmed: 'UPS not confirmed',
+        owner_check_running: 'UPS check in progress',
+        owner_unknown: 'UPS not enrolled, or an older history',
+        identity_unverified: 'UPS reports no serial number',
+    };
+
+    // UPS status flags that need attention, and their code in LABELS.
+    const WARNINGS = {
+        LB: 'low_battery', CAL: 'calibration', OVER: 'overload',
+        RB: 'replace_battery', ALARM: 'alarm', FSD: 'forced_shutdown',
+    };
+    // Other common flags. Their words are only shown as details.
+    const DETAILS = {
+        ...WARNINGS, CHRG: 'charging', DISCHRG: 'discharging',
+    };
+    // The power state already says what these flags mean.
+    const POWER_FLAGS = ['OL', 'OB', 'OFF', 'BYPASS'];
+    // Findings that are normal, or that the heading already explains.
+    const NORMAL = ['mode_online', 'charging', 'discharging', 'current_reading_withheld'];
+
+    // Say one code in plain words. An unknown code from a newer node is
+    // shown as it is, so nothing gets lost.
+    function words(code, t) {
+        const base = code.replace(/_(active|cleared)$/, '');
+        const text = Object.hasOwn(LABELS, base) ? t(LABELS[base]) : base.replaceAll('_', ' ');
+        return code.endsWith('_cleared') ? text + ' (' + t('ended') + ')' : text;
+    }
+
+    function wordList(codes, t) {
+        return codes.map(code => words(code, t)).join(', ');
+    }
+
+    function flagWords(flags, t) {
+        return flags.filter(flag => !POWER_FLAGS.includes(flag))
+            .map(flag => Object.hasOwn(DETAILS, flag) ? words(DETAILS[flag], t) : flag).join(', ');
+    }
 
     function validate(report) {
         const info = report && report.diagnostics;
@@ -62,37 +137,49 @@
 
     // Plain words for the owner states a node reports.
     const OWNERS = {
-        confirmed: 'confirmed',
-        unverified: 'not verified (no serial number)',
-        unknown: 'unknown (not enrolled or older history)',
-        changed: 'a different UPS answered',
-        unconfirmed: 'not confirmed',
-        check_running: 'check in progress',
+        confirmed: 'Confirmed by serial number',
+        unverified: 'Not verified: the UPS reports no serial number',
+        unknown: 'Unknown: not enrolled, or an older history',
+        changed: 'A different UPS answered',
+        unconfirmed: 'Not confirmed',
+        check_running: 'Check in progress',
     };
 
     // Name why the newest reading is not shown, from the node's findings.
     function withheldLabel(report, t) {
         const findings = report.diagnostics.findings;
-        if (findings.includes('device_changed')) {
-            return t('Current reading withheld: a different UPS answered');
-        }
-        if (findings.includes('owner_check_running')) {
-            return t('Current reading withheld: UPS check in progress');
-        }
-        return t('Current reading withheld: UPS not confirmed');
+        const cause = ['device_changed', 'owner_check_running'].find(
+            code => findings.includes(code)) || 'owner_unconfirmed';
+        return t('Current values are hidden') + ': ' + words(cause, t);
     }
 
-    function utc(value) {
-        return new Date(value).toISOString().slice(0, 19).replace('T', ' ');
+    // Show a time in the time zone of the browser, like PVE does.
+    function localTime(value) {
+        const time = new Date(value);
+        return new Date(time.getTime() - time.getTimezoneOffset() * 60000)
+            .toISOString().slice(0, 19).replace('T', ' ');
+    }
+
+    // Round down, so the UPS never seems to last longer than it reported.
+    function duration(seconds, t) {
+        if (seconds < 60) {return Math.floor(seconds) + ' ' + t('s');}
+        const minutes = Math.floor(seconds / 60);
+        if (minutes < 60) {return minutes + ' ' + t('min');}
+        return Math.floor(minutes / 60) + ' ' + t('h') + ' ' + minutes % 60 + ' ' + t('min');
+    }
+
+    function percent(value) {
+        return value + ' %';
     }
 
     // Keep the horizontal distance proportional to elapsed time.
-    // A missing sample must leave a visible break in the line.
-    function trend(rows, field, unit, encode) {
+    // A missing sample must leave a visible break in the line. The chart
+    // starts at zero and reaches at least up to "scale".
+    function trend(rows, field, format, scale, encode) {
         const values = rows.map(row => row.snapshot?.[field]);
         const known = values.filter(value => Number.isFinite(value) && value >= 0);
         if (!known.length) {return '—';}
-        const top = Math.max(unit === '%' ? 100 : 1, ...known);
+        const top = Math.max(scale, ...known);
         const start = Date.parse(rows[0].time);
         const span = Date.parse(rows.at(-1).time) - start || 1;
         let previous = null;
@@ -106,13 +193,14 @@
             const stamp = Date.parse(row.time);
             const x = 3 + 194 * (stamp - start) / span;
             const y = 61 - 58 * (value / top);
-            const move = previous === null || stamp - previous > 180000 ||
+            const move = previous === null || stamp - previous > STALE_MS ||
                 row.events.some(event => BREAKS.includes(event));
             points.push((move ? 'M' : 'L') + x.toFixed(3) + ',' + y.toFixed(2));
             if (move) {points.push('l0.01,0');}
             previous = stamp;
         });
-        const label = encode(Math.min(...known) + ' – ' + Math.max(...known) + ' ' + unit);
+        const [low, high] = [format(Math.min(...known)), format(Math.max(...known))];
+        const label = encode(low === high ? low : low + ' – ' + high);
         return '<svg width="100%" height="68" viewBox="0 0 200 64" ' +
             'preserveAspectRatio="none" aria-hidden="true">' +
             '<path d="M3 3H197 M3 32H197 M3 61H197" stroke="currentColor" opacity=".14"/>' +
@@ -120,59 +208,88 @@
             'vector-effect="non-scaling-stroke" d="' + points.join(' ') + '"/></svg>' + label;
     }
 
-    function pollLabel(row, t) {
-        if (row.snapshot) {return t('Last reading');}
-        switch (row.error) {
-            case 'driver_disconnected': return t('UPS driver disconnected');
-            case 'driver_starting': return t('UPS driver starting');
-            case 'driver_stale': return t('UPS driver data stale');
-            default: return t('UPS reading unavailable');
-        }
+    // The collector is meant to save one row a minute, also when the UPS
+    // does not answer. No new row for this long means it does not run.
+    function collectionStopped(report) {
+        return Date.now() - Date.parse(report.samples.at(-1).time) >= STALE_MS;
     }
 
     // Say why the current values are blank, or return null when the
     // newest reading may be shown as current.
     function hiddenReason(report, historyOnly, t) {
         if (withheld(report)) {return withheldLabel(report, t);}
-        if (historyOnly) {return t('History only: no recent measurement');}
-        return null;
+        if (!historyOnly) {return null;}
+        return collectionStopped(report) ? t('Collection has stopped, only the history is shown') :
+            t('No recent reading, only the history is shown');
+    }
+
+    // The heading in one line and the colour of its box. Colours are the
+    // Toolkit status classes: success, warning and error.
+    function headline(report, reason, t) {
+        if (reason !== null) {return {kind: 'warning', text: reason};}
+        const {snapshot, error} = report.samples.at(-1);
+        if (!snapshot) {return {kind: 'error', text: words(error || 'unavailable', t)};}
+        const warnings = snapshot.flags.filter(flag => Object.hasOwn(WARNINGS, flag));
+        const text = [words('mode_' + snapshot.mode, t), flagWords(warnings, t)]
+            .filter(Boolean).join(' · ');
+        if (warnings.includes('LB') || warnings.includes('FSD')) {return {kind: 'error', text};}
+        const normal = snapshot.mode === 'online' && !warnings.length;
+        return {kind: normal ? 'success' : 'warning', text};
+    }
+
+    // Tell how to start the collector again. Only a real local UPS has one.
+    function scheduleHint(report, historyOnly, t, encode) {
+        const [kind, name] = report.samples[0].source.split(':');
+        if (!historyOnly || kind !== 'nut' || !collectionStopped(report)) {return '';}
+        return '<div style="margin-top:6px">' +
+            encode(t('To collect every minute, also after a reboot, run on this node:')) +
+            ' <code>' + encode('pve-toolkit-ups schedule --ups ' + name + ' --enable') + '</code></div>';
+    }
+
+    // One card with the current value and its chart for each measurement.
+    function metricCards(report, hidden, t, encode) {
+        const rows = report.samples;
+        const time = value => duration(value, t);
+        const volts = value => value + ' ' + t('V');
+        return [
+            ['charge_percent', t('Battery charge'), percent, 100],
+            ['load_percent', t('Load'), percent, 100],
+            ['runtime_seconds', t('Battery time left'), time, 1],
+            ['input_volts', t('Input voltage'), volts, 1],
+            ['output_volts', t('Output voltage'), volts, 1],
+        ].map(([key, title, format, scale]) => {
+            const value = hidden ? null : rows.at(-1).snapshot?.[key];
+            const text = Number.isFinite(value) ? format(value) : '—';
+            return '<div class="pvetk-suite-module-card" style="min-width:165px;max-width:none">' +
+                encode(title) + '<div style="font-size:22px;line-height:32px;font-weight:600">' +
+                encode(text) + '</div>' + trend(rows, key, format, scale, encode) + '</div>';
+        }).join('');
     }
 
     function summary(report, historyOnly, t, encode) {
         const rows = report.samples;
-        const latest = rows.at(-1);
         const reason = hiddenReason(report, historyOnly, t);
-        const hidden = reason !== null;
-        const status = hidden ? reason : pollLabel(latest, t);
-        const metrics = [
-            ['charge_percent', t('Battery charge'), '%'],
-            ['load_percent', t('Load'), '%'],
-            ['runtime_seconds', t('Runtime'), 's'],
-            ['input_volts', t('Input voltage'), 'V'],
-            ['output_volts', t('Output voltage'), 'V'],
-        ];
-        const cards = metrics.map(([key, title, unit]) => {
-            const value = hidden ? null : latest.snapshot?.[key];
-            const text = Number.isFinite(value) ? value + ' ' + unit : '—';
-            return '<div class="pvetk-suite-module-card" style="min-width:165px;max-width:none">' +
-                encode(title) + '<div style="font-size:22px;line-height:32px;font-weight:600">' +
-                encode(text) + '</div>' + trend(rows, key, unit, encode) + '</div>';
-        });
-        const interval = utc(rows[0].time) + ' – ' + utc(latest.time) + ' UTC';
-        return {xtype: 'component', dock: 'top', padding: 12, maxHeight: 280,
-            scrollable: 'y', html: '<div style="display:flex;flex-wrap:wrap;gap:6px 24px">' +
-                '<span role="status"><b>' + encode(status) + '</b> · ' +
-                encode(utc(latest.time)) + ' UTC</span><span>' + encode(t('Chart period')) +
-                ' · ' + encode(interval) + '</span></div>' +
+        const {kind, text} = headline(report, reason, t);
+        const last = localTime(rows.at(-1).time);
+        return {xtype: 'component', itemId: 'upsSummary', dock: 'top', padding: 12, maxHeight: 320,
+            scrollable: 'y', html: '<div role="status" class="pvetk-suite-status pvetk-suite-status-' +
+                kind + '"><b style="font-weight:600">' + encode(text) + '</b> · ' + encode(t('Last check')) + ': ' +
+                encode(last) + scheduleHint(report, historyOnly, t, encode) + '</div>' +
                 '<div class="pvetk-suite-cards" style="margin-top:10px">' +
-                cards.join('') + '</div>'};
+                metricCards(report, reason !== null, t, encode) + '</div>' +
+                '<div style="margin-top:8px">' + encode(t('Chart period')) + ': ' +
+                encode(localTime(rows[0].time) + ' – ' + last) + '</div>'};
     }
 
-    function grid(title, fields, data, encode) {
+    // Texts need more room than numbers.
+    const WIDTHS = {time: 1.7, details: 1.7, events: 4};
+
+    // "formats" may name a function that writes the values of a column.
+    function grid(title, fields, data, encode, formats = {}) {
         const columns = Object.entries(fields).map(([name, text]) => ({
-            text, dataIndex: name, flex: name === 'time' ? 1.7 : 1,
+            text, dataIndex: name, flex: WIDTHS[name] || 1,
             minWidth: name === 'time' ? 172 : 108, cellWrap: true,
-            renderer: value => encode(String(value ?? '—')),
+            renderer: value => encode(value == null ? '—' : (formats[name] || String)(value)),
         }));
         return {
             xtype: 'grid', title, columns,
@@ -189,12 +306,49 @@
         const estimate = data.observed_time_basis === 'wall_clock_estimate' ||
             data.observed_time_clock_verified === false;
         return [
-            [t('Battery periods in chart'), data.periods],
-            [t('Battery samples outside calibration'), data.samples],
-            [t('Observed battery time'), seconds == null ? '—' : seconds + ' s' +
-                (estimate ? ' (' + t('wall clock estimate') + ')' : '')],
-            [t('Minimum charge on battery'), charge == null ? '—' : charge + ' %'],
+            [t('Times on battery'), data.periods],
+            [t('Readings on battery, without calibration'), data.samples],
+            [t('Measured time on battery'), seconds == null ? '—' : duration(seconds, t) +
+                (estimate ? ' (' + t('estimate') + ')' : '')],
+            [t('Lowest charge on battery'), charge == null ? '—' : percent(charge)],
         ];
+    }
+
+    // The rows of the Overview table as [name, value].
+    function overviewRows(report, historyOnly, t) {
+        const reason = hiddenReason(report, historyOnly, t);
+        const latest = report.samples.at(-1);
+        const sample = latest.snapshot;
+        const attention = report.diagnostics.findings.filter(code => !NORMAL.includes(code));
+        return [
+            [t('Data source'), latest.source],
+            [t('Report time'), localTime(report.reported_at || latest.time)],
+            [t('Reading is recent'), report.recent_sample && !historyOnly ? t('Yes') : t('No')],
+            [t('Age of the driver data'), t('Not reported by the UPS driver')],
+            ...(report.owner_state === undefined ? [] :
+                [[t('UPS identity'), t(OWNERS[report.owner_state])]]),
+            ...(reason !== null ? [[t('Power state'), reason]] : [
+                [t('Power state'), sample ? words('mode_' + sample.mode, t) : t('No reading')],
+                [t('Details'), sample ? flagWords(sample.flags, t) || '—' : '—']]),
+            [t('Needs attention'), wordList(attention, t) || t('Nothing')],
+            [t('UPS control'), t('Not available, this view only reads')],
+            ...batteryRows(report.battery_summary, t),
+        ].map(([name, value]) => ({name, value}));
+    }
+
+    // One row of the History and Events tables.
+    function historyRow(row, t) {
+        const sample = row.snapshot || {};
+        return {
+            time: localTime(row.time),
+            mode: row.snapshot ? words('mode_' + sample.mode, t) : t('No reading'),
+            details: row.snapshot ? flagWords(sample.flags, t) :
+                row.error ? words(row.error, t) : '',
+            charge: sample.charge_percent, load: sample.load_percent,
+            runtime: sample.runtime_seconds,
+            input: sample.input_volts, output: sample.output_volts,
+            events: wordList(row.events, t),
+        };
     }
 
     // The caller provides the Toolkit translator and Ext.String.htmlEncode.
@@ -202,46 +356,30 @@
     // value, for a report whose newest reading is no longer recent.
     root.upsHistoryView = function (report, translate, encode, historyOnly = false) {
         validate(report);
-        const reason = hiddenReason(report, historyOnly, translate);
-        const rows = report.samples.slice().reverse().map(row => {
-            const sample = row.snapshot || {};
-            return {
-                time: utc(row.time), mode: sample.mode || translate('Unavailable'),
-                reason: (row.error || '').replaceAll('_', ' '),
-                flags: (sample.flags || []).join(' '), charge: sample.charge_percent,
-                load: sample.load_percent, runtime: sample.runtime_seconds,
-                input: sample.input_volts, output: sample.output_volts,
-                events: row.events.join(', ').replaceAll('_', ' '),
-            };
-        });
         const t = translate;
-        const overview = [
-            [t('Source'), report.samples[0].source],
-            [t('Report time UTC'), utc(report.reported_at || report.samples.at(-1).time)],
-            [t('Recent measurement'),
-                report.recent_sample && !historyOnly ? t('Yes') : t('No')],
-            [t('Driver freshness'), t('Unverified')],
-            ...(report.owner_state === undefined ? [] :
-                [[t('UPS owner'), t(OWNERS[report.owner_state])]]),
-            ...(reason !== null ? [[t('Last mode'), reason]] :
-                [[t('Last mode'), rows[0].mode], [t('Flags'), rows[0].flags]]),
-            [t('Findings'), report.diagnostics.findings.join(', ').replaceAll('_', ' ')],
-            [t('Maintenance and shutdown'), t('Disabled')],
-            ...batteryRows(report.battery_summary, t),
-        ].map(([name, value]) => ({name, value}));
+        const rows = report.samples.map(row => historyRow(row, t)).reverse();
+        const overview = overviewRows(report, historyOnly, t);
         return {xtype: 'tabpanel', activeTab: 0, items: [
             {...grid(t('Overview'), {name: t('Field'), value: t('Value')}, overview, encode),
                 dockedItems: [summary(report, historyOnly, t, encode)]},
             grid(t('History'), {
-                time: t('Time UTC'), mode: t('Mode'), reason: t('Missing data'),
-                flags: t('Flags'),
-                charge: t('Charge %'), load: t('Load %'), runtime: t('Runtime s'),
-                input: t('Input V'), output: t('Output V'),
-            }, rows, encode),
-            grid(t('Events'), {time: t('Time UTC'), events: t('Events')},
+                time: t('Time'), mode: t('Power state'), details: t('Details'),
+                charge: t('Charge, %'), load: t('Load, %'), runtime: t('Battery time left'),
+                input: t('Input, V'), output: t('Output, V'),
+            }, rows, encode, {runtime: value => duration(value, t)}),
+            grid(t('Events'), {time: t('Time'), events: t('Event')},
                 rows.filter(row => row.events), encode),
         ]};
     };
+
+    // Put a newer report of the same UPS into a view that is already open.
+    // The chosen tab, the sorting and the scroll position stay.
+    function repaint(view, config) {
+        view.items.items.forEach((tab, index) => {
+            tab.getStore().loadData(config.items[index].store.data);
+        });
+        view.down('#upsSummary').update(config.items[0].dockedItems[0].html);
+    }
 
     // Decide how a report may be shown on this node and device:
     // null refuses it (wrong node or device, a newest sample in the
@@ -262,15 +400,25 @@
         const stamp = Date.parse(latest.time);
         const age = Date.now() - stamp;
         if (age < 0) {return null;}
-        const deadline = stamp + 180000;
-        const live = age < 180000 && report.recent_sample === usable;
+        const deadline = stamp + STALE_MS;
+        const live = age < STALE_MS && report.recent_sample === usable;
         return {live, deadline: live ? deadline : null};
     }
 
-    // Clear the old node's data before reading another device.
+    // Clear the old node's data before reading another device. A refresh
+    // with "keep" leaves the report of the same device in place until the
+    // new one has arrived, so the page does not flicker.
     root.upsHistoryController = function (read, display, translate, encode) {
         let generation = 0;
         let expiry;
+        let shown = false;
+
+        function show(view) {
+            if (expiry !== undefined) {root.clearTimeout(expiry);}
+            expiry = undefined;
+            shown = view !== null;
+            display(view);
+        }
 
         // When the newest reading gets too old, keep the same report as
         // history only. A newer request or clear() cancels this.
@@ -278,8 +426,7 @@
             if (requested !== generation) {return;}
             const remaining = deadline - Date.now();
             if (remaining <= 0) {
-                expiry = undefined;
-                display(root.upsHistoryView(report, translate, encode, true));
+                show(root.upsHistoryView(report, translate, encode, true));
             } else {
                 expiry = root.setTimeout(
                     () => expire(requested, deadline, report), remaining);
@@ -288,20 +435,25 @@
 
         function clear() {
             generation += 1;
-            if (expiry !== undefined) {root.clearTimeout(expiry);}
-            expiry = undefined;
-            display(null);
+            show(null);
         }
 
-        async function refresh(node, device) {
-            clear();
+        async function refresh(node, device, keep = false) {
+            if (!keep) {clear();}
             const requested = generation;
             try {
                 const report = await read(node, device);
                 if (requested !== generation) {return false;}
                 const state = liveState(report, node, device);
-                if (!state) {return false;}
-                display(root.upsHistoryView(report, translate, encode, !state.live));
+                if (!state) {
+                    clear();
+                    return false;
+                }
+                const view = root.upsHistoryView(report, translate, encode, !state.live);
+                // The collector checks the UPS for a moment every minute.
+                // Keep the page as it is until that short check is over.
+                if (shown && report.owner_state === 'check_running') {return true;}
+                show(view);
                 if (state.live) {expire(requested, state.deadline, report);}
                 return true;
             } catch {
@@ -321,7 +473,7 @@
 
     // Readable labels for the device states the node reports.
     const STATES = {
-        ok: 'readable', busy: 'busy', unreadable: 'unreadable',
+        ok: 'readable', busy: 'in use', unreadable: 'damaged or unknown format',
         not_checked: 'not checked in time',
     };
 
@@ -356,7 +508,8 @@
         const problems = unavailableStates(data, names, skipped);
         let message = '';
         if (!names.length) {
-            message = skipped ? 'UPS history is unavailable' : 'No recorded UPS devices';
+            message = skipped ? 'The saved UPS histories cannot be read' :
+                'No UPS is enrolled on this node. The README of the pve-toolkit-ups package shows how to add one.';
         }
         return {names, message, skipped, problems};
     };
@@ -365,7 +518,7 @@
     // older node that does not report states.
     root.upsUnavailableText = function (skipped, problems, t) {
         if (!skipped) {return '';}
-        const label = t('Unavailable histories') + ': ';
+        const label = t('Histories that cannot be read') + ': ';
         if (!problems) {return label + skipped;}
         return label + problems.map(row => row.device + ' (' + t(STATES[row.state]) + ')')
             .join(', ');
@@ -380,57 +533,94 @@
     }
 
     // Keep readable devices selectable even if other histories are missing.
+    // An unchanged list is left alone, so an open drop-down stays open.
     function showDevices(picker, notice, names, text) {
+        const store = picker.getStore();
         notice.setText(Ext.String.htmlEncode(text));
-        picker.getStore().loadData(names.map(id => ({id})));
+        if (store.getRange().map(row => row.get('id')).join('\n') !== names.join('\n')) {
+            store.loadData(names.map(id => ({id})));
+        }
         picker.setDisabled(false);
     }
 
+    // Read the devices and the chosen history of one node into "body".
+    // load(name) starts over with a blank page. tick() is the automatic
+    // refresh: it keeps the page until the new data has arrived.
     function session(node, suite, t, body, picker, notice) {
         let generation = 0;
         let preferred;
-        function display(config, message = 'No recent UPS reading') {
+        let busy = false;
+        let view = null;
+        function display(config, message = 'No data to show for this UPS') {
             if (!suite.alive(body)) {return;}
+            if (config && view) {
+                repaint(view, config);
+                return;
+            }
             body.removeAll(true);
-            body.add(config || {xtype: 'component', padding: 16,
+            const shown = body.add(config || {xtype: 'component', padding: 16,
                 html: Ext.String.htmlEncode(t(message))});
+            view = config ? shown : null;
         }
         const controller = root.upsHistoryController(
             (host, name) => request(suite, host, name), display, t, Ext.String.htmlEncode);
-        async function load(name) {
+        function blank(message) {
+            controller.clear();
+            display(null, message);
+        }
+        async function update(ticket, keep) {
+            const data = await request(suite, node);
+            const {names, message, skipped, problems} = root.upsDeviceInventory(data, node);
+            if (ticket !== generation || !suite.alive(body)) {return;}
+            const text = root.upsUnavailableText(skipped, problems, t);
+            if (message) {
+                resetDevices(picker, notice);
+                notice.setText(Ext.String.htmlEncode(text));
+                blank(message);
+                return;
+            }
+            showDevices(picker, notice, names, text);
+            if (!preferred) {preferred = names[0];}
+            if (!names.includes(preferred)) {
+                blank('This UPS is not available now. Select another one.');
+                return;
+            }
+            picker.setValue(preferred);
+            await controller.refresh(node, preferred, keep);
+        }
+        async function load(name, keep = false) {
             const ticket = ++generation;
             if (name) {preferred = name;}
-            controller.clear();
-            resetDevices(picker, notice);
-            body.setLoading(true);
+            busy = true;
+            if (!keep) {
+                controller.clear();
+                resetDevices(picker, notice);
+                body.setLoading(true);
+            }
             try {
-                const data = await request(suite, node);
-                const {names, message, skipped, problems} = root.upsDeviceInventory(data, node);
-                if (ticket !== generation || !suite.alive(body)) {return;}
-                const text = root.upsUnavailableText(skipped, problems, t);
-                if (message) {
-                    notice.setText(Ext.String.htmlEncode(text));
-                    display(null, message);
-                    return;
-                }
-                showDevices(picker, notice, names, text);
-                if (!preferred) {preferred = names[0];}
-                if (!names.includes(preferred)) {
-                    display(null, 'Selected UPS unavailable. Select another device.');
-                    return;
-                }
-                picker.setValue(preferred);
-                await controller.refresh(node, preferred);
+                await update(ticket, keep);
             } catch {
-                if (ticket === generation) {display(null, 'UPS inventory unavailable');}
+                if (ticket === generation && suite.alive(body)) {
+                    resetDevices(picker, notice);
+                    blank('The node does not answer or access is denied');
+                }
             } finally {
-                if (ticket === generation && suite.alive(body)) {body.setLoading(false);}
+                if (ticket === generation) {
+                    busy = false;
+                    if (suite.alive(body)) {body.setLoading(false);}
+                }
             }
         }
-        return {load, close() {generation++; controller.clear();}};
+        function tick() {
+            // Do not ask for a page nobody sees or while a request runs.
+            if (!busy && !root.document?.hidden) {load(null, true);}
+        }
+        return {load, tick, close() {generation++; controller.clear();}};
     }
 
-    function open(node, suite, t) {
+    // Build the node tab. Core destroys it when another tab is opened,
+    // which also ends the automatic refresh.
+    function create(node, suite, t) {
         const picker = Ext.create('Ext.form.field.ComboBox', {
             fieldLabel: t('UPS'), labelWidth: 35, width: 235,
             queryMode: 'local', editable: false, forceSelection: true,
@@ -439,21 +629,26 @@
         const body = Ext.create('Ext.panel.Panel', {layout: 'fit', border: false});
         const notice = Ext.create('Ext.toolbar.TextItem', {text: ''});
         const ui = session(node, suite, t, body, picker, notice);
+        let timer;
         picker.on('select', () => ui.load(picker.getValue()));
-        const win = Ext.create('Ext.window.Window', {
-            title: Ext.String.htmlEncode(t('Power Management') + ' · ' + node),
-            width: Math.min(1150, Ext.getBody().getWidth() - 30),
-            height: Math.min(690, Ext.getBody().getHeight() - 30),
-            layout: 'fit', modal: true, maximizable: true, constrain: true,
-            items: [body], closeAction: 'destroy',
+        return Ext.create('Ext.panel.Panel', {
+            layout: 'fit', border: false, items: [body],
             tbar: [picker, {text: t('Refresh'), iconCls: 'fa fa-refresh',
-                handler: () => ui.load(picker.getValue())}, notice],
-            listeners: {afterrender: () => ui.load(null), beforedestroy: ui.close},
+                handler: () => ui.load(picker.getValue())}, notice, '->',
+            {xtype: 'tbtext', text: Ext.String.htmlEncode(t('Updates automatically'))}],
+            listeners: {
+                afterrender() {
+                    ui.load(null);
+                    timer = root.setInterval(ui.tick, REFRESH_MS);
+                },
+                beforedestroy() {
+                    root.clearInterval(timer);
+                    ui.close();
+                },
+            },
         });
-        win.show();
-        return win;
     }
 
     // Core checks that the executing script came from its verified load.
-    root.PVEToolkitUPS = {open, integrity: root.document?.currentScript?.integrity};
+    root.PVEToolkitUPS = {create, integrity: root.document?.currentScript?.integrity};
 }(window));

@@ -64,52 +64,51 @@ async function mount(page, report) {
     }), report);
 }
 
-// Simulate only the transport and inventory. Use the real Toolkit overview.
+// Simulate only the node's answers. The tab, its loader and the package
+// check are the real Toolkit code.
 function transport({report, digest}) {
     const node = 'lab-node';
-    const suite = window.PVEToolkit;
     window.requests = [];
+    window.digest = digest;
+    function modules() {
+        return {core_version: '0.1.0', modules: [{id: 'ups', ready: true, installed: true,
+            package: 'pve-toolkit-ups', version: '0.1.0', ui_integrity: window.digest}]};
+    }
+    function history(data, device) {
+        const delta = Date.now() - Date.parse(report.samples.at(-1).time) - 1000;
+        const samples = report.samples.map(row => ({...row, source: 'nut:' + device,
+            time: new Date(Date.parse(row.time) + delta).toISOString()}));
+        Object.assign(data, report, {node, samples, reported_at: new Date().toISOString()});
+        if (window.outage) {
+            samples.push({time: data.reported_at, source: 'nut:' + device,
+                error: 'driver_disconnected', events: ['unavailable', 'driver_disconnected'],
+                snapshot: null});
+            data.recent_sample = false;
+            data.diagnostics = {...report.diagnostics, findings: ['unavailable', 'driver_disconnected']};
+        }
+        return data;
+    }
     window.Proxmox = {Utils: {API2Request(req) {
+        if (req.url.endsWith('/modules')) {req.success({result: {data: modules()}}); return;}
         window.requests.push([req.method, req.url, req.params.device || 'list']);
         if (window.denied) {req.failure({status: 403}); return;}
         const data = {schema: 'ups-devices-v1', node, devices: window.names || ['lab-a', 'lab-b'],
             unavailable: window.skipped || 0};
-        if (req.params.device) {
-            const delta = Date.now() - Date.parse(report.samples.at(-1).time) - 1000;
-            const samples = report.samples.map(row => ({...row,
-                source: 'nut:' + req.params.device,
-                time: new Date(Date.parse(row.time) + delta).toISOString()}));
-            Object.assign(data, report, {node, samples, reported_at: new Date().toISOString()});
-            if (window.outage) {
-                samples.push({time: data.reported_at, source: 'nut:' + req.params.device,
-                    error: 'driver_disconnected', events: ['unavailable', 'driver_disconnected'],
-                    snapshot: null});
-                data.recent_sample = false;
-                data.diagnostics = {...report.diagnostics, findings: ['unavailable', 'driver_disconnected']};
-            }
-        }
-        req.success({result: {data}});
+        req.success({result: {data: req.params.device ? history(data, req.params.device) : data}});
     }}};
-    window.selectNode = (name, hash) => {
-        const ups = {ready: true, installed: true, package: 'pve-toolkit-ups',
-            version: '0.1.0', ui_integrity: hash};
-        suite.loadSnapshot = done => done(suite.buildSnapshot(
-            [{node: name, type: 'node', status: 'online', maxcpu: 4, cpu: 0.2, mem: 4, maxmem: 10}],
-            [{node: name, api: true, core: suite.version, modules: {ups}}]));
+    // Open the tab as the node menu does: a new card each time.
+    window.openTab = name => {
+        window.PVEToolkit.invalidateModuleInventory();
         window.preview.removeAll(true);
-        window.overview = window.preview.add({xtype: 'pveToolkitOverview', nodename: name});
+        window.card = window.preview.add({xtype: 'pveToolkitUPSCard', nodename: name});
     };
-    window.selectNode(node, digest);
 }
 
-async function refuseAsset(page) {
+async function refuseAsset(page, node) {
     const before = await page.evaluate(() => window.requests.length);
-    await page.getByRole('button', {name: 'Power Management'}).click();
-    const message = page.getByText(/Cannot load the matching UPS interface/);
-    await message.waitFor();
+    await page.evaluate(name => window.openTab(name), node);
+    await page.getByText(/Cannot load the matching UPS interface/).waitFor();
     assert.equal(await page.evaluate(() => window.requests.length), before);
-    await page.getByRole('button', {name: 'OK', exact: true}).click();
-    await message.waitFor({state: 'hidden'});
 }
 
 async function checkAsset(page) {
@@ -117,19 +116,25 @@ async function checkAsset(page) {
     // different build from the web node may fall back to that global.
     const url = 'https://ups.invalid' + upsAsset + '?*';
     await page.route(url, route => route.fulfill({status: 404}), {times: 1});
-    await refuseAsset(page);
+    await refuseAsset(page, 'lab-node');
     await page.route(url, route => route.fulfill({contentType: 'application/javascript',
         body: 'window.unexpectedScriptRan = true;'}), {times: 1});
-    await refuseAsset(page);
+    await refuseAsset(page, 'lab-node');
     assert.equal(await page.evaluate(() => window.unexpectedScriptRan), undefined);
-    await page.getByRole('button', {name: 'Power Management'}).click();
+    await page.evaluate(() => window.openTab('lab-node'));
+}
+
+// The page clock is under our control, so the next automatic refresh can
+// be reached without waiting for it.
+async function automaticRefresh(page) {
+    await page.clock.fastForward(20000);
 }
 
 async function checkOutage(page, panel, output) {
     await page.evaluate(() => {window.outage = true; window.skipped = 2;});
-    await panel.getByRole('button', {name: 'Refresh'}).click();
-    await panel.getByText('UPS driver disconnected', {exact: true}).waitFor();
-    await panel.getByText('Unavailable histories: 2', {exact: true}).waitFor();
+    await automaticRefresh(page);
+    await panel.locator('[role=status]').getByText('UPS driver disconnected').waitFor();
+    await panel.getByText('Histories that cannot be read: 2', {exact: true}).waitFor();
     const cards = panel.locator('.pvetk-suite-module-card');
     assert.equal(await cards.count(), 5);
     for (const card of await cards.all()) {
@@ -137,33 +142,35 @@ async function checkOutage(page, panel, output) {
     }
     if (output) {await page.screenshot({path: path.join(output, 'driver-disconnected.png')});}
     await panel.getByRole('tab', {name: 'History'}).click();
-    await panel.getByText('driver disconnected', {exact: true}).first().waitFor();
+    const missing = panel.locator('.x-grid:visible').getByText('UPS driver disconnected').first();
+    await missing.waitFor();
     await page.evaluate(() => {window.outage = false; window.skipped = 0;});
-    await panel.getByRole('button', {name: 'Refresh'}).click();
-    await panel.getByText('Last reading', {exact: true}).waitFor();
-    assert.equal(await panel.getByText('Unavailable histories: 2').count(), 0);
+    await automaticRefresh(page);
+    // New rows arrive in the open History table; the tab is not changed.
+    await missing.waitFor({state: 'hidden'});
+    assert.equal(await panel.getByRole('tab', {name: 'History'}).getAttribute('aria-selected'), 'true');
+    assert.equal(await panel.getByText('Histories that cannot be read: 2').count(), 0);
 }
 
 async function checkNode(page, report, output) {
     await page.evaluate(transport, {report, digest: integrity()});
     await checkAsset(page);
-    const panel = page.locator('.x-window:visible').first();
+    const panel = page.locator('body');
     await panel.getByText('nut:lab-a', {exact: true}).waitFor();
     await panel.locator('.x-form-arrow-trigger').click();
-    await page.locator('.x-boundlist-item').getByText('lab-b', {exact: true}).or(
-        page.locator('.x-boundlist-item').filter({hasText: 'lab-b'})).first().click();
+    await page.locator('.x-boundlist-item').filter({hasText: 'lab-b'}).click();
     await panel.getByText('nut:lab-b', {exact: true}).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'node-preview.png')});}
     await checkOutage(page, panel, output);
     await page.evaluate(() => {window.names = ['lab-a']; window.skipped = 1;});
     await panel.getByRole('button', {name: 'Refresh'}).click();
-    await panel.getByText('Selected UPS unavailable. Select another device.').waitFor();
+    await panel.getByText('This UPS is not available now. Select another one.').waitFor();
     assert.equal(await panel.locator('svg').count(), 0);
     await page.evaluate(() => {window.denied = true;});
-    await panel.getByRole('button', {name: 'Refresh'}).click();
-    await panel.getByText('UPS inventory unavailable').waitFor();
+    await automaticRefresh(page);
+    await panel.getByText('The node does not answer or access is denied').waitFor();
     assert.equal(await panel.locator('svg').count(), 0);
-    assert.equal(await panel.getByText('Unavailable histories: 1').count(), 0);
+    assert.equal(await panel.getByText('Histories that cannot be read: 1').count(), 0);
     const requests = await page.evaluate(() => window.requests);
     assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'list', 'lab-b',
         'list', 'lab-b', 'list', 'lab-b', 'list', 'list']);
@@ -171,11 +178,13 @@ async function checkNode(page, report, output) {
         assert.equal(method, 'GET');
         assert.equal(url, '/nodes/lab-node/toolkit/ups');
     }
-    await page.evaluate(() => window.overview.destroy());
-    await panel.waitFor({state: 'detached'});
+    // A closed tab asks nothing more.
+    await page.evaluate(() => window.card.destroy());
+    await automaticRefresh(page);
+    assert.equal(await page.evaluate(() => window.requests.length), requests.length);
     // Another node may report a different build with the same package version.
-    await page.evaluate(() => window.selectNode('lab-second', 'sha256-' + 'A'.repeat(43) + '='));
-    await refuseAsset(page);
+    await page.evaluate(() => {window.digest = 'sha256-' + 'A'.repeat(43) + '=';});
+    await refuseAsset(page, 'lab-second');
 }
 
 async function check(page, options, report) {
@@ -183,6 +192,7 @@ async function check(page, options, report) {
     page.on('pageerror', error => {failures.push(error.message); console.error(error.message);});
     const root = path.resolve(options.ext);
     await page.route('**/*', route => serve(route, root, failures));
+    await page.clock.install();
     await page.goto('https://ups.invalid/');
     await mount(page, report);
     const tabs = page.getByRole('tab');
@@ -193,11 +203,11 @@ async function check(page, options, report) {
         const grid = page.locator('.x-grid:visible').first();
         await grid.waitFor();
         const text = await grid.innerText();
-        assert.ok(text.includes(['simulator', 'online', 'low battery'][index]));
+        assert.ok(text.includes(['simulator', 'On mains power', 'Battery low'][index]));
         if (index === 0) {
             assert.equal(await grid.locator('.pvetk-suite-module-card svg').count(), 5);
-            assert.ok(text.includes('Observed battery time'));
-            assert.ok(text.includes('Minimum charge on battery'));
+            assert.ok(text.includes('Measured time on battery'));
+            assert.ok(text.includes('Lowest charge on battery'));
         }
         if (index === 1) {
             const cell = grid.locator('.x-grid-cell-inner').first();

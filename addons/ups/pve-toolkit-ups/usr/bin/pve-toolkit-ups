@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -IB
-"""Run an explicit read-only operation from this package's own prefix."""
+"""Run one UPS command from this package's own prefix."""
 
 import argparse
 import sys
@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]
 def main() -> int:
     """Forward only known subcommands and preserve their exit codes."""
     from pve_toolkit_ups import ups_collect, ups_enroll, ups_history
-    from pve_toolkit_ups import ups_inventory, ups_observation
+    from pve_toolkit_ups import ups_inventory, ups_observation, ups_schedule
 
     commands = {
         "collect": ups_collect.main,
@@ -20,9 +20,10 @@ def main() -> int:
         "observe": ups_observation.main,
         "inventory": ups_inventory.main,
         "history": ups_history.main,
+        "schedule": ups_schedule.main,
     }
     parser = argparse.ArgumentParser(
-        description="Read local NUT data, inspect mappings or review history.",
+        description="Read local NUT data, review history or schedule reading.",
         epilog="Use COMMAND --help for options. No UPS control is available.",
         allow_abbrev=False,
     )

@@ -150,16 +150,27 @@ class RemoveTests(Sandbox):
     LIST = ("systemctl list-units --plain --no-legend "
             "--state=active,activating pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service")
+    DISABLE = "systemctl disable --quiet pve-toolkit-ups-collect@.timer"
     # The timer instance for a UPS named "lab".
     TIMER = "pve-toolkit-ups-collect@" + "lab" + ".timer"
     UNIT = TIMER + " loaded active waiting\n"
 
     def test_remove_stops_collectors(self) -> None:
-        """Removal stops collectors and checks that none is left."""
-        for action in ("remove", "deconfigure"):
-            with self.subTest(action=action):
-                self.assertEqual(self.run_script("prerm", action)[0], 0)
-        self.assertEqual(self.calls(), [self.STOP, self.LIST] * 2)
+        """Removal stops collectors, checks that and clears the schedule."""
+        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertEqual(self.calls(), [self.STOP, self.LIST, self.DISABLE])
+
+    def test_deconfigure_keeps_the_schedule(self) -> None:
+        """The package stays, so collection returns with the next boot."""
+        self.assertEqual(self.run_script("prerm", "deconfigure")[0], 0)
+        self.assertEqual(self.calls(), [self.STOP, self.LIST])
+
+    def test_failed_disable_blocks_removal(self) -> None:
+        """No boot link may silently point to a removed timer."""
+        self.answer("systemctl-disable", 1)
+        status, errors = self.run_script("prerm", "remove")
+        self.assertEqual(status, 1)
+        self.assertIn("cannot switch off scheduled collection", errors)
 
     def test_collector_still_running_blocks_removal(self) -> None:
         """A collector that survives the stop fails the removal."""

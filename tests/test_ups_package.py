@@ -74,14 +74,17 @@ class PackageTests(unittest.TestCase):
                 self.assertNotIn("systemctl start", code)
 
     def test_schedule(self) -> None:
-        """Require a single timer template with no automatic activation."""
+        """Ship one timer template that only an operator can enable."""
         units = self.prefix / "usr/lib/systemd/system"
         base = "pve-toolkit-ups-collect@"
         self.assertEqual(sorted(p.name for p in units.iterdir()),
                          [base + ".service", base + ".timer"])
         service = (units / (base + ".service")).read_text()
         timer = (units / (base + ".timer")).read_text()
-        self.assertNotIn("[Install]", service + timer)
+        # The timer can be enabled for boot, but no instance is preset.
+        self.assertNotIn("[Install]", service)
+        self.assertIn("[Install]\nWantedBy=timers.target\n", timer)
+        self.assertNotIn("DefaultInstance", timer)
         self.assertIn("OnUnitInactiveSec=60s", timer)
         self.assertIn("Unit=" + base + "%i.service", timer)
         self.assertIn("PrivateDevices=yes", service)
@@ -98,7 +101,8 @@ class PackageTests(unittest.TestCase):
     def test_commands(self) -> None:
         """Expose only observation and reporting commands."""
         self.assertIn("observe", self.invoke("--help"))
-        for command in ("observe", "history", "inventory", "collect"):
+        for command in ("observe", "history", "inventory", "collect",
+                        "schedule"):
             self.assertIn("--dry-run", self.invoke(command, "--help"))
         self.invoke("shutdown", expected=2)
         self.invoke("calibrate", expected=2)

@@ -36,6 +36,7 @@ MODULE_ASSETS = {
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_observation.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_reader.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_report.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_schedule.py',
         '/usr/bin/pve-toolkit-ups',
     ),
     'virtual-nvme': ('/usr/bin/pve-toolkit-vnvme',),

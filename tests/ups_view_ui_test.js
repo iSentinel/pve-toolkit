@@ -1,5 +1,7 @@
 /* Verify view configuration without registering a module in Proxmox. */
 'use strict';
+// Times are shown in the browser's zone. Use one that differs from UTC.
+process.env.TZ = 'Etc/GMT-3';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -29,7 +31,7 @@ test('three static tabs, newest first, missing and zero distinct', () => {
     const tabs = view(fixture()).items;
     assert.equal(tabs.length, 3);
     assert.equal(tabs[0].store.data[2].value, 'No');
-    assert.equal(tabs[1].store.data[0].mode, 'Unavailable');
+    assert.equal(tabs[1].store.data[0].mode, 'No reading');
     assert.equal(tabs[2].store.data.length, 1);
     const column = tabs[1].columns.find(c => c.dataIndex === 'input');
     assert.equal(column.renderer(0), '0');
@@ -56,8 +58,8 @@ test('stale driver reason is visible even on repeated missing rows', () => {
     report.samples[1].error = 'driver_stale';
     report.samples[1].events = [];
     const tabs = view(report).items;
-    assert.equal(tabs[1].store.data[0].reason, 'driver stale');
-    assert.equal(tabs[0].store.data[3].value, 'Unverified');
+    assert.equal(tabs[1].store.data[0].details, 'UPS driver data is out of date');
+    assert.equal(tabs[0].store.data[3].value, 'Not reported by the UPS driver');
 });
 
 function live(node) {
@@ -113,13 +115,13 @@ test('refusal, future time and device mismatch clear the previous report', async
     }
 });
 
-test('charts preserve a missing interval and format timestamps in UTC', () => {
+test('charts preserve a missing interval and show the local time', () => {
     const report = fixture();
     report.samples.push({...report.samples[0], time: '2026-01-01T00:02:00Z'});
     const config = view(report);
     const html = config.items[0].dockedItems[0].html;
     assert.match(html.replaceAll(" ", ""), /M3\.000,61\.00l0\.01,0M197\.000,61\.00/);
-    assert.equal(config.items[1].store.data[0].time, '2026-01-01 00:02:00');
+    assert.equal(config.items[1].store.data[0].time, '2026-01-01 03:02:00');
 });
 
 test('live display expires without another refresh', async () => {
@@ -144,9 +146,10 @@ test('live display expires without another refresh', async () => {
     callback();
     // The same report stays as history only, with no current values.
     const html = visible.items[0].dockedItems[0].html;
-    assert.ok(html.includes('History only: no recent measurement'));
+    assert.ok(html.includes('Collection has stopped, only the history is shown'));
+    assert.ok(html.includes('pve-toolkit-ups schedule --ups lab --enable'));
     assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
-    assert.equal(visible.items[1].store.data[0].mode, 'battery');
+    assert.equal(visible.items[1].store.data[0].mode, 'On battery');
     ui.clear();
     assert.equal(visible, null);
 });
@@ -155,8 +158,8 @@ test('a missing poll keeps the history and leaves every current value blank', as
     for (const [error, label] of [
         ['driver_disconnected', 'UPS driver disconnected'],
         ['driver_starting', 'UPS driver starting'],
-        ['driver_stale', 'UPS driver data stale'],
-        [null, 'UPS reading unavailable'],
+        ['driver_stale', 'UPS driver data is out of date'],
+        [null, 'No reading from the UPS'],
     ]) {
         const report = live('a');
         report.recent_sample = false;
@@ -170,7 +173,7 @@ test('a missing poll keeps the history and leaves every current value blank', as
             assert.ok(html.includes(label));
             assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
             assert.equal(visible.items[1].store.data[1].input, 0);
-            assert.equal(visible.items[2].store.data[0].events, 'unavailable');
+            assert.equal(visible.items[2].store.data[0].events, 'No reading from the UPS');
             report.recent_sample = true;
             assert.equal(await ui.refresh('a', 'lab'), false);
             assert.equal(visible, null);
@@ -179,11 +182,12 @@ test('a missing poll keeps the history and leaves every current value blank', as
 });
 
 test('old readings are history only, with every current value blank', async () => {
-    for (const change of [
-        report => {report.samples[0].time = new Date(Date.now() - 181000).toISOString();},
-        report => {report.samples[0].time = '2001-01-01T00:00:00Z';},
+    const stopped = 'Collection has stopped, only the history is shown';
+    for (const [label, change] of [
+        [stopped, report => {report.samples[0].time = new Date(Date.now() - 181000).toISOString();}],
+        [stopped, report => {report.samples[0].time = '2001-01-01T00:00:00Z';}],
         // The node no longer calls the reading recent.
-        report => {report.recent_sample = false;},
+        ['No recent reading, only the history is shown', report => {report.recent_sample = false;}],
     ]) {
         const report = live('a');
         report.samples[0].snapshot.charge_percent = 87;
@@ -193,11 +197,13 @@ test('old readings are history only, with every current value blank', async () =
         try {
             assert.equal(await ui.refresh('a', 'lab'), true);
             const html = visible.items[0].dockedItems[0].html;
-            assert.ok(html.includes('History only: no recent measurement'));
+            assert.ok(html.includes(label));
+            // Only a stopped collector gets the advice to start it again.
+            assert.equal(html.includes('schedule --ups lab'), label === stopped);
             assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
             const fields = new Map(visible.items[0].store.data.map(row => [row.name, row.value]));
-            assert.equal(fields.get('Recent measurement'), 'No');
-            assert.equal(fields.get('Last mode'), 'History only: no recent measurement');
+            assert.equal(fields.get('Reading is recent'), 'No');
+            assert.equal(fields.get('Power state'), label);
             assert.equal(visible.items[1].store.data[0].charge, 87);
             // Another device never inherits this history.
             report.samples[0].source = 'nut:other';
@@ -236,8 +242,8 @@ test('device list tells an empty node from unreadable histories', () => {
     assert.equal(some.skipped, 1);
     assert.equal(list(['lab'], 0).skipped, 0);
     assert.equal(list(['lab'], 15).skipped, 15);
-    assert.equal(list([], 0).message, 'No recorded UPS devices');
-    assert.equal(list([], 2).message, 'UPS history is unavailable');
+    assert.equal(list([], 0).message.split('.')[0], 'No UPS is enrolled on this node');
+    assert.equal(list([], 2).message, 'The saved UPS histories cannot be read');
     for (const bad of [undefined, -1, 1.5, '1', 16]) {
         assert.throws(() => list(['lab'], bad), /Invalid device inventory/);
     }
@@ -251,9 +257,9 @@ test('device list names each unavailable history and why', () => {
     const {skipped, problems} = list(states);
     assert.deepEqual(problems.map(row => row.device), ['old', 'slow']);
     assert.equal(window.upsUnavailableText(skipped, problems, String),
-        'Unavailable histories: old (unreadable), slow (busy)');
+        'Histories that cannot be read: old (damaged or unknown format), slow (in use)');
     // An older node sends only the count.
-    assert.equal(window.upsUnavailableText(2, null, String), 'Unavailable histories: 2');
+    assert.equal(window.upsUnavailableText(2, null, String), 'Histories that cannot be read: 2');
     assert.equal(window.upsUnavailableText(0, [], String), '');
     const broken = [
         states.slice(1),
@@ -270,26 +276,26 @@ test('device list names each unavailable history and why', () => {
 test('battery summary distinguishes isolated observations and zero charge', () => {
     const report = fixture();
     const fields = () => new Map(view(report).items[0].store.data.map(row => [row.name, row.value]));
-    assert.equal(fields().has('Observed battery time'), false);
+    assert.equal(fields().has('Measured time on battery'), false);
     report.battery_summary = {periods: 1, samples: 1, observed_seconds: null,
         minimum_charge_percent: 0};
-    assert.equal(fields().get('Observed battery time'), '—');
-    assert.equal(fields().get('Minimum charge on battery'), '0 %');
+    assert.equal(fields().get('Measured time on battery'), '—');
+    assert.equal(fields().get('Lowest charge on battery'), '0 %');
     report.battery_summary.observed_seconds = 120;
-    assert.equal(fields().get('Observed battery time'), '120 s');
+    assert.equal(fields().get('Measured time on battery'), '2 min');
     report.battery_summary.observed_time_basis = 'steady_clock';
-    assert.equal(fields().get('Observed battery time'), '120 s');
+    assert.equal(fields().get('Measured time on battery'), '2 min');
     report.battery_summary.observed_time_basis = 'wall_clock_estimate';
-    assert.equal(fields().get('Observed battery time'), '120 s (wall clock estimate)');
+    assert.equal(fields().get('Measured time on battery'), '2 min (estimate)');
     // A report from an older node uses the earlier field name.
     delete report.battery_summary.observed_time_basis;
     report.battery_summary.observed_time_clock_verified = false;
-    assert.equal(fields().get('Observed battery time'), '120 s (wall clock estimate)');
+    assert.equal(fields().get('Measured time on battery'), '2 min (estimate)');
 });
 
 test('a reading from a changed or unconfirmed UPS is never shown as current', async () => {
     for (const [finding, label] of [
-        ['device_changed', 'a different UPS answered'],
+        ['device_changed', 'A different UPS answered'],
         ['owner_unconfirmed', 'UPS not confirmed'],
         ['owner_check_running', 'UPS check in progress'],
     ]) {
@@ -305,11 +311,11 @@ test('a reading from a changed or unconfirmed UPS is never shown as current', as
         try {
             assert.equal(await ui.refresh('a', 'lab'), true);
             const html = visible.items[0].dockedItems[0].html;
-            assert.ok(html.includes('Current reading withheld: ' + label));
+            assert.ok(html.includes('Current values are hidden: ' + label));
             assert.equal((html.match(/>—<\/div>/g) || []).length, 5);
             const fields = new Map(visible.items[0].store.data.map(row => [row.name, row.value]));
-            assert.ok(fields.get('Last mode').includes(label));
-            assert.equal(fields.has('Flags'), false);
+            assert.ok(fields.get('Power state').includes(label));
+            assert.equal(fields.has('Details'), false);
             // The reading itself stays in the history table.
             assert.equal(visible.items[1].store.data[0].charge, 87);
             // A withheld reading claimed as recent is refused.
@@ -365,9 +371,9 @@ test('owner fields must form one coherent set', () => {
 
 test('owner state is shown apart from whether the reading is usable', async () => {
     for (const [state, label] of [
-        ['confirmed', 'confirmed'],
-        ['unverified', 'not verified (no serial number)'],
-        ['unknown', 'unknown (not enrolled or older history)'],
+        ['confirmed', 'Confirmed by serial number'],
+        ['unverified', 'Not verified: the UPS reports no serial number'],
+        ['unknown', 'Unknown: not enrolled, or an older history'],
     ]) {
         const report = live('a');
         report.current_reading_withheld = false;
@@ -379,8 +385,201 @@ test('owner state is shown apart from whether the reading is usable', async () =
             // A usable reading stays current even when the owner is not proven.
             assert.equal(await ui.refresh('a', 'lab'), true);
             const fields = new Map(visible.items[0].store.data.map(row => [row.name, row.value]));
-            assert.equal(fields.get('UPS owner'), label);
-            assert.equal(fields.get('Recent measurement'), 'Yes');
+            assert.equal(fields.get('UPS identity'), label);
+            assert.equal(fields.get('Reading is recent'), 'Yes');
         } finally {ui.clear();}
     }
+});
+
+test('codes, flags and durations are shown in plain words', () => {
+    const report = live('a');
+    report.reported_at = report.samples[0].time;
+    report.diagnostics.findings = ['mode_battery', 'low_battery', 'discharging', 'new_code'];
+    Object.assign(report.samples[0], {
+        events: ['mode_battery', 'low_battery_active', 'overload_cleared', 'sampling_gap'],
+        snapshot: {mode: 'battery', flags: ['DISCHRG', 'LB', 'OB', 'XYZ'], runtime_seconds: 8100},
+    });
+    const [overview, history, events] = view(report).items;
+    const html = overview.dockedItems[0].html;
+    assert.match(html, /status-error"><b[^>]*>On battery · Battery low<\/b>/);
+    assert.match(html, />2 h 15 min</);
+    const fields = new Map(overview.store.data.map(row => [row.name, row.value]));
+    assert.equal(fields.get('Power state'), 'On battery');
+    assert.equal(fields.get('Details'), 'Battery discharging, Battery low, XYZ');
+    // Normal findings are left out; an unknown code is not lost.
+    assert.equal(fields.get('Needs attention'), 'On battery, Battery low, new code');
+    assert.equal(events.store.data[0].events,
+        'On battery, Battery low, Overload (ended), Pause in collection');
+    // The table keeps the number for sorting and writes it as a duration.
+    assert.equal(history.store.data[0].runtime, 8100);
+    const runtime = history.columns.find(column => column.dataIndex === 'runtime');
+    assert.equal(runtime.renderer(8100), '2 h 15 min');
+    assert.equal(runtime.renderer(1259), '20 min');
+    assert.equal(runtime.renderer(45), '45 s');
+    assert.equal(runtime.renderer(null), '—');
+});
+
+test('the heading colour follows the state of the UPS', () => {
+    for (const [mode, flags, kind] of [
+        ['online', ['OL'], 'success'], ['online', ['OL', 'CHRG'], 'success'],
+        ['online', ['OL', 'RB'], 'warning'], ['battery', ['OB'], 'warning'],
+        ['bypass', ['BYPASS'], 'warning'], ['online', ['FSD', 'OL'], 'error'],
+    ]) {
+        const report = live('a');
+        report.samples[0].snapshot = {mode, flags};
+        const html = view(report).items[0].dockedItems[0].html;
+        assert.ok(html.includes('pvetk-suite-status-' + kind + '"'), mode + ' ' + flags);
+    }
+});
+
+test('an automatic refresh keeps the page until new data arrives', async () => {
+    let answer = live('a');
+    const log = [];
+    const ui = window.upsHistoryController(() => answer, x => log.push(x), String, String);
+    try {
+        await ui.refresh('a', 'lab');
+        log.length = 0;
+        assert.equal(await ui.refresh('a', 'lab', true), true);
+        // One new view and no blank page in between.
+        assert.deepEqual(log.map(x => x?.xtype), ['tabpanel']);
+        // The short check before each reading does not hide the values.
+        answer = live('a');
+        Object.assign(answer, {owner_state: 'check_running', owner_ready: false,
+            current_reading_withheld: true, recent_sample: false});
+        answer.diagnostics.findings = ['owner_check_running', 'current_reading_withheld'];
+        assert.equal(await ui.refresh('a', 'lab', true), true);
+        assert.equal(log.length, 1);
+        // A blank page has nothing to keep, so it says what is going on.
+        await ui.refresh('a', 'lab');
+        assert.ok(log.at(-1).items[0].dockedItems[0].html.includes('UPS check in progress'));
+        // Refused access still removes everything at once.
+        answer = Promise.reject(new Error('Access denied'));
+        assert.equal(await ui.refresh('a', 'lab', true), false);
+        assert.equal(log.at(-1), null);
+    } finally {ui.clear();}
+});
+
+test('a report kept during a slow refresh still expires', async () => {
+    const report = live('a');
+    report.samples[0].time = new Date(Date.now() - 179950).toISOString();
+    let visible;
+    let first = true;
+    const read = () => {
+        if (first) {first = false; return report;}
+        return new Promise(() => {});
+    };
+    const ui = window.upsHistoryController(read, x => {visible = x;}, String, String);
+    await ui.refresh('a', 'lab');
+    ui.refresh('a', 'lab', true);
+    await new Promise(done => {setTimeout(done, 120);});
+    assert.ok(visible.items[0].dockedItems[0].html.includes('Collection has stopped'));
+    ui.clear();
+});
+
+// Stand-ins for the few ExtJS parts the node tab uses.
+function fakeExt() {
+    const component = config => {
+        const item = {...config, destroyed: false, texts: [], on(name, run) {item[name] = run;},
+            setText(text) {item.text = text;}, setDisabled(value) {item.disabled = value;},
+            setLoading() {}, update(html) {item.html = html;}};
+        return item;
+    };
+    const store = () => {
+        const data = {rows: [], loads: 0};
+        return {data, removeAll() {data.rows = [];}, loadData(rows) {data.rows = rows; data.loads++;},
+            getRange: () => data.rows.map(row => ({get: key => row[key]}))};
+    };
+    const made = [];
+    return {made, String: {htmlEncode: String}, create(name, config) {
+        const item = component(config);
+        const data = store();
+        Object.assign(item, {name, value: null, children: [], getStore: () => data,
+            getValue: () => item.value, setValue(value) {item.value = value;},
+            clearValue() {item.value = null;}, removeAll() {item.children = [];},
+            add(child) {
+                const tabs = (child.items || []).map(tab => ({...tab, getStore: () => ({
+                    loadData(rows) {tab.store.data = rows;}})}));
+                const summary = component({});
+                const shown = {...child, items: {items: tabs}, summary, down: () => summary};
+                item.children.push(shown);
+                return shown;
+            }});
+        made.push(item);
+        return item;
+    }};
+}
+
+// Open the node tab with a fixed set of answers from the node.
+function openTab(answers) {
+    const timers = new Map();
+    const context = {setTimeout, clearTimeout, document: {hidden: false},
+        setInterval: run => {timers.set(1, run); return 1;},
+        clearInterval: id => timers.delete(id)};
+    const Ext = fakeExt();
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
+        'utf8'), {window: context, Ext});
+    const requests = [];
+    const suite = {alive: item => Boolean(item) && !item.destroyed,
+        api(node, route, method, params, ok, fail) {
+            requests.push([node, route, method, params.device || 'list']);
+            const data = answers(params.device);
+            if (data) {ok(data);} else {fail(new Error('refused'));}
+        }};
+    const panel = context.PVEToolkitUPS.create('a', suite, String);
+    const [picker, body, notice] = Ext.made;
+    return {context, timers, requests, panel, picker, body, notice};
+}
+const settle = () => new Promise(done => {setTimeout(done, 5);});
+
+test('the node tab refreshes itself in place and stops when it is closed', async () => {
+    const list = {schema: 'ups-devices-v1', node: 'a', devices: ['lab'], unavailable: 0};
+    let allowed = true;
+    const tab = openTab(device => allowed && (device ? live('a') : list));
+    tab.panel.listeners.afterrender();
+    await settle();
+    const [view] = tab.body.children;
+    assert.equal(view.xtype, 'tabpanel');
+    assert.equal(tab.picker.value, 'lab');
+    assert.equal(tab.requests.length, 2);
+    const tick = tab.timers.get(1);
+    tick();
+    await settle();
+    // The same view got new content, and the open list was not reloaded.
+    assert.equal(tab.body.children[0], view);
+    assert.match(view.summary.html, /On battery/);
+    assert.equal(tab.picker.getStore().data.loads, 1);
+    assert.equal(tab.requests.length, 4);
+    // Nothing is asked while the browser tab is hidden.
+    tab.context.document.hidden = true;
+    tick();
+    assert.equal(tab.requests.length, 4);
+    tab.context.document.hidden = false;
+    // Lost access clears the page; the next refresh brings it back.
+    allowed = false;
+    tick();
+    await settle();
+    assert.match(tab.body.children[0].html, /access is denied/);
+    assert.equal(tab.picker.disabled, true);
+    allowed = true;
+    tick();
+    await settle();
+    assert.equal(tab.body.children[0].xtype, 'tabpanel');
+    assert.equal(tab.picker.disabled, false);
+    assert.ok(tab.requests.every(([node, route, method]) =>
+        node === 'a' && route === 'ups' && method === 'GET'));
+    tab.panel.listeners.beforedestroy();
+    assert.equal(tab.timers.size, 0);
+});
+
+test('a slow node is not asked again before it has answered', async () => {
+    const tab = openTab(() => ({}));
+    // Replace the transport: the first request never ends.
+    const waiting = [];
+    const suite = {alive: () => true, api() {waiting.push(1);}};
+    const panel = tab.context.PVEToolkitUPS.create('a', suite, String);
+    panel.listeners.afterrender();
+    tab.timers.get(1)();
+    tab.timers.get(1)();
+    assert.equal(waiting.length, 1);
+    panel.listeners.beforedestroy();
 });

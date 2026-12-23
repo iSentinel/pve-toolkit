@@ -6,7 +6,7 @@
    "expect": {
     "shown": true,
     "recent": true,
-    "owner": "not verified (no serial number)"
+    "owner": "Not verified: the UPS reports no serial number"
    },
    "report": {
     "schema": "ups-history-v1",
@@ -76,7 +76,7 @@
    "expect": {
     "shown": true,
     "recent": true,
-    "owner": "unknown (not enrolled or older history)"
+    "owner": "Unknown: not enrolled, or an older history"
    },
    "report": {
     "schema": "ups-history-v1",
@@ -146,7 +146,7 @@
    "expect": {
     "shown": true,
     "recent": false,
-    "owner": "a different UPS answered",
+    "owner": "A different UPS answered",
     "withheld": true
    },
    "report": {
@@ -218,7 +218,7 @@
    "expect": {
     "shown": true,
     "recent": false,
-    "owner": "not confirmed",
+    "owner": "Not confirmed",
     "withheld": true
    },
    "report": {
@@ -290,7 +290,7 @@
    "expect": {
     "shown": true,
     "recent": false,
-    "owner": "check in progress",
+    "owner": "Check in progress",
     "withheld": true
    },
    "report": {
@@ -362,7 +362,7 @@
    "expect": {
     "shown": true,
     "recent": false,
-    "owner": "confirmed",
+    "owner": "Confirmed by serial number",
     "history_only": true
    },
    "report": {
@@ -433,7 +433,7 @@
    "expect": {
     "shown": true,
     "recent": false,
-    "owner": "confirmed"
+    "owner": "Confirmed by serial number"
    },
    "report": {
     "schema": "ups-history-v1",
@@ -497,7 +497,7 @@
    "expect": {
     "shown": true,
     "recent": true,
-    "owner": "confirmed",
+    "owner": "Confirmed by serial number",
     "chart_segments": 2
    },
    "report": {
@@ -658,7 +658,7 @@
     "devices": [],
     "unavailable": 0
    },
-   "expect": "No recorded UPS devices"
+   "expect": "No UPS is enrolled on this node. The README of the pve-toolkit-ups package shows how to add one."
   },
   {
    "case": "backend_unreadable",
@@ -673,7 +673,7 @@
      }
     ]
    },
-   "expect": "UPS history is unavailable"
+   "expect": "The saved UPS histories cannot be read"
   },
   {
    "case": "incompatible_inventory",
