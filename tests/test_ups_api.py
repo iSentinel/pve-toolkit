@@ -1,14 +1,16 @@
 """Exercise the UPS GET route with private local fixtures only."""
 
+import io
 import json
 import os
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -89,9 +91,20 @@ class RouteTests(unittest.TestCase):
 
     def test_unknown(self) -> None:
         """Never create a missing device database on read."""
-        with self.assertRaises(ValueError):
+        with self.assertRaises(api.UnknownDevice):
             api.response("pve1", "absent")
         self.assertFalse((self.folder / "absent.db").exists())
+
+    def test_unknown_exit_code(self) -> None:
+        """An unknown name has its own exit code and prints nothing."""
+        output = io.StringIO()
+        for device, expected in (("absent", api.UNKNOWN_DEVICE), ("lab", 0)):
+            argv = ["ups_api", "--node", "pve1", "--device", device]
+            with patch.object(sys, "argv", argv), redirect_stdout(output):
+                self.assertEqual(api.main(), expected)
+            if expected:
+                self.assertEqual(output.getvalue(), "")
+        self.assertEqual(api.UNKNOWN_DEVICE, 4)
 
     def test_missing_directory(self) -> None:
         """A fresh node has an empty list and no filesystem changes."""
@@ -241,7 +254,7 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..45", result.stdout)
+        self.assertIn("1..51", result.stdout)
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")

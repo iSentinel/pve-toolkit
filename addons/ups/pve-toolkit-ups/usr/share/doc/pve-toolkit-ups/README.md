@@ -1,11 +1,49 @@
 # PVE Toolkit UPS
 
-Private prototype. Package installation, removal and publication are held.
-The executable is intended for checks in an extracted private archive.
-It starts no service and never controls a UPS. The matching Core
-build supports an optional node overview window and native GET handler.
-The handler reads private local history only. No background collector
-is configured. Native PVE qualification is pending.
+Private prototype for lab nodes. It may be installed and removed there,
+also without a physical UPS; it is not published. It starts no service
+and never controls a UPS. The matching Core build supports an optional
+node overview window and native GET handler. The handler reads private
+local history only. No background collector is configured. Native PVE
+qualification is pending.
+
+## Install on a lab node
+
+Install the five standard packages first, then this package next to
+them. Installing it does not enable any collector, and nothing changes
+until a UPS is enrolled.
+
+In a cluster, install the same version on every node. A node without
+the package refuses every UPS request with HTTP 501, also for nodes
+that have it.
+
+```sh
+apt install ./pve-toolkit-ups_0.1.0-1+pve9_all.deb
+apt remove pve-toolkit-ups
+```
+
+Installing and removing reload the PVE API and page loader through
+Core, so the UPS window appears or disappears. Removal stops collectors
+that were started by hand. An upgrade leaves them running.
+
+Removal does not hide a failed step:
+
+- If a collector cannot be stopped, removal stops with exit 1 before
+  any file is removed and names the unit. Stop it with
+  `systemctl stop UNIT` and remove the package again.
+  A refused removal can leave `pve-toolkit-core` waiting for its
+  trigger (`dpkg -l` shows `it`). This is harmless and clears with the
+  next successful package operation or with `dpkg --configure -a`.
+- If the PVE refresh cannot be queued, it is run at once. If that fails
+  too, removal ends with exit 1 after the files are gone, because the
+  removed UPS route may still be listed. Run `pve-toolkit-pve-refresh`
+  as root to see the reason, then `apt remove pve-toolkit-ups` again.
+
+Saved histories in /var/lib/pve-toolkit-ups
+are kept, also on purge; delete them yourself if they are no longer
+needed. Without a UPS the window says that no devices are recorded.
+
+The commands below also work from an extracted archive.
 
 Use the following commands from the extracted archive root in an environment
 with Python 3.11 or later and Loguru.
@@ -170,6 +208,36 @@ sample saved while the clock was ahead also blocks recording until then;
 the view marks such a sample as not recent. FAIL and exit 1 mean collection
 failed. A busy collector does not wait or append another sample. Exit 2
 indicates invalid command syntax.
+
+### Recovering from CLOCK_BEHIND
+
+Samples are kept in time order, so a poll with a time that is not later
+than the newest saved sample is refused. This is deliberate: nothing is
+rewritten and no sample is guessed. In the usual cases nothing has to
+be done.
+
+- `clock_set_back` or `after_reboot` with a clock that is only a little
+  behind: fix the system time (for example, let chrony or
+  systemd-timesyncd synchronize). Recording resumes by itself with the
+  first poll after the newest saved sample. That sample is marked
+  `clock_jump` or `reboot`, so charts and battery time are not joined
+  across the change.
+- The clock was far ahead when a sample was saved (a sample "from the
+  future"): recording would only resume when real time reaches it. To
+  start again now, keep the old file under another name and enroll
+  again. The old file stays readable with the history command.
+
+```sh
+NAME=lab
+systemctl stop "pve-toolkit-ups-collect@${NAME}.timer"
+mv "/var/lib/pve-toolkit-ups/$NAME.db" "/var/lib/pve-toolkit-ups/$NAME.db.clock-ahead"
+usr/bin/pve-toolkit-ups enroll --ups "$NAME"
+systemctl start "pve-toolkit-ups-collect@${NAME}.timer"
+```
+
+Only files named NAME.db are listed as devices, so the kept file does
+not appear in the node window. A refused poll leaves the owner check
+closed and the history unblocked.
 
 Each sample also stores the boot it was taken in and the time of the
 steady system clock, which does not move when the wall clock is changed.

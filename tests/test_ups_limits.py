@@ -10,7 +10,7 @@ import re
 import unittest
 from pathlib import Path
 
-from tools.ups_runtime import ups_history, ups_inventory
+from tools.ups_runtime import ups_api, ups_history, ups_inventory
 from tools.ups_runtime import ups_observation, ups_reader, ups_report
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +40,8 @@ class SharedLimitTests(unittest.TestCase):
                          ups_inventory.MAX_DEVICES)
         self.assertEqual(int(_value(text, r"^my \$MAX_SAMPLES = (\d+);")),
                          ups_reader.WINDOW)
+        self.assertEqual(int(_value(text, r"^my \$UNKNOWN_DEVICE = (\d+);")),
+                         ups_api.UNKNOWN_DEVICE)
 
     def test_browser_view(self) -> None:
         """The browser view uses the same name rule and size limits."""

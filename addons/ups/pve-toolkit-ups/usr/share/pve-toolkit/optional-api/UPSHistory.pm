@@ -5,6 +5,7 @@ use warnings;
 use IO::Select;
 use JSON::PP qw(decode_json);
 use POSIX ();
+use PVE::Exception qw(raise);
 use PVE::INotify;
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::RPCEnvironment;
@@ -21,6 +22,9 @@ my $STATES = 'ok|busy|unreadable|not_checked';
 # bytes of output that are read. Tests may lower them.
 our $HELPER_TIMEOUT = 6;
 our $MAX_OUTPUT = 131072;
+# Exit code of the helper when the named UPS has no history on this node.
+# tests/test_ups_limits.py checks that it matches the Python helper.
+my $UNKNOWN_DEVICE = 4;
 
 # Keep the RPC identity intact, including a scoped token's suffix.
 sub _authorize {
@@ -132,6 +136,9 @@ sub _capture {
     my ($state, $status) = _wait($pid, $read ? $deadline : 0);
     # Only signal a process that is known to still be our child.
     _stop($pid) if $state eq 'running';
+    die "unknown device\n" if $read && $state eq 'exited'
+        && POSIX::WIFEXITED($status)
+        && POSIX::WEXITSTATUS($status) == $UNKNOWN_DEVICE;
     die "UPS helper failed\n" if !$read || $state ne 'exited' || $status;
     return $out;
 }
@@ -147,6 +154,10 @@ sub _read {
         die "invalid response\n" if $out !~ /\A[^\n]+\n\z/;
         decode_json($out);
     };
+    # A name that is valid but not recorded here is the caller's mistake,
+    # not a server fault: answer 404 instead of a general failure.
+    raise("No UPS history with this name\n", code => 404)
+        if defined($device) && $@ eq "unknown device\n";
     my $schema = defined($device) ? 'ups-history-v1' : 'ups-devices-v1';
     die "UPS history unavailable\n" if $@ || ref($data) ne 'HASH'
         || ($data->{node} // '') ne $node || ($data->{schema} // '') ne $schema;
@@ -196,8 +207,11 @@ sub _history {
         die "Invalid UPS name\n" if !defined($device);
     }
     my $caller = _authorize($node);
-    my $result = _read($node, $device);
+    my $result = eval { _read($node, $device) };
+    my $error = $@;
+    # Check the caller again before any answer, also before an error.
     _authorize($node, $caller);
+    die $error if $error;
     return $result;
 }
 
