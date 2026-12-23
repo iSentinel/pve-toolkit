@@ -139,3 +139,26 @@ the refusal for a user without `Sys.Syslog` twice.
 Real UPS, real SR-IOV adapter, SAN LUNs, Virtual NVMe writes and durable
 recovery, the QA add-on, quorum and power loss, and the native storage
 matrix in `docs/NATIVE_ACL_QUALIFICATION.md`.
+
+## Follow-up to the REVIEW items
+
+Changed after the run (offline tests only, not yet seen on the lab):
+
+* Installer: new `--reinstall` option, and a note when a selected package
+  is already installed in the same version. APT compares versions only, so
+  replacing a same-version rebuild stays an explicit choice.
+* Time Sync task: a missing or unexpected VM ID now answers 400.
+* SR-IOV: "Configure firmware / VFs" explains that an adapter must be
+  selected instead of ignoring the click; two cut column titles are wider.
+* Russian text for "Power Management".
+
+Left as they are, on purpose:
+
+* SR-IOV write buttons for a read-only user. The view takes the allowed
+  actions from the service and its dialogs open read-only; the API refuses
+  the user with 403. Whether "Apply safe fixes" is really enabled for such
+  a user needs a lab node with an adapter.
+* Retired Virtual NVMe routes keep status 500 with their HOLD text, like
+  every other Virtual NVMe hold; changing three of them alone would make
+  the module inconsistent.
+* The remaining layout findings need a browser to check a change.
