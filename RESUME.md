@@ -25,11 +25,18 @@ state it (PRV-4, PRV-6). Publication stays on hold.
 Next:
 
 1. Unplug and reconnect a physical UPS (waits for hardware).
-2. Check the Toolkit UI and the UPS node window in a real browser on a
-   lab node.
-3. Qualification that needs an isolated lab or hardware: non-root ACL
-   and tokens for all modules, native tasks, crash and recovery, Virtual
-   NVMe durable recovery, SR-IOV with a real adapter. See ROADMAP.md.
+2. Decide the REVIEW items of the lab run of 2026-12-23
+   (docs/LAB_QUALIFICATION_2026-12-23.md): installer and same-version
+   rebuilds, SR-IOV write buttons for read-only users, status 500 for
+   refusals, small layout and translation findings.
+3. Qualification that needs hardware or a disruptive lab: Virtual NVMe
+   durable recovery, SR-IOV with a real adapter, SAN, quorum and power
+   loss. See ROADMAP.md.
+
+Lab run of 2026-12-23: permissions of all 101 routes for non-root users
+and tokens, Time Sync tasks, service failure and recovery, a real
+`qemu-server` update and the browser UI in both themes PASS. The Storage
+inventory view did not open in a browser and is fixed.
 
 ## Native API integration, 2026-12-14
 

@@ -29,7 +29,7 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Stage 96B-C5B: exact-candidate evidence matrix and bounded byte integrity verification, offline only.
 - [x] Stage 96B-C5C: verify two externally pinned, role-separated Ed25519 signatures over candidate/manifest/challenge; offline signature matching only.
 - [ ] Stage 96B-C5: actual isolated multi-node lab qualification, signed evidence review, native fencing, publication, crash/quorum tests and delegated cgroup remain unqualified.
-- [ ] Finish native task/UPID qualification: native task log/observation delivery, live non-root/token tests and cross-worker state changes. Offline gates are not live qualified.
+- [ ] Finish native task/UPID qualification: cross-worker state changes and a worker killed while it runs. Live non-root and token tests of the Time Sync task (owner, token, result, log, refusal for other users) PASS on the lab, 2026-12-23; see docs/LAB_QUALIFICATION_2026-12-23.md.
 - [ ] Qualify actual pmxcfs mount/quorum, cross-node concurrency, backing-device identity, backup durability, recovery state and failure/crash handling. Virtual NVMe transfer and migration remain held.
 - [x] Stage 96B-D1: offline SR-IOV indexed PF/VF identity, independent MAC readback, same-count drift refusal, reviewed no-op guard and retained receipt identity checks; see docs/SRIOV_RESTORE_REVIEW.md.
 - [x] Stage 96B-D2: fresh persisted scope and independent runtime MAC observation; report count drift, MAC drift, held or unknown evidence without advertising automatic repair. Validate MAC-only reviewed plans in UI; offline regression.
@@ -133,7 +133,8 @@ Private development only. Lab installation and removal of the five standard pack
 
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
-- [ ] Native PVE 9.3 isolated-lab ACL, task, hardware, browser/theme, crash/recovery, install/update/remove and compatibility acceptance. Offline regression does not substitute for these.
+- [x] Lab acceptance on two PVE 9.3.1 nodes, 2026-12-23: permissions of all 101 Toolkit routes for non-root users and tokens, Time Sync tasks, service failure and recovery, node reboot, a real `qemu-server` update, browser and themes. See docs/LAB_QUALIFICATION_2026-12-23.md.
+- [ ] Remaining acceptance: hardware (SR-IOV adapter, SAN, UPS), quorum and power loss, Virtual NVMe durable recovery, the native storage matrix in docs/NATIVE_ACL_QUALIFICATION.md and the REVIEW items of the lab run. Offline regression does not substitute for these.
 - [x] Prepare a new local repository with a single root commit and audit its source export. No remote publication authorized.
 - [ ] Separate review of historical library, prior repository and server files; no deletion or migration by this source checkpoint.
 - [ ] Exact candidate digest and explicit release approval after all safety, rights and lifecycle gates pass.
@@ -590,7 +591,7 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Offline: 1,381 Python tests (37 failures, all from the missing `/proc/self/net/tcp6` in the build container) and 122 JavaScript tests pass. Six private packages rebuild, 286 files, no collisions.
 - [x] PVE update survival: patches are idempotent (repeat install gives identical bytes, removal gives stock bytes), dpkg triggers cover all three patched files and the triggered refresh reloads the PVE API through `pve-api-updates`. Covered by `tests/test_integration_idempotence.py`.
 - [x] Qualified on the two-node PVE 9.3.1 lab (2026-12-15): Nodes.pm anchor, `pvedaemon` and `pveproxy` reload, `0600 root` sockets in `0700` folders and cluster forwarding both ways. See the lab results in docs/NATIVE_API_INTEGRATION.md.
-- [ ] Browser rendering of the Toolkit UI on a lab node is not tested. Publication stays on hold.
+- [x] Browser rendering on a lab node (2026-12-23): all views open in the light and dark theme after a real login. Storage inventory did not open and is fixed. Publication stays on hold.
 
 ## Privacy and release readiness (PRV), 2026-12-15
 
@@ -637,8 +638,9 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   tokens get 200, 403, 404 and 401 as expected, also through the other
   node. A cluster where only some nodes have the package is not
   supported; see [the integration review](docs/ups/INTEGRATION.md).
-- [ ] Check the node window after a real browser login on a lab node,
-  including the script comparison between nodes. NOT_RUN.
+- [ ] Check the script comparison between nodes in a real browser.
+  NOT_RUN. The node window opens after a real login and shows its
+  empty state (2026-12-23).
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
