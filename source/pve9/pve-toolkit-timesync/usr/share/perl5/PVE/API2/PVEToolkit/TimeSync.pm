@@ -13,6 +13,7 @@ use Digest::SHA qw(sha256_hex);
 use JSON::PP qw(decode_json);
 use Time::HiRes ();
 
+use PVE::Exception qw(raise);
 use PVE::JSONSchema qw(get_standard_option);
 use PVE::PVEToolkit::Bridge;
 use PVE::RPCEnvironment;
@@ -46,6 +47,7 @@ my @ROUTES = (
 );
 
 # Check the extra privileges that a single task action needs.
+# A VM ID that is missing or not expected is a request error (HTTP 400).
 sub _check_action {
     my ($env, $user, $param) = @_;
     my $action = $param->{action};
@@ -54,12 +56,13 @@ sub _check_action {
     $env->check($user, "/nodes/$param->{node}", ['Sys.Modify'])
         if $action eq 'host.configure';
     if ($action =~ /^vm\./) {
-        die "VM ID required\n" if !$param->{vmid};
+        raise("VM ID required\n", code => 400) if !$param->{vmid};
         my @rights = ($action eq 'vm.inspect' ? 'VM.Audit' : 'VM.Config.Options',
             'VM.GuestAgent.Unrestricted');
         $env->check($user, "/vms/$param->{vmid}", \@rights);
     }
-    die "Unexpected VM ID\n" if $action !~ /^vm\./ && defined($param->{vmid});
+    raise("Unexpected VM ID\n", code => 400)
+        if $action !~ /^vm\./ && defined($param->{vmid});
     return;
 }
 

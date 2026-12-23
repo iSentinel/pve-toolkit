@@ -230,11 +230,11 @@
                 { text: pvetkGettext('Interface'), dataIndex: 'iface', width: 130, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
                 { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
                 { text: pvetkGettext('Active VFs'), dataIndex: 'current_vfs', width: 90, renderer: count },
-                { text: pvetkGettext('Runtime cap.'), dataIndex: 'max_vfs', width: 95, renderer: count },
+                { text: pvetkGettext('Runtime cap.'), dataIndex: 'max_vfs', width: 115, renderer: count },
                 { text: pvetkGettext('PHC'), dataIndex: 'phc_device', width: 90, renderer: encode },
                 { text: pvetkGettext('PTP clock'), dataIndex: 'phc_clock_name', width: 150, renderer: function (v) { return Ext.String.htmlEncode(v || '-'); } },
                 { text: 'HW TX/RX', dataIndex: 'ptp_capable', width: 95, renderer: function (v, m, r) { var tx = r.get('ptp_hw_tx'), rx = r.get('ptp_hw_rx'); return typeof tx === 'boolean' && typeof rx === 'boolean' ? (tx ? 'TX' : '-') + '/' + (rx ? 'RX' : '-') : encode(null); } },
-                { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 90,
+                { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 105,
                     renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
                 { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 120, renderer: count },
                 { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
@@ -244,7 +244,9 @@
                 { text: pvetkGettext('Restore persisted VFs'), iconCls: 'fa fa-undo', handler: function () { S.persistedRestore.open(node, reload); } },
                 { text: pvetkGettext('Configure firmware / VFs'), iconCls: 'fa fa-wrench', handler: function () {
                     var selected = grid.getSelectionModel().getSelection()[0];
-                    if (observed && selected) { configure(node, selected, reload); }
+                    if (observed && selected) { configure(node, selected, reload); return; }
+                    // Say why nothing opens instead of ignoring the click.
+                    S.msgAlert(pvetkGettext('Configure firmware / VFs'), pvetkGettext('Reload the inventory and select an adapter first.'));
                 } }
             ]}
         });

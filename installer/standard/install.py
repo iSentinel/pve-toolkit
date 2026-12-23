@@ -573,6 +573,12 @@ def build_parser(manifest: dict) -> argparse.ArgumentParser:
         action='store_true',
         help='Verify payload and print the APT command only',
     )
+    parser.add_argument(
+        '--reinstall',
+        action='store_true',
+        help='Also replace packages that are already installed in the same '
+             'version (needed for a rebuilt package with an unchanged version)',
+    )
     parser.add_argument('--text-menu', action='store_true', help='Force the built-in text menu')
     parser.add_argument('--remove', action='store_true',
                         help='Not supported; use apt-get purge to remove packages')
@@ -604,13 +610,43 @@ def _list_modules(manifest: dict) -> None:
         print(f"{name}: Core + " + ", ".join(modules))
 
 
+def _apt_command(args, paths: list[str]) -> list[str]:
+    """Build the APT install command for the given DEB paths."""
+    command = ["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"]
+    if args.yes:
+        command.append("-y")
+    if getattr(args, "reinstall", False):
+        command.append("--reinstall")
+    return command + paths
+
+
+def _same_version_packages(manifest: dict, selected: list[str]) -> list[str]:
+    """Return selected packages already installed in the carried version."""
+    candidates = _candidate_package_versions(manifest, selected).values()
+    return [package for package, version in candidates
+            if installed_package_version(package) == version]
+
+
+def _note_same_version(manifest: dict, selected: list[str], args) -> None:
+    """Tell the operator that APT keeps packages of an unchanged version.
+
+    APT compares version numbers only. A rebuilt package with the same
+    version is skipped unless ``--reinstall`` is given.
+    """
+    same = _same_version_packages(manifest, selected)
+    if same and not getattr(args, "reinstall", False):
+        print("Note: already installed in this version and kept as they are: "
+              + ", ".join(same) + ". Add --reinstall to replace them with "
+              "the packages of this installer.", flush=True)
+
+
 def _dry_run(root: Path, manifest: dict, selected: list[str], args) -> int:
     """Print the exact APT install command without changing the host."""
     print("Verifying installer payload...", flush=True)
     paths = package_paths(root, manifest, selected)
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
-    command = ["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"] + (["-y"] if args.yes else []) + paths
+    command = _apt_command(args, paths)
     print("Selected modules: " + ", ".join(selected))
     print("Host prerequisite prompts are skipped in --dry-run mode.")
     if recovery:
@@ -854,8 +890,8 @@ def _clear_receipt() -> None:
 
 def _apt_install(manifest: dict, selected: list[str], paths: list[str], args) -> None:
     """Install the staged DEBs with APT; print the package states on failure."""
-    command = (["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"]
-               + (["-y"] if args.yes else []) + paths)
+    command = _apt_command(args, paths)
+    _note_same_version(manifest, selected, args)
     print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
     print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; "
           "keep this terminal open.", flush=True)
