@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import closing, redirect_stdout
+from contextlib import ExitStack, closing, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -382,6 +382,92 @@ class OwnerReadinessTests(FolderTest):
         self.set_pending()
         self.assertEqual(history.pending_finding(self.path),
                          "owner_unconfirmed")
+
+
+class ClockRecoveryTests(FolderTest):
+    """Recording stops while the clock is behind and resumes by itself."""
+
+    def at(self, seconds: float, boot: str, steady: float):
+        """Pretend the wall clock, boot and steady clock have these values.
+
+        seconds is the wall clock relative to START.
+        """
+        moment = START + timedelta(seconds=seconds)
+
+        class Clock(datetime):
+            """A datetime whose now() is fixed for one command."""
+
+            @classmethod
+            def now(cls, tz=None):
+                return moment
+
+        stack = self.enterContext(ExitStack())
+        for module in (history, ups_collect, ups_enroll):
+            stack.enter_context(patch.object(module, "datetime", Clock))
+        stack.enter_context(patch.object(history, "acquisition",
+                                         return_value=(boot, steady)))
+        return stack
+
+    def rows(self) -> list[dict]:
+        """Read the saved samples without writing."""
+        with closing(history.connect(self.path, False)) as db:
+            return history.timeline(db)
+
+    def test_clock_set_back_then_caught_up(self) -> None:
+        """Nothing is saved while behind; the next later poll is saved."""
+        with self.at(0, BOOT_A, 100.0):
+            self.assertEqual(self.enroll()[0], 0)
+        saved = self.rows()
+        with self.at(-600, BOOT_A, 160.0):
+            self.assertEqual(self.collect(), (1, {
+                "result": "CLOCK_BEHIND", "clock": "clock_set_back",
+                "recorded": False}))
+        self.assertEqual(self.rows(), saved)
+        with self.at(60, BOOT_A, 820.0):
+            self.assertEqual(self.collect()[1]["result"], "PASS")
+        rows = self.rows()
+        self.assertEqual(len(rows), 2)
+        # The saved pair shows that the wall clock was moved.
+        self.assertIn("clock_jump", rows[-1]["events"])
+        self.assertIsNone(rows[-1]["steady_seconds"])
+
+    def test_reboot_with_clock_behind(self) -> None:
+        """After a reboot with a late clock, recording resumes later."""
+        with self.at(0, BOOT_A, 100.0):
+            self.enroll()
+        with self.at(-600, BOOT_B, 5.0):
+            self.assertEqual(self.collect()[1], {
+                "result": "CLOCK_BEHIND", "clock": "after_reboot",
+                "recorded": False})
+        self.assertEqual(len(self.rows()), 1)
+        with self.at(30, BOOT_B, 635.0):
+            self.assertEqual(self.collect()[1]["result"], "PASS")
+        self.assertIn("reboot", self.rows()[-1]["events"])
+
+    def test_owner_stays_confirmed(self) -> None:
+        """A refused poll leaves no open owner check behind."""
+        with self.at(0, BOOT_A, 100.0):
+            self.enroll()
+        with self.at(-600, BOOT_A, 160.0):
+            self.collect()
+        with closing(history.connect(self.path, False)) as db:
+            self.assertEqual(history.owner_findings(db), [])
+
+    def test_sample_from_the_future(self) -> None:
+        """A sample saved with a clock far ahead is left by moving aside."""
+        with self.at(86400, BOOT_A, 100.0):
+            self.enroll()
+        with self.at(0, BOOT_A, 200.0):
+            self.assertEqual(self.collect()[1]["result"], "CLOCK_BEHIND")
+            # Documented way out: keep the file under another name and
+            # start a new history.
+            kept = self.path.with_name("lab.db.clock-ahead")
+            original = self.path.read_bytes()
+            self.path.rename(kept)
+            self.assertEqual(self.enroll()[0], 0)
+        with self.at(60, BOOT_A, 260.0):
+            self.assertEqual(self.collect()[1]["result"], "PASS")
+        self.assertEqual(kept.read_bytes(), original)
 
 
 class LockTests(unittest.TestCase):

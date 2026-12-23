@@ -20,7 +20,19 @@ apt remove pve-toolkit-ups
 
 Installing and removing reload the PVE API and page loader through
 Core, so the UPS window appears or disappears. Removal stops collectors
-that were started by hand. Saved histories in /var/lib/pve-toolkit-ups
+that were started by hand. An upgrade leaves them running.
+
+Removal does not hide a failed step:
+
+- If a collector cannot be stopped, removal stops with exit 1 before
+  any file is removed and names the unit. Stop it with
+  `systemctl stop UNIT` and remove the package again.
+- If the PVE refresh cannot be queued, it is run at once. If that fails
+  too, removal ends with exit 1 after the files are gone, because the
+  removed UPS route may still be listed. Run `pve-toolkit-pve-refresh`
+  as root to see the reason, then `apt remove pve-toolkit-ups` again.
+
+Saved histories in /var/lib/pve-toolkit-ups
 are kept, also on purge; delete them yourself if they are no longer
 needed. Without a UPS the window says that no devices are recorded.
 
@@ -189,6 +201,35 @@ sample saved while the clock was ahead also blocks recording until then;
 the view marks such a sample as not recent. FAIL and exit 1 mean collection
 failed. A busy collector does not wait or append another sample. Exit 2
 indicates invalid command syntax.
+
+### Recovering from CLOCK_BEHIND
+
+Samples are kept in time order, so a poll with a time that is not later
+than the newest saved sample is refused. This is deliberate: nothing is
+rewritten and no sample is guessed. In the usual cases nothing has to
+be done.
+
+- `clock_set_back` or `after_reboot` with a clock that is only a little
+  behind: fix the system time (for example, let chrony or
+  systemd-timesyncd synchronize). Recording resumes by itself with the
+  first poll after the newest saved sample. That sample is marked
+  `clock_jump` or `reboot`, so charts and battery time are not joined
+  across the change.
+- The clock was far ahead when a sample was saved (a sample "from the
+  future"): recording would only resume when real time reaches it. To
+  start again now, keep the old file under another name and enroll
+  again. The old file stays readable with the history command.
+
+```sh
+systemctl stop 'pve-toolkit-ups-collect@lab.timer'
+mv /var/lib/pve-toolkit-ups/lab.db /var/lib/pve-toolkit-ups/lab.db.clock-ahead
+usr/bin/pve-toolkit-ups enroll --ups lab
+systemctl start 'pve-toolkit-ups-collect@lab.timer'
+```
+
+Only files named NAME.db are listed as devices, so the kept file does
+not appear in the node window. A refused poll leaves the owner check
+closed and the history unblocked.
 
 Each sample also stores the boot it was taken in and the time of the
 steady system clock, which does not move when the wall clock is changed.

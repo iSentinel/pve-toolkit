@@ -2,9 +2,25 @@
 set -e
 # Stop collectors that an operator started by hand. Nothing is enabled
 # by the package, so there is nothing to disable. Histories stay.
+# Collectors keep running over an upgrade and use the new files.
 case "${1:-}" in remove|deconfigure) ;; *) exit 0 ;; esac
-if [ -d /run/systemd/system ]; then
-    systemctl stop 'pve-toolkit-ups-collect@*.timer' \
-        'pve-toolkit-ups-collect@*.service' >/dev/null 2>&1 || true
+[ -d /run/systemd/system ] || exit 0
+TIMERS='pve-toolkit-ups-collect@*.timer'
+SERVICES='pve-toolkit-ups-collect@*.service'
+# The stop result alone is not trusted: what counts is what still runs.
+systemctl stop "$TIMERS" "$SERVICES" >/dev/null 2>&1 || true
+if ! left=$(systemctl list-units --plain --no-legend \
+        --state=active,activating "$TIMERS" "$SERVICES"); then
+    echo 'pve-toolkit-ups: cannot ask systemd which UPS collectors run;' \
+        'the package is not removed.' >&2
+    exit 1
+fi
+if [ -n "$left" ]; then
+    echo 'pve-toolkit-ups: these UPS collectors could not be stopped,' \
+        'so the package is not removed:' >&2
+    echo "$left" >&2
+    echo 'Stop them with "systemctl stop UNIT" and remove the package' \
+        'again.' >&2
+    exit 1
 fi
 exit 0

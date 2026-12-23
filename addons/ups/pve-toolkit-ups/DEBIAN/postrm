@@ -1,13 +1,28 @@
 #!/bin/sh
 set -e
 # Ask Core to drop the UPS route and window from the PVE API and page
-# loader. Nothing happens when Core is already gone. Saved histories in
-# /var/lib/pve-toolkit-ups are kept, also on purge.
+# loader. Saved histories in /var/lib/pve-toolkit-ups are kept, also on
+# purge.
 case "${1:-}" in remove|purge) ;; *) exit 0 ;; esac
-if [ -d /run/systemd/system ]; then
-    systemctl daemon-reload >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ] && ! systemctl daemon-reload; then
+    echo 'pve-toolkit-ups: systemd did not reload its units; run' \
+        '"systemctl daemon-reload" to forget the collector templates.' >&2
 fi
-if [ "${1}" = remove ] && command -v dpkg-trigger >/dev/null 2>&1; then
-    dpkg-trigger --no-await pve-toolkit-pve-refresh || true
+[ "$1" = remove ] || exit 0
+REFRESH=/usr/sbin/pve-toolkit-pve-refresh
+# Without Core there is no Toolkit API left to refresh.
+[ -x "$REFRESH" ] || exit 0
+# Normal way: one refresh at the end of the package transaction.
+if command -v dpkg-trigger >/dev/null 2>&1 \
+        && dpkg-trigger --no-await pve-toolkit-pve-refresh; then
+    exit 0
 fi
-exit 0
+# The request could not be queued, so refresh now instead.
+if "$REFRESH"; then
+    exit 0
+fi
+echo 'pve-toolkit-ups: the PVE API was not refreshed, so the removed UPS' \
+    'route may still be listed until it is. Run' \
+    '"pve-toolkit-pve-refresh" as root to see why, then remove the' \
+    'package again.' >&2
+exit 1
