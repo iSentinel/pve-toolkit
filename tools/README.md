@@ -1,7 +1,8 @@
 # Developer tools
 
 Scripts in this folder run on a development machine. None of them installs,
-removes or changes anything on a Proxmox VE host.
+removes or changes anything on a Proxmox VE host. The only exception is
+`lab_acl_matrix.py`, which runs on a lab node (see below).
 
 ## build_ui_assets.py
 
@@ -30,3 +31,65 @@ When the translation catalog changes, also raise `I18N_REVISION` in the
 script, so that browsers prefer the new catalog over an older copy.
 
 Needs Python 3.9 or newer and the `loguru` package.
+
+## lab_acl_matrix.py
+
+Checks on a **lab** node that every route below `/nodes/{node}/toolkit`
+answers each kind of user the way its native PVE permission rule says.
+Never run it on a production cluster: it creates test users and tokens.
+
+What it does:
+
+1. Reads all Toolkit routes and their permission rules from the installed
+   PVE API classes, so new routes are covered without editing the tool.
+2. Creates test users, roles and API tokens named `pvetk-acl-...`, with
+   rights on the local node and one test VM only. Each user gets a random
+   password, passed once to `pveum` on the command line.
+3. Sends every route with every identity, by login ticket and by token:
+   to the local node, to the local node through the other node, and to
+   the other node (where the identities have no rights).
+4. Compares each HTTP status with the expected one: 403 when the rule
+   refuses the identity, 400 when it allows it, 401 without a login and
+   for a write without the CSRF token.
+5. Removes the test users, roles and tokens, also after an error.
+
+The requests of step 3 carry a parameter that no route accepts. PVE checks
+the permission before the parameters, so an allowed request ends with 400
+and **no route handler runs**. Two optional checks do run handlers:
+
+* `--tasks` starts the read-only Time Sync actions `host.inspect` and
+  `node.inspect` and checks the native task: owner, token, result, and
+  that a user without rights cannot read its status.
+* `--read` reads every GET route that needs no extra path value.
+
+```
+python3 -B tools/lab_acl_matrix.py --help
+python3 -B tools/lab_acl_matrix.py --vmid 9001 --dry-run
+python3 -B tools/lab_acl_matrix.py --vmid 9001 --peer NODE2 \
+    --peer-host 192.0.2.12 --tasks --read --output acl.json
+python3 -B tools/lab_acl_matrix.py --vmid 9001 --cleanup-only
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--vmid ID` | Existing test VM on this node (required). |
+| `--peer NAME` | Other cluster node; adds the forwarding checks. |
+| `--peer-host HOST` | Address of the other node's web service, when its node name does not resolve. |
+| `--output FILE` | Evidence file, JSON, readable by root only. |
+| `--tasks`, `--read` | Optional checks described above. |
+| `--timeout SEC` | Limit for one request (default 60). |
+| `--dry-run` | List routes and profiles; change nothing. |
+| `--cleanup-only` | Remove what an interrupted run left behind. |
+
+Verdicts in the evidence file: `PASS`, `FAIL`, `NOT_RUN` (the rule is of a
+kind the tool cannot judge, or the route accepts unknown parameters) and
+`REVIEW` (a real read did not answer 200; look at the reason).
+
+Exit codes: 0 all checks passed, 1 a check failed, 2 the tool could not
+run, 3 no failure but some rows are `NOT_RUN` or `REVIEW`.
+
+The evidence file holds routes, test identity names, HTTP statuses and
+package versions. It never holds passwords, tickets or token secrets.
+
+Needs root on a PVE 9.3 node, Python 3.11 or newer and `python3-loguru`.
+Offline tests: `tests/test_lab_acl_matrix.py`.
