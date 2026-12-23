@@ -256,9 +256,8 @@ Not tested: browser UI rendering.
   committed entry points (`integration.py`, `deferred_refresh.py`,
   `pve-toolkit-pve-refresh`, `installer/standard/install.py`) were run on
   the lab later (2026-12-15 and 2026-12-17); see ROADMAP.md.
-* Browser UI rendering on a lab node is not tested.
-* `docs/CORE_INTEGRATION_QUALIFICATION.md` has no observed hash for
-  `Nodes.pm` yet.
+* Browser UI rendering was tested on a lab node on 2026-12-23; see
+  `docs/LAB_QUALIFICATION_2026-12-23.md` for the open REVIEW items.
 * `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.
 * The snapshot and clone refusal text mentions "Offline transfers", which
   does not fit these actions.

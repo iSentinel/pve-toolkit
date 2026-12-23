@@ -209,7 +209,9 @@
                 bbar: [{xtype: 'tbtext', text: gettext('Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage in native Datacenter > Storage. Ownership and compatibility are not verified.')}],
                 listeners: {afterrender: () => me.refreshSan()},
             });
-            me.callParent();
+            // This file runs in strict mode, where ExtJS callParent() fails.
+            // Call the parent class directly instead.
+            Ext.grid.Panel.prototype.initComponent.call(me);
         },
     });
 

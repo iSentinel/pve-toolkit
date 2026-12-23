@@ -15,7 +15,10 @@ approved mutation allowlist. Do not use the hashes to authorize patching.
 
 Since Stage 97, `Scan.pm` and `AnyEvent.pm` are no longer patched; they are
 only cleaned of old blocks. `/usr/share/perl5/PVE/API2/Nodes.pm` (pve-manager)
-is a new anchor with no observed hash yet. See `docs/NATIVE_API_INTEGRATION.md`.
+is a new anchor. Lab observation of 2026-12-23 with pve-manager 9.3.1: stock
+MD5 from dpkg `812dd865190fab61e66347d3cb690e4b`, patched SHA-256
+`cf7419163eaec30146f5b9f31daf2abae78ba789daa5c96e2292c4a5b932970d` (98,776
+bytes, one block), the same on both nodes. See `docs/NATIVE_API_INTEGRATION.md`.
 
 ## Admission and next design
 
