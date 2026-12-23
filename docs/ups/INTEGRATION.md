@@ -234,11 +234,13 @@ a2f2561 with two simulated NUT devices: scheduling, reinstall, reboot,
 menu entry, navigation, automatic refresh, a revoked permission,
 different builds on the two nodes and a stopped timer passed. Removal
 during a reading left failed units and an interrupted check behind. That
-is fixed since, and the fix is only tested offline so far.
+was fixed, and removal during a reading, an interrupted check, the menu
+entry after a removal and an upgrade passed at commit 2a1d993.
 
 Still open:
 
-- Removal of the package while a reading runs, with the fixed script.
+- The 20 second limit of the removal: the readings on the lab ended
+  earlier.
 - `dpkg --auto-deconfigure`, the tab's own answer to HTTP 403 while the
   node stays visible, and HTTP 501 from a node without the package.
 - Physical UPS ownership and USB disconnect testing.
