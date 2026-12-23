@@ -476,6 +476,74 @@ test('a report kept during a slow refresh still expires', async () => {
     ui.clear();
 });
 
+// The answer a node gives while its collector checks the UPS.
+function checking(report) {
+    Object.assign(report, {owner_state: 'check_running', owner_ready: false,
+        current_reading_withheld: true, recent_sample: false});
+    report.diagnostics.findings = ['owner_check_running', 'current_reading_withheld'];
+    return report;
+}
+const current = view => view.items[0].dockedItems[0].html;
+
+test('repeated check answers never keep an old reading current', async () => {
+    const old = new Date(Date.now() - 179950).toISOString();
+    const at = report => {report.samples[0].time = old; return report;};
+    let answer = at(live('a'));
+    let visible;
+    const ui = window.upsHistoryController(() => answer, x => {visible = x;}, String, String);
+    try {
+        await ui.refresh('a', 'lab');
+        assert.doesNotMatch(current(visible), /only the history is shown/);
+        answer = checking(at(live('a')));
+        for (let round = 0; round < 3; round++) {
+            assert.equal(await ui.refresh('a', 'lab', true), true);
+        }
+        await new Promise(done => {setTimeout(done, 120);});
+        for (let round = 0; round < 3; round++) {
+            assert.match(current(visible), /Collection has stopped, only the history is shown/);
+            assert.equal((current(visible).match(/>—<\/div>/g) || []).length, 5);
+            await ui.refresh('a', 'lab', true);
+        }
+    } finally {ui.clear();}
+});
+
+test('lost access and another device clear a reading kept during checks', async () => {
+    let answer = live('a');
+    let visible;
+    const read = () => {
+        if (!answer) {throw new Error('Access denied');}
+        return answer;
+    };
+    const ui = window.upsHistoryController(read, x => {visible = x;}, String, String);
+    try {
+        await ui.refresh('a', 'lab');
+        answer = checking(live('a'));
+        await ui.refresh('a', 'lab', true);
+        assert.match(current(visible), /On battery/);
+        answer = null;
+        assert.equal(await ui.refresh('a', 'lab', true), false);
+        assert.equal(visible, null);
+        // The next check answer has no kept reading to fall back to.
+        answer = checking(live('a'));
+        await ui.refresh('a', 'lab', true);
+        assert.match(current(visible), /Current values are hidden: UPS check in progress/);
+        // Switching devices during a check shows only the new device.
+        answer = live('a');
+        await ui.refresh('a', 'lab');
+        answer = checking(live('a'));
+        answer.samples[0].source = 'nut:other';
+        const pending = ui.refresh('a', 'other');
+        assert.equal(visible, null);
+        await pending;
+        assert.equal(visible.items[0].store.data[0].value, 'nut:other');
+        assert.match(current(visible), /Current values are hidden/);
+        // An answer for the first device is refused, also during a check.
+        answer = checking(live('a'));
+        assert.equal(await ui.refresh('a', 'other', true), false);
+        assert.equal(visible, null);
+    } finally {ui.clear();}
+});
+
 // Stand-ins for the few ExtJS parts the node tab uses.
 function fakeExt() {
     const component = config => {

@@ -37,6 +37,10 @@ Removal does not hide a failed step:
   next successful package operation or with `dpkg --configure -a`.
 - If the schedule cannot be turned off, removal stops with exit 1 as
   well. The message from `systemctl` above it names the reason.
+
+APT can also deconfigure the package for a moment while it replaces a
+package it depends on. Collection then stops but its schedule stays. It
+returns with the next reboot, or at once with `schedule --enable`.
 - If the PVE refresh cannot be queued, it is run at once. If that fails
   too, removal ends with exit 1 after the files are gone, because the
   removed UPS route may still be listed. Run `pve-toolkit-pve-refresh`
@@ -142,8 +146,15 @@ timer. `schedule` turns the timer of one UPS on or off:
 | `schedule --ups lab --disable` | Stop collecting and do not start again. |
 | `schedule --ups lab --enable --dry-run` | Only show the `systemctl` call. |
 
-Repeating a command is safe. The result is one JSON line: PASS and
-exit 0, or FAIL with the reason and exit 1. Exit 2 means wrong options.
+Repeating a command is safe. The result is one JSON line. It shows what
+systemd reports after the change: `boot` (`enabled` or `disabled` for the
+next reboot) and `timer` (`active` or `inactive` now). PASS and exit 0
+mean both are as requested. FAIL and exit 1 mean at least one is not, or
+that systemd did not answer (`unknown`). Only half of the change may be
+done then, for example `"boot": "enabled", "timer": "inactive"`. Look at
+`systemctl status pve-toolkit-ups-collect@lab.timer` and repeat the
+command. Exit 2 means wrong options. A reading that is being taken while
+you turn collection off is still finished and saved.
 `--enable` refuses a UPS that is not enrolled or whose history is blocked,
 because nothing would be saved. Histories are never changed.
 

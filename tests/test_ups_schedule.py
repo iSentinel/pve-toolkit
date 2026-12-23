@@ -25,15 +25,56 @@ def call(action: str) -> list[str]:
             ups_schedule.TIMER.format("lab")]
 
 
+class FakeSystemd:
+    """Remember the boot link and the timer like systemd does.
+
+    "breaks" says what goes wrong with a change: None, "start" (the link
+    is changed, then starting or stopping fails), "slow" (the same, but
+    the command times out), "late" (it times out after doing everything)
+    or "refused" (nothing is changed).
+    """
+
+    def __init__(self) -> None:
+        """Begin with collection turned off."""
+        self.on = {"is-enabled": False, "is-active": False}
+        self.breaks = None
+        self.silent = False
+        self.changes = []
+
+    def run(self, args: list[str], **_) -> subprocess.CompletedProcess:
+        """Answer one systemctl call."""
+        if args[1] in self.on:
+            return self.answer(args)
+        self.changes.append(args)
+        wanted = args[1] == "enable"
+        if self.breaks != "refused":
+            self.on["is-enabled"] = wanted
+        if self.breaks in (None, "late"):
+            self.on["is-active"] = wanted
+        if self.breaks in ("slow", "late"):
+            raise subprocess.TimeoutExpired(args, 1)
+        return subprocess.CompletedProcess(
+            args, int(self.breaks is not None), "", "Job failed.")
+
+    def answer(self, args: list[str]) -> subprocess.CompletedProcess:
+        """Report the state in systemd's words and exit codes."""
+        if self.silent:
+            raise subprocess.TimeoutExpired(args, 1)
+        words = {"is-enabled": ("disabled", "enabled"),
+                 "is-active": ("inactive", "active")}[args[1]]
+        on = self.on[args[1]]
+        return subprocess.CompletedProcess(args, 0 if on else 3,
+                                           words[on] + "\n", "")
+
+
 class ScheduleTests(FolderTest):
     """Run the command against a private history folder."""
 
     def setUp(self) -> None:
-        """Record systemctl calls instead of running them."""
+        """Send systemctl calls to the stand-in."""
         super().setUp()
-        self.systemctl = self.enterContext(patch.object(
-            subprocess, "run",
-            return_value=subprocess.CompletedProcess([], 0, "", "")))
+        self.systemd = FakeSystemd()
+        self.enterContext(patch.object(subprocess, "run", self.systemd.run))
 
     def schedule(self, *options: str) -> tuple[int, dict]:
         """Run the schedule command for the device "lab"."""
@@ -45,22 +86,63 @@ class ScheduleTests(FolderTest):
         before = self.path.read_bytes()
         for _ in range(2):
             self.assertEqual(self.schedule("--enable"), (
-                0, {"result": "PASS", "ups": "lab", "enabled": True}))
-            self.assertEqual(self.systemctl.call_args.args[0], call("enable"))
+                0, {"result": "PASS", "ups": "lab", "boot": "enabled",
+                    "timer": "active"}))
+        self.assertEqual(self.systemd.changes, [call("enable")] * 2)
         self.assertEqual(self.path.read_bytes(), before)
 
     def test_disable_needs_no_history(self) -> None:
         """Turning collection off works even when the history is gone."""
+        self.systemd.on = {"is-enabled": True, "is-active": True}
+        self.assertEqual(self.schedule("--disable"), (
+            0, {"result": "PASS", "ups": "lab", "boot": "disabled",
+                "timer": "inactive"}))
+        self.assertEqual(self.systemd.changes, [call("disable")])
+
+    def test_half_done_is_reported(self) -> None:
+        """A changed boot link with a failed start or stop is a failure."""
+        self.enroll()
+        for breaks in ("start", "slow"):
+            for action, boot, timer in (("--enable", "enabled", "inactive"),
+                                        ("--disable", "disabled", "active")):
+                with self.subTest(breaks=breaks, action=action):
+                    running = timer == "active"
+                    self.systemd.on = dict.fromkeys(self.systemd.on, running)
+                    self.systemd.breaks = breaks
+                    status, result = self.schedule(action)
+                    self.assertEqual(status, 1)
+                    self.assertEqual((result["boot"], result["timer"]),
+                                     (boot, timer))
+                    # Repeating the command finishes the change.
+                    self.systemd.breaks = None
+                    self.assertEqual(self.schedule(action)[0], 0)
+
+    def test_state_decides(self) -> None:
+        """A late success counts, a refusal and a silent systemd do not."""
+        self.enroll()
+        self.systemd.breaks = "late"
+        self.assertEqual(self.schedule("--enable")[0], 0)
+        self.systemd.breaks = "refused"
         status, result = self.schedule("--disable")
-        self.assertEqual((status, result["enabled"]), (0, False))
-        self.assertEqual(self.systemctl.call_args.args[0], call("disable"))
+        self.assertEqual((status, result["boot"], result["timer"]),
+                         (1, "enabled", "active"))
+        self.systemd.breaks, self.systemd.silent = None, True
+        status, result = self.schedule("--enable")
+        self.assertEqual((status, result["boot"], result["timer"]),
+                         (1, "unknown", "unknown"))
+
+    def test_missing_systemctl(self) -> None:
+        """Without systemctl nothing is changed and the command fails."""
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError):
+            status, result = self.schedule("--disable")
+        self.assertEqual((status, result["result"]), (1, "FAIL"))
 
     def test_not_enrolled(self) -> None:
         """A UPS that cannot be recorded is refused with the next step."""
         status, result = self.schedule("--enable")
         self.assertEqual(status, 1)
         self.assertIn("enroll --ups lab", result["error"])
-        self.systemctl.assert_not_called()
+        self.assertEqual(self.systemd.changes, [])
 
     def test_blocked_history(self) -> None:
         """A history blocked by another UPS is not scheduled."""
@@ -70,7 +152,7 @@ class ScheduleTests(FolderTest):
         status, result = self.schedule("--enable")
         self.assertEqual(status, 1)
         self.assertIn("different UPS", result["error"])
-        self.systemctl.assert_not_called()
+        self.assertEqual(self.systemd.changes, [])
 
     def test_open_check_is_accepted(self) -> None:
         """The short check of a running collector does not block it."""
@@ -78,17 +160,6 @@ class ScheduleTests(FolderTest):
         with patch.object(ups_schedule.ups_collect, "verify_stream",
                           side_effect=ups_history.OwnerUnconfirmed("open")):
             self.assertEqual(self.schedule("--enable")[0], 0)
-
-    def test_systemd_problems(self) -> None:
-        """A refused or late answer from systemd is a failure."""
-        self.enroll()
-        self.systemctl.return_value.returncode = 1
-        self.assertEqual(self.schedule("--enable"), (
-            1, {"result": "FAIL", "error": "systemd refused the change"}))
-        self.systemctl.side_effect = subprocess.TimeoutExpired("systemctl", 1)
-        self.assertEqual(self.schedule("--disable")[0], 1)
-        self.systemctl.side_effect = FileNotFoundError
-        self.assertEqual(self.schedule("--disable")[0], 1)
 
     def test_dry_run_and_names(self) -> None:
         """A dry run only shows the call; bad names never reach systemd."""
@@ -98,7 +169,7 @@ class ScheduleTests(FolderTest):
         for name in ("", "../lab", "lab@host", "*"):
             status, _ = run(ups_schedule.main, f"--ups={name}", "--enable")
             self.assertEqual(status, 1)
-        self.systemctl.assert_not_called()
+        self.assertEqual(self.systemd.changes, [])
 
     def test_one_action_is_required(self) -> None:
         """The command never guesses what to do."""
