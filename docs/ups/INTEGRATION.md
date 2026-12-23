@@ -124,7 +124,10 @@ GET handler. The menu is built before that answer arrives, so Core adds
 the entry afterwards with `insertNodes`, the function of
 `PVE.panel.Config` that PVE uses for its own late entries. If a later PVE
 release drops that function, the entry stays away and nothing else
-changes. No further PVE file is patched. Opening the tab checks the
+changes. No further PVE file is patched. A node that is known to have the
+package gets its entry at once, and Core asks again in the background. So
+after a removal an open page keeps the entry until the node is opened the
+second time or the page is reloaded. Opening the tab checks the
 package once more.
 
 The selected node reports a SHA-256 digest of its UPS JavaScript file.
@@ -226,13 +229,18 @@ wrong-node denial, revocation across requests and an unknown device
 name gave the expected 200, 403, 404 and 401, also through the other
 node. The histories in these runs came from the built-in simulation.
 
+The node tab was checked on the same nodes on 2026-12-23 at commit
+a2f2561 with two simulated NUT devices: scheduling, reinstall, reboot,
+menu entry, navigation, automatic refresh, a revoked permission,
+different builds on the two nodes and a stopped timer passed. Removal
+during a reading left failed units and an interrupted check behind. That
+is fixed since, and the fix is only tested offline so far.
+
 Still open:
 
-- The node tab, its menu entry (including `insertNodes`) and automatic
-  refresh after a real browser login, including web asset
-  availability and the unavailable-driver display.
-- `schedule --enable`, a node reboot and package removal with a running
-  systemd, to see that collection returns and later stays off.
+- Removal of the package while a reading runs, with the fixed script.
+- `dpkg --auto-deconfigure`, the tab's own answer to HTTP 403 while the
+  node stays visible, and HTTP 501 from a node without the package.
 - Physical UPS ownership and USB disconnect testing.
 
 ## Shared integration and updates

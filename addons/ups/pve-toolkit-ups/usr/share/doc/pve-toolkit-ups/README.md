@@ -25,6 +25,7 @@ apt remove pve-toolkit-ups
 Installing and removing reload the PVE API and page loader through
 Core, so the "Power Management" tab in the node menu appears or
 disappears. Removal stops all collectors and turns their schedule off.
+A reading that is being taken gets up to 20 seconds to finish first.
 An upgrade leaves them running and keeps the schedule.
 
 Removal does not hide a failed step:
@@ -155,8 +156,9 @@ done then, for example `"boot": "enabled", "timer": "inactive"`. Look at
 `systemctl status pve-toolkit-ups-collect@lab.timer` and repeat the
 command. Exit 2 means wrong options. A reading that is being taken while
 you turn collection off is still finished and saved.
-`--enable` refuses a UPS that is not enrolled or whose history is blocked,
-because nothing would be saved. Histories are never changed.
+`--enable` refuses a UPS that is not enrolled, whose history is blocked or
+whose last check was interrupted, because nothing would be saved. The
+reason names the command that helps. Histories are never changed.
 
 If no reading was saved for 3 minutes, the tab says that collection has
 stopped and shows the command that turns it on again. A UPS that does not
@@ -212,8 +214,8 @@ Before each NUT query the collector saves an open check, and it closes
 that check in the same write that saves the result (a sample, or the
 block). If the collector stops in between, for example after a power
 cut or a full disk, it is not known which UPS answered. The next run
-then saves nothing and reports UNCONFIRMED and exit 1; the view shows
-`owner_unconfirmed`. Confirm the owner with:
+then saves nothing and reports UNCONFIRMED and exit 1; the tab says that
+the UPS is not confirmed and shows this command, which confirms it:
 
 ```sh
 usr/bin/pve-toolkit-ups enroll --ups lab --resume

@@ -63,7 +63,7 @@ for (const {case: name, report, expect} of fixture.reports) {
         }
         if (expect.chart_segments) {
             // Each unjoined part of the charge line starts with "M".
-            const line = html.match(/stroke="Highlight"[^>]*d="([^"]*)"/)[1];
+            const line = html.match(/<path fill="none"[^>]* d="([^"]*)"/)[1];
             assert.equal((line.match(/M/g) || []).length, expect.chart_segments);
         }
     });

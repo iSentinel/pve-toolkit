@@ -168,7 +168,7 @@ async function checkNode(page, report, output) {
     assert.equal(await panel.locator('svg').count(), 0);
     await page.evaluate(() => {window.denied = true;});
     await automaticRefresh(page);
-    await panel.getByText('The node does not answer or access is denied').waitFor();
+    await panel.getByText(/^No answer: the node cannot be reached/).waitFor();
     assert.equal(await panel.locator('svg').count(), 0);
     assert.equal(await panel.getByText('Histories that cannot be read: 1').count(), 0);
     const requests = await page.evaluate(() => window.requests);

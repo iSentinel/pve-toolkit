@@ -48,19 +48,23 @@ def command(name: str, enable: bool) -> list[str]:
 def require_enrolled(name: str, folder: Path) -> None:
     """Refuse a UPS whose readings the collector would not save.
 
-    The history is only read. A check that is still open is accepted,
-    because every normal collection opens one for a moment.
+    The history is only read. A check that is open because a collector
+    runs right now is accepted. One that was interrupted is not: until
+    it is confirmed, the collector saves nothing.
     """
     path = ups_api.inventory(folder).get(name)
     if path is None:
         raise ValueError(f"UPS is not enrolled; run 'pve-toolkit-ups "
                          f"enroll --ups {name}' first")
     ups_history.require_current(path)
-    with closing(ups_history.connect(path, False)) as db:
-        try:
+    try:
+        with closing(ups_history.connect(path, False)) as db:
             ups_collect.verify_stream(db, name)
-        except ups_history.OwnerUnconfirmed:
-            pass
+    except ups_history.OwnerUnconfirmed:
+        if ups_history.pending_finding(path) == "owner_unconfirmed":
+            raise ValueError(f"an earlier check was interrupted; run "
+                             f"'pve-toolkit-ups enroll --ups {name} "
+                             f"--resume' first") from None
 
 
 def ask(question: str, name: str) -> str:

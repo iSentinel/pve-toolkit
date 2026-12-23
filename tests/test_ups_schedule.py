@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -154,12 +156,19 @@ class ScheduleTests(FolderTest):
         self.assertIn("different UPS", result["error"])
         self.assertEqual(self.systemd.changes, [])
 
-    def test_open_check_is_accepted(self) -> None:
-        """The short check of a running collector does not block it."""
+    def test_open_check(self) -> None:
+        """A running check is accepted, an interrupted one is explained."""
         self.enroll()
-        with patch.object(ups_schedule.ups_collect, "verify_stream",
-                          side_effect=ups_history.OwnerUnconfirmed("open")):
+        with closing(ups_history.connect(self.path, True)) as db:
+            ups_history.set_owner_state(db, "pending",
+                                        datetime.now(timezone.utc))
+        with ups_history.locked(self.path):  # a collector is at work
             self.assertEqual(self.schedule("--enable")[0], 0)
+        self.systemd.changes.clear()
+        status, result = self.schedule("--enable")
+        self.assertEqual(status, 1)
+        self.assertIn("enroll --ups lab --resume", result["error"])
+        self.assertEqual(self.systemd.changes, [])
 
     def test_dry_run_and_names(self) -> None:
         """A dry run only shows the call; bad names never reach systemd."""

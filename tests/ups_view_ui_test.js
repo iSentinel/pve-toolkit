@@ -316,6 +316,10 @@ test('a reading from a changed or unconfirmed UPS is never shown as current', as
             const fields = new Map(visible.items[0].store.data.map(row => [row.name, row.value]));
             assert.ok(fields.get('Power state').includes(label));
             assert.equal(fields.has('Details'), false);
+            // Only an interrupted check can be repeated with a command.
+            assert.equal(html.includes('enroll --ups lab --resume'),
+                finding === 'owner_unconfirmed');
+            assert.equal(html.includes('schedule --ups'), false);
             // The reading itself stays in the history table.
             assert.equal(visible.items[1].store.data[0].charge, 87);
             // A withheld reading claimed as recent is refused.
@@ -405,11 +409,11 @@ test('codes, flags and durations are shown in plain words', () => {
     assert.match(html, />2 h 15 min</);
     const fields = new Map(overview.store.data.map(row => [row.name, row.value]));
     assert.equal(fields.get('Power state'), 'On battery');
-    assert.equal(fields.get('Details'), 'Battery discharging, Battery low, XYZ');
+    assert.equal(fields.get('Details'), 'Battery discharging; Battery low; XYZ');
     // Normal findings are left out; an unknown code is not lost.
-    assert.equal(fields.get('Needs attention'), 'On battery, Battery low, new code');
+    assert.equal(fields.get('Needs attention'), 'On battery; Battery low; new code');
     assert.equal(events.store.data[0].events,
-        'On battery, Battery low, Overload (ended), Pause in collection');
+        'On battery; Battery low; Ended: Overload; Pause in collection');
     // The table keeps the number for sorting and writes it as a duration.
     assert.equal(history.store.data[0].runtime, 8100);
     const runtime = history.columns.find(column => column.dataIndex === 'runtime');
@@ -588,6 +592,7 @@ function openTab(answers) {
         'utf8'), {window: context, Ext});
     const requests = [];
     const suite = {alive: item => Boolean(item) && !item.destroyed,
+        statusHtml: (kind, text) => kind + ': ' + text,
         api(node, route, method, params, ok, fail) {
             requests.push([node, route, method, params.device || 'list']);
             const data = answers(params.device);
@@ -626,7 +631,7 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     allowed = false;
     tick();
     await settle();
-    assert.match(tab.body.children[0].html, /access is denied/);
+    assert.match(tab.body.children[0].html, /^error: No answer: .*access is denied/);
     assert.equal(tab.picker.disabled, true);
     allowed = true;
     tick();
@@ -643,7 +648,7 @@ test('a slow node is not asked again before it has answered', async () => {
     const tab = openTab(() => ({}));
     // Replace the transport: the first request never ends.
     const waiting = [];
-    const suite = {alive: () => true, api() {waiting.push(1);}};
+    const suite = {alive: () => true, statusHtml: String, api() {waiting.push(1);}};
     const panel = tab.context.PVEToolkitUPS.create('a', suite, String);
     panel.listeners.afterrender();
     tab.timers.get(1)();

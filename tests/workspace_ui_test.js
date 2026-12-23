@@ -252,10 +252,14 @@ test('the node menu gets the UPS entry only when the package is ready', () => {
 test('a known UPS node has the entry from the start and only once', () => {
     const page = fixture();
     page.S.moduleInventory.a = {ups: readyUPS};
-    page.S.loadInventory = () => assert.fail('unneeded request');
+    let asked = 0;
+    page.S.loadInventory = (node, ok) => {asked++; ok({ups: readyUPS});};
     const {ids, late} = nodeMenu(page);
     assert.equal(ids.filter(id => id === 'pve-toolkit-ups').length, 1);
     assert.equal(late.length, 0);
+    // The answer is renewed, so a removed package loses its entry when
+    // the node is opened the next time.
+    assert.equal(asked, 1);
 });
 
 test('a module view that fails to build shows an error and resumes layouts', () => {

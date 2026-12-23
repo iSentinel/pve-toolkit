@@ -7,10 +7,21 @@ case "${1:-}" in remove|deconfigure) ;; *) exit 0 ;; esac
 [ -d /run/systemd/system ] || exit 0
 TIMERS='pve-toolkit-ups-collect@*.timer'
 SERVICES='pve-toolkit-ups-collect@*.service'
+running() {
+    systemctl list-units --plain --no-legend \
+        --state=active,activating "$@"
+}
+systemctl stop "$TIMERS" >/dev/null 2>&1 || true
+# Let a reading that has begun finish and be saved. Stopping it halfway
+# would leave the check of the UPS open. A collector runs 15 s at most.
+tries=20
+while [ "$tries" -gt 0 ] && [ -n "$(running "$SERVICES")" ]; do
+    sleep 1
+    tries=$((tries - 1))
+done
 # The stop result alone is not trusted: what counts is what still runs.
 systemctl stop "$TIMERS" "$SERVICES" >/dev/null 2>&1 || true
-if ! left=$(systemctl list-units --plain --no-legend \
-        --state=active,activating "$TIMERS" "$SERVICES"); then
+if ! left=$(running "$TIMERS" "$SERVICES"); then
     echo 'pve-toolkit-ups: cannot ask systemd which UPS collectors run;' \
         'the package is not removed.' >&2
     exit 1
@@ -23,6 +34,8 @@ if [ -n "$left" ]; then
         'again.' >&2
     exit 1
 fi
+# An old failure must not stay in "systemctl --failed" without its unit.
+systemctl reset-failed "$TIMERS" "$SERVICES" >/dev/null 2>&1 || true
 [ "$1" = remove ] || exit 0
 # Disabling the template removes the boot links of all its timers.
 if ! systemctl disable --quiet 'pve-toolkit-ups-collect@.timer'; then

@@ -943,9 +943,11 @@
         return {xtype: 'pveToolkitUPSCard', title: pvetkGettext('Power Management'), iconCls: 'fa fa-plug',
             itemId: 'pve-toolkit-ups', groups: ['pve-toolkit-root'], nodename: node};
     };
-    S.addUPSMenu = function (panel, node) {
+    // "known" means that the menu has the entry already. The question is
+    // still asked, so that the entry is gone next time if the package is.
+    S.addUPSMenu = function (panel, node, known) {
         S.loadInventory(node, function (map) {
-            if (S.alive(panel) && S.upsReady(map.ups) && typeof panel.insertNodes === 'function') {
+            if (!known && S.alive(panel) && S.upsReady(map.ups) && typeof panel.insertNodes === 'function') {
                 panel.insertNodes([S.upsMenuItem(node)]);
             }
         });
@@ -1043,7 +1045,7 @@
         if(!window.PVE || !PVE.panel || !PVE.panel.Config){return;}
         var proto=PVE.panel.Config.prototype;if(proto.pveToolkitMenuPatched){return;}var original=proto.initComponent;
         proto.initComponent=function(){
-            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{},upsNode=null;
+            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{},upsNode=null,upsKnown=false;
             if (caps.dc && caps.dc['Sys.Audit'] && me.hstateid === 'dctab' && Ext.isArray(me.items)) {
                 var hasDcSuite = Ext.Array.some(me.items, function (item) { return item.itemId === 'pve-toolkit-root'; });
                 if (!hasDcSuite) {
@@ -1059,12 +1061,13 @@
                     Ext.Array.each(S.order,function(id){var meta=S.modules[id];me.items.push({xtype:'pveToolkitModuleCard',title:meta.title,iconCls:meta.iconCls||'fa fa-puzzle-piece',itemId:'pve-toolkit-'+id,groups:['pve-toolkit-root'],nodename:node,moduleId:id});});
                     me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Diagnostics'),iconCls:'fa fa-life-ring',itemId:'pve-toolkit-support',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Diagnostics',asset:'/pve2/js/pve-toolkit-pve-diagnostics.js',scriptId:'pve-toolkit-diagnostics-ui',targetClass:'PVEToolkit.Support',targetXtype:'pveToolkitSupport'});
                     // A node seen before keeps its entry in the first menu, so PVE can reopen the tab.
-                    if (S.upsReady((S.moduleInventory[node] || {}).ups)) { me.items.push(S.upsMenuItem(node)); }
-                    else { upsNode = node; }
+                    upsNode = node;
+                    upsKnown = S.upsReady((S.moduleInventory[node] || {}).ups);
+                    if (upsKnown) { me.items.push(S.upsMenuItem(node)); }
                 }
             }
             var result = original.apply(me,arguments);
-            if (upsNode) { S.addUPSMenu(me, upsNode); }
+            if (upsNode) { S.addUPSMenu(me, upsNode, upsKnown); }
             return result;
         };
         proto.pveToolkitMenuPatched=true;

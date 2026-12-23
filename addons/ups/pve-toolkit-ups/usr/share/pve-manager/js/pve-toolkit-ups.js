@@ -74,16 +74,16 @@
     function words(code, t) {
         const base = code.replace(/_(active|cleared)$/, '');
         const text = Object.hasOwn(LABELS, base) ? t(LABELS[base]) : base.replaceAll('_', ' ');
-        return code.endsWith('_cleared') ? text + ' (' + t('ended') + ')' : text;
+        return code.endsWith('_cleared') ? t('Ended') + ': ' + text : text;
     }
 
     function wordList(codes, t) {
-        return codes.map(code => words(code, t)).join(', ');
+        return codes.map(code => words(code, t)).join('; ');
     }
 
     function flagWords(flags, t) {
         return flags.filter(flag => !POWER_FLAGS.includes(flag))
-            .map(flag => Object.hasOwn(DETAILS, flag) ? words(DETAILS[flag], t) : flag).join(', ');
+            .map(flag => Object.hasOwn(DETAILS, flag) ? words(DETAILS[flag], t) : flag).join('; ');
     }
 
     function validate(report) {
@@ -204,7 +204,8 @@
         return '<svg width="100%" height="68" viewBox="0 0 200 64" ' +
             'preserveAspectRatio="none" aria-hidden="true">' +
             '<path d="M3 3H197 M3 32H197 M3 61H197" stroke="currentColor" opacity=".14"/>' +
-            '<path fill="none" stroke="Highlight" stroke-width="2" stroke-linecap="round" ' +
+            '<path fill="none" stroke-width="2" stroke-linecap="round" ' +
+            'style="stroke:var(--pvetk-token-info-icon, Highlight)" ' +
             'vector-effect="non-scaling-stroke" d="' + points.join(' ') + '"/></svg>' + label;
     }
 
@@ -237,13 +238,21 @@
         return {kind: normal ? 'success' : 'warning', text};
     }
 
-    // Tell how to start the collector again. Only a real local UPS has one.
-    function scheduleHint(report, historyOnly, t, encode) {
+    // Name the command that repairs a stopped collection or an interrupted
+    // check. Only a real local UPS has one.
+    function commandHint(report, historyOnly, t, encode) {
         const [kind, name] = report.samples[0].source.split(':');
-        if (!historyOnly || kind !== 'nut' || !collectionStopped(report)) {return '';}
-        return '<div style="margin-top:6px">' +
-            encode(t('To collect every minute, also after a reboot, run on this node:')) +
-            ' <code>' + encode('pve-toolkit-ups schedule --ups ' + name + ' --enable') + '</code></div>';
+        if (kind !== 'nut') {return '';}
+        let text;
+        let command;
+        if (report.owner_state === 'unconfirmed') {
+            text = t('The last check of the UPS was interrupted. To check it again, run on this node:');
+            command = 'pve-toolkit-ups enroll --ups ' + name + ' --resume';
+        } else if (historyOnly && !withheld(report) && collectionStopped(report)) {
+            text = t('To collect every minute, also after a reboot, run on this node:');
+            command = 'pve-toolkit-ups schedule --ups ' + name + ' --enable';
+        } else {return '';}
+        return '<div style="margin-top:6px">' + encode(text) + ' <code>' + encode(command) + '</code></div>';
     }
 
     // One card with the current value and its chart for each measurement.
@@ -274,7 +283,7 @@
         return {xtype: 'component', itemId: 'upsSummary', dock: 'top', padding: 12, maxHeight: 320,
             scrollable: 'y', html: '<div role="status" class="pvetk-suite-status pvetk-suite-status-' +
                 kind + '"><b style="font-weight:600">' + encode(text) + '</b> · ' + encode(t('Last check')) + ': ' +
-                encode(last) + scheduleHint(report, historyOnly, t, encode) + '</div>' +
+                encode(last) + commandHint(report, historyOnly, t, encode) + '</div>' +
                 '<div class="pvetk-suite-cards" style="margin-top:10px">' +
                 metricCards(report, reason !== null, t, encode) + '</div>' +
                 '<div style="margin-top:8px">' + encode(t('Chart period')) + ': ' +
@@ -282,13 +291,14 @@
     }
 
     // Texts need more room than numbers.
-    const WIDTHS = {time: 1.7, details: 1.7, events: 4};
+    const WIDTHS = {time: 1.7, details: 1.7, runtime: 1.3, events: 4};
+    const MIN_WIDTHS = {time: 172, runtime: 150};
 
     // "formats" may name a function that writes the values of a column.
     function grid(title, fields, data, encode, formats = {}) {
         const columns = Object.entries(fields).map(([name, text]) => ({
             text, dataIndex: name, flex: WIDTHS[name] || 1,
-            minWidth: name === 'time' ? 172 : 108, cellWrap: true,
+            minWidth: MIN_WIDTHS[name] || 108, cellWrap: true,
             renderer: value => encode(value == null ? '—' : (formats[name] || String)(value)),
         }));
         return {
@@ -551,7 +561,7 @@
         let preferred;
         let busy = false;
         let view = null;
-        function display(config, message = 'No data to show for this UPS') {
+        function display(config, message = 'No data to show for this UPS', kind = 'info') {
             if (!suite.alive(body)) {return;}
             if (config && view) {
                 repaint(view, config);
@@ -559,14 +569,14 @@
             }
             body.removeAll(true);
             const shown = body.add(config || {xtype: 'component', padding: 16,
-                html: Ext.String.htmlEncode(t(message))});
+                html: suite.statusHtml(kind, message)});
             view = config ? shown : null;
         }
         const controller = root.upsHistoryController(
             (host, name) => request(suite, host, name), display, t, Ext.String.htmlEncode);
-        function blank(message) {
+        function blank(message, kind) {
             controller.clear();
-            display(null, message);
+            display(null, message, kind);
         }
         async function update(ticket, keep) {
             const data = await request(suite, node);
@@ -576,13 +586,13 @@
             if (message) {
                 resetDevices(picker, notice);
                 notice.setText(Ext.String.htmlEncode(text));
-                blank(message);
+                blank(message, skipped ? 'warning' : 'info');
                 return;
             }
             showDevices(picker, notice, names, text);
             if (!preferred) {preferred = names[0];}
             if (!names.includes(preferred)) {
-                blank('This UPS is not available now. Select another one.');
+                blank('This UPS is not available now. Select another one.', 'warning');
                 return;
             }
             picker.setValue(preferred);
@@ -602,7 +612,8 @@
             } catch {
                 if (ticket === generation && suite.alive(body)) {
                     resetDevices(picker, notice);
-                    blank('The node does not answer or access is denied');
+                    blank('No answer: the node cannot be reached, access is denied or the UPS package was removed.',
+                        'error');
                 }
             } finally {
                 if (ticket === generation) {
