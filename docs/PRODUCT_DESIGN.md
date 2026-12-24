@@ -15,7 +15,10 @@ any distribution; the product identity does not establish distribution rights.
 - Overview header with product version, scope, observation state and a responsive
   five-metric grid: nodes observed, observation count, CPU, memory, storage.
 - Native theme tokens for light/dark mode, compact spacing and readable typography.
-- Capabilities and Observations replace the previous overview tab labels;
+- The first tab, Requires attention, lists problems with the node, the next step
+  and a jump to the native page. Nodes, Capabilities and Storage visibility follow.
+  The page refreshes itself every 30 seconds while it is visible.
+- Capabilities replaces a previous overview tab label;
   Storage inventory and Diagnostics replace older navigation labels. Internal
   component identifiers remain unchanged where required for existing contracts.
 - Missing or invalid metrics remain Unknown; values are HTML-encoded. The existing

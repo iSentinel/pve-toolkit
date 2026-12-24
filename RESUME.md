@@ -42,6 +42,13 @@ inventory view did not open in a browser and is fixed.
 notification system of PVE (docs/ups/INTEGRATION.md, "Notifications").
 Offline tests and the lab run on two nodes without a physical UPS pass.
 
+2026-12-24: the overview opens on the tab "Requires attention" with the
+node, the problem, the next step and a jump to the native page, and it
+refreshes itself every 30 seconds (operations/overview-health.md in the
+Core package). Offline tests and a local browser check with ExtJS 6.2 pass.
+The check on the lab nodes is NOT_RUN. States inside the modules (UPS on
+battery, SR-IOV drift, lost time source) are not in this list yet.
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at

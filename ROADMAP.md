@@ -593,6 +593,14 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Qualified on the two-node PVE 9.3.1 lab (2026-12-15): Nodes.pm anchor, `pvedaemon` and `pveproxy` reload, `0600 root` sockets in `0700` folders and cluster forwarding both ways. See the lab results in docs/NATIVE_API_INTEGRATION.md.
 - [x] Browser rendering on a lab node (2026-12-23): all views open in the light and dark theme after a real login. Storage inventory did not open and is fixed. Publication stays on hold.
 
+## Overview: problems first, 2026-12-24
+
+- [x] First tab "Requires attention": node, object, problem, what to do and a jump to the native page. An offline node is one line. A local storage that is not available on an online node is now reported.
+- [x] Automatic refresh every 30 seconds while the page is visible; the selected line stays selected.
+- [x] Offline tests and a local browser check (ExtJS 6.2 with a stand-in for the PVE pages, English and Russian).
+- [ ] Browser check on a lab node after a real login. NOT_RUN.
+- [ ] Add states of the modules to the list: UPS on battery, SR-IOV drift, lost time source.
+
 ## Privacy and release readiness (PRV), 2026-12-15
 
 Based on the external privacy audit of `d746763`. These steps do not touch the VM qualification environment.

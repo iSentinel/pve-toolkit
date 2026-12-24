@@ -615,9 +615,32 @@
             }, cb);
         });
     };
-    S.alert = function (severity, source, resource, message, value) {
-        return {severity:severity, status:'active', source:source, resource:resource, message:message, value:value || ''};
+    // One problem. "next" adds what the overview shows with it: "node" (one
+    // name or several), "advice" (what to do) and "open", the place to go to:
+    // {select: id in the PVE resource tree, tab: tab of a node page} or
+    // {overview: itemId of a tab of the overview itself}.
+    S.alert = function (severity, source, resource, message, value, next) {
+        return Object.assign({severity:severity, status:'active', source:source, resource:resource, message:message, value:value || ''}, next);
     };
+    // Next step for a problem of one node that is solved on a tab of its page.
+    S.nodeStep = function (node, tab, advice) {
+        return {node: node, advice: advice, open: {select: 'node/' + node, tab: tab}};
+    };
+    // Open a page of the PVE web interface the way PVE does it: a node page
+    // takes its tab from the state "nodetab". The third argument reports the
+    // change, which is needed when the page of this node is open already.
+    S.openPage = function (target) {
+        var workspace = Ext.ComponentQuery.query('pveStdWorkspace')[0];
+        if (!workspace) { return; }
+        if (target.tab) { Ext.state.Manager.getProvider().set('nodetab', {value: target.tab}, true); }
+        workspace.selectById(target.select);
+    };
+    S.moduleAdvice = {
+        'Action required': 'Finish the package setup in the node shell: dpkg --configure -a',
+        Degraded: 'Reinstall the package of this module on the node',
+        Unknown: 'Check the packages in the node shell: dpkg --audit'
+    };
+    S.severityRank = {critical: 0, warning: 1, info: 2};
     // Readiness is positive evidence; installation alone is not sufficient.
     S.moduleObservation = function (inventory, id) {
         var mod = inventory && inventory.modules && inventory.modules[id];
@@ -633,7 +656,7 @@
     S.buildSnapshot = function (resources, inventories) {
         var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
             maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
-            cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
+            down = {}, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
         Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
         Ext.Array.each(resources || [], function (row) {
             if (!row) { return; }
@@ -648,19 +671,25 @@
                 mem = online && rawMem !== null && total > 0 ? S.pct(rawMem, total) : null;
             if (cpu === null) { cpuComplete = false; } else { maxCpu += cores; usedCpu += rawCpu * cores; }
             if (mem === null) { memComplete = false; } else { maxMem += total; usedMem += rawMem; }
-            if (node.status === 'offline') { alerts.push(S.alert('critical', 'Proxmox', node.node, 'Node is offline', 'offline')); }
-            else if (!online) { alerts.push(S.alert('warning', 'Proxmox', node.node, 'Node status is unknown', 'Unknown')); }
-            if (cpu !== null && cpu >= 80) { alerts.push(S.alert(cpu >= 90 ? 'critical' : 'warning', 'Resources', node.node, 'Node CPU utilization is high', S.formatPct(cpu))); }
-            if (mem !== null && mem >= 85) { alerts.push(S.alert(mem >= 95 ? 'critical' : 'warning', 'Resources', node.node, 'Node memory utilization is high', S.formatPct(mem))); }
-            if (!online || !inv || !inv.api) { alerts.push(S.alert('warning', 'PVE Toolkit', node.node, inv && inv.error || 'Suite API is unavailable', 'Unavailable')); return; }
+            function problem(severity, source, message, value, tab, advice) {
+                alerts.push(S.alert(severity, source, node.node, message, value, S.nodeStep(node.node, tab, advice)));
+            }
+            // A node that does not answer is one problem, not one per check
+            // and storage.
+            if (!online) { down[node.node] = true; }
+            if (node.status === 'offline') { problem('critical', 'Proxmox', 'Node is offline', 'offline', 'summary', 'Check the power and the network of the node'); return; }
+            if (!online) { problem('warning', 'Proxmox', 'Node status is unknown', 'Unknown', 'summary', 'Check the cluster network and the service pvestatd on the node'); return; }
+            if (cpu !== null && cpu >= 80) { problem(cpu >= 90 ? 'critical' : 'warning', 'Resources', 'Node CPU utilization is high', S.formatPct(cpu), 'summary', 'Find the guest that uses the CPU, limit it or move it to another node'); }
+            if (mem !== null && mem >= 85) { problem(mem >= 95 ? 'critical' : 'warning', 'Resources', 'Node memory utilization is high', S.formatPct(mem), 'summary', 'Stop guests or move them to another node'); }
+            if (!inv || !inv.api) { problem('warning', 'PVE Toolkit', inv && inv.error || 'Suite API unavailable', 'Unavailable', 'services', 'Check that PVE Toolkit is installed on the node and that pvedaemon and pveproxy run'); return; }
             observedNodes += 1;
-            if (inv.core && inv.core !== S.version) { alerts.push(S.alert('warning', 'PVE Toolkit', node.node, 'Core version differs from this UI', inv.core + ' / ' + S.version)); }
+            if (inv.core && inv.core !== S.version) { problem('warning', 'PVE Toolkit', 'Core version differs from this UI', inv.core + ' / ' + S.version, 'summary', 'Install the same PVE Toolkit version on all nodes, then reload this page'); }
             var nodeReady = !!inv.core;
-            if (!inv.core) { unknownModules += 1; alerts.push(S.alert('warning', 'PVE Toolkit', node.node, 'Core package configuration has not been verified', 'Unknown')); }
+            if (!inv.core) { unknownModules += 1; problem('warning', 'PVE Toolkit', 'Core package configuration has not been verified', 'Unknown', 'summary', S.moduleAdvice['Action required']); }
             Ext.Array.each(S.order, function (id) {
                 var mod = inv.modules[id], status = S.moduleObservation(inv, id);
                 if (status.state === 'Unknown') { unknownModules += 1; }
-                if (status.state !== 'Healthy' && status.state !== 'Absent') { nodeReady = false; alerts.push(S.alert(status.state === 'Degraded' ? 'critical' : 'warning', S.modules[id].title, node.node, status.reason, status.state)); }
+                if (status.state !== 'Healthy' && status.state !== 'Absent') { nodeReady = false; problem(status.state === 'Degraded' ? 'critical' : 'warning', S.modules[id].title, status.reason, status.state, 'summary', S.moduleAdvice[status.state]); }
                 if (!mod) { return; }
                 if (mod.version) { moduleVersions[id] = moduleVersions[id] || {}; moduleVersions[id][mod.version] = true; }
             });
@@ -674,32 +703,43 @@
             (shared[key] = shared[key] || []).push(storage);
         });
         Ext.Object.each(shared, function (key, rows) {
-            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, complete = rows.length > 0;
+            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0;
             Ext.Array.each(rows, function (row) {
                 var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
-                if (!row.node || seen[row.node] || row.status !== 'available' || u===null || !(n>0)) { complete=false; }
+                if (!row.node || seen[row.node] || row.status !== 'available' || u===null || !(n>0)) { complete=false; if (!down[row.node]) { missing.push(row.node); } }
                 else { used.push(u); sizes.push(n); }
                 seen[row.node]=true;
             });
             if(sizes.length){
                 var size=Math.max.apply(null,sizes), tolerance=Math.max(1073741824,size*0.01);
-                if(Math.max.apply(null,sizes)-Math.min.apply(null,sizes)>size*0.01 || Math.max.apply(null,used)-Math.min.apply(null,used)>tolerance){complete=false;}
+                if(Math.max.apply(null,sizes)-Math.min.apply(null,sizes)>size*0.01 || Math.max.apply(null,used)-Math.min.apply(null,used)>tolerance){complete=false;differs=true;}
                 if(complete){first.maxdisk=size;first.disk=Math.max.apply(null,used);}
             }
             storages.push(first);
-            if (!complete) { diskComplete = false; alerts.push(S.alert('warning', 'Storage', key, 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'Inconsistent')); }
+            if (!complete) { diskComplete = false; }
+            if (missing.length || differs) {
+                alerts.push(S.alert('warning', 'Storage', key, 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'Inconsistent',
+                    {node: (missing.length ? missing : Ext.Array.map(rows, function (row) { return row.node; })).join(', '),
+                        advice: 'Compare this storage on all nodes and restore the connection where it is missing', open: {overview: 'overviewStorage'}}));
+            }
         });
         Ext.Array.each(storages, function (storage) {
             var used = S.rrdNumber(storage.disk), size = S.rrdNumber(storage.maxdisk);
+            if (!storage.shared && storage.status !== 'available' && !down[storage.node]) {
+                alerts.push(S.alert('warning', 'Storage', storage.storage || storage.id, 'Storage is not available on the node', 'Unavailable',
+                    {node: storage.node, advice: 'Check the disk or the connection of this storage on the node', open: {select: storage.id}}));
+            }
             if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
             maxDisk += size; usedDisk += used;
             var pct = S.pct(used, size);
-            if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct))); }
+            if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct),
+                {node: storage.shared ? '' : storage.node, advice: 'Delete data that is not needed or extend the storage', open: {select: storage.id}})); }
         });
         Ext.Object.each(moduleVersions, function (id, versions) {
-            if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '))); }
+            if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '),
+                {advice: 'Install the same PVE Toolkit version on all nodes, then reload this page', open: {overview: 'overviewModules'}})); }
         });
-        alerts.sort(function (a, b) { var rank = {critical: 0, warning: 1, info: 2}; return rank[a.severity] - rank[b.severity]; });
+        alerts.sort(function (a, b) { return S.severityRank[a.severity] - S.severityRank[b.severity]; });
         var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
             observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : 'Healthy';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
@@ -880,7 +920,7 @@
             '</span></div><span class="pvt-workspace-version">' + S.escape(S.version) + '</span></div>' +
             '<div class="pvt-workspace-state">' + S.escape(pvetkGettext('Observation status')) + ': ' +
             S.escape(pvetkGettext(snapshot.state || 'Unknown')) + '</div><div class="pvt-workspace-metrics">' +
-            card('Nodes observed', coverage) + card('Observations', observations) + card('CPU', metric(snapshot.cpu)) +
+            card('Nodes observed', coverage) + card('Requires attention', observations) + card('CPU', metric(snapshot.cpu)) +
             card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
     };
 
@@ -953,52 +993,91 @@
         });
     };
 
+    // The overview reads its data again after this time. Data that could not
+    // be renewed for longer than the second time is marked as stale.
+    S.overviewRefreshMs = 30000;
+    S.overviewStaleMs = 75000;
+
     Ext.define('PVEToolkit.Overview', {
         extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitOverview', border: false, layout: 'border',
         initComponent: function () {
             var me = this;
-            me.generation = 0; me.pending = false; me.sampleAt = null;
+            me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
             function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; return escaped; }
             function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, sortable: true, renderer: text}; }
             function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, sortable: true, renderer: function (value, meta, record) {
                 text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
+            // Rows have a fixed "id", so a refresh keeps the selected row.
             function grid(id, title, fields, columns) {
                 return {xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
                     store: Ext.create('Ext.data.Store', {fields: fields, sorters: [{property: 'node', direction: 'ASC'}]}),
-                    columns: columns, viewConfig: {emptyText: pvetkGettext('No observations available'), deferEmptyText: false},
+                    columns: columns, viewConfig: {emptyText: pvetkGettext('No observations available'), deferEmptyText: false, preserveScrollOnRefresh: true},
                     listeners: {itemdblclick: function (view, record) { me.showDetails(record); }, selectionchange: function () { me.updateDetails(); },
                         itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
             }
+            function wrapped(label, field, flex) { return Ext.apply(column(label, field, flex), {cellWrap: true}); }
+            var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'value', 'advice', 'open', 'raw'], [
+                Ext.apply(stateColumn('Severity', 'severity'), {minWidth: 165}), column('Node', 'node'), column('Object', 'object'), wrapped('Problem', 'message', 2), wrapped('Value', 'value'), wrapped('What to do', 'advice', 3),
+                {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
+                    handler: function (view, row, col, item, event, record) { me.openRecord(record); }}]}]);
+            problems.store.sort([{property: 'rank', direction: 'ASC'}, {property: 'node', direction: 'ASC'}]);
             me.summary = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status', html: '<div role="status" aria-live="polite">' + S.escape(pvetkGettext('Loading')) + '</div>'});
             me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, listeners: {tabchange: function () { me.updateDetails(); }}, items: [
-                grid('overviewNodes', 'Nodes', ['node', 'kind', 'state', 'reason', 'core', 'cpu', 'ram', 'raw'], [column('Node', 'node'), stateColumn('Status', 'state'), column('Core', 'core'), column('CPU', 'cpu'), column('Memory', 'ram'), column('Reason', 'reason', 2)]),
-                grid('overviewModules', 'Capabilities', ['node', 'kind', 'module', 'state', 'version', 'reason', 'raw'], [column('Node', 'node'), column('Module', 'module'), stateColumn('Status', 'state'), column('Version', 'version'), column('Reason', 'reason', 2)]),
-                grid('overviewAlerts', 'Observations', ['node', 'kind', 'severity', 'source', 'resource', 'message', 'value', 'raw'], [stateColumn('Severity', 'severity'), column('Source', 'source'), column('Resource', 'resource'), column('Message', 'message', 3), column('Value', 'value')]),
-                grid('overviewStorage', 'Storage visibility', ['node', 'kind', 'storage', 'state', 'size', 'reason', 'raw'], [column('Node', 'node'), column('Storage', 'storage'), stateColumn('Status', 'state'), column('Size', 'size'), column('Reason', 'reason', 2)])
+                problems,
+                grid('overviewNodes', 'Nodes', ['id', 'node', 'kind', 'state', 'reason', 'core', 'cpu', 'ram', 'raw'], [column('Node', 'node'), stateColumn('Status', 'state'), column('Core', 'core'), column('CPU', 'cpu'), column('Memory', 'ram'), column('Reason', 'reason', 2)]),
+                grid('overviewModules', 'Capabilities', ['id', 'node', 'kind', 'module', 'state', 'version', 'reason', 'raw'], [column('Node', 'node'), column('Module', 'module'), stateColumn('Status', 'state'), column('Version', 'version'), column('Reason', 'reason', 2)]),
+                grid('overviewStorage', 'Storage visibility', ['id', 'node', 'kind', 'storage', 'state', 'size', 'reason', 'raw'], [column('Node', 'node'), column('Storage', 'storage'), stateColumn('Status', 'state'), column('Size', 'size'), column('Reason', 'reason', 2)])
             ]});
             me.refreshButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
             me.detailsButton = Ext.create('Ext.button.Button', {text: pvetkGettext('View details'), iconCls: 'fa fa-info-circle', disabled: true,
-                handler: function () { var selection = me.tabs.getActiveTab().getSelectionModel().getSelection(); if (selection.length) { me.showDetails(selection[0]); } }});
-            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton]};
+                handler: function () { me.showDetails(me.selectedRecord()); }});
+            me.openButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Go to'), iconCls: 'fa fa-chevron-right', disabled: true,
+                tooltip: pvetkGettext('Open the page for this problem'), handler: function () { me.openRecord(me.selectedRecord()); }});
+            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton, me.openButton, '->',
+                {xtype: 'tbtext', text: S.escape(pvetkGettext('Updates automatically'))}]};
             me.items = [me.summary, me.tabs];
-            me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.updateFreshness(); }, interval: 1000}); },
+            me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.tick(); }, interval: 1000}); },
                 beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
             Ext.panel.Panel.prototype.initComponent.call(me);
         },
         scopeText: function () { return !this.clusterScope && this.nodename ? pvetkGettext('Node') + ': ' + this.nodename : pvetkGettext('Datacenter'); },
-        updateDetails: function () { var me = this; if (me.detailsButton && me.tabs.getActiveTab()) { me.detailsButton.setDisabled(me.pending || !me.tabs.getActiveTab().getSelectionModel().getSelection().length); } },
-        showDetails: function (record) {
-            var me = this; if (me.pending || !record) { return; }
-            var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
-            S.showOperationalReport({title: pvetkGettext('View details'), scope: me.scopeText() + ' / ' + (record.get('node') || record.get('resource') || pvetkGettext('Unknown')),
-                summary: me.sampleAt !== null && performance.now() - me.sampleAt < 15000 ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
-                rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('resource') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
+        selectedRecord: function () { return this.tabs.getActiveTab().getSelectionModel().getSelection()[0]; },
+        updateDetails: function () {
+            var me = this; if (!me.openButton || !me.tabs.getActiveTab()) { return; }
+            var record = me.selectedRecord();
+            me.detailsButton.setDisabled(!record);
+            me.openButton.setDisabled(!record || !record.get('open'));
         },
+        openRecord: function (record) {
+            var me = this, target = record && record.get('open');
+            if (!target) { return; }
+            if (target.overview) { me.tabs.setActiveTab(me.down('#' + target.overview)); } else { S.openPage(target); }
+        },
+        showDetails: function (record) {
+            var me = this; if (!record) { return; }
+            var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
+            S.showOperationalReport({title: pvetkGettext('View details'), scope: me.scopeText() + ' / ' + (record.get('node') || pvetkGettext('Unknown')),
+                summary: me.sampleAt !== null && performance.now() - me.sampleAt < S.overviewStaleMs ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
+                rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('object') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
+        },
+        // Runs every second. A page that nobody sees asks nothing; it reads
+        // the data again as soon as it is shown.
+        tick: function () {
+            var me = this; if (!S.alive(me)) { return; }
+            me.updateFreshness();
+            if (!me.pending && me.finishedAt !== null && performance.now() - me.finishedAt >= S.overviewRefreshMs && !document.hidden && me.isVisible(true)) { me.reload(true); }
+        },
+        // Write the summary only when it changed, so that a screen reader does
+        // not read the same text again after every refresh.
         updateFreshness: function () {
-            var me = this; if (!S.alive(me) || me.pending || me.sampleAt === null) { return; }
-            var stale = performance.now() - me.sampleAt >= 15000;
-            if (stale === me.stale) { return; } me.stale = stale;
-            me.summary.update('<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot; readiness and resource observations only.')) + '</div></div>');
+            var me = this; if (me.sampleAt === null) { return; }
+            var stale = performance.now() - me.sampleAt >= S.overviewStaleMs;
+            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot; readiness and resource observations only.')) + '</div></div>';
+            if (html !== me.shownHtml) { me.shownHtml = html; me.summary.update(html); }
+        },
+        // An empty list of problems must not look healthy without the data.
+        setProblemText: function (message) {
+            this.down('#overviewAlerts').getView().emptyText = '<div class="x-grid-empty">' + S.escape(pvetkGettext(message)) + '</div>';
         },
         renderPage: function (snapshot) {
             var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
@@ -1009,34 +1088,47 @@
                 Ext.Array.each(S.order, function (id) {
                     var obs = online ? S.moduleObservation(inv, id) : {state: 'Unavailable', reason: pvetkGettext(node.status === 'offline' ? 'Node is offline' : 'Node status is unknown')}, mod = inv && inv.modules[id];
                     if (state === 'Healthy' && obs.state !== 'Healthy' && obs.state !== 'Absent') { state = obs.state; }
-                    modules.push({node: node.node, kind: S.overviewKind(obs.state), module: S.modules[id].title, state: pvetkGettext(obs.state), version: mod && (mod.version || mod.observed_version) || pvetkGettext('Unknown'), reason: obs.reason, raw: mod || inv || node});
+                    modules.push({id: node.node + '|' + id, node: node.node, kind: S.overviewKind(obs.state), module: S.modules[id].title, state: pvetkGettext(obs.state), version: mod && (mod.version || mod.observed_version) || pvetkGettext('Unknown'), reason: obs.reason, raw: mod || inv || node});
                 });
-                rows.push({node: node.node, kind: S.overviewKind(state), state: pvetkGettext(state), reason: node.status === 'offline' ? pvetkGettext('Node is offline') : inv && inv.error || (inv && inv.api && !inv.core ? pvetkGettext('Core package configuration has not been verified') : state === 'Healthy' ? pvetkGettext('Configured package and runtime are ready') : pvetkGettext('Inspect module and node observations')),
+                rows.push({id: node.node, node: node.node, kind: S.overviewKind(state), state: pvetkGettext(state), reason: node.status === 'offline' ? pvetkGettext('Node is offline') : inv && inv.error || (inv && inv.api && !inv.core ? pvetkGettext('Core package configuration has not been verified') : state === 'Healthy' ? pvetkGettext('Configured package and runtime are ready') : pvetkGettext('Inspect module and node observations')),
                     core: inv && inv.core || pvetkGettext('Unknown'), cpu: metric(online && cpu !== null && S.rrdNumber(node.maxcpu) > 0 ? cpu * 100 : null),
                     ram: metric(online && used !== null && size > 0 ? S.pct(used, size) : null), raw: {resource: node, inventory: inv}});
             });
             Ext.Array.each(snapshot.storageObservations, function (row) {
                 var inv = snapshot.inventory[row.node], available = row.status === 'available' && inv && inv.api;
-                visibility.push({node: row.node, kind: available ? 'success' : row.status === 'unavailable' ? 'critical' : 'muted', storage: row.storage || row.id, state: pvetkGettext(available ? 'Available' : row.status === 'unavailable' ? 'Unavailable' : 'Unknown'),
+                visibility.push({id: row.id, node: row.node, kind: available ? 'success' : row.status === 'unavailable' ? 'critical' : 'muted', storage: row.storage || row.id, state: pvetkGettext(available ? 'Available' : row.status === 'unavailable' ? 'Unavailable' : 'Unknown'),
                     size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
             });
             me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
             me.down('#overviewStorage').store.loadData(visibility);
-            me.down('#overviewAlerts').store.loadData(Ext.Array.map(snapshot.alerts, function (row) { return Ext.apply(Ext.apply({raw: row}, row), {kind: S.overviewKind(row.severity), severity: pvetkGettext(row.severity), message: pvetkGettext(row.message)}); }));
+            me.setProblemText(snapshot.complete ? 'No problems found' : 'No problems found, but some data is missing');
+            me.down('#overviewAlerts').store.loadData(Ext.Array.map(snapshot.alerts, function (row) {
+                return {id: [row.source, row.node, row.resource, row.message].join('|'), rank: S.severityRank[row.severity], kind: S.overviewKind(row.severity), severity: pvetkGettext(row.severity),
+                    node: row.node || pvetkGettext('All nodes'), object: row.resource === row.node ? pvetkGettext(row.source) : row.resource,
+                    message: pvetkGettext(row.message), value: pvetkGettext(row.value), advice: pvetkGettext(row.advice), open: row.open, raw: row};
+            }));
             me.summaryKind = S.overviewKind(snapshot.state);
             me.summaryHtml = S.workspaceSummary(me.scopeText(), snapshot, counts.total,
                 me.clusterScope ? me.nodename : null);
-            me.sampleAt = performance.now(); me.stale = null; me.updateFreshness(); me.updateDetails();
+            me.sampleAt = performance.now(); me.updateFreshness(); me.updateDetails();
         },
-        reload: function () {
-            var me = this; if (me.pending) { return; }
-            var generation = ++me.generation; me.pending = true; me.sampleAt = null; me.refreshButton.setDisabled(true); me.detailsButton.setDisabled(true);
+        // Remove all values: they must not look current while the page loads or
+        // when the cluster gives no answer.
+        clearPage: function (message) {
+            var me = this; me.sampleAt = null; me.shownHtml = null;
+            me.setProblemText('No observations available');
             Ext.Array.each(me.tabs.items.items, function (grid) { grid.store.removeAll(); });
-            me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Loading'))); me.tabs.setLoading(true);
-            S.invalidateModuleInventory();
-            function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
+            me.summary.update(S.escape(me.scopeText() + ' · ' + message)); me.updateDetails();
+        },
+        // "keep" is the automatic refresh: the page stays as it is until the
+        // new data has arrived.
+        reload: function (keep) {
+            var me = this; if (me.pending) { return; }
+            var generation = ++me.generation; me.pending = true; me.refreshButton.setDisabled(true);
+            if (!keep) { me.clearPage(pvetkGettext('Loading')); me.tabs.setLoading(true); S.invalidateModuleInventory(); }
+            function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.finishedAt = performance.now(); me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
             S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
-                if (finish()) { me.summary.update(S.escape(me.scopeText()) + ' · ' + S.escape(pvetkGettext('Unavailable')) + ': ' + S.escape(S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable')))); me.updateDetails(); }
+                if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable'))); }
             });
         }
     });
