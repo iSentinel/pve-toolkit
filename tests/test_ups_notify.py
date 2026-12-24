@@ -172,10 +172,24 @@ class CommandTests(NotifyTest):
         self.assertEqual(ups_notify.shown(None, "%"), "")
 
     def test_dry_run(self) -> None:
-        """Nothing is sent or saved."""
-        self.assertEqual(self.notify("--dry-run"), ["on-battery"])
-        self.assertEqual(self.messages, [])
-        self.assertFalse(self.state.exists())
+        """Nothing is sent, and no file or folder is made or changed."""
+
+        def files() -> dict:
+            """Return every path with its time of change, also of the mode."""
+            return {path: path.stat().st_ctime_ns
+                    for path in [self.folder, *self.folder.rglob("*")]}
+
+        for state in ("never notified", "notified before"):
+            with self.subTest(state=state):
+                before = files()
+                self.assertEqual(self.notify("--dry-run"), ["on-battery"])
+                self.assertEqual(files(), before)
+                self.assertEqual(self.messages, [])
+                # The second round starts with a saved, different state.
+                self.reading("online")
+                self.notify()
+                self.messages.clear()
+                self.reading("battery")
 
     def test_test_message(self) -> None:
         """A test message leaves the reported state alone."""

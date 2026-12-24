@@ -293,6 +293,19 @@ python3 -B -m tools.ups_runtime.ups_notify --help
 python3 -B -m unittest tests.test_ups_notify
 ```
 
+The dialog in the web interface has no entry for the fields `ups` and
+`event`. These commands were checked on PVE 9.3.1. Replace TARGET with the
+name of a notification target. The first rule sends only the start of
+battery operation, the second one everything except UPS messages.
+
+```sh
+pvesh create /cluster/notifications/matchers --name ups-battery \
+    --target TARGET --match-field 'regex:event=^on-battery$'
+pvesh create /cluster/notifications/matchers --name no-ups \
+    --target TARGET --match-field 'regex:type=^pve-toolkit-ups$' \
+    --invert-match 1
+```
+
 ## Migration notes
 
 Power Management moved from a button and window in the PVE Toolkit

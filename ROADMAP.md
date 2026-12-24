@@ -645,8 +645,11 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   battery operation, low battery, battery replacement, missing readings
   and the end of each. Own templates and service, no patched PVE file.
   Offline tests with stand-ins for the PVE modules.
-- [ ] Lab run of the notifications on PVE 9.3 with a simulated UPS:
-  queueing from the restricted service, delivery, filters, removal.
+- [x] Lab run of the notifications on two PVE 9.3.1 nodes with simulated
+  UPS devices (2026-12-24, commit 069f860): queueing from the restricted
+  service, delivery from both nodes, filters, two runs at once, removal
+  with and without a waiting message, stopped PVE worker PASS.
+- [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.

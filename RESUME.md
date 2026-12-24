@@ -40,7 +40,7 @@ inventory view did not open in a browser and is fixed.
 
 2026-12-24: the optional UPS package sends power changes through the
 notification system of PVE (docs/ups/INTEGRATION.md, "Notifications").
-Offline tests pass; the lab run is recorded in ROADMAP.md.
+Offline tests and the lab run on two nodes without a physical UPS pass.
 
 ## Native API integration, 2026-12-14
 

@@ -279,8 +279,15 @@ during a reading left failed units and an interrupted check behind. That
 was fixed, and removal during a reading, an interrupted check, the menu
 entry after a removal and an upgrade passed at commit 2a1d993.
 
+The notifications were checked on both nodes on 2026-12-24 at commit
+069f860 with simulated devices and a local mail sink: every event and its
+end, delivery from each node, regex and inverted rules, an interrupted
+reading, two runs at once, reinstall, and removal during a reading, right
+after a message and with a stopped pve-notify-worker.
+
 Still open:
 
+- Notification rules in the web dialog after a real sign-in.
 - The 20 second limit of the removal: the readings on the lab ended
   earlier.
 - `dpkg --auto-deconfigure`, the tab's own answer to HTTP 403 while the
