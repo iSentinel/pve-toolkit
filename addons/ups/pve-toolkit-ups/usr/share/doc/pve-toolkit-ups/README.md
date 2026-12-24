@@ -176,6 +176,7 @@ a minute. This is what that covers and what it does not:
 | --- | --- |
 | Mains power returns or the battery gets low | Seen after about 10 seconds instead of up to a minute. |
 | Power fails again soon after it returned | Seen only if a reading on mains power falls in between; otherwise it counts as one power cut. After that reading, readings follow once a minute again. |
+| One reading fails during a power cut | The next one follows after a minute instead of 10 seconds. If mains power returns in that time, this is seen up to a minute late. |
 | The start of a power cut | Still noticed up to a minute late. |
 | A power cut that begins and ends between two readings on mains power, so up to a minute long | Not seen at all: no message and no line in the log. NUT does not remember it. The same is true for a longer one if all readings failed while it lasted. |
 
@@ -215,10 +216,14 @@ The log is one small private file for each UPS in
 /var/lib/pve-toolkit-ups/outages. It belongs to the name of the UPS, so it
 stays when another UPS is enrolled under the same name. Lines from before
 that are marked "earlier enrollment" and still count in the totals. The
-end of a power cut that was open at that moment is shown as "Not seen". To start with an empty log, move the file away too. The log
-keeps the newest 10,000 power cuts. A damaged file is never replaced by itself: the tab
-says that it cannot be read, and readings are saved as before. Move the
-file away to start a new log.
+end of a power cut that was open at that moment is shown as "Not seen".
+The log keeps the newest 10,000 power cuts.
+
+A damaged file is never replaced by itself. The tab says that the log
+cannot be read, the journal has the line "Log of power cuts of NAME not
+updated", and readings are saved as before. Move the file away to start a
+new log. The next reading fills it again from the saved history, so the
+power cuts of about the last day come back.
 
 ## Battery history
 
