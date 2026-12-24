@@ -14,6 +14,7 @@ The page **PVE Toolkit > Storage inventory** of a node only reads. Next to the n
 | --- | --- | --- |
 | Connected, OK | The connection or volume works. | Observed |
 | Not connected | The iSCSI target is known to the node, but there is no session. | Observed |
+| State not reported | PVE lists the volume without a state, so it may or may not work. | Observed |
 | Connecting, Reconnecting, Disconnecting | The connection is being set up, restored or closed. | Warning |
 | No volumes | The target is connected but offers no volume. Check the export on the target. | Warning |
 | Degraded | Some paths to the volume do not work. | Warning |

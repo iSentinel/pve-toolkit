@@ -78,7 +78,7 @@ test('late response cannot overwrite newer refresh', () => {
     respond(requests[9], [{devpath: '/dev/a', wwid: 'a', usage: 'unused', multipath: 'none'},
         {devpath: '/dev/b', wwid: 'b', usage: 'unused', multipath: 'none'}]);
     respond(requests[0], []);
-    assert.equal(rows.get('luns').value, '2');
+    assert.equal(rows.get('luns').value, '2 · State not reported: 2');
 });
 
 test('invalid node cannot dispatch API request', () => {
@@ -314,7 +314,7 @@ test('healthy connections stay quiet and show their state', () => {
     respond(requests[0], [lun('a', 'optimal'), lun('b')]);
     respond(requests[1], [controller(1, 'live'), controller(2, 'live')]);
     respond(requests[3], [session('logged-in'), session('not-connected', [])]);
-    assert.equal(rows.get('luns').value, '2 · OK: 1');
+    assert.equal(rows.get('luns').value, '2 · OK: 1, State not reported: 1');
     assert.equal(rows.get('nvmeof').value, '2 · Connected: 2');
     assert.equal(rows.get('iscsi').value, '2 · Connected: 1, Not connected: 1');
     for (const id of ['luns', 'nvmeof', 'iscsi']) {
@@ -376,7 +376,29 @@ test('every state word has a Russian translation', () => {
     const {panel} = fixture();
     const words = Object.values(panel.connectionStates)
         .flatMap(states => Object.values(states).map(entry => entry[0]));
-    for (const word of [...words, 'Unknown', 'No volumes', 'Warning']) {
+    for (const word of [...words, 'Unknown', 'No volumes', 'State not reported', 'Warning']) {
         assert.ok(catalog[word], word);
     }
+});
+
+test('rows without a valid volume count or device list never reach the summary', () => {
+    const {panel, requests, rows} = fixture();
+    const described = [];
+    const describe = panel.describeConnection;
+    panel.describeConnection = function (...args) { described.push(args); return describe.apply(this, args); };
+    for (const namespaces of [undefined, null, -1, 1.5, '1', true]) {
+        requests.length = 0;
+        panel.refreshSan();
+        respond(requests[1], [Object.assign(controller(1, 'live'), {namespaces: namespaces})]);
+        assert.equal(rows.get('nvmeof').state, 'Unavailable');
+        assert.equal(rows.get('nvmeof').value, '—');
+    }
+    for (const devices of [undefined, null, {}, 'sda', [null], [{devpath: '/dev/a'}]]) {
+        requests.length = 0;
+        panel.refreshSan();
+        respond(requests[3], [Object.assign(session('logged-in'), {devices: devices})]);
+        assert.equal(rows.get('iscsi').state, 'Unavailable');
+        assert.equal(rows.get('iscsi').value, '—');
+    }
+    assert.equal(described.length, 0);
 });

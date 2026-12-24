@@ -1179,6 +1179,7 @@
   "Startup": "Запуск",
   "State": "Состояние",
   "State changed. Reload and review a new plan.": "Состояние изменилось. Обновите проверки и рассмотрите новый план.",
+  "State not reported": "Состояние не сообщается",
   "State will be refreshed after the operation.": "Состояние обновится после операции.",
   "Status": "Статус",
   "Status is unavailable on {0} node(s); {1} job(s) were last reported active. Retry status before starting or archiving a campaign.": "Статус недоступен на {0} узлах; по последним данным активны заданий: {1}. Повторите проверку статуса перед запуском или архивированием кампании.",

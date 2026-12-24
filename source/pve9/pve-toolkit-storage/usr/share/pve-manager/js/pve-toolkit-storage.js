@@ -99,7 +99,8 @@
         },
 
         // Words and severity of the connection states that PVE reports.
-        // "neutral" is a known target that nobody asked to connect.
+        // "neutral" is neither good nor a problem: a known target that
+        // nobody asked to connect, or a volume whose state PVE leaves out.
         connectionStates: {
             luns: {
                 optimal: ['OK', 'good'],
@@ -125,7 +126,11 @@
 
         // Return the words and severity for one connection. A target can be
         // connected and still offer no volume, for example after it restarted.
+        // Rows come from validSanRows, so "devices" is always a list and
+        // "namespaces" a number here.
         describeConnection: function (section, item) {
+            // PVE leaves out the state of a volume when it does not know it.
+            if (section === 'luns' && item.state === undefined) { return ['State not reported', 'neutral']; }
             const states = this.connectionStates[section];
             const known = Object.prototype.hasOwnProperty.call(states, item.state);
             const [label, level] = known ? states[item.state] : ['Unknown', 'warning'];
@@ -142,8 +147,7 @@
             const summary = {text: '', level: 'good'};
             if (!this.connectionStates[section]) { return summary; }
             const counts = new Map();
-            // PVE leaves out the state of a volume when it does not know it.
-            data.filter(item => section !== 'luns' || item.state !== undefined).forEach(item => {
+            data.forEach(item => {
                 const [label, level] = this.describeConnection(section, item);
                 counts.set(label, (counts.get(label) || 0) + 1);
                 if (level === 'error' || (level === 'warning' && summary.level !== 'error')) {
