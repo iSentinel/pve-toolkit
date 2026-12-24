@@ -190,8 +190,10 @@ the package explains every answer. It reads from three places:
 `upsc -c` lists the addresses of the programs that have logged in, which
 needs a right password. The address of this node has to be among them. This
 is strong evidence but no proof for the settings that were read: the list
-has no users or roles, so another program on this node or an upsmon with
-older settings looks the same.
+has no users or roles, so another program on this node looks the same.
+upsmon keeps the settings it has read. The check compares the time of the
+file with the last start or reload of the service in systemd and warns if
+the file is newer. After `upsmon -c reload` without systemd it warns too.
 
 These facts were read from the sources installed on a PVE 9.3.1 node
 (2026-12-24) and have to be checked again for a new release:
@@ -215,6 +217,11 @@ pveproxy then answers "596 Broken pipe" to a request that waited there. The
 first version of the check needed 2 to 5 seconds because it loaded all PVE
 modules again, and one answer was lost in the lab. So the route now has a
 limit of 4 seconds, and an open tab repeats the check only every 5 minutes.
+
+Measured on two lab nodes at bd85cef: 0.55 seconds for one check (median),
+and no lost request with 4 or 8 checks at once. With 16 at once 2 of 1600
+got error 596, and on an overloaded host some got error 500 because of the
+limit.
 
 ## Notifications
 

@@ -63,6 +63,7 @@ CHECKS = {
     "upsmon_stopped": "fail",
     "upsmon_not_at_boot": "warning",
     "upsmon_unknown": "unknown",
+    "settings_not_read": "warning",
     "no_shutdown_command": "fail",
     "command_missing": "fail",
     "command_unverified": "warning",
@@ -189,13 +190,15 @@ def command_check(command: str) -> dict:
 def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
     """Check that upsmon runs and is able to shut this node down."""
     try:
-        running, at_boot = ups_upsmon.service()
+        running, at_boot, current = ups_upsmon.service()
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         logger.warning("State of upsmon unknown ({})", type(exc).__name__)
         checks = [check("upsmon_unknown")]
     else:
         code = "upsmon_running" if at_boot else "upsmon_not_at_boot"
         checks = [check(code if running else "upsmon_stopped")]
+        if running and not current:
+            checks.append(check("settings_not_read"))
     checks.append(command_check(settings.command))
     if settings.minimum_supplies == 0:
         checks.append(check("never_shuts_down"))

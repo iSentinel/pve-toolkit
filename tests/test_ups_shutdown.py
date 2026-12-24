@@ -32,7 +32,8 @@ POLLFREQALERT 5
 HOSTSYNC 15
 FINALDELAY 5
 """
-SYSTEMD = "ActiveState={}\nUnitFileState=enabled\n\n" \
+SYSTEMD = "ActiveState={}\nUnitFileState=enabled\n" \
+          "StateChangeTimestamp={}\n\n" \
           "ActiveState=active\nUnitFileState={}\n"
 
 
@@ -238,6 +239,7 @@ class ReportTests(unittest.TestCase):
         self.enterContext(patch.object(socket, "gethostname",
                                        return_value="pve1.lab"))
         self.active, self.boot = "active", "enabled"
+        self.read_at = f"@{int(time.time()) + 60}"
         self.signed_in = b"127.0.0.1\n192.0.2.8\n"
         self.values = (b"battery.runtime: 2700\nbattery.runtime.low: 900\n"
                        b"device.serial: SECRET\n")
@@ -253,7 +255,7 @@ class ReportTests(unittest.TestCase):
     def program(self, args: list[str], **_: object) \
             -> subprocess.CompletedProcess:
         """Answer like systemctl and the PVE reader."""
-        text = SYSTEMD.format(self.active, self.boot)
+        text = SYSTEMD.format(self.active, self.read_at, self.boot)
         if args == [ups_shutdown.FACTS]:
             text = json.dumps(self.facts)
         return subprocess.CompletedProcess(args, 0 if text else 1, text, "")
@@ -284,6 +286,18 @@ class ReportTests(unittest.TestCase):
         self.active = "inactive"
         result, codes = self.report()
         self.assertEqual((result, codes[0]), ("not_ready", "upsmon_stopped"))
+
+    def test_newer_settings(self) -> None:
+        """upsmon works with old settings if the file is newer."""
+        os.utime(self.config, (1000, 1000.5))
+        self.read_at = "@1000"
+        self.assertEqual(self.report()[0], "ready")
+        self.read_at = "@999"
+        result, codes = self.report()
+        self.assertEqual((result, codes[1]),
+                         ("attention", "settings_not_read"))
+        self.active, self.read_at = "inactive", ""
+        self.assertNotIn("settings_not_read", self.report()[1])
 
     def test_missing_settings(self) -> None:
         """Without the settings file the guests are still checked."""
