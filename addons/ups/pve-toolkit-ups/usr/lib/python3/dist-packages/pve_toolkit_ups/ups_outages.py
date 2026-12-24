@@ -34,25 +34,48 @@ PERIODS = (30, SHOWN_DAYS)
 
 APP_ID = 0x5550534F
 VERSION = 1
-# "seconds" is the time measured between readings. "exact" is 0 when
-# readings were missing at the start, at the end or in between; then the
-# time on battery was longer. "ended" is empty while it lasts.
-# "progress" has one row: when the log begins, and the newest reading
-# that is already in it, with its boot and steady clock.
+# How long the UPS ran on battery is only known within limits:
+# "min_seconds" adds up the time between consecutive readings on battery.
+# "max_seconds" is the time between the last reading on mains power before
+# and the first one after. It is empty while the power cut lasts, and when
+# one of these two readings is missing or belongs to another boot.
+# "enrolled" tells from which enrollment of the UPS name a line comes.
+# "progress" has one row, see Progress.
 TABLES = (
-    "CREATE TABLE outages (started TEXT PRIMARY KEY, ended TEXT, "
-    "seconds REAL NOT NULL, exact INTEGER NOT NULL, lowest_charge REAL)",
-    "CREATE TABLE progress (since TEXT NOT NULL, stamp TEXT NOT NULL, "
-    "boot TEXT, monotonic REAL)",
+    "CREATE TABLE outages (id INTEGER PRIMARY KEY, enrolled TEXT NOT NULL, "
+    "started TEXT NOT NULL, ended TEXT, min_seconds REAL NOT NULL, "
+    "max_seconds REAL, lowest_charge REAL)",
+    "CREATE TABLE progress (since TEXT NOT NULL, enrolled TEXT NOT NULL, "
+    "stamp TEXT NOT NULL, battery INTEGER NOT NULL, boot TEXT, "
+    "monotonic REAL, mains_boot TEXT, mains_monotonic REAL)",
 )
 
 
-class Moment(NamedTuple):
-    """When a reading was taken, by the wall clock and the steady clock."""
+class Sample(NamedTuple):
+    """One saved reading, or a missing one, with its two clocks."""
 
     stamp: str
+    reading: dict | None
     boot: str | None
     monotonic: float | None
+
+
+class Progress(NamedTuple):
+    """What the log already contains, and what the next sample needs.
+
+    since is when the log begins. stamp, boot and monotonic belong to the
+    newest sample, battery tells if it was a reading on battery. The last
+    reading on mains power is kept apart, by its boot and steady clock.
+    """
+
+    since: str
+    enrolled: str
+    stamp: str = ""
+    battery: bool = False
+    boot: str | None = None
+    monotonic: float | None = None
+    mains_boot: str | None = None
+    mains_monotonic: float | None = None
 
 
 def on_battery(before: bool, reading: dict) -> bool:
@@ -68,16 +91,34 @@ def on_battery(before: bool, reading: dict) -> bool:
     return before
 
 
-def elapsed(last: Moment | None, now: Moment) -> float | None:
-    """Return the seconds between two readings, or None if not certain.
+def battery_seconds(last: Progress, now: Sample) -> float:
+    """Return the time on battery between two samples in a row.
 
-    After a reboot, or after too long without a reading, nobody knows
-    what happened in between.
+    It is 0 unless both are readings on battery of the same boot, at most
+    GAP_SECONDS apart, and the wall clock was not moved in between. So
+    time with a missing or refused reading is not counted.
     """
-    if last is None or last.boot is None or last.boot != now.boot:
+    if not last.battery:
+        return 0
+    before, after = (last.boot, last.monotonic), (now.boot, now.monotonic)
+    wall = datetime.fromisoformat(now.stamp) - datetime.fromisoformat(
+        last.stamp)
+    events = ups_history.clock_events(before, after, wall.total_seconds(),
+                                      True)
+    seconds = ups_history.steady_seconds(before, after, events)
+    if seconds is None or seconds > ups_history.GAP_SECONDS:
+        return 0
+    return seconds
+
+
+def mains_seconds(last: Progress, now: Sample) -> float | None:
+    """Return the time since the last reading on mains power, if known.
+
+    The steady clock counts on without readings, but not over a reboot.
+    """
+    if last.mains_boot is None or last.mains_boot != now.boot:
         return None
-    seconds = now.monotonic - last.monotonic
-    return seconds if 0 < seconds <= ups_history.GAP_SECONDS else None
+    return round(now.monotonic - last.mains_monotonic, 6)
 
 
 def check(db: sqlite3.Connection) -> None:
@@ -117,40 +158,41 @@ def connect(path: Path, writable: bool) -> sqlite3.Connection:
         raise
 
 
-def new_readings(samples: sqlite3.Connection,
-                 last: Moment | None) -> list[tuple[Moment, dict]]:
-    """Return the saved readings that are not in the log yet, oldest first.
+def new_samples(samples: sqlite3.Connection, stamp: str) -> list[Sample]:
+    """Return what was saved after the given time, oldest first.
 
-    If even the newest one is older than the last one in the log, the
-    history was started again after a wrong clock, so all of it is new.
+    The history itself refuses a sample that is not newer than the last.
     """
-    rows = [row for row in ups_history.history_rows(samples, ups_history.KEEP)
-            if row[2]]
-    if last and rows and rows[0][0] >= last.stamp:
-        rows = [row for row in rows if row[0] > last.stamp]
-    return [(Moment(row[0], row[4], row[5]), json.loads(row[2]))
-            for row in reversed(rows)]
+    return [Sample(row[0], json.loads(row[2]) if row[2] else None, *row[4:])
+            for row in reversed(ups_history.history_rows(
+                samples, ups_history.KEEP)) if row[0] > stamp]
 
 
-def add(db: sqlite3.Connection, last: Moment | None, now: Moment,
-        reading: dict) -> None:
-    """Start, continue or end a power cut with one reading."""
-    current = db.execute("SELECT started, lowest_charge FROM outages "
-                         "WHERE ended IS NULL").fetchone()
-    lasts = on_battery(current is not None, reading)
-    if current is None and not lasts:
-        return
-    seconds = elapsed(last, now)
-    charge = reading["charge_percent"] if lasts else None
-    if current is None:
-        db.execute("INSERT INTO outages VALUES (?, NULL, 0, ?, ?)",
-                   (now.stamp, seconds is not None, charge))
-        return
-    known = [value for value in (current[1], charge) if value is not None]
-    db.execute("UPDATE outages SET ended = ?, seconds = seconds + ?, "
-               "exact = exact AND ?, lowest_charge = ? WHERE started = ?",
-               (None if lasts else now.stamp, seconds or 0,
-                seconds is not None, min(known, default=None), current[0]))
+def add(db: sqlite3.Connection, last: Progress, now: Sample) -> Progress:
+    """Start, continue or end a power cut with one sample.
+
+    A missing reading, a battery test or an unclear state changes no line,
+    but the time around it is not counted as time on battery.
+    """
+    mode = now.reading["mode"] if now.reading else None
+    battery = now.reading is not None and on_battery(False, now.reading)
+    if battery:
+        if not db.execute("SELECT 1 FROM outages "
+                          "WHERE ended IS NULL").fetchone():
+            db.execute("INSERT INTO outages (enrolled, started, min_seconds) "
+                       "VALUES (?, ?, 0)", (last.enrolled, now.stamp))
+        db.execute("UPDATE outages SET min_seconds = min_seconds + ?1, "
+                   "lowest_charge = COALESCE(MIN(lowest_charge, ?2), "
+                   "lowest_charge, ?2) WHERE ended IS NULL",
+                   (battery_seconds(last, now),
+                    now.reading["charge_percent"]))
+    last = last._replace(stamp=now.stamp, battery=battery, boot=now.boot,
+                         monotonic=now.monotonic)
+    if mode != "online":
+        return last
+    db.execute("UPDATE outages SET ended = ?, max_seconds = ? "
+               "WHERE ended IS NULL", (now.stamp, mains_seconds(last, now)))
+    return last._replace(mains_boot=now.boot, mains_monotonic=now.monotonic)
 
 
 def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
@@ -158,36 +200,48 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
 
     samples is the open history. Everything happens in one transaction
     that also notes the newest reading, so repeating it changes nothing
-    and an interrupted run is made up for by the next one.
+    and an interrupted run is made up for by the next one. After a new
+    enrollment under the same name the log goes on, but an open line ends
+    there: nobody knows how the old UPS went on.
     """
+    enrolled = samples.execute("SELECT enrolled FROM enrollment").fetchone()[0]
     with closing(connect(folder / FOLDER / f"{name}.db", True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT since, stamp, boot, monotonic "
-                         "FROM progress").fetchone()
-        last = Moment(*row[1:]) if row else None
-        readings = new_readings(samples, last)
-        if not readings:
+        row = db.execute("SELECT * FROM progress").fetchone()
+        last = Progress(*row) if row else None
+        same = last is not None and last.enrolled == enrolled
+        found = new_samples(samples, last.stamp if same else "")
+        if not found:
             return
-        since = row[0] if row else readings[0][0].stamp
-        for now, reading in readings:
-            add(db, last, now, reading)
-            last = now
+        if not same:
+            db.execute("UPDATE outages SET ended = ? WHERE ended IS NULL",
+                       (found[0].stamp,))
+            last = Progress(last.since if last else found[0].stamp, enrolled)
+        for sample in found:
+            last = add(db, last, sample)
         db.execute("DELETE FROM progress")
-        db.execute("INSERT INTO progress VALUES (?, ?, ?, ?)", (since, *last))
-        db.execute("DELETE FROM outages WHERE started IN (SELECT started "
-                   "FROM outages ORDER BY started DESC LIMIT -1 OFFSET ?)",
-                   (KEEP,))
+        db.execute("INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   last)
+        db.execute("DELETE FROM outages WHERE id IN (SELECT id FROM outages "
+                   "ORDER BY id DESC LIMIT -1 OFFSET ?)", (KEEP,))
 
 
 def totals(rows: list[dict], now: datetime, days: int) -> dict:
-    """Count the power cuts that started in the last days."""
+    """Count the power cuts that started in the last days.
+
+    An upper limit is given only if every one of them has one.
+    """
     first = ups_history.utc_text(now - timedelta(days=days))
-    recent = [row for row in rows if row["started"] >= first]
+    recent = [row for row in rows
+              if first <= row["started"] <= ups_history.utc_text(now)]
+    least = [row["min_seconds"] for row in recent]
+    most = [row["max_seconds"] for row in recent]
+    known = None not in most
     return {"days": days, "count": len(recent),
-            "seconds": round(sum(row["seconds"] for row in recent), 3),
-            "longest_seconds": max((row["seconds"] for row in recent),
-                                   default=0),
-            "exact": all(row["exact"] for row in recent)}
+            "min_seconds": round(sum(least), 3),
+            "max_seconds": round(sum(most), 3) if known else None,
+            "longest_min_seconds": max(least, default=0),
+            "longest_max_seconds": max(most, default=0) if known else None}
 
 
 def report(folder: Path, name: str, now: datetime) -> dict:
@@ -203,15 +257,18 @@ def report(folder: Path, name: str, now: datetime) -> dict:
             row = db.execute("SELECT since FROM progress").fetchone()
             since = row[0] if row else None
             found = db.execute(
-                "SELECT started, ended, seconds, exact, lowest_charge "
-                "FROM outages WHERE started >= ? ORDER BY started DESC",
-                (first,)).fetchall()
+                "SELECT started, ended, min_seconds, max_seconds, "
+                "lowest_charge, outages.enrolled != progress.enrolled "
+                "FROM outages, progress WHERE started >= ? "
+                "ORDER BY id DESC", (first,)).fetchall()
     except FileNotFoundError:
         pass
     rows = [{"started": started, "ended": ended,
-             "seconds": round(seconds, 3), "exact": bool(exact),
-             "lowest_charge_percent": charge}
-            for started, ended, seconds, exact, charge in found]
+             "min_seconds": round(least, 3),
+             "max_seconds": None if most is None else round(most, 3),
+             "lowest_charge_percent": charge,
+             "earlier_enrollment": bool(earlier)}
+            for started, ended, least, most, charge, earlier in found]
     return {"schema": SCHEMA, "device": name, "since": since,
             "reported_at": now.isoformat(), "outages": rows[:WINDOW],
             "totals": [totals(rows, now, days) for days in PERIODS]}

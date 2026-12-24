@@ -550,15 +550,16 @@ test('lost access and another device clear a reading kept during checks', async 
 
 // A log with one finished and one open power cut.
 function powerCuts() {
-    const total = days => ({days, count: 1, seconds: 754, longest_seconds: 754, exact: false});
+    const total = days => ({days, count: 2, min_seconds: 774, max_seconds: null,
+        longest_min_seconds: 754, longest_max_seconds: null});
     return {schema: 'ups-outages-v1', node: 'a', device: 'lab', since: '2026-01-01T00:00:00Z',
         outages: [
-            {started: '2026-01-03T00:00:00Z', ended: null, seconds: 20, exact: true,
-                lowest_charge_percent: null},
-            {started: '2026-01-02T00:00:00Z', ended: '2026-01-02T00:12:34Z', seconds: 754,
-                exact: false, lowest_charge_percent: 41},
+            {started: '2026-01-03T00:00:00Z', ended: null, min_seconds: 20, max_seconds: null,
+                lowest_charge_percent: null, earlier_enrollment: false},
+            {started: '2026-01-02T00:00:00Z', ended: '2026-01-02T00:12:34Z', min_seconds: 694,
+                max_seconds: 754, lowest_charge_percent: 41, earlier_enrollment: true},
         ],
-        totals: [total(30), {...total(365), count: 0, seconds: 0, longest_seconds: 0}]};
+        totals: [total(30), {...total(365), count: 0}]};
 }
 
 test('power cuts have their own tab with totals', () => {
@@ -566,11 +567,11 @@ test('power cuts have their own tab with totals', () => {
     const tab = view(report).items[3];
     assert.equal(tab.title, 'Power cuts');
     assert.deepEqual(tab.store.data.map(row => [row.started, row.ended, row.duration, row.lowest]), [
-        ['2026-01-03 03:00:00', 'Not yet at the last reading', '20 s', null],
-        ['2026-01-02 03:00:00', '2026-01-02 03:12:34', 'at least 12 min', 41],
+        ['2026-01-03 03:00:00', 'Not yet at the last reading', 'at least 20 s', null],
+        ['2026-01-02 03:00:00 (earlier enrollment)', '2026-01-02 03:12:34', '11 min – 13 min', 41],
     ]);
     const text = tab.dockedItems[0].html;
-    assert.match(text, /Last 30 days: 1 · Time on battery: at least 12 min · Longest: at least 12 min/);
+    assert.match(text, /Last 30 days: 2 · Time on battery: at least 12 min · Longest: at least 12 min/);
     assert.match(text, /Last 365 days: no power cuts recorded/);
     assert.match(text, /Recorded since: 2026-01-01 03:00:00/);
     assert.match(text, /between two readings/);
@@ -579,15 +580,29 @@ test('power cuts have their own tab with totals', () => {
         /starts with the next reading/);
 });
 
+test('the time on battery is shown with its limits', () => {
+    const shown = (min_seconds, max_seconds) => {
+        const log = powerCuts();
+        Object.assign(log.outages[1], {min_seconds, max_seconds});
+        return view({...fixture(), outages: log}).items[3].store.data[1].duration;
+    };
+    assert.equal(shown(0, 59.2), '0 s – 1 min');
+    assert.equal(shown(10, 20.5), '10 s – 21 s');
+    assert.equal(shown(120, 120), '2 min');
+    assert.equal(shown(3500, 3601), '58 min – 1 h 1 min');
+    assert.equal(shown(3500, null), 'at least 58 min');
+});
+
 test('an unexpected log of power cuts is never shown', () => {
     for (const change of [
         log => {log.schema = 'ups-outages-v2';},
         log => {log.node = 'b';},
         log => {log.device = 'other';},
         log => {log.since = 'yesterday';},
-        log => {log.outages[0].seconds = -1;},
+        log => {log.outages[0].min_seconds = -1;},
         log => {log.outages[1].ended = 'later';},
-        log => {log.outages[1].exact = 1;},
+        log => {log.outages[1].max_seconds = 693;},
+        log => {log.outages[1].earlier_enrollment = 1;},
         log => {log.outages = Array(501).fill(log.outages[0]);},
         log => {log.totals[0].days = 7;},
         log => {delete log.totals;},
@@ -676,7 +691,7 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     assert.match(view.summary.html, /On battery/);
     assert.equal(tab.picker.getStore().data.loads, 1);
     assert.equal(tab.requests.length, 6);
-    assert.match(view.log.html, /Last 30 days: 1 /);
+    assert.match(view.log.html, /Last 30 days: 2 /);
     // Nothing is asked while the browser tab is hidden.
     tab.context.document.hidden = true;
     tick();

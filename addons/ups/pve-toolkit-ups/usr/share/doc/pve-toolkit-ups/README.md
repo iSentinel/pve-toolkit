@@ -177,14 +177,27 @@ a minute. This is what that covers and what it does not:
 | Mains power returns or the battery gets low | Seen after about 10 seconds instead of up to a minute. |
 | Power fails again soon after it returned | Seen only if a reading on mains power falls in between; otherwise it counts as one power cut. After that reading, readings follow once a minute again. |
 | The start of a power cut | Still noticed up to a minute late. |
-| A power cut that begins and ends between two readings on mains power, so up to a minute long | Not seen at all: no message and no line in the log. NUT does not remember it. |
+| A power cut that begins and ends between two readings on mains power, so up to a minute long | Not seen at all: no message and no line in the log. NUT does not remember it. The same is true for a longer one if all readings failed while it lasted. |
 
-So the length of a power cut is accurate to about a minute; it is usually
-shown a little too short. "At least" means that readings were missing for
-more than 3 minutes or that the node restarted, for example because the
-battery ran empty. Only the time between readings is counted then. A UPS
-also uses its battery when mains voltage is too low or too high, so an
-entry is not always a complete loss of mains power. A battery test does
+So the exact length of a power cut is not known, and the tab shows its
+limits, for example "11 min – 13 min":
+
+- The first value adds up the time between readings on battery that follow
+  each other. Time next to a missing reading, a pause of more than 3
+  minutes, a restart of the node or a changed clock is left out. A return
+  of mains power between two readings on battery would not be noticed.
+- The second value is the time from the last reading on mains power before
+  the power cut to the first one after it. It cannot have been longer.
+- "At least" means that there is no second value: the power cut still
+  lasts, the node restarted, for example because the battery ran empty, or
+  there was no reading on mains power before it.
+
+The times of the start and the end are those of the first reading on
+battery and of the first one on mains power after it, by the clock of the
+node at that moment. A clock that is set later does not change them.
+
+A UPS also uses its battery when mains voltage is too low or too high, so
+an entry is not always a complete loss of mains power. A battery test does
 not count.
 
 The history would soon be full with a reading every 10 seconds. So the
@@ -199,8 +212,11 @@ pvesh get /nodes/$(hostname)/toolkit/ups --device lab --report outages --output-
 
 The log is one small private file for each UPS in
 /var/lib/pve-toolkit-ups/outages. It belongs to the name of the UPS, so it
-stays when the UPS is replaced and enrolled again. It keeps the newest
-10,000 power cuts. A damaged file is never replaced by itself: the tab
+stays when another UPS is enrolled under the same name. Lines from before
+that are marked "earlier enrollment" and still count in the totals. A
+power cut that was open then ends with the first reading of the new
+enrollment. To start with an empty log, move the file away too. The log
+keeps the newest 10,000 power cuts. A damaged file is never replaced by itself: the tab
 says that it cannot be read, and readings are saved as before. Move the
 file away to start a new log.
 

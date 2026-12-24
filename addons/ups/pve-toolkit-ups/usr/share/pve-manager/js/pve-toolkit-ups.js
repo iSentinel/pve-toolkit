@@ -369,22 +369,28 @@
     root.upsOutageLog = function (log, node, device) {
         const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
         const amount = value => Number.isFinite(value) && value >= 0;
+        const limits = (least, most) => amount(least) && (most === null || most >= least);
         const ok = log && log.schema === 'ups-outages-v1' && log.node === node &&
             log.device === device && (log.since === null || time(log.since)) &&
             Array.isArray(log.outages) && log.outages.length <= MAX_OUTAGES &&
             log.outages.every(row => time(row.started) && (row.ended === null || time(row.ended)) &&
-                amount(row.seconds) && typeof row.exact === 'boolean' &&
+                limits(row.min_seconds, row.max_seconds) && typeof row.earlier_enrollment === 'boolean' &&
                 (row.lowest_charge_percent === null || amount(row.lowest_charge_percent))) &&
             Array.isArray(log.totals) && log.totals.every(row => Object.hasOwn(PERIODS, row.days) &&
-                amount(row.count) && amount(row.seconds) && amount(row.longest_seconds) &&
-                typeof row.exact === 'boolean');
+                amount(row.count) && limits(row.min_seconds, row.max_seconds) &&
+                limits(row.longest_min_seconds, row.longest_max_seconds));
         return ok ? log : null;
     };
 
-    // Readings were missing around some power cuts. Their real time was
-    // longer than the measured one.
-    function outageTime(seconds, exact, t) {
-        return (exact ? '' : t('at least') + ' ') + duration(seconds, t);
+    // Readings show the time on battery only within limits: it was at least
+    // as long as the readings on battery and not longer than the time
+    // between the readings on mains power around them, if both are known.
+    // The upper limit is rounded up to the next second or minute.
+    function outageTime(least, most, t) {
+        if (most === null) {return t('at least') + ' ' + duration(least, t);}
+        const unit = most < 60 ? 1 : 60;
+        const limits = [least, Math.ceil(most / unit) * unit].map(value => duration(value, t));
+        return [...new Set(limits)].join(' – ');
     }
 
     // The lines above the table of power cuts.
@@ -393,8 +399,8 @@
         if (!log.since) {return encode(t('The log starts with the next reading.'));}
         const lines = log.totals.map(row => t(PERIODS[row.days]) + ': ' +
             (row.count ? row.count + ' · ' + t('Time on battery') + ': ' +
-                outageTime(row.seconds, row.exact, t) + ' · ' + t('Longest') + ': ' +
-                outageTime(row.longest_seconds, row.exact, t) : t('no power cuts recorded')));
+                outageTime(row.min_seconds, row.max_seconds, t) + ' · ' + t('Longest') + ': ' +
+                outageTime(row.longest_min_seconds, row.longest_max_seconds, t) : t('no power cuts recorded')));
         lines.push(t('Recorded since') + ': ' + localTime(log.since));
         lines.push(t('A power cut between two readings, up to a minute long, is not recorded.'));
         return lines.map(encode).join('<br>');
@@ -403,9 +409,10 @@
     // The tab with the power cuts of the last year.
     function outageTab(log, t, encode) {
         const rows = (log ? log.outages : []).map(row => ({
-            started: localTime(row.started),
+            started: localTime(row.started) +
+                (row.earlier_enrollment ? ' (' + t('earlier enrollment') + ')' : ''),
             ended: row.ended === null ? t('Not yet at the last reading') : localTime(row.ended),
-            duration: outageTime(row.seconds, row.exact, t),
+            duration: outageTime(row.min_seconds, row.max_seconds, t),
             lowest: row.lowest_charge_percent,
         }));
         return {...grid(t('Power cuts'), {

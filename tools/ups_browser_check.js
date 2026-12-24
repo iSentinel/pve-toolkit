@@ -91,12 +91,14 @@ function transport({report, digest}) {
     // One power cut that is over and one that readings did not cover fully.
     function powerCuts(device) {
         const ago = hours => new Date(Date.now() - hours * 3600000).toISOString();
-        const total = (days, count, seconds, longest) => ({days, count, seconds,
-            longest_seconds: longest, exact: count === 1});
+        const total = (days, count, least, most, longest) => ({days, count, min_seconds: least,
+            max_seconds: most, longest_min_seconds: longest, longest_max_seconds: most});
         return {schema: 'ups-outages-v1', node, device, since: ago(2400),
-            totals: [total(30, 1, 760, 760), total(365, 2, 5740, 4980)], outages: [
-                {started: ago(50), ended: ago(49.79), seconds: 760, exact: true, lowest_charge_percent: 71},
-                {started: ago(1500), ended: ago(1496), seconds: 4980, exact: false, lowest_charge_percent: 9},
+            totals: [total(30, 1, 700, 765, 700), total(365, 2, 5680, null, 4980)], outages: [
+                {started: ago(50), ended: ago(49.79), min_seconds: 700, max_seconds: 765,
+                    lowest_charge_percent: 71, earlier_enrollment: false},
+                {started: ago(1500), ended: ago(1496), min_seconds: 4980, max_seconds: null,
+                    lowest_charge_percent: 9, earlier_enrollment: true},
             ]};
     }
     window.Proxmox = {Utils: {API2Request(req) {

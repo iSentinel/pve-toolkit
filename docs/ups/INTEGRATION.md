@@ -134,11 +134,31 @@ newest of them. An interrupted or failed update is therefore made up for
 by the next run, and a repeated one changes nothing. A failure never
 affects the reading; it is one line in the journal.
 
-Time is taken from the steady clock and only between readings of one boot
-that are at most 180 seconds apart. Otherwise the line is marked as not
-exact, and the browser shows "at least". The report is limited to one
-year when it is read. The file is limited by number, 10,000 lines, and
-not by age, so a wrong clock cannot delete the log.
+Readings are samples, so the log gives limits and no exact length:
+
+- min_seconds adds up the steady clock time between samples in a row that
+  are both readings on battery, of one boot, at most 180 seconds apart and
+  without a clock change of more than 30 seconds. A missing reading is a
+  sample too and breaks the row. A return of mains power between two such
+  readings is not noticed.
+- max_seconds is the steady clock time from the last reading on mains
+  power before to the first one after the power cut. Missing readings and
+  changes of the wall clock do not affect it. It is null while the power
+  cut lasts and when one of these readings is missing or is from another
+  boot.
+
+Totals add up both; their upper limit is null if one line has none. Lines
+dated in the future by a wrong clock are listed but not in the totals.
+
+A history refuses a sample that is not newer than its last one, and the
+log takes only samples newer than the last one it contains. So nothing is
+added twice. A new enrollment starts a new series of samples: the log goes
+on under the same name, an open line ends at the first new sample without
+an upper limit, and earlier lines carry earlier_enrollment.
+
+The report is limited to one year when it is read. The file is limited by
+number, 10,000 lines, and not by age, so a wrong clock cannot delete the
+log.
 
 The rules for the start and the end of a power cut are the same function
 for the log, the frequent readings and the notifications.

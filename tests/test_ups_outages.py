@@ -8,6 +8,8 @@ import subprocess
 import unittest
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from sqlite3 import Connection
 from unittest.mock import patch
 
 from tests.test_ups_enroll import FolderTest, answer, run
@@ -24,16 +26,27 @@ class LogTest(FolderTest):
         """Start with an empty history in the private folder."""
         super().setUp()
         self.folder.mkdir(mode=0o700)
-        self.db = self.enterContext(closing(
-            ups_history.connect(self.path, True)))
+        self.db = self.history(self.path)
         self.log = self.folder / "outages/lab.db"
 
+    def history(self, path: Path, enrolled: str = "first") -> Connection:
+        """Open a new history that belongs to one enrollment."""
+        db = self.enterContext(closing(ups_history.connect(path, True)))
+        with db:
+            db.execute("INSERT INTO enrollment VALUES "
+                       "('lab', 'unverified:', ?, NULL, NULL)", (enrolled,))
+        return db
+
     def reading(self, second: float, scenario: str | None,
-                boot: str = "boot-a", start: datetime = START) -> None:
-        """Save one reading, or a missing one, and update the log."""
+                boot: str = "boot-a", start: datetime = START,
+                wall: float = 0) -> None:
+        """Save one reading, or a missing one, and update the log.
+
+        wall moves the wall clock by some seconds, the steady one not.
+        """
         reading = ups.snapshot(ups.simulate(scenario)) if scenario else None
         ups_history.append(self.db, "nut:lab",
-                           start + timedelta(seconds=second), reading,
+                           start + timedelta(seconds=second + wall), reading,
                            acquired=(boot, 1000.0 + second))
         ups_outages.update(self.folder, "lab", self.db)
 
@@ -43,8 +56,9 @@ class LogTest(FolderTest):
                                   START + timedelta(days=days))
 
     def lines(self) -> list[tuple]:
-        """Return (seconds, exact, ended, lowest charge) for each cut."""
-        return [(row["seconds"], row["exact"], row["ended"] is not None,
+        """Return (shortest, longest, ended, lowest charge) for each cut."""
+        return [(row["min_seconds"], row["max_seconds"],
+                 row["ended"] is not None,
                  row["lowest_charge_percent"])
                 for row in self.report()["outages"]]
 
@@ -53,7 +67,7 @@ class PowerCutTests(LogTest):
     """What starts, continues and ends a power cut."""
 
     def test_measured_cut(self) -> None:
-        """The time runs from the first battery to the first mains reading."""
+        """The limits come from the readings on battery and around them."""
         for second, scenario in ((0, "online"), (60, "battery"), (70, "low"),
                                  (80, "battery"), (90, "recovery")):
             self.reading(second, scenario)
@@ -61,43 +75,77 @@ class PowerCutTests(LogTest):
         self.assertEqual(report["outages"], [{
             "started": "2026-01-01T00:01:00.000000+00:00",
             "ended": "2026-01-01T00:01:30.000000+00:00",
-            "seconds": 30, "exact": True, "lowest_charge_percent": 8}])
+            "min_seconds": 20, "max_seconds": 90,
+            "lowest_charge_percent": 8, "earlier_enrollment": False}])
         self.assertEqual(report["since"], "2026-01-01T00:00:00.000000+00:00")
         self.assertEqual(report["totals"], [
-            {"days": days, "count": 1, "seconds": 30, "longest_seconds": 30,
-             "exact": True} for days in (30, 365)])
+            {"days": days, "count": 1, "min_seconds": 20, "max_seconds": 90,
+             "longest_min_seconds": 20, "longest_max_seconds": 90}
+            for days in (30, 365)])
 
     def test_open_cut(self) -> None:
-        """A power cut without an end is shown as still going on."""
+        """A power cut without an end has no upper limit yet."""
         self.reading(0, "online")
         self.reading(60, "battery")
         self.reading(70, "battery")
-        self.assertEqual(self.lines(), [(10, True, False, 65)])
+        self.assertEqual(self.lines(), [(10, None, False, 65)])
+        self.assertIsNone(self.report()["totals"][0]["max_seconds"])
 
     def test_node_was_off(self) -> None:
-        """After a reboot the measured time is only the least it was."""
+        """After a reboot nobody knows how long it was at most."""
         self.reading(0, "online")
         self.reading(60, "battery")
         self.reading(70, "low")
         self.reading(4000, "online", boot="boot-b")
-        self.assertEqual(self.lines(), [(10, False, True, 8)])
+        self.assertEqual(self.lines(), [(10, None, True, 8)])
 
     def test_missing_readings(self) -> None:
-        """A short pause belongs to the power cut, a long one does not."""
+        """Time around a missing reading is not counted as on battery."""
         self.reading(0, "online")
         self.reading(60, "battery")
-        self.reading(120, None)
-        self.reading(180, "battery")
-        self.assertEqual(self.lines(), [(120, True, False, 65)])
-        self.reading(400, "battery")
-        self.reading(410, "online")
-        self.assertEqual(self.lines(), [(130, False, True, 65)])
+        self.reading(70, None)
+        self.reading(80, "battery")
+        self.assertEqual(self.lines(), [(0, None, False, 65)])
+        self.reading(90, "battery")
+        self.reading(100, None)
+        self.reading(110, "online")
+        self.assertEqual(self.lines(), [(10, 110, True, 65)])
+
+    def test_missing_around_the_start(self) -> None:
+        """The upper limit starts at the last reading on mains power."""
+        for second, scenario in ((0, "online"), (60, None), (120, "battery"),
+                                 (130, None), (140, "online")):
+            self.reading(second, scenario)
+        self.assertEqual(self.lines(), [(0, 140, True, 65)])
+
+    def test_long_pause(self) -> None:
+        """A pause of more than 3 minutes only widens the limits."""
+        for second, scenario in ((0, "online"), (60, "battery"),
+                                 (70, "battery"), (500, "battery"),
+                                 (510, "online")):
+            self.reading(second, scenario)
+        self.assertEqual(self.lines(), [(10, 510, True, 65)])
+
+    def test_clock_moved(self) -> None:
+        """A moved wall clock changes no upper limit and adds no time.
+
+        While the clock is behind, the history refuses readings. So the
+        time over such a change is not counted as on battery.
+        """
+        self.reading(0, "online")
+        self.reading(60, "battery")
+        with self.assertRaises(ups_history.ClockBehind):
+            self.reading(70, "online", wall=-50)
+        self.reading(115, "battery", wall=-50)
+        self.reading(125, "battery", wall=-50)
+        self.reading(135, "online", wall=3600)
+        self.assertEqual(self.lines(), [(10, 135, True, 65)])
 
     def test_unknown_start(self) -> None:
         """A UPS that is on battery at the first reading began earlier."""
         self.reading(0, "battery")
         self.reading(10, "online")
-        self.assertEqual(self.lines(), [(10, False, True, 65)])
+        self.assertEqual(self.lines(), [(0, None, True, 65)])
 
     def test_battery_test(self) -> None:
         """A calibration is no power cut and does not end one."""
@@ -106,27 +154,64 @@ class PowerCutTests(LogTest):
         self.assertEqual(self.lines(), [])
         self.reading(120, "battery")
         self.reading(130, "calibration")
-        self.assertEqual(self.lines(), [(10, True, False, 65)])
+        self.reading(140, "battery")
+        self.assertEqual(self.lines(), [(0, None, False, 65)])
+        self.reading(150, "online")
+        self.assertEqual(self.lines(), [(0, 150, True, 65)])
 
     def test_missed_updates(self) -> None:
         """The log catches up, and repeating an update changes nothing."""
         with patch.object(ups_outages, "update"):
             for second, scenario in ((0, "online"), (60, "battery"),
-                                     (70, "online"), (130, "battery")):
+                                     (70, None), (80, "online"),
+                                     (140, "battery")):
                 self.reading(second, scenario)
         for _ in range(2):
             ups_outages.update(self.folder, "lab", self.db)
-            self.assertEqual(self.lines(), [(0, True, False, 65),
-                                            (10, True, True, 65)])
+            self.assertEqual(self.lines(), [(0, None, False, 65),
+                                            (0, 80, True, 65)])
 
-    def test_history_started_again(self) -> None:
-        """A history that replaces one from the future is logged."""
-        self.reading(0, "online", start=START + timedelta(days=900))
-        path = self.folder / "new.db"
-        self.db = self.enterContext(closing(ups_history.connect(path, True)))
-        self.reading(0, "battery", boot="boot-b")
-        self.reading(10, "online", boot="boot-b")
-        self.assertEqual(self.lines(), [(10, False, True, 65)])
+    def test_older_copy_of_the_history(self) -> None:
+        """Readings that are in the log already are not added again."""
+        for second, scenario in ((0, "online"), (60, "battery"),
+                                 (70, "online")):
+            self.reading(second, scenario)
+        self.db = self.history(self.folder / "copy.db")
+        self.reading(60, "battery")
+        self.reading(70, "online")
+        self.assertEqual(self.lines(), [(0, 70, True, 65)])
+        self.reading(80, "battery")
+        self.assertEqual(len(self.lines()), 2)
+
+    def test_enrolled_again(self) -> None:
+        """The log goes on under the same name, but no line goes over."""
+        self.reading(0, "online")
+        self.reading(60, "low")
+        self.db = self.history(self.folder / "new.db", "second")
+        self.reading(65, "battery")
+        self.reading(75, "online")
+        report = self.report()
+        self.assertEqual(self.lines(), [(0, None, True, 65),
+                                        (0, None, True, 8)])
+        self.assertEqual([row["earlier_enrollment"]
+                          for row in report["outages"]], [False, True])
+        self.assertEqual(report["outages"][1]["ended"],
+                         "2026-01-01T00:01:05.000000+00:00")
+        self.assertEqual(report["since"], "2026-01-01T00:00:00.000000+00:00")
+
+    def test_enrolled_again_after_a_wrong_clock(self) -> None:
+        """A log from the future does not hide what comes after it."""
+        future = START + timedelta(days=900)
+        self.reading(0, "online", start=future)
+        self.reading(60, "battery", start=future)
+        self.reading(70, "online", start=future)
+        self.db = self.history(self.folder / "new.db", "second")
+        self.reading(0, "online", boot="boot-b")
+        self.reading(60, "battery", boot="boot-b")
+        self.reading(70, "online", boot="boot-b")
+        self.assertEqual(self.lines(), [(0, 70, True, 65)] * 2)
+        self.assertEqual([row["count"] for row in self.report()["totals"]],
+                         [1, 1])
 
 
 class ReportTests(LogTest):
@@ -201,7 +286,7 @@ class ThinTests(LogTest):
         self.assertEqual(
             ups_history.battery_summary(rows)["observed_seconds"], 600)
         # The log has counted every reading, also the dropped ones.
-        self.assertEqual(self.lines(), [(600, False, False, 65)])
+        self.assertEqual(self.lines(), [(600, None, False, 65)])
 
     def test_changes_stay(self) -> None:
         """A change, a missing reading and its neighbours are kept."""
