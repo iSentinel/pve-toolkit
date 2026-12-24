@@ -18,6 +18,7 @@ shared Toolkit namespace. No private HTTP proxy is added.
 | Explicit node, no device | ups-devices-v1 with local names and node |
 | Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
 | The same with report=outages | ups-outages-v1 with the power cuts of the last 365 days, at most 500, and totals |
+| Explicit node and report=shutdown, no device | ups-shutdown-v1 with the answers of the shutdown check |
 
 The device list has three parts. `devices` holds the readable names.
 `unavailable` counts the other histories. `states` names every history
@@ -35,7 +36,8 @@ Python helper. The checks use the current RPC environment and its ACL
 cache. They do not guarantee immediate detection of an external change
 during one request. The helper has a six-second command timeout and a
 128 KiB response limit. Client parameters cannot supply paths or hosts.
-The request never runs upsc or writes a sample.
+Only report=shutdown runs upsc; it has 4 seconds. No request writes a
+sample.
 
 A valid device name with no history on the node answers HTTP 404. The
 helper reports this case with exit code 4; every other failure stays a
@@ -165,6 +167,62 @@ log.
 
 The rules for the start and the end of a power cut are the same function
 for the log, the frequent readings and the notifications.
+
+## Shutdown check
+
+`pve_toolkit_ups.ups_shutdown` runs on request only, from the GET route or
+the command line. It writes nothing and changes no setting. The README of
+the package explains every answer. It reads from three places:
+
+- `/etc/nut/upsmon.conf` and the state of `nut-monitor.service` and
+  `nut.target`. The file is split into words like in NUT 2.8.1. User and
+  password are dropped at once and never logged.
+- The NUT servers that this file names, with `upsc` and `upsc -c`. These
+  can be other systems, so this is the only request that may use the
+  network. Only root can change the file. All servers are asked at the same time and have
+  2 seconds.
+- `UPSShutdownFacts.pm`, which asks the PVE modules for the cluster
+  files, HA and guests. The route calls it inside the API worker, where
+  these modules are loaded already; the command line starts it through
+  `shutdown-facts`. It returns numbers, not names, and the report gives only counts, because a caller with `Sys.Audit` on the node
+  may lack the right to see its guests.
+
+`upsc -c` lists the addresses of the programs that have logged in, which
+needs a right password. The address of this node has to be among them. This
+is strong evidence but no proof for the settings that were read: the list
+has no users or roles, so another program on this node looks the same.
+upsmon keeps the settings it has read. The check compares the time of the
+file with the last start of the service and warns if the file is newer. It
+also warns after a reload, because upsmon 2.8.1 then keeps the old
+`SHUTDOWNCMD`.
+
+These facts were read from the sources installed on a PVE 9.3.1 node
+(2026-12-24) and have to be checked again for a new release:
+
+| Fact | Source |
+| --- | --- |
+| Guests without an order stop first, then from the highest order down; 180 s without `down`; `max_workers`, else CPUs - 1, at most 8 | `stopall` in PVE/API2/Nodes.pm |
+| Guests of HA are left to HA, except while it is disarmed with `ignore` | PVE/HA/Config.pm, `vm_is_ha_managed` |
+| Only `PVE::HA::Env::PVE2` makes the HA resource types known; without it `resources.cfg` looks empty | PVE/HA/Env/PVE2.pm |
+| HA gives each guest 60 s and ignores `down`; `max_workers`, else 4 | PVE/HA/Resources/PVEVM.pm and PVECT.pm, PVE/HA/Env/PVE2.pm |
+| HA stops its guests after all others | order of pve-guests and pve-ha-lrm |
+| While HA is disarmed the LRM ends without stopping guests | PVE/HA/LRM.pm |
+| The power is cut after 30 minutes | `JobTimeoutSec` of poweroff.target |
+
+A change there makes the time wrong but breaks nothing. If a module or a
+function is gone, the answer is `guests_unknown`.
+
+A pvedaemon worker handles one request at a time. It closes connections on
+which nothing was read for 5 seconds, also when it was busy itself, and
+pveproxy then answers "596 Broken pipe" to a request that waited there. The
+first version of the check needed 2 to 5 seconds because it loaded all PVE
+modules again, and one answer was lost in the lab. So the route now has a
+limit of 4 seconds, and an open tab repeats the check only every 5 minutes.
+
+Measured on two lab nodes at bd85cef: 0.55 seconds for one check (median),
+and no lost request with 4 or 8 checks at once. With 16 at once 2 of 1600
+got error 596, and on an overloaded host some got error 500 because of the
+limit.
 
 ## Notifications
 

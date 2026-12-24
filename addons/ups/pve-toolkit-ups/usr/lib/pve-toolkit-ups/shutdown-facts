@@ -1,0 +1,21 @@
+#!/usr/bin/perl
+# Print what Proxmox VE has to stop when this node shuts down, as JSON.
+#
+# UPSShutdownFacts.pm explains the fields. Only reads.
+# Exit codes: 0 done, 1 failed.
+# "pve-toolkit-ups shutdown-check" is the only intended caller.
+
+use strict;
+use warnings;
+use FindBin;
+
+my $json = eval {
+    require "$FindBin::RealBin/../../share/pve-toolkit/optional-api/UPSShutdownFacts.pm";
+    PVEToolkitUPSShutdownFacts::as_json();
+};
+if (!$json) {
+    print STDERR "cannot read the guests: $@";
+    exit(1);
+}
+print "$json\n";
+exit(0);

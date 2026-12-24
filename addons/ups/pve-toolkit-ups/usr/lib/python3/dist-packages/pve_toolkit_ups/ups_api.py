@@ -62,11 +62,16 @@ def inventory(folder: Path) -> dict[str, Path]:
     return files
 
 
-def response(node: str, device: str | None, outages: bool = False) -> dict:
-    """Return the device names, or the history or power cuts of one device."""
+def require_local(node: str) -> None:
+    """Refuse any name but the one of the node this program runs on."""
     local = socket.gethostname().split(".", 1)[0]
     if node != local or node == "localhost" or not NODE.fullmatch(node):
         raise ValueError("explicit local node required")
+
+
+def response(node: str, device: str | None, outages: bool = False) -> dict:
+    """Return the device names, or the history or power cuts of one device."""
+    require_local(node)
     if device is not None and not NAME.fullmatch(device):
         raise ValueError("invalid UPS name")
     files = inventory(DIRECTORY)
