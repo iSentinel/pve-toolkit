@@ -116,14 +116,11 @@ def read_client(proc: subprocess.Popen, deadline: float) -> bytes:
     return bytes(output)
 
 
-def query(name: str | None, *, deadline: float | None = None) -> bytes:
-    """Limit the time and output of the read-only client."""
-    end = time.monotonic() + TIMEOUT
-    if deadline is not None:
-        end = min(end, deadline)
+def run_client(args: list[str], end: float) -> bytes:
+    """Run one upsc command before a deadline and return its output."""
     remaining(end)
     with subprocess.Popen(
-        command(name),
+        args,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -135,6 +132,14 @@ def query(name: str | None, *, deadline: float | None = None) -> bytes:
         except (OSError, ValueError, subprocess.TimeoutExpired):
             stop_process(proc)
             raise
+
+
+def query(name: str | None, *, deadline: float | None = None) -> bytes:
+    """Limit the time and output of the read-only client."""
+    end = time.monotonic() + TIMEOUT
+    if deadline is not None:
+        end = min(end, deadline)
+    return run_client(command(name), end)
 
 
 def devices(data: bytes) -> list[str]:

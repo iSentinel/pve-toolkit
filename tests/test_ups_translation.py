@@ -28,10 +28,11 @@ def table(text: str, name: str) -> dict[str, str]:
 def shown_texts(text: str) -> set[str]:
     """Collect the English texts the view hands to the translator."""
     texts = set(re.findall(r"\bt\('([^']+)'\)", text))
-    for name in ("LABELS", "OWNERS", "STATES"):
+    for name in ("LABELS", "OWNERS", "STATES", "ANSWERS", "REMEDIES",
+                 "RATINGS"):
         texts.update(table(text, name).values())
     # Whole sentences are passed on as messages before translation.
-    texts.update(re.findall(r"'([A-Z][^'\n]* [^'\n]*\.?)'(?=[;,)\s:])",
+    texts.update(re.findall(r"'([A-Z][^'\n]* [^'\n]*\.?)'(?=[];,)\s:])",
                             re.sub(r"throw new Error\([^)]*\)", "", text)))
     return texts
 

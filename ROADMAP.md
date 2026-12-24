@@ -669,6 +669,17 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Notice power cuts shorter than the time between two readings (up to
   a minute). NUT does not remember them; this needs events of its driver
   or of upsmon.
+- [x] Check whether NUT can shut the node down in a power cut: upsmon, its
+  sign-in and role, battery time against the slowest shutdown, and HA.
+  Read-only command, API report and tab. Offline tests and a run with
+  upsd, upsmon and dummy-ups of NUT 2.8.1.
+- [x] Lab run of the shutdown check on two PVE 9.3.1 nodes with simulated
+  UPS devices (2026-12-24, commit e52f822; NUT roles and faults, battery
+  and API rights in full at 5f16935 only): 13 of 13 cases PASS after two
+  fixes. A real `upsmon -c fsd` took 142 s, the check allowed 235 s.
+  Second run at bd85cef with settings faults, silent NUT servers and up to
+  16 requests at once: PASS, but with 16 at once 2 of 1600 requests failed
+  (docs/ups/INTEGRATION.md). A physical UPS is NOT_RUN.
 - [ ] Hourly averages for charts of a month and a year.
 - [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the

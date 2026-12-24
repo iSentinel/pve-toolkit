@@ -52,8 +52,8 @@ is moved forward to reach each automatic refresh. It checks that a refresh
 keeps the chosen table, that a closed tab asks nothing more and that only
 the exact node-local GET route was requested. The node menu of PVE itself
 is not part of this test; tests/workspace_ui_test.js covers it with a
-stand-in. It also opens the tab with the power cuts and saves it as
-power-cuts.png. The additional node-preview.png uses synthetic samples with
+stand-in. It also opens the tabs with the power cuts and the shutdown check
+and saves them as power-cuts.png and shutdown.png. The additional node-preview.png uses synthetic samples with
 times shifted to the test clock. No live PVE data is shown.
 
 ## Mixed builds and driver loss

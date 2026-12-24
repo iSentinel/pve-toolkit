@@ -70,6 +70,12 @@ function transport({report, digest}) {
     const node = 'lab-node';
     window.requests = [];
     window.digest = digest;
+    window.checks = [
+        {code: 'upsmon_running', state: 'ok'}, {code: 'role_primary', state: 'ok', ups: 'lab-a', others: 1},
+        {code: 'battery_short', state: 'fail', ups: 'lab-a', needed_seconds: 465, available_seconds: 120},
+        {code: 'duration_ok', state: 'ok', seconds: 440, guests: 5},
+        {code: 'ha_restarts', state: 'warning', guests: 2},
+    ];
     function modules() {
         return {core_version: '0.1.0', modules: [{id: 'ups', ready: true, installed: true,
             package: 'pve-toolkit-ups', version: '0.1.0', ui_integrity: window.digest}]};
@@ -105,6 +111,11 @@ function transport({report, digest}) {
         if (req.url.endsWith('/modules')) {req.success({result: {data: modules()}}); return;}
         window.requests.push([req.method, req.url, req.params.report || req.params.device || 'list']);
         if (window.denied) {req.failure({status: 403}); return;}
+        if (req.params.report === 'shutdown') {
+            req.success({result: {data: {schema: 'ups-shutdown-v1', node, result: 'not_ready',
+                checked_at: new Date().toISOString(), checks: window.checks}}});
+            return;
+        }
         if (req.params.report === 'outages') {
             req.success({result: {data: powerCuts(req.params.device)}});
             return;
@@ -177,6 +188,14 @@ async function checkPowerCuts(page, panel, output) {
     await panel.getByRole('tab', {name: 'Overview'}).click();
 }
 
+async function checkShutdown(page, panel, output) {
+    await panel.getByRole('tab', {name: 'Shutdown'}).click();
+    await panel.getByText(/^This node is not ready to be shut down/).waitFor();
+    await panel.getByText(/Time left at low battery: 120 s · Time needed: 465 s$/).waitFor();
+    if (output) {await page.screenshot({path: path.join(output, 'shutdown.png')});}
+    await panel.getByRole('tab', {name: 'Overview'}).click();
+}
+
 async function checkNode(page, report, output) {
     await page.evaluate(transport, {report, digest: integrity()});
     await checkAsset(page);
@@ -187,6 +206,7 @@ async function checkNode(page, report, output) {
     await panel.getByText('nut:lab-b', {exact: true}).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'node-preview.png')});}
     await checkPowerCuts(page, panel, output);
+    await checkShutdown(page, panel, output);
     await checkOutage(page, panel, output);
     await page.evaluate(() => {window.names = ['lab-a']; window.skipped = 1;});
     await panel.getByRole('button', {name: 'Refresh'}).click();
@@ -198,7 +218,8 @@ async function checkNode(page, report, output) {
     assert.equal(await panel.locator('svg').count(), 0);
     assert.equal(await panel.getByText('Histories that cannot be read: 1').count(), 0);
     const requests = await page.evaluate(() => window.requests);
-    assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'outages',
+    assert.ok(requests.some(r => r[2] === 'shutdown'));
+    assert.deepEqual(requests.map(r => r[2]).filter(name => name !== 'shutdown'), ['list', 'lab-a', 'outages',
         ...Array(3).fill(['list', 'lab-b', 'outages']).flat(), 'list', 'list']);
     for (const [method, url] of requests) {
         assert.equal(method, 'GET');
@@ -269,7 +290,7 @@ async function main() {
             serviceWorkers: 'block'});
         page.setDefaultTimeout(6000);
         await check(page, values, report);
-        console.log(JSON.stringify({result: 'PASS', tabs: 4, mixedBuild: true, outage: true, installed: false}));
+        console.log(JSON.stringify({result: 'PASS', tabs: 5, mixedBuild: true, outage: true, installed: false}));
     } finally {
         await browser.close();
     }

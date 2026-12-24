@@ -13,7 +13,7 @@ def main() -> int:
     """Forward only known subcommands and preserve their exit codes."""
     from pve_toolkit_ups import ups_collect, ups_enroll, ups_history
     from pve_toolkit_ups import ups_inventory, ups_notify, ups_observation
-    from pve_toolkit_ups import ups_schedule
+    from pve_toolkit_ups import ups_schedule, ups_shutdown
 
     commands = {
         "collect": ups_collect.main,
@@ -23,10 +23,11 @@ def main() -> int:
         "history": ups_history.main,
         "notify": ups_notify.main,
         "schedule": ups_schedule.main,
+        "shutdown-check": ups_shutdown.main,
     }
     parser = argparse.ArgumentParser(
         description="Read local NUT data, review history, schedule "
-        "reading or report changes.",
+        "reading, report changes or check the shutdown settings.",
         epilog="Use COMMAND --help for options. No UPS control is available.",
         allow_abbrev=False,
     )
