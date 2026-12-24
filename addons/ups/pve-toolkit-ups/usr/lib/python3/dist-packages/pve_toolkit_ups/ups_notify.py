@@ -28,7 +28,7 @@ from typing import NamedTuple
 
 from loguru import logger
 
-from . import ups_api, ups_history, ups_reader
+from . import ups_api, ups_history, ups_outages, ups_reader
 from . import ups_observation as ups
 
 # This program puts one message into the notification queue of PVE.
@@ -96,18 +96,14 @@ def conditions(before: dict[str, bool], row: dict | None) -> dict[str, bool]:
     """Tell which conditions hold now.
 
     Without a reading nothing new is known, so the others stay as they
-    were. A battery test (calibration) is not a power cut, and only a
-    UPS that reports mains power ends one.
+    were.
     """
     if row is None:
         return {**before, "no_data": True}
     reading = row["snapshot"]
-    on_battery = before["on_battery"]
-    if reading["mode"] == "online":
-        on_battery = False
-    elif reading["mode"] == "battery" and not reading["calibrating"]:
-        on_battery = True
-    return {"no_data": False, "on_battery": on_battery,
+    return {"no_data": False,
+            "on_battery": ups_outages.on_battery(before["on_battery"],
+                                                 reading),
             "low_battery": reading["low_battery"],
             "replace_battery": "RB" in reading["flags"]}
 

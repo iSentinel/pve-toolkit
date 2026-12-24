@@ -65,7 +65,8 @@ pve-toolkit-ups schedule --ups lab --enable
 ```
 
 The first command saves which UPS this is and one reading. The second
-one collects a reading every minute, now and after every reboot. The tab
+one collects a reading every minute, now and after every reboot, and
+every 10 seconds while the UPS runs on battery. The tab
 opens under PVE Toolkit in the menu of the node. From then on power
 changes are also reported through Proxmox VE, see
 [Notifications](#notifications).
@@ -143,7 +144,8 @@ reason. Problems with the delivery itself are in
 
 Keep these limits in mind:
 
-- Changes that start and end between two readings are not noticed.
+- Changes that start and end between two readings are not noticed. See
+  [Power cuts](#power-cuts) for what this means for short ones.
 - If power is back before a refused message could be repeated, that power
   cut is not reported.
 - Nothing is sent while collection is turned off or its timer is stopped,
@@ -158,6 +160,49 @@ Keep these limits in mind:
 What was reported is kept in /var/lib/pve-toolkit-ups/alerts, one small
 file for each UPS. The texts can be changed like other PVE templates, with
 files in /etc/pve/notification-templates/default/.
+
+## Power cuts
+
+The collector keeps a log of the times the UPS ran on battery. The tab
+"Power cuts" shows those of the last 365 days, with the number, the total
+time and the longest one for 30 and 365 days. The first line can only be
+as old as the first reading. An update to this version takes over the
+readings that are saved already, which is about one day.
+
+While the UPS runs on battery it is read every 10 seconds instead of once
+a minute. This is what that covers and what it does not:
+
+| Situation | Result |
+| --- | --- |
+| Mains power returns or the battery gets low | Seen after about 10 seconds instead of up to a minute. |
+| Power fails again soon after it returned | Seen only if a reading on mains power falls in between; otherwise it counts as one power cut. After that reading, readings follow once a minute again. |
+| The start of a power cut | Still noticed up to a minute late. |
+| A power cut that begins and ends between two readings on mains power, so up to a minute long | Not seen at all: no message and no line in the log. NUT does not remember it. |
+
+So the length of a power cut is accurate to about a minute; it is usually
+shown a little too short. "At least" means that readings were missing for
+more than 3 minutes or that the node restarted, for example because the
+battery ran empty. Only the time between readings is counted then. A UPS
+also uses its battery when mains voltage is too low or too high, so an
+entry is not always a complete loss of mains power. A battery test does
+not count.
+
+The history would soon be full with a reading every 10 seconds. So the
+collector keeps only about one a minute of those and always the newest
+one. A reading with a change is never dropped.
+
+The same data as JSON, as root on the node:
+
+```sh
+pvesh get /nodes/$(hostname)/toolkit/ups --device lab --report outages --output-format json
+```
+
+The log is one small private file for each UPS in
+/var/lib/pve-toolkit-ups/outages. It belongs to the name of the UPS, so it
+stays when the UPS is replaced and enrolled again. It keeps the newest
+10,000 power cuts. A damaged file is never replaced by itself: the tab
+says that it cannot be read, and readings are saved as before. Move the
+file away to start a new log.
 
 ## Battery history
 
@@ -214,7 +259,7 @@ timer. `schedule` turns the timer of one UPS on or off:
 
 | Command | What it does |
 | --- | --- |
-| `schedule --ups lab --enable` | Collect every minute, now and after each reboot. |
+| `schedule --ups lab --enable` | Collect every minute, on battery every 10 seconds, now and after each reboot. |
 | `schedule --ups lab --disable` | Stop collecting and do not start again. |
 | `schedule --ups lab --enable --dry-run` | Only show the `systemctl` call. |
 

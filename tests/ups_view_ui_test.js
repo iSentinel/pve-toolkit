@@ -548,6 +548,57 @@ test('lost access and another device clear a reading kept during checks', async 
     } finally {ui.clear();}
 });
 
+// A log with one finished and one open power cut.
+function powerCuts() {
+    const total = days => ({days, count: 1, seconds: 754, longest_seconds: 754, exact: false});
+    return {schema: 'ups-outages-v1', node: 'a', device: 'lab', since: '2026-01-01T00:00:00Z',
+        outages: [
+            {started: '2026-01-03T00:00:00Z', ended: null, seconds: 20, exact: true,
+                lowest_charge_percent: null},
+            {started: '2026-01-02T00:00:00Z', ended: '2026-01-02T00:12:34Z', seconds: 754,
+                exact: false, lowest_charge_percent: 41},
+        ],
+        totals: [total(30), {...total(365), count: 0, seconds: 0, longest_seconds: 0}]};
+}
+
+test('power cuts have their own tab with totals', () => {
+    const report = {...fixture(), outages: window.upsOutageLog(powerCuts(), 'a', 'lab')};
+    const tab = view(report).items[3];
+    assert.equal(tab.title, 'Power cuts');
+    assert.deepEqual(tab.store.data.map(row => [row.started, row.ended, row.duration, row.lowest]), [
+        ['2026-01-03 03:00:00', 'Not yet at the last reading', '20 s', null],
+        ['2026-01-02 03:00:00', '2026-01-02 03:12:34', 'at least 12 min', 41],
+    ]);
+    const text = tab.dockedItems[0].html;
+    assert.match(text, /Last 30 days: 1 · Time on battery: at least 12 min · Longest: at least 12 min/);
+    assert.match(text, /Last 365 days: no power cuts recorded/);
+    assert.match(text, /Recorded since: 2026-01-01 03:00:00/);
+    assert.match(text, /between two readings/);
+    const empty = {...powerCuts(), since: null, outages: []};
+    assert.match(view({...fixture(), outages: empty}).items[3].dockedItems[0].html,
+        /starts with the next reading/);
+});
+
+test('an unexpected log of power cuts is never shown', () => {
+    for (const change of [
+        log => {log.schema = 'ups-outages-v2';},
+        log => {log.node = 'b';},
+        log => {log.device = 'other';},
+        log => {log.since = 'yesterday';},
+        log => {log.outages[0].seconds = -1;},
+        log => {log.outages[1].ended = 'later';},
+        log => {log.outages[1].exact = 1;},
+        log => {log.outages = Array(501).fill(log.outages[0]);},
+        log => {log.totals[0].days = 7;},
+        log => {delete log.totals;},
+    ]) {
+        const log = powerCuts();
+        change(log);
+        assert.equal(window.upsOutageLog(log, 'a', 'lab'), null);
+    }
+    assert.equal(window.upsOutageLog(null, 'a', 'lab'), null);
+});
+
 // Stand-ins for the few ExtJS parts the node tab uses.
 function fakeExt() {
     const component = config => {
@@ -571,8 +622,9 @@ function fakeExt() {
             add(child) {
                 const tabs = (child.items || []).map(tab => ({...tab, getStore: () => ({
                     loadData(rows) {tab.store.data = rows;}})}));
-                const summary = component({});
-                const shown = {...child, items: {items: tabs}, summary, down: () => summary};
+                const docked = {'#upsSummary': component({}), '#upsOutages': component({})};
+                const shown = {...child, items: {items: tabs}, summary: docked['#upsSummary'],
+                    log: docked['#upsOutages'], down: id => docked[id]};
                 item.children.push(shown);
                 return shown;
             }});
@@ -594,8 +646,8 @@ function openTab(answers) {
     const suite = {alive: item => Boolean(item) && !item.destroyed,
         statusHtml: (kind, text) => kind + ': ' + text,
         api(node, route, method, params, ok, fail) {
-            requests.push([node, route, method, params.device || 'list']);
-            const data = answers(params.device);
+            requests.push([node, route, method, params.report || params.device || 'list']);
+            const data = answers(params.device, params.report);
             if (data) {ok(data);} else {fail(new Error('refused'));}
         }};
     const panel = context.PVEToolkitUPS.create('a', suite, String);
@@ -607,13 +659,15 @@ const settle = () => new Promise(done => {setTimeout(done, 5);});
 test('the node tab refreshes itself in place and stops when it is closed', async () => {
     const list = {schema: 'ups-devices-v1', node: 'a', devices: ['lab'], unavailable: 0};
     let allowed = true;
-    const tab = openTab(device => allowed && (device ? live('a') : list));
+    let log = powerCuts();
+    const tab = openTab((device, report) => allowed &&
+        (report ? log : device ? live('a') : list));
     tab.panel.listeners.afterrender();
     await settle();
     const [view] = tab.body.children;
     assert.equal(view.xtype, 'tabpanel');
     assert.equal(tab.picker.value, 'lab');
-    assert.equal(tab.requests.length, 2);
+    assert.deepEqual(tab.requests.map(row => row[3]), ['list', 'lab', 'outages']);
     const tick = tab.timers.get(1);
     tick();
     await settle();
@@ -621,12 +675,20 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     assert.equal(tab.body.children[0], view);
     assert.match(view.summary.html, /On battery/);
     assert.equal(tab.picker.getStore().data.loads, 1);
-    assert.equal(tab.requests.length, 4);
+    assert.equal(tab.requests.length, 6);
+    assert.match(view.log.html, /Last 30 days: 1 /);
     // Nothing is asked while the browser tab is hidden.
     tab.context.document.hidden = true;
     tick();
-    assert.equal(tab.requests.length, 4);
+    assert.equal(tab.requests.length, 6);
     tab.context.document.hidden = false;
+    // Readings stay when only the log of power cuts is refused.
+    log = null;
+    tick();
+    await settle();
+    assert.equal(tab.body.children[0], view);
+    assert.match(view.log.html, /cannot be read on this node/);
+    assert.equal(view.items.items[3].store.data.length, 0);
     // Lost access clears the page; the next refresh brings it back.
     allowed = false;
     tick();

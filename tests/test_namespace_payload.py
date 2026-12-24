@@ -36,7 +36,7 @@ class NamespacePayloadTests(unittest.TestCase):
         for package in PACKAGES:
             for unit in package.rglob('*.service'):
                 for command in re.findall(r'^Exec\w+=-?(/\S+)', unit.read_text(), re.M):
-                    if command == '/sbin/modprobe':
+                    if command in ('/sbin/modprobe', '/usr/bin/systemctl'):
                         continue  # external Linux dependency
                     self.assertIn(command.lstrip('/'), PAYLOAD)
 

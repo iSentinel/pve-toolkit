@@ -88,10 +88,25 @@ function transport({report, digest}) {
         }
         return data;
     }
+    // One power cut that is over and one that readings did not cover fully.
+    function powerCuts(device) {
+        const ago = hours => new Date(Date.now() - hours * 3600000).toISOString();
+        const total = (days, count, seconds, longest) => ({days, count, seconds,
+            longest_seconds: longest, exact: count === 1});
+        return {schema: 'ups-outages-v1', node, device, since: ago(2400),
+            totals: [total(30, 1, 760, 760), total(365, 2, 5740, 4980)], outages: [
+                {started: ago(50), ended: ago(49.79), seconds: 760, exact: true, lowest_charge_percent: 71},
+                {started: ago(1500), ended: ago(1496), seconds: 4980, exact: false, lowest_charge_percent: 9},
+            ]};
+    }
     window.Proxmox = {Utils: {API2Request(req) {
         if (req.url.endsWith('/modules')) {req.success({result: {data: modules()}}); return;}
-        window.requests.push([req.method, req.url, req.params.device || 'list']);
+        window.requests.push([req.method, req.url, req.params.report || req.params.device || 'list']);
         if (window.denied) {req.failure({status: 403}); return;}
+        if (req.params.report === 'outages') {
+            req.success({result: {data: powerCuts(req.params.device)}});
+            return;
+        }
         const data = {schema: 'ups-devices-v1', node, devices: window.names || ['lab-a', 'lab-b'],
             unavailable: window.skipped || 0};
         req.success({result: {data: req.params.device ? history(data, req.params.device) : data}});
@@ -152,6 +167,14 @@ async function checkOutage(page, panel, output) {
     assert.equal(await panel.getByText('Histories that cannot be read: 2').count(), 0);
 }
 
+async function checkPowerCuts(page, panel, output) {
+    await panel.getByRole('tab', {name: 'Power cuts'}).click();
+    await panel.getByText('at least 1 h 23 min', {exact: true}).waitFor();
+    await panel.getByText(/Last 365 days: 2 /).waitFor();
+    if (output) {await page.screenshot({path: path.join(output, 'power-cuts.png')});}
+    await panel.getByRole('tab', {name: 'Overview'}).click();
+}
+
 async function checkNode(page, report, output) {
     await page.evaluate(transport, {report, digest: integrity()});
     await checkAsset(page);
@@ -161,6 +184,7 @@ async function checkNode(page, report, output) {
     await page.locator('.x-boundlist-item').filter({hasText: 'lab-b'}).click();
     await panel.getByText('nut:lab-b', {exact: true}).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'node-preview.png')});}
+    await checkPowerCuts(page, panel, output);
     await checkOutage(page, panel, output);
     await page.evaluate(() => {window.names = ['lab-a']; window.skipped = 1;});
     await panel.getByRole('button', {name: 'Refresh'}).click();
@@ -172,8 +196,8 @@ async function checkNode(page, report, output) {
     assert.equal(await panel.locator('svg').count(), 0);
     assert.equal(await panel.getByText('Histories that cannot be read: 1').count(), 0);
     const requests = await page.evaluate(() => window.requests);
-    assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'list', 'lab-b',
-        'list', 'lab-b', 'list', 'lab-b', 'list', 'list']);
+    assert.deepEqual(requests.map(r => r[2]), ['list', 'lab-a', 'outages',
+        ...Array(3).fill(['list', 'lab-b', 'outages']).flat(), 'list', 'list']);
     for (const [method, url] of requests) {
         assert.equal(method, 'GET');
         assert.equal(url, '/nodes/lab-node/toolkit/ups');
@@ -243,7 +267,7 @@ async function main() {
             serviceWorkers: 'block'});
         page.setDefaultTimeout(6000);
         await check(page, values, report);
-        console.log(JSON.stringify({result: 'PASS', tabs: 3, mixedBuild: true, outage: true, installed: false}));
+        console.log(JSON.stringify({result: 'PASS', tabs: 4, mixedBuild: true, outage: true, installed: false}));
     } finally {
         await browser.close();
     }
