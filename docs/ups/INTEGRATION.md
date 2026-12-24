@@ -19,6 +19,7 @@ shared Toolkit namespace. No private HTTP proxy is added.
 | Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
 | The same with report=outages | ups-outages-v1 with the power cuts of the last 365 days, at most 500, and totals |
 | Explicit node and report=shutdown, no device | ups-shutdown-v1 with the answers of the shutdown check |
+| Explicit node and report=summary, no device | ups-summary-v1 with the newest reading of each UPS, the state of upsmon and the UPSes that power the node |
 
 The device list has three parts. `devices` holds the readable names.
 `unavailable` counts the other histories. `states` names every history
@@ -36,8 +37,9 @@ Python helper. The checks use the current RPC environment and its ACL
 cache. They do not guarantee immediate detection of an external change
 during one request. The helper has a six-second command timeout and a
 128 KiB response limit. Client parameters cannot supply paths or hosts.
-Only report=shutdown runs upsc; it has 4 seconds. No request writes a
-sample.
+Only report=shutdown runs upsc. The reports shutdown and summary have 4
+seconds. No request writes a sample. A node with an older package answers
+HTTP 400 to report=summary.
 
 A valid device name with no history on the node answers HTTP 404. The
 helper reports this case with exit code 4; every other failure stays a
@@ -223,6 +225,38 @@ Measured on two lab nodes at bd85cef: 0.55 seconds for one check (median),
 and no lost request with 4 or 8 checks at once. With 16 at once 2 of 1600
 got error 596, and on an overloaded host some got error 500 because of the
 limit.
+
+## Page of the Datacenter
+
+The page asks every online node for `report=summary`, at most a few at the
+same time, and puts the answers together in the browser. No node asks
+another one. `pve_toolkit_ups.ups_summary` reads only local files and the
+state of `nut-monitor.service` and `nut.target`. The shutdown check is not
+part of it, because that check may wait 2 seconds for a NUT server.
+
+- A UPS is known by its name, the node it is connected to and the port of
+  the NUT server. Saved readings always belong to port 3493. The host in
+  a `MONITOR` line is compared with the names and addresses of the nodes
+  in `/etc/pve/.members`. Names are not looked up in the DNS.
+- An open page asks again every 30 seconds, but not while the browser tab
+  is hidden. Readings expire after 180 seconds like in the node tab.
+- A reading that is being checked by the collector at this moment does not
+  replace the one before.
+- The menu entry needs `Sys.Audit` on `/`, like the other Toolkit pages of
+  the Datacenter, and the package on the node that serves the page. Each
+  node checks `Sys.Audit` for its own part again.
+- HTTP 501, 403 and 400 are shown as a missing package, a missing
+  permission and an older package. Every other failure is "no usable
+  answer".
+- The node that serves the page has to know the route. If its package is
+  removed while the page is open, all nodes are shown as without a package.
+- Core and the UPS package of a node belong together. A newer Core shows no
+  menu entry for an older UPS package.
+
+Measured on two lab nodes at c256e67 (2026-12-24): 0.4 to 0.5 seconds for
+one summary (median), at most 0.8. With 8 at once for a minute on each node
+no request was lost; the longest took 1.3 seconds. An open page made no
+measurable difference to the load.
 
 ## Notifications
 

@@ -16,5 +16,7 @@ pve-toolkit-ups (0.1.0-1+pve9) unstable; urgency=medium
   * Read the UPS every 10 seconds while it runs on battery.
   * Keep a log of power cuts for a year and show it in the node tab.
   * Check whether NUT can shut the node down safely in a power cut.
+  * Show the UPSes of all nodes and which nodes they power on one page
+    of the Datacenter.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Tue, 15 Dec 2026 00:00:00 +0000

@@ -16,7 +16,7 @@ from . import ups_outages
 from .ups_history import private
 from .ups_inventory import MAX_DEVICES
 from .ups_observation import NAME
-from .ups_reader import NODE, read_window
+from .ups_reader import NODE, WINDOW, read_window
 
 DIRECTORY = Path("/var/lib/pve-toolkit-ups")
 # The PVE route stops this helper after 6 seconds. Listing devices must
@@ -94,18 +94,8 @@ def device_list(node: str, files: dict[str, Path]) -> dict:
     an older browser view. "states" gives every device one of the codes
     in STATES. No paths or error texts leave this function.
     """
-    deadline = time.monotonic() + LIST_BUDGET
-    states = dict.fromkeys(files, "not_checked")
-    # First look at every device without waiting, so busy histories early
-    # in the list cannot use up the time that later devices need.
-    for name, path in sorted(files.items()):
-        if time.monotonic() >= deadline:
-            break
-        states[name] = _check(path, node, name, 0)
-    # Then give each busy history a short wait while time remains.
-    for name in sorted(files):
-        if states[name] == "busy" and time.monotonic() < deadline:
-            states[name] = _check(files[name], node, name, LIST_BUSY)
+    found = read_devices(node, files, LIST_BUDGET)
+    states = {name: state for name, (state, _) in found.items()}
     readable = sorted(name for name, state in states.items() if state == "ok")
     return {"schema": "ups-devices-v1", "node": node, "devices": readable,
             "unavailable": len(files) - len(readable),
@@ -113,24 +103,46 @@ def device_list(node: str, files: dict[str, Path]) -> dict:
                        for name in sorted(states)]}
 
 
-def _check(path: Path, node: str, name: str, busy: float) -> str:
-    """Read the same window as a direct request.
+def read_devices(node: str, files: dict[str, Path], seconds: float,
+                 limit: int = WINDOW) -> dict[str, tuple[str, dict | None]]:
+    """Read the newest samples of all devices within a time limit.
 
-    Returns "ok", "busy" when another process holds the history, or
+    Returns one of the codes in STATES and the report for every device.
+    The report is None unless the state is "ok".
+    """
+    deadline = time.monotonic() + seconds
+    found = dict.fromkeys(files, ("not_checked", None))
+    # First look at every device without waiting, so busy histories early
+    # in the list cannot use up the time that later devices need.
+    for name, path in sorted(files.items()):
+        if time.monotonic() >= deadline:
+            break
+        found[name] = _read(path, node, name, 0, limit)
+    # Then give each busy history a short wait while time remains.
+    for name in sorted(files):
+        if found[name][0] == "busy" and time.monotonic() < deadline:
+            found[name] = _read(files[name], node, name, LIST_BUSY, limit)
+    return found
+
+
+def _read(path: Path, node: str, name: str, busy: float,
+          limit: int) -> tuple[str, dict | None]:
+    """Read one history like a direct request does.
+
+    The state is "ok", "busy" when another process holds the history, or
     "unreadable" when the history cannot be read.
     """
     try:
-        read_window(path, node, name, busy=busy)
+        return "ok", read_window(path, node, name, limit, busy)
     except sqlite3.OperationalError as exc:
         # The low byte of the SQLite code is the basic error kind.
         if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) == sqlite3.SQLITE_BUSY:
-            return "busy"
+            return "busy", None
         _skipped(name, exc)
-        return "unreadable"
+        return "unreadable", None
     except UNREADABLE as exc:
         _skipped(name, exc)
-        return "unreadable"
-    return "ok"
+        return "unreadable", None
 
 
 def _skipped(name: str, error: Exception) -> None:

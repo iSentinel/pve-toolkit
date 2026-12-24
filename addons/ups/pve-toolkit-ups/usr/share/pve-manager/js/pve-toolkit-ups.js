@@ -1,4 +1,4 @@
-/* UPS history export view and read-only node tab. */
+/* UPS history export view, read-only node tab and Datacenter page. */
 (function (root) {
     'use strict';
 
@@ -891,6 +891,282 @@
         });
     }
 
+    // The page of the Datacenter: the UPSes of all nodes and which nodes
+    // they power. Every node is asked for a short summary of its own.
+    const CLUSTER_REFRESH_MS = 30000;
+    // The open page checks this often whether a refresh is due and whether
+    // a shown reading has become too old.
+    const CLUSTER_TICK_MS = 5000;
+    // Smallest width of each column. Free width is shared in the same ratio:
+    // ExtJS makes a table too wide if a share is less than the smallest width.
+    // Both tables fit next to the menus of PVE in a window of 1280 pixels.
+    const CLUSTER_WIDTHS = {
+        ups: 80, place: 100, state: 155, charge: 85, runtime: 85, powers: 110,
+        node: 100, powered: 180, service: 320,
+    };
+    // Why a node gave no summary, by HTTP status.
+    const REFUSALS = {
+        400: 'The UPS package on this node is older and gives no summary',
+        403: 'You have no permission to read this node',
+        501: 'The UPS package is not installed on this node',
+    };
+
+    function oneReading(report, node, device) {
+        try {
+            validate(report);
+            return report.samples.length === 1 && report.node === node &&
+                report.samples[0].source === 'nut:' + device;
+        } catch {
+            return false;
+        }
+    }
+
+    // Check the summary of one node. Anything unexpected gives null.
+    root.upsSummaryReport = function (data, node) {
+        const text = value => typeof value === 'string' && value.length > 0 && value.length < 256;
+        const name = value => text(value) && NAME.test(value);
+        const ok = data && data.schema === 'ups-summary-v1' && data.node === node && text(data.service) &&
+            Array.isArray(data.devices) && data.devices.length <= MAX_DEVICES &&
+            data.devices.every(row => row && name(row.device) && Object.hasOwn(STATES, row.state) &&
+                (row.state === 'ok' ? oneReading(row.report, node, row.device) : row.report === null)) &&
+            Array.isArray(data.powered_by) && data.powered_by.length <= MAX_DEVICES &&
+            data.powered_by.every(row => row && name(row.ups) &&
+                (row.port === null || Number.isInteger(row.port) && row.port >= 0 && row.port < 100000) &&
+                (row.node === null ? text(row.host) : text(row.node) && row.host === null));
+        return ok ? data : null;
+    };
+
+    // The state of one enrolled UPS in one line and its current values.
+    function unitReading(device, node, t) {
+        if (device.state !== 'ok') {
+            return {kind: 'warning', state: t('The saved readings cannot be read') + ': ' + t(STATES[device.state])};
+        }
+        const {report} = device;
+        const [latest] = report.samples;
+        let reason = null;
+        if (withheld(report)) {
+            reason = withheldLabel(report, t);
+        } else if (!liveState(report, node, device.device)?.live) {
+            reason = t(collectionStopped(report) ? 'Collection has stopped' : 'No recent reading');
+        }
+        const {kind, text} = headline(report, reason, t);
+        const values = reason === null && latest.snapshot || {};
+        return {kind, state: text, charge: values.charge_percent, runtime: values.runtime_seconds};
+    }
+
+    // Where a UPS is connected. The port is only shown if it is unusual.
+    function placeName({node, host, port}) {
+        const place = node || host;
+        return port === null ? place : (place.includes(':') ? '[' + place + ']' : place) + ':' + port;
+    }
+
+    // One row for each UPS. A UPS is known by its name and by the NUT server
+    // it is connected to, so all nodes that name it lead to the same row.
+    // The saved readings always come from the usual port of a node.
+    function unitRows(answers, t) {
+        const rows = new Map();
+        const reports = new Map(answers.map(answer => [answer.node, answer]));
+        function unit({ups, node, host, port}) {
+            const id = JSON.stringify([ups, node, host, port]);
+            const owner = reports.get(node);
+            const place = placeName({node, host, port});
+            if (!rows.has(id)) {
+                rows.set(id, {id, ups, place: node ? place : t('Other system') + ': ' + place, powers: [],
+                    kind: 'info', state: owner?.problem ? t(owner.problem) : t('No readings are collected'),
+                    open: owner?.report ? node : null});
+            }
+            return rows.get(id);
+        }
+        for (const {node, report} of answers.filter(answer => answer.report)) {
+            for (const device of report.devices) {
+                Object.assign(unit({ups: device.device, node, host: null, port: null}), unitReading(device, node, t));
+            }
+            for (const source of report.powered_by) {
+                unit(source).powers.push(node);
+            }
+        }
+        return [...rows.values()].map(row => ({...row, powers: row.powers.join(', ') || t('No node known')}));
+    }
+
+    // One row for each node: its UPSes, and whether upsmon runs there.
+    function nodeRow({node, report, problem}, t) {
+        if (!report) {return {id: node, node, kind: 'muted', service: t(problem), open: null};}
+        const code = report.service;
+        return {
+            id: node, node, open: node,
+            kind: {upsmon_running: 'success', upsmon_unknown: 'muted'}[code] || 'warning',
+            service: Object.hasOwn(ANSWERS, code) ? t(ANSWERS[code]) : code,
+            powered: report.powered_by.map(row => row.ups + ' (' + placeName(row) + ')').join(', ') ||
+                t('No UPS known'),
+        };
+    }
+
+    // The line above the tables. It is only green if all data is there, no
+    // UPS has a problem and upsmon runs on every node. A node without a UPS
+    // may be meant to be so, so that alone is not a warning.
+    function clusterStatus(units, nodes, answers, t) {
+        const answered = answers.every(answer => answer.report);
+        const problems = units.filter(row => ['warning', 'error'].includes(row.kind));
+        const texts = problems.map(row => row.ups + ' (' + row.place + '): ' + row.state);
+        const failing = nodes.filter((row, i) => row.kind === 'warning' && answers[i].report.powered_by.length);
+        if (failing.length) {
+            texts.push(t('The shutdown by NUT needs attention on') + ': ' + failing.map(row => row.node).join(', '));
+        }
+        if (texts.length) {
+            return {kind: problems.some(row => row.kind === 'error') ? 'error' : 'warning', text: texts.join('; ')};
+        }
+        if (!units.length) {
+            return {kind: 'info', text: t(answered ?
+                'No UPS is known in this cluster. The README of the pve-toolkit-ups package shows how to add one.' :
+                'No UPS is known, but some nodes gave no answer')};
+        }
+        if (!answered || [...units, ...nodes].some(row => ['info', 'muted'].includes(row.kind))) {
+            return {kind: 'info', text: t('No UPS reports a problem, but some data is missing')};
+        }
+        return nodes.every(row => row.kind === 'success') ?
+            {kind: 'success', text: t('Every UPS is on mains power, and upsmon runs on every node')} :
+            {kind: 'info', text: t('No UPS reports a problem, but NUT does not shut down every node')};
+    }
+
+    // "answers" holds {node, report, problem} for each node of the cluster.
+    // Without a report, "problem" says why there is none.
+    root.upsClusterRows = function (answers, t) {
+        const units = unitRows(answers, t);
+        const nodes = answers.map(answer => nodeRow(answer, t));
+        return {units, nodes, status: clusterStatus(units, nodes, answers, t)};
+    };
+
+    // Open the UPS page of a node. Its menu has the entry from the start
+    // only if the packages of the node are known, so they are read first.
+    function openNode(suite, node) {
+        const open = () => suite.openPage({select: 'node/' + node, tab: 'pve-toolkit-ups'});
+        if (node) {suite.loadInventory(node, open, open);}
+    }
+
+    // A table of this page. The column "marked" gets the icon of the row.
+    function clusterGrid(id, title, fields, marked, suite, t, formats) {
+        const encode = Ext.String.htmlEncode;
+        const config = grid(title, fields, [], encode, formats);
+        for (const column of config.columns) {
+            column.flex = column.minWidth = CLUSTER_WIDTHS[column.dataIndex];
+            const write = column.renderer;
+            column.renderer = (value, meta, record) => {
+                // Break a long name instead of cutting it off.
+                meta.tdStyle = 'overflow-wrap:anywhere';
+                return column.dataIndex !== marked ? write(value) : '<span class="pvetk-state pvetk-state-' +
+                    record.get('kind') + '" style="white-space:normal">' + write(value) + '</span>';
+            };
+        }
+        config.columns.push({xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, items: [{
+            iconCls: 'fa fa-chevron-right', tooltip: t('Open the page of this node'),
+            isActionDisabled: (view, row, col, item, record) => !record.get('open'),
+            handler: (view, row, col, item, event, record) => openNode(suite, record.get('open')),
+        }]});
+        return {...config, itemId: id, flex: 1, store: {fields: ['id', 'kind', 'open', ...Object.keys(fields)], data: []},
+            viewConfig: {preserveScrollOnRefresh: true, deferEmptyText: false, emptyText: encode(t('No data'))},
+            listeners: {itemdblclick: (view, record) => openNode(suite, record.get('open'))}};
+    }
+
+    // Before every reading the collector checks the UPS for a moment. Keep
+    // the reading from before until then. It still becomes too old in time.
+    function keepReadings(report, before) {
+        const waiting = row => row.state === 'busy' || row.report?.owner_state === 'check_running';
+        return {...report, devices: report.devices.map(row => waiting(row) &&
+            before?.devices.find(old => old.device === row.device) || row)};
+    }
+
+    // Ask one node for its summary. Never fails: "problem" says what is wrong.
+    async function askNode(suite, {node, status}, before) {
+        let problem = {offline: 'Node is offline', online: null}[status];
+        if (problem === undefined) {problem = 'Node status is unknown';}
+        if (problem) {return {node, report: null, problem};}
+        try {
+            const report = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+            if (report) {return {node, report: keepReadings(report, before), problem: null};}
+        } catch (response) {
+            problem = REFUSALS[suite.apiStatus(response)];
+        }
+        return {node, report: null, problem: problem || 'The node gives no usable answer'};
+    }
+
+    async function askCluster(suite, before) {
+        const nodes = await new Promise((resolve, reject) => {
+            suite.loadClusterNodeStates(states => resolve(Object.values(states)), reject, true);
+        });
+        nodes.sort((a, b) => a.node.localeCompare(b.node));
+        const last = node => before.find(answer => answer.node === node)?.report;
+        return new Promise(resolve => {
+            suite.mapLimit(nodes, (row, done) => {askNode(suite, row, last(row.node)).then(done);}, resolve);
+        });
+    }
+
+    // Read all nodes and show them in "panel". load() asks the nodes now,
+    // tick() only when it is time, and updates readings that became too old.
+    function clusterSession(suite, t, panel) {
+        let answers = [];
+        let shown = '';
+        let busy = false;
+        let finished = 0;
+        function show(rows) {
+            const text = JSON.stringify(rows);
+            if (text === shown || !suite.alive(panel)) {return;}
+            shown = text;
+            panel.down('#upsClusterStatus').update(suite.statusHtml(rows.status.kind, rows.status.text));
+            panel.down('#upsClusterUnits').getStore().loadData(rows.units);
+            panel.down('#upsClusterNodes').getStore().loadData(rows.nodes);
+        }
+        async function load() {
+            if (busy) {return;}
+            busy = true;
+            try {
+                answers = await askCluster(suite, answers);
+                show(root.upsClusterRows(answers, t));
+            } catch {
+                answers = [];
+                show({units: [], nodes: [], status: {kind: 'error', text: t('The nodes of the cluster cannot be read')}});
+            }
+            busy = false;
+            finished = Date.now();
+        }
+        function tick() {
+            if (busy || root.document?.hidden) {return;}
+            if (answers.length) {show(root.upsClusterRows(answers, t));}
+            if (Date.now() - finished >= CLUSTER_REFRESH_MS) {load();}
+        }
+        return {load, tick};
+    }
+
+    // Build the page of the Datacenter.
+    function createCluster(suite, t) {
+        const encode = Ext.String.htmlEncode;
+        const units = clusterGrid('upsClusterUnits', t('UPS devices'), {
+            ups: t('UPS'), place: t('Connected to'), state: t('State'), charge: t('Charge, %'),
+            runtime: t('Time left'), powers: t('Powers nodes'),
+        }, 'state', suite, t, {runtime: value => duration(value, t)});
+        const nodes = clusterGrid('upsClusterNodes', t('Nodes'), {
+            node: t('Node'), powered: t('Powered by'), service: t('Shutdown by NUT'),
+        }, 'service', suite, t);
+        const panel = Ext.create('Ext.panel.Panel', {
+            border: false, layout: {type: 'vbox', align: 'stretch'}, items: [
+                {xtype: 'component', itemId: 'upsClusterStatus', margin: '12 12 0 12', maxHeight: 160,
+                    scrollable: 'y', html: suite.statusHtml('info', 'Loading')},
+                {xtype: 'component', margin: 12, html: encode(t('This page only reads. The page "Power Management" of a node shows its history and checks the shutdown settings in detail.'))},
+                units, nodes],
+            tbar: [{text: t('Refresh'), iconCls: 'fa fa-refresh', handler: () => ui.load()}, '->',
+                {xtype: 'tbtext', text: encode(t('Updates automatically'))}],
+            listeners: {
+                afterrender() {
+                    ui.load();
+                    timer = root.setInterval(ui.tick, CLUSTER_TICK_MS);
+                },
+                beforedestroy() {root.clearInterval(timer);},
+            },
+        });
+        const ui = clusterSession(suite, t, panel);
+        let timer;
+        return panel;
+    }
+
     // Core checks that the executing script came from its verified load.
-    root.PVEToolkitUPS = {create, integrity: root.document?.currentScript?.integrity};
+    root.PVEToolkitUPS = {create, createCluster, integrity: root.document?.currentScript?.integrity};
 }(window));

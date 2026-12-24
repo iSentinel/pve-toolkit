@@ -56,6 +56,13 @@ stand-in. It also opens the tabs with the power cuts and the shutdown check
 and saves them as power-cuts.png and shutdown.png. The additional node-preview.png uses synthetic samples with
 times shifted to the test clock. No live PVE data is shown.
 
+## Page of the Datacenter
+
+The test opens the page that Core adds to the Datacenter menu, with four
+made-up nodes: two with the package, one without it and one that is
+offline. It checks both tables and the status line and saves the page as
+datacenter.png.
+
 ## Mixed builds and driver loss
 
 The test returns HTTP 404 and then a different JavaScript file at the

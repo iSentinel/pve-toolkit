@@ -63,6 +63,11 @@ Core package). Offline tests and the browser check on a lab node pass; a
 node that really goes offline is NOT_RUN. States inside the modules (UPS on
 battery, SR-IOV drift, lost time source) are not in this list yet.
 
+2026-12-24: the optional UPS package has a page in the Datacenter with all
+UPSes of the cluster and the nodes they power (docs/ups/INTEGRATION.md,
+"Page of the Datacenter"). Offline tests and the run on two lab nodes
+with simulated UPS devices pass.
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at

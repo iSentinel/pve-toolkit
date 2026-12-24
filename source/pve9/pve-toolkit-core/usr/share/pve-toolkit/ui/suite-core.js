@@ -45,11 +45,9 @@
     // Network errors, ACL failures, validation failures and started tasks never do.
     S.missingTaskRoute = function (response, endpoint) {
         var nested = response && response.response, result = response && response.result;
-        var status = Number(response && (response.status || (nested && nested.status)) || 0);
-        // API2Request reports a failed HTTP 200 envelope through its failure callback.
+        var status = S.apiStatus(response);
         if (response && (response.aborted || response.timedout) || nested && (nested.aborted || nested.timedout)) { return false; }
         if (result && (result.success === true || result.success === 1 || result.data !== undefined && result.data !== null)) { return false; }
-        if (status === 200 && result && (result.success === false || result.success === 0)) { status = Number(result.status); }
         if (status !== 404 && status !== 501) { return false; }
         var message = result && typeof result.message === 'string' ? result.message :
             [response && response.statusText, response && response.htmlStatus].join('\n');
@@ -189,8 +187,12 @@
         });
         return out;
     };
+    // PVE often answers a refused request with HTTP 200 and puts the real
+    // status, for example 403, into the body.
     S.apiStatus = function (response) {
         var value = response && (response.status || (response.response && response.response.status));
+        var result = response && response.result;
+        if (Number(value) === 200 && result && (result.success === false || result.success === 0)) { value = result.status; }
         value = Number(value || 0);
         return isFinite(value) ? value : 0;
     };
@@ -944,8 +946,10 @@
         }, fail, integrity);
     };
 
-    // The node tab. It checks the package again each time it is opened,
-    // because the menu entry may be older than the last package change.
+    // The node tab, or with "clusterScope" the page of the Datacenter; then
+    // "nodename" is the node that serves the web interface. The package is
+    // checked again each time the page is opened, because the menu entry may
+    // be older than the last package change.
     Ext.define('PVEToolkit.UPSCard', {
         extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitUPSCard', border: false, layout: 'fit',
         initComponent: function () {
@@ -967,7 +971,9 @@
                 S.loadUPS(map.ups, function (ui) {
                     if (!S.alive(me)) { return; }
                     me.removeAll(true);
-                    S.addModuleView(me, function () { return ui.create(me.nodename, S, pvetkGettext); },
+                    S.addModuleView(me, function () {
+                        return me.clusterScope ? ui.createCluster(S, pvetkGettext) : ui.create(me.nodename, S, pvetkGettext);
+                    },
                         pvetkGettext('Power Management'));
                 }, function () {
                     me.showError('Cannot load the matching UPS interface. Check the web node and selected node packages, then reload this page.');
@@ -976,19 +982,19 @@
         }
     });
 
-    // Add the UPS entry to a node menu that is already shown. insertNodes
+    // Add the UPS entry to a menu that is already shown. insertNodes
     // is the PVE function for entries that are known only later. Without
     // the package, or without an answer, the menu stays as it is.
-    S.upsMenuItem = function (node) {
+    S.upsMenuItem = function (node, clusterScope) {
         return {xtype: 'pveToolkitUPSCard', title: pvetkGettext('Power Management'), iconCls: 'fa fa-plug',
-            itemId: 'pve-toolkit-ups', groups: ['pve-toolkit-root'], nodename: node};
+            itemId: 'pve-toolkit-ups', groups: ['pve-toolkit-root'], nodename: node, clusterScope: clusterScope};
     };
     // "known" means that the menu has the entry already. The question is
     // still asked, so that the entry is gone next time if the package is.
-    S.addUPSMenu = function (panel, node, known) {
+    S.addUPSMenu = function (panel, node, known, clusterScope) {
         S.loadInventory(node, function (map) {
             if (!known && S.alive(panel) && S.upsReady(map.ups) && typeof panel.insertNodes === 'function') {
-                panel.insertNodes([S.upsMenuItem(node)]);
+                panel.insertNodes([S.upsMenuItem(node, clusterScope)]);
             }
         });
     };
@@ -1139,12 +1145,14 @@
         if(!window.PVE || !PVE.panel || !PVE.panel.Config){return;}
         var proto=PVE.panel.Config.prototype;if(proto.pveToolkitMenuPatched){return;}var original=proto.initComponent;
         proto.initComponent=function(){
-            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{},upsNode=null,upsKnown=false;
+            var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{},upsNode=null,upsKnown=false,upsCluster=false;
             if (caps.dc && caps.dc['Sys.Audit'] && me.hstateid === 'dctab' && Ext.isArray(me.items)) {
                 var hasDcSuite = Ext.Array.some(me.items, function (item) { return item.itemId === 'pve-toolkit-root'; });
                 if (!hasDcSuite) {
                     me.items.push({xtype: 'pveToolkitOverview', title: pvetkGettext('PVE Toolkit'), iconCls: 'fa fa-wrench', itemId: 'pve-toolkit-root', expandedOnInit: true, clusterScope: true});
                     me.items.push({xtype: 'pveToolkitLazyAssetCard', title: pvetkGettext('Performance'), iconCls: 'fa fa-line-chart', itemId: 'pve-toolkit-performance', groups: ['pve-toolkit-root'], assetTitle: 'Performance', asset: '/pve2/js/pve-toolkit-pve-performance.js', scriptId: 'pve-toolkit-performance-ui', targetClass: 'PVEToolkit.Performance', targetXtype: 'pveToolkitPerformance'});
+                    // PVE looks up a request on the node that serves this page, so that node needs the package.
+                    upsNode = Proxmox.NodeName; upsCluster = true;
                 }
             }
             if(nodeCaps['Sys.Audit']&&me.hstateid==='nodetab'&&me.pveSelNode&&me.pveSelNode.data&&me.pveSelNode.data.node&&Ext.isArray(me.items)){
@@ -1154,14 +1162,16 @@
                     me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Performance'),iconCls:'fa fa-line-chart',itemId:'pve-toolkit-performance',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Performance',asset:'/pve2/js/pve-toolkit-pve-performance.js',scriptId:'pve-toolkit-performance-ui',targetClass:'PVEToolkit.Performance',targetXtype:'pveToolkitPerformance'});
                     Ext.Array.each(S.order,function(id){var meta=S.modules[id];me.items.push({xtype:'pveToolkitModuleCard',title:meta.title,iconCls:meta.iconCls||'fa fa-puzzle-piece',itemId:'pve-toolkit-'+id,groups:['pve-toolkit-root'],nodename:node,moduleId:id});});
                     me.items.push({xtype:'pveToolkitLazyAssetCard',title: pvetkGettext('Diagnostics'),iconCls:'fa fa-life-ring',itemId:'pve-toolkit-support',groups:['pve-toolkit-root'],nodename:node,assetTitle:'Diagnostics',asset:'/pve2/js/pve-toolkit-pve-diagnostics.js',scriptId:'pve-toolkit-diagnostics-ui',targetClass:'PVEToolkit.Support',targetXtype:'pveToolkitSupport'});
-                    // A node seen before keeps its entry in the first menu, so PVE can reopen the tab.
                     upsNode = node;
-                    upsKnown = S.upsReady((S.moduleInventory[node] || {}).ups);
-                    if (upsKnown) { me.items.push(S.upsMenuItem(node)); }
                 }
             }
+            if (upsNode) {
+                // A node seen before keeps its entry in the first menu, so PVE can reopen the tab.
+                upsKnown = S.upsReady((S.moduleInventory[upsNode] || {}).ups);
+                if (upsKnown) { me.items.push(S.upsMenuItem(upsNode, upsCluster)); }
+            }
             var result = original.apply(me,arguments);
-            if (upsNode) { S.addUPSMenu(me, upsNode, upsKnown); }
+            if (upsNode) { S.addUPSMenu(me, upsNode, upsKnown, upsCluster); }
             return result;
         };
         proto.pveToolkitMenuPatched=true;
