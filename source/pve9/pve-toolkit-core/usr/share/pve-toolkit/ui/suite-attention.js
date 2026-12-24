@@ -43,8 +43,8 @@
     // for the list. It returns null for an answer that it cannot use.
     S.timesyncProblems = function (node, data) {
         var code = null;
-        if (!data || typeof data.chrony_active !== 'boolean' || typeof data.ntp_synchronized !== 'boolean' ||
-                !data.source_health || typeof data.source_health.selected !== 'string') { return null; }
+        if (!data || typeof data.chrony_installed !== 'boolean' || typeof data.chrony_active !== 'boolean' ||
+                typeof data.ntp_synchronized !== 'boolean' || !data.source_health || typeof data.source_health.selected !== 'string') { return null; }
         // The first cause explains the others. A node may use another time
         // service, so missing chrony alone is not a problem.
         if (data.chrony_installed && !data.chrony_active) { code = 'chrony_stopped'; }
@@ -53,9 +53,18 @@
         return code ? [line(node, 'Time Sync', code)] : [];
     };
 
+    // One adapter that differs from its settings. Only a different number of
+    // virtual functions needs both numbers.
+    function validDrift(row) {
+        return !!row && typeof row.observation === 'string' && (row.observation !== 'count-drift' ||
+            (Number.isInteger(row.current_vfs) && Number.isInteger(row.desired_vfs)));
+    }
+
     S.sriovProblems = function (node, data) {
         var restore = data && data.restore, reboot = data && data.reboot, lines = [];
-        if (!restore || !restore.service || !Array.isArray(restore.runtime_drift) || !reboot) { return null; }
+        if (!restore || !restore.service || typeof restore.service.observation !== 'string' ||
+                !Array.isArray(restore.runtime_drift) || !restore.runtime_drift.every(validDrift) ||
+                !reboot || typeof reboot.required !== 'boolean') { return null; }
         if (reboot.manual_recovery_required) { lines.push(line(node, 'SR-IOV', 'sriov_recovery')); }
         else if (reboot.required) { lines.push(line(node, 'SR-IOV', 'sriov_reboot')); }
         // Only a failed service counts. It has not run yet if the package was
@@ -70,11 +79,19 @@
         return lines;
     };
 
+    // The lines for one answer, or null for an answer that cannot be used. An
+    // error while reading it must not stop the refresh of the whole page.
+    function readAnswer(node, answer, read) {
+        var data = answer && answer.data;
+        if (!data || data.node !== node) { return null; }
+        try { return read(node, data); } catch (error) { return null; }
+    }
+
     // Ask one service. Its answer is always inside "data".
     function serviceCheck(path, read) {
         return function (node, ok, fail) {
             S.api(node, path, 'GET', {}, function (answer) {
-                var lines = read(node, answer.data);
+                var lines = readAnswer(node, answer, read);
                 if (lines) { ok(lines); } else { fail({result: {message: 'Invalid server response'}}); }
             }, fail, CHECK_TIMEOUT_MS);
         };
