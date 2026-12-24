@@ -146,6 +146,20 @@ const uiIntegrity = 'sha256-' + 'A'.repeat(43) + '=';
 
 const readyUPS = {package: 'pve-toolkit-ups', ui_integrity: uiIntegrity, ready: true, installed: true, version: '0.1.0'};
 
+test('the status of a refused request is found in every form', () => {
+    const {S} = fixture();
+    for (const [response, status] of [
+        [{status: 403}, 403],
+        [{response: {status: 595}}, 595],
+        // PVE answers with HTTP 200 and puts the real status into the body.
+        [{status: 200, result: {success: 0, status: 403}}, 403],
+        [{status: 200, result: {success: false, status: 501}}, 501],
+        [{status: 200, result: {success: false}}, 0],
+        [{status: 200, result: {success: 1, status: 7}}, 200],
+        [{status: 'x'}, 0], [undefined, 0],
+    ]) {assert.equal(S.apiStatus(response), status);}
+});
+
 test('the UPS tab requires a ready optional package', () => {
     const {S} = fixture();
     assert.equal(S.upsReady(readyUPS), true);

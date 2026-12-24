@@ -997,7 +997,6 @@
   "RDMA device": "Устройство RDMA",
   "RRD history": "История RRD",
   "RRD measurements; missing samples remain gaps": "Измерения RRD; отсутствующие значения показаны пропусками",
-  "Read at": "Получено",
   "Read only or blocked: inspect adapter reasons and recovery status.": "Только чтение или блокировка: проверьте причины у адаптеров и состояние восстановления.",
   "Read only: mutation prerequisites or node privileges are unavailable.": "Только чтение: недоступны условия изменения или права на узел.",
   "Read-only access; cleanup and cancellation require Sys.Modify.": "Доступ только для чтения; для очистки и отмены требуется Sys.Modify.",

@@ -262,7 +262,11 @@ function clusterTransport({report, digest}) {
         } else if (req.params?.report === 'summary') {
             const node = req.url.split('/')[2];
             window.requests.push([req.method, req.url, 'summary']);
-            if (!summaries[node]) {req.failure({status: 501}); return;}
+            if (!summaries[node]) {
+                // PVE puts the status of a refused request into the body.
+                req.failure({status: 200, result: {success: 0, status: 501}});
+                return;
+            }
             req.success({result: {data: {schema: 'ups-summary-v1', node, ...summaries[node]()}}});
         } else {single(req);}
     };
@@ -285,6 +289,14 @@ async function checkCluster(page, report, output) {
         cells.filter(cell => cell.scrollWidth > cell.clientWidth).map(cell => cell.innerText));
     assert.deepEqual(cut, []);
     if (output) {await page.screenshot({path: path.join(output, 'datacenter.png')});}
+    // PVE leaves this width for the page in a window of 1280 pixels.
+    const size = page.viewportSize();
+    await page.setViewportSize({...size, width: 683});
+    await page.clock.runFor(1000);
+    const overflow = await page.locator('.x-grid-view').evaluateAll(views =>
+        views.map(view => view.scrollWidth - view.clientWidth));
+    assert.deepEqual(overflow, [0, 0]);
+    await page.setViewportSize(size);
     await panel.getByText('alpha, beta', {exact: true}).dblclick();
     assert.deepEqual(await page.evaluate(() => window.opened), ['node/alpha']);
     await page.evaluate(() => {window.mainsBack = true;});

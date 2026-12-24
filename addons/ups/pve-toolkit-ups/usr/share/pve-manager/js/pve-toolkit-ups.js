@@ -897,10 +897,12 @@
     // The open page checks this often whether a refresh is due and whether
     // a shown reading has become too old.
     const CLUSTER_TICK_MS = 5000;
-    // Share of the free width and smallest width of each column.
+    // Smallest width of each column. Free width is shared in the same ratio:
+    // ExtJS makes a table too wide if a share is less than the smallest width.
+    // Both tables fit next to the menus of PVE in a window of 1280 pixels.
     const CLUSTER_WIDTHS = {
-        ups: [0.9, 85], place: [1.05, 100], state: [1.7, 160], charge: [0.95, 90], runtime: [0.9, 85],
-        powers: [1.2, 115], time: [1, 95], node: [1, 100], powered: [2, 150], service: [4, 250],
+        ups: 80, place: 100, state: 155, charge: 85, runtime: 85, powers: 110,
+        node: 100, powered: 180, service: 320,
     };
     // Why a node gave no summary, by HTTP status.
     const REFUSALS = {
@@ -949,8 +951,7 @@
         }
         const {kind, text} = headline(report, reason, t);
         const values = reason === null && latest.snapshot || {};
-        return {kind, state: text, charge: values.charge_percent, runtime: values.runtime_seconds,
-            time: localTime(latest.time)};
+        return {kind, state: text, charge: values.charge_percent, runtime: values.runtime_seconds};
     }
 
     // Where a UPS is connected. The port is only shown if it is unusual.
@@ -1047,7 +1048,7 @@
         const encode = Ext.String.htmlEncode;
         const config = grid(title, fields, [], encode, formats);
         for (const column of config.columns) {
-            [column.flex, column.minWidth] = CLUSTER_WIDTHS[column.dataIndex];
+            column.flex = column.minWidth = CLUSTER_WIDTHS[column.dataIndex];
             const write = column.renderer;
             column.renderer = (value, meta, record) => {
                 // Break a long name instead of cutting it off.
@@ -1140,7 +1141,7 @@
         const encode = Ext.String.htmlEncode;
         const units = clusterGrid('upsClusterUnits', t('UPS devices'), {
             ups: t('UPS'), place: t('Connected to'), state: t('State'), charge: t('Charge, %'),
-            runtime: t('Time left'), powers: t('Powers nodes'), time: t('Read at'),
+            runtime: t('Time left'), powers: t('Powers nodes'),
         }, 'state', suite, t, {runtime: value => duration(value, t)});
         const nodes = clusterGrid('upsClusterNodes', t('Nodes'), {
             node: t('Node'), powered: t('Powered by'), service: t('Shutdown by NUT'),

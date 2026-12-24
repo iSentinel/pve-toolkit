@@ -45,11 +45,9 @@
     // Network errors, ACL failures, validation failures and started tasks never do.
     S.missingTaskRoute = function (response, endpoint) {
         var nested = response && response.response, result = response && response.result;
-        var status = Number(response && (response.status || (nested && nested.status)) || 0);
-        // API2Request reports a failed HTTP 200 envelope through its failure callback.
+        var status = S.apiStatus(response);
         if (response && (response.aborted || response.timedout) || nested && (nested.aborted || nested.timedout)) { return false; }
         if (result && (result.success === true || result.success === 1 || result.data !== undefined && result.data !== null)) { return false; }
-        if (status === 200 && result && (result.success === false || result.success === 0)) { status = Number(result.status); }
         if (status !== 404 && status !== 501) { return false; }
         var message = result && typeof result.message === 'string' ? result.message :
             [response && response.statusText, response && response.htmlStatus].join('\n');
@@ -189,8 +187,12 @@
         });
         return out;
     };
+    // PVE often answers a refused request with HTTP 200 and puts the real
+    // status, for example 403, into the body.
     S.apiStatus = function (response) {
         var value = response && (response.status || (response.response && response.response.status));
+        var result = response && response.result;
+        if (Number(value) === 200 && result && (result.success === false || result.success === 0)) { value = result.status; }
         value = Number(value || 0);
         return isFinite(value) ? value : 0;
     };
