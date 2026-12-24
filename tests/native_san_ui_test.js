@@ -63,7 +63,7 @@ test('empty, unavailable, malformed and available remain distinct', () => {
     respond(requests[5], [{wwid: 'private'}]);
     assert.equal(rows.get('luns').value, '0');
     assert.equal(rows.get('nvmeof').state, 'Unavailable');
-    assert.equal(rows.get('nvmeof').value, '—');
+    assert.equal(rows.get('nvmeof').value, 'No answer');
     assert.equal(rows.get('nvme_status').value, 'Available');
     assert.equal(rows.get('iscsi').state, 'Unavailable');
     assert.equal(rows.get('iscsi_status').value, 'Not available');
@@ -248,7 +248,8 @@ test('oversized inventory and repeated callbacks cannot pollute observations', (
 test('grouped UI encodes every data column and disables grouping menu', () => {
     const {panel} = fixture();
     const code = panel.initComponent.toString();
-    assert.match(code, /groupField: 'group'/);
+    assert.match(code, /grouper: \{property: 'group', sortProperty: 'order'\}/);
+    assert.match(code, /cellWrap: true/);
     assert.match(code, /enableGroupingMenu: false/);
     assert.match(code, /groupHeaderTpl: '\{name:htmlEncode\}'/);
     assert.equal((code.match(/renderer: Ext.String.htmlEncode/g) || []).length, 4);
@@ -376,7 +377,8 @@ test('every state word has a Russian translation', () => {
     const {panel} = fixture();
     const words = Object.values(panel.connectionStates)
         .flatMap(states => Object.values(states).map(entry => entry[0]));
-    for (const word of [...words, 'Unknown', 'No volumes', 'State not reported', 'Warning']) {
+    for (const word of [...words, 'Unknown', 'No volumes', 'State not reported', 'Warning',
+        'Observed', 'Unavailable', 'No answer', 'Inactive']) {
         assert.ok(catalog[word], word);
     }
 });
@@ -401,4 +403,32 @@ test('rows without a valid volume count or device list never reach the summary',
         assert.equal(rows.get('iscsi').value, '—');
     }
     assert.equal(described.length, 0);
+});
+
+test('a node that does not answer is a warning, a refused request is not', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    requests[0].failure({timedout: true, status: 0});
+    requests[1].failure({status: 596, statusText: 'private'});
+    requests[3].failure({status: 200, result: {success: 0, status: 500, message: 'private'}});
+    requests[5].failure({status: 200, result: {success: 0, status: 403, message: 'private'}});
+    requests[6].failure({status: 501});
+    for (const id of ['luns', 'nvmeof', 'iscsi']) {
+        assert.equal(rows.get(id).state, 'Unavailable');
+        assert.equal(rows.get(id).value, 'No answer');
+        assert.equal(panel.rowClass({get: () => rows.get(id).level}), 'proxmox-warning-row');
+    }
+    assert.equal(rows.get('multipath').state, 'Unavailable');
+    assert.equal(rows.get('multipath').value, '—');
+    assert.equal(panel.rowClass({get: () => rows.get('multipath').level}), '');
+    assert.equal(panel.rowClass({get: () => rows.get('plugins').level}), '');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('groups follow the order of the routes, SAN first', () => {
+    const {panel} = fixture();
+    const groups = Array.from(panel.routes(), route => panel.inventoryGroup(route[0]));
+    const firstSeen = [...new Set(groups)];
+    assert.equal(firstSeen[0], 'SAN connectivity');
+    assert.deepEqual(groups, firstSeen.flatMap(name => groups.filter(group => group === name)));
 });

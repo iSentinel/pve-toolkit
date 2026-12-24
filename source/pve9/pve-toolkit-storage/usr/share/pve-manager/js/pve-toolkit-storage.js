@@ -161,7 +161,17 @@
 
         stateLabel: function (level) {
             if (level === 'error') { return pvetkGettext('Failed'); }
-            return level === 'warning' ? pvetkGettext('Warning') : gettext('Observed');
+            return level === 'warning' ? pvetkGettext('Warning') : pvetkGettext('Observed');
+        },
+
+        // Tell a refused request (no permission, not known to this PVE
+        // release) from a node that did not answer. A lost connection can
+        // block the node's storage commands, so no answer is a warning.
+        failureReport: function (response) {
+            const status = response?.result?.status ?? response?.status;
+            const refused = (status >= 400 && status < 500) || status === 501;
+            return refused ? {value: '—', level: 'neutral'} :
+                {value: pvetkGettext('No answer'), level: 'warning'};
         },
 
         // Colour problem rows with the classes PVE uses in its own lists.
@@ -190,7 +200,7 @@
                 } else if (section === 'storage_status') {
                     if (!flag(item.enabled) || !flag(item.active)) { return null; }
                     value += ' · ' + (!item.enabled ? gettext('Disabled') :
-                        item.active ? gettext('Active') : gettext('Inactive'));
+                        item.active ? gettext('Active') : pvetkGettext('Inactive'));
                     if (item.enabled && !item.active) { level = 'warning'; }
                 }
                 rows.push({id: section + ':' + rows.length,
@@ -218,19 +228,20 @@
             })));
             routes.forEach((route, index) => {
                 let completed = false;
-                const update = (data, failed) => {
+                const update = (data, failure) => {
                     if (completed || me.destroyed || me.destroying || generation !== me.sanGeneration) { return; }
                     completed = true;
                     const row = me.getStore().getById(route[0]);
                     if (!row) { return; }
-                    let result = failed ? null : me.summarize(route, data);
+                    let result = failure ? null : me.summarize(route, data);
                     let details = [];
                     if (result !== null && ['plugins', 'storage_config', 'storage_status'].includes(route[0])) {
                         details = me.inventoryDetails(route[0], data, index * 10000);
                         if (details === null) { result = null; }
                     }
                     if (result === null) {
-                        row.set({state: gettext('Unavailable'), value: '—', level: 'good'});
+                        const report = failure || {value: '—', level: 'neutral'};
+                        row.set({state: pvetkGettext('Unavailable'), value: report.value, level: report.level});
                         return;
                     }
                     const connections = me.connectionSummary(route[0], data);
@@ -239,8 +250,8 @@
                     if (details.length) { me.getStore().add(details); }
                 };
                 Proxmox.Utils.API2Request({url: route[2], method: 'GET', timeout: 15000,
-                    success: response => update(response.result && response.result.data, false),
-                    failure: () => update(null, true),
+                    success: response => update(response.result && response.result.data, null),
+                    failure: response => update(null, me.failureReport(response)),
                 });
             });
         },
@@ -267,19 +278,22 @@
             Ext.apply(me, {
                 store: Ext.create('Ext.data.Store', {
                     fields: ['id', 'section', 'state', 'level', 'value', 'group', 'order', 'content'],
-                    groupField: 'group', sorters: [{property: 'order', direction: 'ASC'}],
+                    // Keep the SAN group first, where a problem is seen at once.
+                    grouper: {property: 'group', sortProperty: 'order'},
+                    sorters: [{property: 'order', direction: 'ASC'}],
                 }),
                 features: [{ftype: 'grouping', groupHeaderTpl: '{name:htmlEncode}',
                     startCollapsed: false, enableGroupingMenu: false}],
                 viewConfig: {emptyText: gettext('No observations available.'),
                     deferEmptyText: false, enableTextSelection: true,
                     getRowClass: record => me.rowClass(record)},
-                columns: [
+                // Long state lists wrap instead of being cut off.
+                columns: {defaults: {cellWrap: true}, items: [
                     {text: gettext('Observation'), dataIndex: 'section', flex: 2, renderer: Ext.String.htmlEncode},
                     {text: gettext('Status'), dataIndex: 'state', flex: 1, renderer: Ext.String.htmlEncode},
                     {text: gettext('Observed value'), dataIndex: 'value', flex: 2, renderer: Ext.String.htmlEncode},
                     {text: gettext('Content'), dataIndex: 'content', flex: 2, renderer: Ext.String.htmlEncode},
-                ],
+                ]},
                 tbar: [
                     {text: gettext('Refresh'), handler: () => me.refreshSan()},
                     {text: gettext('Open native Storage'), iconCls: 'fa fa-database',
