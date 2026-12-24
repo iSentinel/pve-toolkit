@@ -1,0 +1,42 @@
+#!/usr/bin/perl
+# Hand one UPS message to the notification system of Proxmox VE.
+#
+# PVE::Notify only puts the message into the queue of this node. The
+# service pve-notify-worker of Proxmox VE delivers it.
+#
+# Reads one JSON object from standard input:
+#   severity  info, notice, warning or error
+#   data      text values for the message templates
+#   fields    values that notification filters can match
+# Exit codes: 0 put into the queue, 1 refused or invalid.
+# "pve-toolkit-ups notify" is the only intended caller.
+
+use strict;
+use warnings;
+use JSON::PP qw(decode_json);
+use PVE::INotify;
+use PVE::Notify;
+
+# The template files in /usr/share/pve-manager/templates/default start
+# with this name. Filters match it as the field "type".
+my $TYPE = 'pve-toolkit-ups';
+my $MAX_INPUT = 16384;
+
+my $sent = eval {
+    read(STDIN, my $text, $MAX_INPUT) or die "no message given\n";
+    my $message = decode_json($text);
+    # Only the node name is added. PVE::Notify::common_template_data also
+    # looks up the domain name and stops if that fails, for example while
+    # the name server is down in a power cut.
+    my $node = PVE::INotify::nodename();
+    my $data = { %{ $message->{data} }, hostname => $node };
+    my $fields = { %{ $message->{fields} }, type => $TYPE,
+        hostname => $node };
+    PVE::Notify::notify($message->{severity}, $TYPE, $data, $fields);
+    1;
+};
+if (!$sent) {
+    print STDERR "cannot send the notification: $@";
+    exit(1);
+}
+exit(0);

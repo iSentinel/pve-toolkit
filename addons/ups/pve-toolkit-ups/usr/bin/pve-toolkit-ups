@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]
 def main() -> int:
     """Forward only known subcommands and preserve their exit codes."""
     from pve_toolkit_ups import ups_collect, ups_enroll, ups_history
-    from pve_toolkit_ups import ups_inventory, ups_observation, ups_schedule
+    from pve_toolkit_ups import ups_inventory, ups_notify, ups_observation
+    from pve_toolkit_ups import ups_schedule
 
     commands = {
         "collect": ups_collect.main,
@@ -20,10 +21,12 @@ def main() -> int:
         "observe": ups_observation.main,
         "inventory": ups_inventory.main,
         "history": ups_history.main,
+        "notify": ups_notify.main,
         "schedule": ups_schedule.main,
     }
     parser = argparse.ArgumentParser(
-        description="Read local NUT data, review history or schedule reading.",
+        description="Read local NUT data, review history, schedule "
+        "reading or report changes.",
         epilog="Use COMMAND --help for options. No UPS control is available.",
         allow_abbrev=False,
     )

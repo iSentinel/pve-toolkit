@@ -7,21 +7,26 @@ case "${1:-}" in remove|deconfigure) ;; *) exit 0 ;; esac
 [ -d /run/systemd/system ] || exit 0
 TIMERS='pve-toolkit-ups-collect@*.timer'
 SERVICES='pve-toolkit-ups-collect@*.service'
+# A finished collector starts this one, so it is stopped last.
+NOTIFIERS='pve-toolkit-ups-notify@*.service'
+QUEUE=/var/lib/pve-manager/notifications/queue
 running() {
     systemctl list-units --plain --no-legend \
-        --state=active,activating "$@"
+        --state=active,activating,deactivating "$@"
 }
 systemctl stop "$TIMERS" >/dev/null 2>&1 || true
 # Let a reading that has begun finish and be saved. Stopping it halfway
 # would leave the check of the UPS open. A collector runs 15 s at most.
+# The message about that reading may use the rest of the time.
 tries=20
-while [ "$tries" -gt 0 ] && [ -n "$(running "$SERVICES")" ]; do
+while [ "$tries" -gt 0 ] && [ -n "$(running "$SERVICES" "$NOTIFIERS")" ]; do
     sleep 1
     tries=$((tries - 1))
 done
 # The stop result alone is not trusted: what counts is what still runs.
 systemctl stop "$TIMERS" "$SERVICES" >/dev/null 2>&1 || true
-if ! left=$(running "$TIMERS" "$SERVICES"); then
+systemctl stop "$NOTIFIERS" >/dev/null 2>&1 || true
+if ! left=$(running "$TIMERS" "$SERVICES" "$NOTIFIERS"); then
     echo 'pve-toolkit-ups: cannot ask systemd which UPS collectors run;' \
         'the package is not removed.' >&2
     exit 1
@@ -35,12 +40,30 @@ if [ -n "$left" ]; then
     exit 1
 fi
 # An old failure must not stay in "systemctl --failed" without its unit.
-systemctl reset-failed "$TIMERS" "$SERVICES" >/dev/null 2>&1 || true
+systemctl reset-failed "$TIMERS" "$SERVICES" "$NOTIFIERS" \
+    >/dev/null 2>&1 || true
 [ "$1" = remove ] || exit 0
 # Disabling the template removes the boot links of all its timers.
 if ! systemctl disable --quiet 'pve-toolkit-ups-collect@.timer'; then
     echo 'pve-toolkit-ups: cannot switch off scheduled collection,' \
         'so the package is not removed. See the systemctl message above.' >&2
     exit 1
+fi
+# Proxmox VE needs the templates of this package to deliver a message that
+# is still in its queue, which it reads every 5 s. Other packages' messages
+# and files that it gave up on (.broken) do not matter.
+queued() {
+    grep -qsF --exclude='*.broken' pve-toolkit-ups "$QUEUE"/notification-*
+}
+tries=15
+while [ "$tries" -gt 0 ] && queued; do
+    sleep 1
+    tries=$((tries - 1))
+done
+# A stopped PVE service must not block the removal, so only say it.
+if queued; then
+    echo 'pve-toolkit-ups: Proxmox VE has not delivered all UPS messages' \
+        'yet. They are lost now, because their templates are removed. See' \
+        '"systemctl status pve-notify-worker".' >&2
 fi
 exit 0

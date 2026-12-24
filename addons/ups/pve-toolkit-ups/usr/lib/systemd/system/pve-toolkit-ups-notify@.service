@@ -1,0 +1,22 @@
+# Started by the collector after each reading, also after a missing one.
+# It has its own service, so the collector cannot reach the message queue
+# and this one cannot reach the network. Proxmox VE sends the messages.
+[Unit]
+Description=Report power changes of local UPS %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pve-toolkit-ups notify --ups %i
+TimeoutStartSec=30s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/pve-toolkit-ups
+# Without this folder ("-") only the sending fails, not the comparison.
+ReadWritePaths=-/var/lib/pve-manager/notifications/queue
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any

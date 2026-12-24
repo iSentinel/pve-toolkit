@@ -116,6 +116,48 @@ Three things stay separate and are checked on their own:
 - control admission (`maintenance_allowed`, `shutdown_allowed`), which
   stays false in this module whatever the other two say.
 
+## Notifications
+
+The collector unit starts pve-toolkit-ups-notify@NAME.service in
+ExecStopPost, so after every reading, also after a missing one. The
+notifier reads the history through the same bounded reader as the
+GET route, compares it with /var/lib/pve-toolkit-ups/alerts/NAME.json and
+hands each change to a small Perl program that calls
+`PVE::Notify::notify`. It never asks NUT and never writes a history. The
+state is saved after each accepted message. This is not exactly one
+message per change: if the node or the program stops between the two
+steps, the message is repeated, and a change that is over before the next
+reading, or before a refused message is tried again, is never sent. A lock
+file per UPS keeps two runs from sending the same change.
+
+Reviewed on the installed libpve-notify-perl 9.1.18 and pve-notify-worker
+1.2.1 of a PVE 9.3.1 lab node (2026-12-24):
+
+- PVE::Notify writes one file into
+  /var/lib/pve-manager/notifications/queue. The root service
+  pve-notify-worker reads the PVE settings and delivers the message. The
+  sender therefore needs that folder only: no network, no capabilities
+  and no access to notification passwords. The unit is limited to that.
+- Three template files with the package's own name lie next to those of
+  pve-manager and pve-ha-manager in
+  /usr/share/pve-manager/templates/default. No PVE file is changed, so
+  PVE updates do not affect them.
+- `PVE::Notify::common_template_data` is not used. It looks up the domain
+  name of the node and stops if that fails, which is likely during a
+  power cut. Templates of this package get the node name only.
+- The types offered for "Exact" rules in the web interface are a fixed
+  list in PVE/API2/Cluster/Notifications.pm. The type `pve-toolkit-ups`
+  is not in it and the list is not patched; a "Regex"
+  rule needs no entry there. The dialog offers no rules for `ups` and
+  `event`; `pvesh` and the API accept them.
+
+Removal waits for a running notifier like for a running reading, and
+stops it after the collectors because their end starts it. The templates
+are read at delivery, not when a message is queued, so removal also waits
+up to 15 seconds while the queue holds a message of this package. After
+that it goes on and reports on standard error that the message is lost: a
+stopped PVE service must not block a removal.
+
 ## Node overview
 
 Core adds the Power Management entry to the node menu only when the node
@@ -237,8 +279,15 @@ during a reading left failed units and an interrupted check behind. That
 was fixed, and removal during a reading, an interrupted check, the menu
 entry after a removal and an upgrade passed at commit 2a1d993.
 
+The notifications were checked on both nodes on 2026-12-24 at commit
+069f860 with simulated devices and a local mail sink: every event and its
+end, delivery from each node, regex and inverted rules, an interrupted
+reading, two runs at once, reinstall, and removal during a reading, right
+after a message and with a stopped pve-notify-worker.
+
 Still open:
 
+- Notification rules in the web dialog after a real sign-in.
 - The 20 second limit of the removal: the readings on the lab ended
   earlier.
 - `dpkg --auto-deconfigure`, the tab's own answer to HTTP 403 while the

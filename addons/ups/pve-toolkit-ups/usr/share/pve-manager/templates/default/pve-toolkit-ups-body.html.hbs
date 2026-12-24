@@ -1,0 +1,25 @@
+<html>
+<body>
+<p>UPS <strong>{{ups}}</strong> on node <strong>{{hostname}}</strong>:
+{{message}}.</p>
+{{#if reason}}
+<p>{{reason}}</p>
+{{/if}}
+{{#if time}}
+<table>
+<tr><td>Reading from</td><td>{{time}}</td></tr>
+{{#if charge}}
+<tr><td>Charge</td><td>{{charge}}</td></tr>
+{{/if}}
+{{#if runtime}}
+<tr><td>Battery lasts</td><td>{{runtime}}</td></tr>
+{{/if}}
+{{#if load}}
+<tr><td>Load</td><td>{{load}}</td></tr>
+{{/if}}
+</table>
+{{/if}}
+<p>PVE Toolkit only reports the state of the UPS. It never switches off
+guests, nodes or the UPS.</p>
+</body>
+</html>
