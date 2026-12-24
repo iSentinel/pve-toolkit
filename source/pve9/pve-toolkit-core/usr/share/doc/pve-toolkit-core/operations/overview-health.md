@@ -18,10 +18,31 @@ The first tab lists the problems, critical ones first. Every line names the node
 
 An offline node is one line. Its storages and modules are not listed again.
 
-"No problems found" covers only this table. States inside the modules, for example a UPS on battery or a lost time source, are shown on the pages of the modules.
+### Problems inside the modules
+
+A module is asked only if it is installed and ready on the node.
+
+| Problem | Opens |
+| --- | --- |
+| Time Sync: chrony is installed but does not run | System of the node |
+| Time Sync: the clock is not synchronized, or no time source can be used | Time Sync of the node |
+| SR-IOV: the number or the MAC addresses of virtual functions differ from the saved settings, or cannot be compared | SR-IOV of the node |
+| SR-IOV: the virtual functions were not restored when the node started | SR-IOV of the node |
+| SR-IOV: a restart of the node is needed, or an interrupted restore or change must be checked by hand | SR-IOV of the node |
+| UPS: on battery, battery low, no reading, collection stopped and every other state that the page Power Management shows as a warning or an error | Power Management of the node |
+| UPS: upsmon does not run, or does not start with the node, although a UPS powers the node | Power Management of the node |
+| The module gives no usable answer within 10 seconds | Summary of the node |
+
+A UPS is listed for the node that reads it, not for every node that it powers.
+
+The UPS lines need the optional package pve-toolkit-ups also on the node that serves the web interface. Without it, or with an older one, a line of the lowest severity says that the UPS state is not checked.
+
+These checks read only what a node can answer quickly. Firmware, guests that use the same virtual function, the detailed shutdown check of the UPS package and the connections of Storage inventory are not part of them. Look at the pages of the modules for these.
+
+"No problems found" covers only these two tables. If you have no permission to read a module, the text says that some data is missing.
 
 ## Automatic refresh
 
-The page reads its data every 30 seconds while it is visible. The selected line stays selected. A page in a hidden browser tab asks nothing and refreshes when it is shown again. When the cluster gives no answer, the old values are removed and the next attempt follows after 30 seconds. Values older than 75 seconds are marked as stale.
+The page reads its data every 30 seconds while it is visible. The selected line stays selected. A page in a hidden browser tab asks nothing and refreshes when it is shown again. The modules of one node are asked one after the other, and at most four nodes at the same time. The overview of one node asks only the modules of that node. When the cluster gives no answer, the old values are removed and the next attempt follows after 30 seconds. Values older than 75 seconds are marked as stale.
 
 Private checkpoint: publication HOLD.

@@ -162,6 +162,7 @@ class ApiApplication:
         direct = {
             "/health": lambda: {"status": "ok", "node": self.node},
             "/status": self._status,
+            "/attention": self._attention,
             "/recovery/status": self._recovery_status,
             "/cluster": cluster_nodes,
             "/backups": list_snapshots,
@@ -263,6 +264,16 @@ class ApiApplication:
             "attention_reasons": restore["reasons"],
             "adapters": adapters,
         }
+
+    def _attention(self) -> dict:
+        """Report what needs attention, quickly enough to be asked often.
+
+        The overview asks every 30 seconds. So this reads only the saved
+        settings, the markers and the current VFs. It does not query the
+        firmware or the guests.
+        """
+        return {"node": self.node, "restore": restore_attention([]),
+                "reboot": reboot_state()}
 
     def _get_adapter(self, route: str) -> tuple[int, dict]:
         """Return one adapter detail."""

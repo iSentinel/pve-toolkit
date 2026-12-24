@@ -60,13 +60,19 @@ states; offline tests and the browser run on a lab node pass.
 node, the problem, the next step and a jump to the native page, and it
 refreshes itself every 30 seconds (operations/overview-health.md in the
 Core package). Offline tests and the browser check on a lab node pass; a
-node that really goes offline is NOT_RUN. States inside the modules (UPS on
-battery, SR-IOV drift, lost time source) are not in this list yet.
+node that really goes offline is NOT_RUN. States inside the modules came
+later, see below.
 
 2026-12-24: the optional UPS package has a page in the Datacenter with all
 UPSes of the cluster and the nodes they power (docs/ups/INTEGRATION.md,
 "Page of the Datacenter"). Offline tests and a local browser check pass;
 the lab run is NOT_RUN.
+
+2026-12-24: the tab "Requires attention" also lists problems inside the
+modules: UPS, SR-IOV and Time Sync (operations/overview-health.md in the
+Core package). SR-IOV has a new short report for it,
+`GET /nodes/{node}/toolkit/sriov/attention`. Offline tests pass; the lab
+run is NOT_RUN.
 
 ## Native API integration, 2026-12-14
 

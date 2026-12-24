@@ -59,6 +59,7 @@ sub _route {
 my @ROUTES = (
     _route('GET', 'health', 'node-read', 'Service liveness.'),
     _route('GET', 'status', 'node-read', 'SR-IOV summary for this node.'),
+    _route('GET', 'attention', 'node-read', 'Short report of SR-IOV problems.'),
     _route('GET', 'recovery/status', 'node-read', 'Manual recovery state.'),
     _route('GET', 'cluster', 'node-read', 'Cluster nodes seen by the service.'),
     _route('GET', 'backups', 'node-read', 'Configuration snapshots.'),

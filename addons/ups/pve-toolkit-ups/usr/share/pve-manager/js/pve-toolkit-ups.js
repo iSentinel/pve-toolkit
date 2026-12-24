@@ -951,7 +951,7 @@
         }
         const {kind, text} = headline(report, reason, t);
         const values = reason === null && latest.snapshot || {};
-        return {kind, state: text, charge: values.charge_percent, runtime: values.runtime_seconds};
+        return {kind, state: text, mode: values.mode, charge: values.charge_percent, runtime: values.runtime_seconds};
     }
 
     // Where a UPS is connected. The port is only shown if it is unusual.
@@ -1089,6 +1089,31 @@
         return {node, report: null, problem: problem || 'The node gives no usable answer'};
     }
 
+    // The newest answer of each node that the overview has asked for.
+    const overviewAnswers = new Map();
+
+    // What the overview of the Toolkit lists about the UPSes of one node:
+    // {severity, object, message, advice}. A refused request is passed on.
+    async function nodeProblems(suite, node, t) {
+        const before = overviewAnswers.get(node);
+        const report = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+        if (!report) {throw new Error('Invalid server response');}
+        const answer = {node, report: keepReadings(report, before), problem: null};
+        overviewAnswers.set(node, answer.report);
+        const look = t('Look at the page Power Management of the node');
+        const rows = unitRows([answer], t).filter(row => ['warning', 'error'].includes(row.kind)).map(row => ({
+            severity: row.kind === 'error' ? 'critical' : 'warning', object: t('UPS') + ' ' + row.ups, message: row.state,
+            advice: row.mode === 'battery' ? t('Check the mains power. If it does not return soon, shut down the guests') : look,
+        }));
+        // Without a UPS that powers the node, upsmon may be off on purpose.
+        const {kind, service} = nodeRow(answer, t);
+        if (report.powered_by.length && kind === 'warning') {
+            const remedy = REMEDIES[report.service];
+            rows.push({severity: 'warning', object: null, message: service, advice: remedy ? t(remedy) : look});
+        }
+        return rows;
+    }
+
     async function askCluster(suite, before) {
         const nodes = await new Promise((resolve, reject) => {
             suite.loadClusterNodeStates(states => resolve(Object.values(states)), reject, true);
@@ -1168,5 +1193,5 @@
     }
 
     // Core checks that the executing script came from its verified load.
-    root.PVEToolkitUPS = {create, createCluster, integrity: root.document?.currentScript?.integrity};
+    root.PVEToolkitUPS = {create, createCluster, nodeProblems, integrity: root.document?.currentScript?.integrity};
 }(window));

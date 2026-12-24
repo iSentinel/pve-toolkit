@@ -10,7 +10,7 @@ Builds the browser files that Core ships for the PVE web UI:
 
 | Generated file | Built from |
 | --- | --- |
-| `pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js` | translations, `ui/suite-core.js`, SR-IOV `src/*.js`, `ui/sriov-register.js`, Virtual NVMe `src/*.js`, `ui/suite-footer.js` |
+| `pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js` | translations, `ui/suite-core.js`, `ui/suite-attention.js`, SR-IOV `src/*.js`, `ui/sriov-register.js`, Virtual NVMe `src/*.js`, `ui/suite-footer.js` |
 | `pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit-pve-timesync.js` | translations and Time Sync `src/*.js` |
 | `00-core.js` of SR-IOV, Time Sync and Virtual NVMe | refreshed translation block |
 

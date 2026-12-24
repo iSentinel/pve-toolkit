@@ -658,7 +658,7 @@
     S.buildSnapshot = function (resources, inventories) {
         var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
             maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
-            down = {}, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
+            down = {}, statesComplete = true, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
         Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
         Ext.Array.each(resources || [], function (row) {
             if (!row) { return; }
@@ -695,6 +695,9 @@
                 if (!mod) { return; }
                 if (mod.version) { moduleVersions[id] = moduleVersions[id] || {}; moduleVersions[id][mod.version] = true; }
             });
+            // What suite-attention.js found inside the modules.
+            alerts = alerts.concat(inv.problems || []);
+            if (inv.unchecked) { statesComplete = false; }
             if (nodeReady) { readyNodes += 1; }
         });
         // Keep all per-node observations. Deduplicate only the capacity total.
@@ -745,7 +748,7 @@
         var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
             observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : 'Healthy';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
-            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && cpuComplete && memComplete && diskComplete,
+            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
             ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
             storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
@@ -756,7 +759,8 @@
         return S.buildSnapshot(Ext.Array.filter(snapshot.resources || [], function (row) { return row.node === node; }),
             Ext.Array.filter(snapshot.inventories || [], function (row) { return row.node === node; }));
     };
-    S.loadSnapshot = function (cb, fail) {
+    // "extend" may add more data to the inventories before they are used.
+    S.loadSnapshot = function (cb, fail, extend) {
         S.clusterApi('/cluster/resources', function (resources) {
             if (!Ext.isArray(resources)) { if (fail) { fail({result: {message: 'Invalid cluster resource response'}}); } return; }
             var nodeNames = [];
@@ -765,7 +769,10 @@
                 return;
             }
             Ext.Array.each(S.clusterNodeRows, function (row) { nodeNames.push(row.node); });
-            S.loadClusterInventories(nodeNames, function (inventories) { cb(S.buildSnapshot(resources, inventories)); });
+            S.loadClusterInventories(nodeNames, function (inventories) {
+                function finish() { cb(S.buildSnapshot(resources, inventories)); }
+                if (extend) { extend(inventories, finish); } else { finish(); }
+            });
         }, fail);
     };
     S.base64Json = function (value) {
@@ -1009,9 +1016,10 @@
         initComponent: function () {
             var me = this;
             me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
-            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; return escaped; }
-            // Long texts go to the next line: a cut name could be another node.
-            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: field === 'node' ? 110 : 95, cellWrap: true, sortable: true, renderer: text}; }
+            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
+            // Long texts go to the next line, a single long word too: a cut
+            // name could be another node or adapter.
+            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: {node: 110, object: 125, message: 115}[field] || 95, cellWrap: true, sortable: true, renderer: text}; }
             function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, minWidth: 180, sortable: true, renderer: function (value, meta, record) {
                 text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
             // Rows have a fixed "id", so a refresh keeps the selected row.
@@ -1078,7 +1086,7 @@
         updateFreshness: function () {
             var me = this; if (me.sampleAt === null) { return; }
             var stale = performance.now() - me.sampleAt >= S.overviewStaleMs;
-            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot; readiness and resource observations only.')) + '</div></div>';
+            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot of readiness, resources and module states.')) + '</div></div>';
             if (html !== me.shownHtml) { me.shownHtml = html; me.summary.update(html); }
         },
         // An empty list of problems must not look healthy without the data.
@@ -1137,6 +1145,8 @@
             function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.finishedAt = performance.now(); me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
             S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
                 if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable'))); }
+            }, function (inventories, done) {
+                S.loadModuleProblems(inventories, me.clusterScope ? null : me.nodename, done);
             });
         }
     });

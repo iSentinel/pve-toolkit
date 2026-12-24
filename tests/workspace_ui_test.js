@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const share = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
 const core = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-core.js'), 'utf8');
+const attention = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-attention.js'), 'utf8');
 const generated = fs.readFileSync(path.join(share, 'pve-manager/js/pve-toolkit.js'), 'utf8');
 function fixture(document) {
     const classes = {};
@@ -50,7 +51,7 @@ test('zero is a valid observation and labels are encoded', () => {
     assert.doesNotMatch(html, /<img>|<script>/);
 });
 test('generated Core asset contains exact tested workspace source', () => {
-    assert.ok(generated.includes(core));
+    assert.ok(generated.includes(core + attention));
     const {S, classes} = fixture();
     assert.equal(S.modules.initiator.title, 'Storage inventory');
     assert.equal(typeof classes['PVEToolkit.Overview'].renderPage, 'function');
@@ -528,7 +529,7 @@ test('requests that hang end by their time limit and the refresh goes on', () =>
     const {view, clock, log, context, window, Ext, S} = overviewPage();
     const requests = [];
     // The real loading code of Core, only the transport is replaced.
-    vm.runInNewContext(core, context);
+    vm.runInNewContext(core + attention, context);
     context.Proxmox = {Utils: {API2Request: request => requests.push(request)}};
     Ext.isArray = Array.isArray;
     Ext.defer = callback => callback();

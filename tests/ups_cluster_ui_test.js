@@ -259,3 +259,36 @@ test('a page without a list of nodes shows no old rows', async () => {
     assert.deepEqual([page.units.rows.length, page.table.rows.length], [0, 0]);
     assert.match(page.status.html, /^error: The nodes of the cluster cannot be read/);
 });
+
+test('the overview gets the problems of one node, and nothing for a healthy one', async () => {
+    const {window, clock} = load();
+    let found = null;
+    const suite = {api(node, route, method, params, ok, fail) {
+        assert.deepEqual([route, method, params.report], ['ups', 'GET', 'summary']);
+        if (typeof found === 'number') {fail({status: found});} else {ok(found);}
+    }};
+    const ask = async report => {
+        found = report;
+        return plain(await window.PVEToolkitUPS.nodeProblems(suite, 'a', String));
+    };
+    const battery = {mode: 'battery', flags: ['OB']};
+    // A UPS on another node is listed there, not here.
+    assert.deepEqual(await ask(summary('a', [device('a', 'rack', clock.now)], [['rack', 'a'], ['desk', 'b']])), []);
+    // Without a UPS nothing is wrong, even if upsmon does not run.
+    assert.deepEqual(await ask(summary('a', [], [], 'upsmon_missing')), []);
+    const rows = await ask(summary('a', [device('a', 'desk', clock.now, {}, {...battery, flags: ['OB', 'LB']}),
+        device('a', 'rack', clock.now, {}, battery)], [['rack', 'a']], 'upsmon_stopped'));
+    assert.deepEqual(rows.map(row => [row.severity, row.object, row.message]), [
+        ['critical', 'UPS desk', 'On battery · Battery low'], ['warning', 'UPS rack', 'On battery'],
+        ['warning', null, 'upsmon does not run, so a power cut never shuts this node down']]);
+    assert.match(rows[1].advice, /^Check the mains power/);
+    assert.match(rows[2].advice, /systemctl enable --now/);
+    // While the collector checks the UPS, the line stays.
+    const waiting = summary('a', [{device: 'rack', state: 'busy', report: null}]);
+    assert.deepEqual((await ask(waiting)).map(row => row.message), ['On battery']);
+    clock.now += 180000;
+    const [old] = await ask(waiting);
+    assert.deepEqual([old.message, old.advice], ['Collection has stopped', 'Look at the page Power Management of the node']);
+    await assert.rejects(ask(403), {status: 403});
+    await assert.rejects(ask({schema: 'other'}), /Invalid server response/);
+});

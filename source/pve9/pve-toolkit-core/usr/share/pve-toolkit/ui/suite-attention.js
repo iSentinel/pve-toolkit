@@ -1,0 +1,138 @@
+/* Problems inside the modules for the tab "Requires attention" of the
+ * overview: UPS, SR-IOV and Time Sync.
+ *
+ * The overview asks again every 30 seconds, so a check must use a short
+ * answer of the node. It must not start slow programs there. The nodes only
+ * read; nothing is changed.
+ */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
+
+    // A node that needs longer than this for one answer counts as silent.
+    var CHECK_TIMEOUT_MS = 10000;
+
+    // The words for each problem: how serious it is, what is wrong, what to
+    // do, and the tab of the node page to open.
+    var TIMESYNC = 'pve-toolkit-timesync', SRIOV = 'pve-toolkit-sriov', UPS = 'pve-toolkit-ups';
+    var RULES = {
+        chrony_stopped: ['warning', 'The time service chrony does not run', 'Start chrony on the page System of the node', 'services'],
+        clock_unsynchronized: ['warning', 'The clock of the node is not synchronized', 'Check the time sources of the node and the network to them', TIMESYNC],
+        no_time_source: ['warning', 'No time source can be used', 'Check the time sources of the node and the network to them', TIMESYNC],
+        sriov_recovery: ['critical', 'An interrupted SR-IOV restore must be checked by hand', 'Do not restart the node. Look at the page SR-IOV of the node', SRIOV],
+        sriov_reboot: ['warning', 'SR-IOV changes wait for a restart of the node', 'Restart the node when its guests can be stopped or moved', SRIOV],
+        restore_failed: ['warning', 'The virtual functions were not restored when the node started', 'Read the reason in the node shell: journalctl -b -u pve-toolkit-sriov-restore', SRIOV],
+        'count-drift': ['warning', 'The number of virtual functions differs from the saved settings', 'Compare the adapter with its saved settings on the page SR-IOV of the node', SRIOV],
+        'mac-drift': ['warning', 'MAC addresses of virtual functions differ from the saved settings', 'Compare the adapter with its saved settings on the page SR-IOV of the node', SRIOV],
+        'recovery-held': ['critical', 'An interrupted change of virtual functions must be checked by hand', 'Look at the page SR-IOV of the node before you change the adapter', SRIOV],
+        unknown: ['warning', 'The virtual functions cannot be compared with the saved settings', 'Look at the page SR-IOV of the node', SRIOV],
+        ups_page: ['info', 'The UPS state is not checked here', 'Install the current UPS package on the node that serves this page, then reload the page', UPS],
+        no_answer: ['warning', 'The state of this module cannot be read', 'Check that the service of the module runs and that all nodes have the same PVE Toolkit packages', 'summary']
+    };
+
+    // One line of the list. "more" may name the object, for example an
+    // adapter, a value, or the reason for the window with the details.
+    function line(node, source, code, more) {
+        var rule = RULES[code], extra = more || {};
+        return S.alert(rule[0], source, extra.object || node, rule[1], extra.value,
+            Object.assign(S.nodeStep(node, rule[3], rule[2]), {reason: extra.reason}));
+    }
+
+    // Each reader below gets the answer of one node and returns the lines
+    // for the list. It returns null for an answer that it cannot use.
+    S.timesyncProblems = function (node, data) {
+        var code = null;
+        if (!data || typeof data.chrony_active !== 'boolean' || typeof data.ntp_synchronized !== 'boolean' ||
+                !data.source_health || typeof data.source_health.selected !== 'string') { return null; }
+        // The first cause explains the others. A node may use another time
+        // service, so missing chrony alone is not a problem.
+        if (data.chrony_installed && !data.chrony_active) { code = 'chrony_stopped'; }
+        else if (!data.ntp_synchronized) { code = 'clock_unsynchronized'; }
+        else if (data.chrony_active && !data.source_health.selected) { code = 'no_time_source'; }
+        return code ? [line(node, 'Time Sync', code)] : [];
+    };
+
+    S.sriovProblems = function (node, data) {
+        var restore = data && data.restore, reboot = data && data.reboot, lines = [];
+        if (!restore || !restore.service || !Array.isArray(restore.runtime_drift) || !reboot) { return null; }
+        if (reboot.manual_recovery_required) { lines.push(line(node, 'SR-IOV', 'sriov_recovery')); }
+        else if (reboot.required) { lines.push(line(node, 'SR-IOV', 'sriov_reboot')); }
+        // Only a failed service counts. It has not run yet if the package was
+        // installed after the start of the node.
+        if (restore.service.observation === 'failed') { lines.push(line(node, 'SR-IOV', 'restore_failed', {reason: restore.service.detail})); }
+        restore.runtime_drift.forEach(function (row) {
+            var known = ['count-drift', 'mac-drift', 'recovery-held'].includes(row.observation);
+            lines.push(line(node, 'SR-IOV', known ? row.observation : 'unknown', {
+                object: row.pci ? 'SR-IOV ' + row.pci : null, reason: row.message,
+                value: row.observation === 'count-drift' ? row.current_vfs + ' / ' + row.desired_vfs : ''}));
+        });
+        return lines;
+    };
+
+    // Ask one service. Its answer is always inside "data".
+    function serviceCheck(path, read) {
+        return function (node, ok, fail) {
+            S.api(node, path, 'GET', {}, function (answer) {
+                var lines = read(node, answer.data);
+                if (lines) { ok(lines); } else { fail({result: {message: 'Invalid server response'}}); }
+            }, fail, CHECK_TIMEOUT_MS);
+        };
+    }
+
+    // The UPS package knows its own answers and words. The browser gets its
+    // script from the node that serves this page, as for the UPS pages.
+    function upsCheck(node, ok, fail) {
+        var ups = (S.moduleInventory[Proxmox.NodeName] || {}).ups;
+        function unavailable() { ok([line(node, 'Power Management', 'ups_page')]); }
+        if (!S.upsReady(ups)) { unavailable(); return; }
+        S.loadUPS(ups, function (ui) {
+            if (typeof ui.nodeProblems !== 'function') { unavailable(); return; }
+            ui.nodeProblems(S, node, pvetkGettext).then(function (rows) {
+                ok(rows.map(function (row) {
+                    return S.alert(row.severity, 'Power Management', row.object || node, row.message, '',
+                        S.nodeStep(node, UPS, row.advice));
+                }));
+            }, fail);
+        }, unavailable);
+    }
+
+    // To add a module: write a check that calls ok(lines) or fail(response).
+    S.moduleChecks = {
+        timesync: {title: 'Time Sync', ask: serviceCheck('timesync/host', S.timesyncProblems)},
+        sriov: {title: 'SR-IOV', ask: serviceCheck('sriov/attention', S.sriovProblems)},
+        ups: {title: 'Power Management', ask: upsCheck}
+    };
+
+    // Ask the modules of one node one after the other, because a node answers
+    // only a few requests at the same time. The lines go into row.problems.
+    function checkNode(row, done) {
+        var ids = Object.keys(S.moduleChecks).filter(function (id) {
+            var mod = row.modules[id];
+            return mod && mod.ready === true && mod.installed === true;
+        });
+        function next() {
+            var id = ids.shift(), check = S.moduleChecks[id];
+            if (!id || !S.nodeApiAvailable(row.node)) { done(row); return; }
+            check.ask(row.node, function (lines) {
+                row.problems = row.problems.concat(lines);
+                next();
+            }, function (response) {
+                // Without the permission there is nothing to repair, but the
+                // list is not complete.
+                if (S.apiStatus(response) === 403) { row.unchecked = true; }
+                else { row.problems.push(line(row.node, check.title, 'no_answer', {reason: S.apiErrorMessage(response, 'No answer')})); }
+                next();
+            });
+        }
+        row.problems = [];
+        next();
+    }
+
+    // Add the problems of the modules to the inventories of the nodes. With
+    // "onlyNode" the other nodes are not asked.
+    S.loadModuleProblems = function (inventories, onlyNode, done) {
+        var rows = inventories.filter(function (row) { return row.api && (!onlyNode || row.node === onlyNode); });
+        S.mapLimit(rows, checkNode, function () { done(inventories); });
+    };
+}());
