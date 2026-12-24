@@ -139,8 +139,10 @@ Readings are samples, so the log gives limits and no exact length:
 - min_seconds adds up the steady clock time between samples in a row that
   are both readings on battery, of one boot, at most 180 seconds apart and
   without a clock change of more than 30 seconds. A missing reading is a
-  sample too and breaks the row. A return of mains power between two such
-  readings is not noticed.
+  sample too and breaks the row. This is a sampled estimate and not a
+  guaranteed minimum, because a return of mains power between two such
+  readings is not noticed. The browser says so and calls it "measured"
+  when there is no upper limit.
 - max_seconds is the steady clock time from the last reading on mains
   power before to the first one after the power cut. Missing readings and
   changes of the wall clock do not affect it. It is null while the power
@@ -153,8 +155,9 @@ dated in the future by a wrong clock are listed but not in the totals.
 A history refuses a sample that is not newer than its last one, and the
 log takes only samples newer than the last one it contains. So nothing is
 added twice. A new enrollment starts a new series of samples: the log goes
-on under the same name, an open line ends at the first new sample without
-an upper limit, and earlier lines carry earlier_enrollment.
+on under the same name, and earlier lines carry earlier_enrollment. An
+open line stays without an end, which the browser shows as "Not seen". So
+a new enrollment after a wrong clock never gives an end before its start.
 
 The report is limited to one year when it is read. The file is limited by
 number, 10,000 lines, and not by age, so a wrong clock cannot delete the

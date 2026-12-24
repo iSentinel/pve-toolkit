@@ -567,14 +567,18 @@ test('power cuts have their own tab with totals', () => {
     const tab = view(report).items[3];
     assert.equal(tab.title, 'Power cuts');
     assert.deepEqual(tab.store.data.map(row => [row.started, row.ended, row.duration, row.lowest]), [
-        ['2026-01-03 03:00:00', 'Not yet at the last reading', 'at least 20 s', null],
+        ['2026-01-03 03:00:00', 'Not yet at the last reading', 'measured 20 s', null],
         ['2026-01-02 03:00:00 (earlier enrollment)', '2026-01-02 03:12:34', '11 min – 13 min', 41],
     ]);
     const text = tab.dockedItems[0].html;
-    assert.match(text, /Last 30 days: 2 · Time on battery: at least 12 min · Longest: at least 12 min/);
+    assert.match(text, /Last 30 days: 2 · Time on battery: measured 12 min · Longest: measured 12 min/);
     assert.match(text, /Last 365 days: no power cuts recorded/);
     assert.match(text, /Recorded since: 2026-01-01 03:00:00/);
     assert.match(text, /between two readings/);
+    assert.match(text, /estimated from readings/);
+    const unseen = powerCuts();
+    unseen.outages[0].earlier_enrollment = true;
+    assert.equal(view({...fixture(), outages: unseen}).items[3].store.data[0].ended, 'Not seen');
     const empty = {...powerCuts(), since: null, outages: []};
     assert.match(view({...fixture(), outages: empty}).items[3].dockedItems[0].html,
         /starts with the next reading/);
@@ -590,7 +594,7 @@ test('the time on battery is shown with its limits', () => {
     assert.equal(shown(10, 20.5), '10 s – 21 s');
     assert.equal(shown(120, 120), '2 min');
     assert.equal(shown(3500, 3601), '58 min – 1 h 1 min');
-    assert.equal(shown(3500, null), 'at least 58 min');
+    assert.equal(shown(3500, null), 'measured 58 min');
 });
 
 test('an unexpected log of power cuts is never shown', () => {

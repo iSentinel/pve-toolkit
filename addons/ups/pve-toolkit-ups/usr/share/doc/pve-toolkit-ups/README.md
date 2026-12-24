@@ -184,11 +184,12 @@ limits, for example "11 min – 13 min":
 
 - The first value adds up the time between readings on battery that follow
   each other. Time next to a missing reading, a pause of more than 3
-  minutes, a restart of the node or a changed clock is left out. A return
-  of mains power between two readings on battery would not be noticed.
+  minutes, a restart of the node or a changed clock is left out. This is
+  an estimate and not a guaranteed minimum: a return of mains power
+  between two readings on battery is not noticed.
 - The second value is the time from the last reading on mains power before
   the power cut to the first one after it. It cannot have been longer.
-- "At least" means that there is no second value: the power cut still
+- "Measured" means that there is only the first value: the power cut still
   lasts, the node restarted, for example because the battery ran empty, or
   there was no reading on mains power before it.
 
@@ -213,9 +214,8 @@ pvesh get /nodes/$(hostname)/toolkit/ups --device lab --report outages --output-
 The log is one small private file for each UPS in
 /var/lib/pve-toolkit-ups/outages. It belongs to the name of the UPS, so it
 stays when another UPS is enrolled under the same name. Lines from before
-that are marked "earlier enrollment" and still count in the totals. A
-power cut that was open then ends with the first reading of the new
-enrollment. To start with an empty log, move the file away too. The log
+that are marked "earlier enrollment" and still count in the totals. The
+end of a power cut that was open at that moment is shown as "Not seen". To start with an empty log, move the file away too. The log
 keeps the newest 10,000 power cuts. A damaged file is never replaced by itself: the tab
 says that it cannot be read, and readings are saved as before. Move the
 file away to start a new log.

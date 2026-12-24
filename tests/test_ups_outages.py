@@ -189,15 +189,31 @@ class PowerCutTests(LogTest):
         self.reading(60, "low")
         self.db = self.history(self.folder / "new.db", "second")
         self.reading(65, "battery")
+        self.assertEqual(self.lines(), [(0, None, False, 65),
+                                        (0, None, False, 8)])
         self.reading(75, "online")
         report = self.report()
         self.assertEqual(self.lines(), [(0, None, True, 65),
-                                        (0, None, True, 8)])
+                                        (0, None, False, 8)])
         self.assertEqual([row["earlier_enrollment"]
                           for row in report["outages"]], [False, True])
-        self.assertEqual(report["outages"][1]["ended"],
-                         "2026-01-01T00:01:05.000000+00:00")
         self.assertEqual(report["since"], "2026-01-01T00:00:00.000000+00:00")
+
+    def test_open_line_from_the_future(self) -> None:
+        """No line gets an end that is before its start."""
+        future = START + timedelta(days=9)
+        self.reading(0, "online", start=future)
+        self.reading(60, "battery", start=future)
+        self.db = self.history(self.folder / "new.db", "second")
+        for second, scenario in ((0, "online"), (60, "battery"),
+                                 (70, "online")):
+            self.reading(second, scenario)
+        rows = self.report()["outages"]
+        self.assertEqual([(row["ended"], row["earlier_enrollment"])
+                          for row in rows],
+                         [("2026-01-01T00:01:10.000000+00:00", False),
+                          (None, True)])
+        self.assertLess(rows[0]["started"], rows[0]["ended"])
 
     def test_enrolled_again_after_a_wrong_clock(self) -> None:
         """A log from the future does not hide what comes after it."""

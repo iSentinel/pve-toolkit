@@ -36,6 +36,7 @@ APP_ID = 0x5550534F
 VERSION = 1
 # How long the UPS ran on battery is only known within limits:
 # "min_seconds" adds up the time between consecutive readings on battery.
+# It is sampled: a return of mains power between two is not noticed.
 # "max_seconds" is the time between the last reading on mains power before
 # and the first one after. It is empty while the power cut lasts, and when
 # one of these two readings is missing or belongs to another boot.
@@ -49,6 +50,9 @@ TABLES = (
     "stamp TEXT NOT NULL, battery INTEGER NOT NULL, boot TEXT, "
     "monotonic REAL, mains_boot TEXT, mains_monotonic REAL)",
 )
+
+# The line of the power cut that lasts now, if there is one.
+OPEN = "ended IS NULL AND enrolled = ?"
 
 
 class Sample(NamedTuple):
@@ -177,21 +181,22 @@ def add(db: sqlite3.Connection, last: Progress, now: Sample) -> Progress:
     mode = now.reading["mode"] if now.reading else None
     battery = now.reading is not None and on_battery(False, now.reading)
     if battery:
-        if not db.execute("SELECT 1 FROM outages "
-                          "WHERE ended IS NULL").fetchone():
+        if not db.execute(f"SELECT 1 FROM outages WHERE {OPEN}",
+                          (last.enrolled,)).fetchone():
             db.execute("INSERT INTO outages (enrolled, started, min_seconds) "
                        "VALUES (?, ?, 0)", (last.enrolled, now.stamp))
-        db.execute("UPDATE outages SET min_seconds = min_seconds + ?1, "
-                   "lowest_charge = COALESCE(MIN(lowest_charge, ?2), "
-                   "lowest_charge, ?2) WHERE ended IS NULL",
-                   (battery_seconds(last, now),
-                    now.reading["charge_percent"]))
+        charge = now.reading["charge_percent"]
+        db.execute("UPDATE outages SET min_seconds = min_seconds + ?, "
+                   "lowest_charge = COALESCE(MIN(lowest_charge, ?), "
+                   f"lowest_charge, ?) WHERE {OPEN}",
+                   (battery_seconds(last, now), charge, charge,
+                    last.enrolled))
     last = last._replace(stamp=now.stamp, battery=battery, boot=now.boot,
                          monotonic=now.monotonic)
     if mode != "online":
         return last
-    db.execute("UPDATE outages SET ended = ?, max_seconds = ? "
-               "WHERE ended IS NULL", (now.stamp, mains_seconds(last, now)))
+    db.execute(f"UPDATE outages SET ended = ?, max_seconds = ? WHERE {OPEN}",
+               (now.stamp, mains_seconds(last, now), last.enrolled))
     return last._replace(mains_boot=now.boot, mains_monotonic=now.monotonic)
 
 
@@ -201,8 +206,8 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
     samples is the open history. Everything happens in one transaction
     that also notes the newest reading, so repeating it changes nothing
     and an interrupted run is made up for by the next one. After a new
-    enrollment under the same name the log goes on, but an open line ends
-    there: nobody knows how the old UPS went on.
+    enrollment under the same name the log goes on, but an open line of
+    the old one stays without an end, because nobody saw it.
     """
     enrolled = samples.execute("SELECT enrolled FROM enrollment").fetchone()[0]
     with closing(connect(folder / FOLDER / f"{name}.db", True)) as db, db:
@@ -214,8 +219,6 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
         if not found:
             return
         if not same:
-            db.execute("UPDATE outages SET ended = ? WHERE ended IS NULL",
-                       (found[0].stamp,))
             last = Progress(last.since if last else found[0].stamp, enrolled)
         for sample in found:
             last = add(db, last, sample)

@@ -382,12 +382,13 @@
         return ok ? log : null;
     };
 
-    // Readings show the time on battery only within limits: it was at least
-    // as long as the readings on battery and not longer than the time
-    // between the readings on mains power around them, if both are known.
-    // The upper limit is rounded up to the next second or minute.
+    // Readings show the time on battery only within limits. The lower one is
+    // the time between readings on battery. It is measured and not certain:
+    // mains power may have returned in between. The upper one is the time
+    // between the readings on mains power around them, if both are known,
+    // rounded up to the next second or minute.
     function outageTime(least, most, t) {
-        if (most === null) {return t('at least') + ' ' + duration(least, t);}
+        if (most === null) {return t('measured') + ' ' + duration(least, t);}
         const unit = most < 60 ? 1 : 60;
         const limits = [least, Math.ceil(most / unit) * unit].map(value => duration(value, t));
         return [...new Set(limits)].join(' – ');
@@ -403,6 +404,7 @@
                 outageTime(row.longest_min_seconds, row.longest_max_seconds, t) : t('no power cuts recorded')));
         lines.push(t('Recorded since') + ': ' + localTime(log.since));
         lines.push(t('A power cut between two readings, up to a minute long, is not recorded.'));
+        lines.push(t('The time on battery is estimated from readings. A short return of mains power between them is not noticed. "Measured" means that the upper limit is not known.'));
         return lines.map(encode).join('<br>');
     }
 
@@ -411,7 +413,8 @@
         const rows = (log ? log.outages : []).map(row => ({
             started: localTime(row.started) +
                 (row.earlier_enrollment ? ' (' + t('earlier enrollment') + ')' : ''),
-            ended: row.ended === null ? t('Not yet at the last reading') : localTime(row.ended),
+            ended: row.ended !== null ? localTime(row.ended) :
+                row.earlier_enrollment ? t('Not seen') : t('Not yet at the last reading'),
             duration: outageTime(row.min_seconds, row.max_seconds, t),
             lowest: row.lowest_charge_percent,
         }));

@@ -171,7 +171,7 @@ async function checkOutage(page, panel, output) {
 
 async function checkPowerCuts(page, panel, output) {
     await panel.getByRole('tab', {name: 'Power cuts'}).click();
-    await panel.getByText('at least 1 h 23 min', {exact: true}).waitFor();
+    await panel.getByText('measured 1 h 23 min', {exact: true}).waitFor();
     await panel.getByText(/Last 365 days: 2 /).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'power-cuts.png')});}
     await panel.getByRole('tab', {name: 'Overview'}).click();
