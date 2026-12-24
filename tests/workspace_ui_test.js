@@ -440,6 +440,27 @@ test('a node that the user may not read is missing data, not a problem', () => {
     assert.equal(S.buildSnapshot([onlineNode, {...onlineNode, node: 'b'}, localStorage], [readyInventory, failed]).alerts.length, 1);
 });
 
+test('a critical problem decides the state also when data is missing', () => {
+    const {S} = overviewFixture();
+    const second = {...onlineNode, node: 'b'};
+    const forbidden = S.failedInventory('b', {status: 403});
+    const state = (nodes, inventories) => {
+        const snapshot = S.buildSnapshot([...nodes, localStorage], inventories);
+        assert.equal(snapshot.complete, false);
+        return [snapshot.state, S.overviewKind(snapshot.state)];
+    };
+    const battery = {...readyInventory, problems: [S.alert('critical', 'Power Management', 'UPS rack', 'Battery low')]};
+    assert.deepEqual(state([onlineNode, second], [battery, forbidden]), ['Degraded', 'critical']);
+    assert.deepEqual(state([onlineNode, {...second, status: 'offline'}], [readyInventory]), ['Degraded', 'critical']);
+    // The node "a" is offline and the user may not read the node "b".
+    assert.deepEqual(state([{...onlineNode, status: 'offline'}, second], [forbidden]), ['Degraded', 'critical']);
+    // A warning does not hide that data is missing.
+    const warning = {...readyInventory, problems: [S.alert('warning', 'Time Sync', 'a', 'No time source can be used')]};
+    assert.deepEqual(state([onlineNode, second], [warning, forbidden]), ['Partial', 'warning']);
+    // Without any answer the state stays "Unavailable", which is red too.
+    assert.deepEqual(state([{...onlineNode, status: 'offline'}], []), ['Unavailable', 'critical']);
+});
+
 test('a page is opened on the wanted tab the way PVE does it', () => {
     const {S, Ext} = overviewFixture();
     const calls = [];

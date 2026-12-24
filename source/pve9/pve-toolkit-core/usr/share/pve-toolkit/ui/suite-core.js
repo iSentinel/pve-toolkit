@@ -748,8 +748,11 @@
                 {advice: 'Install the same PVE Toolkit version on all nodes, then reload this page', open: {overview: 'overviewModules'}})); }
         });
         alerts.sort(function (a, b) { return S.severityRank[a.severity] - S.severityRank[b.severity]; });
-        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? statesComplete ? 'Unavailable' : 'Unknown' :
-            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : statesComplete ? 'Healthy' : 'Partial';
+        // A critical problem comes before missing data: the state must not
+        // look better than the list below it.
+        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes && statesComplete ? 'Unavailable' :
+            counts.critical ? 'Degraded' : !observedNodes ? 'Unknown' :
+            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.warning ? 'Action required' : statesComplete ? 'Healthy' : 'Partial';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
             inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,

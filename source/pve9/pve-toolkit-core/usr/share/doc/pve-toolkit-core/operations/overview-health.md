@@ -41,7 +41,7 @@ These checks read only what a node can answer quickly. Firmware, guests that use
 
 A needed restart is listed only after a change made by PVE Toolkit. The page SR-IOV also asks for one if the node was never prepared for SR-IOV.
 
-"No problems found" covers only these two tables. If you have no permission to read a node or a module, this is not listed as a problem. The state above the list is then "Partial" if there is no other problem, or if a whole node cannot be read, and the text below it says that some data is missing.
+"No problems found" covers only these two tables. If you have no permission to read a node or a module, this is not listed as a problem. The state above the list is then "Partial" if there is no other problem, or if a whole node cannot be read, and the text below it says that some data is missing. With a critical problem in the list the state is always red, also when data is missing.
 
 ## Automatic refresh
 
