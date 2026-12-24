@@ -3,9 +3,9 @@
 Private prototype for lab nodes. It may be installed and removed there,
 also without a physical UPS; it is not published. It starts no service
 and never controls a UPS. The matching Core build supports an optional
-node overview window and native GET handler. The handler reads private
-local history only. No background collector is configured. Native PVE
-qualification is pending.
+node tab and native GET handler. The handler reads private local history
+only. Installing the package starts no collector; you turn regular
+collection on for each UPS. Native PVE qualification is pending.
 
 ## Install on a lab node
 
@@ -23,8 +23,10 @@ apt remove pve-toolkit-ups
 ```
 
 Installing and removing reload the PVE API and page loader through
-Core, so the UPS window appears or disappears. Removal stops collectors
-that were started by hand. An upgrade leaves them running.
+Core, so the "Power Management" tab in the node menu appears or
+disappears. Removal stops all collectors and turns their schedule off.
+A reading that is being taken gets up to 20 seconds to finish first.
+An upgrade leaves them running and keeps the schedule.
 
 Removal does not hide a failed step:
 
@@ -34,6 +36,12 @@ Removal does not hide a failed step:
   A refused removal can leave `pve-toolkit-core` waiting for its
   trigger (`dpkg -l` shows `it`). This is harmless and clears with the
   next successful package operation or with `dpkg --configure -a`.
+- If the schedule cannot be turned off, removal stops with exit 1 as
+  well. The message from `systemctl` above it names the reason.
+
+APT can also deconfigure the package for a moment while it replaces a
+package it depends on. Collection then stops but its schedule stays. It
+returns with the next reboot, or at once with `schedule --enable`.
 - If the PVE refresh cannot be queued, it is run at once. If that fails
   too, removal ends with exit 1 after the files are gone, because the
   removed UPS route may still be listed. Run `pve-toolkit-pve-refresh`
@@ -41,7 +49,21 @@ Removal does not hide a failed step:
 
 Saved histories in /var/lib/pve-toolkit-ups
 are kept, also on purge; delete them yourself if they are no longer
-needed. Without a UPS the window says that no devices are recorded.
+needed. Without a UPS the tab says that no UPS is enrolled.
+
+## Add a UPS
+
+A local NUT server must already read the UPS. Run as root on the node,
+with the name from `upsc -l` instead of `lab`:
+
+```sh
+pve-toolkit-ups enroll --ups lab
+pve-toolkit-ups schedule --ups lab --enable
+```
+
+The first command saves which UPS this is and one reading. The second
+one collects a reading every minute, now and after every reboot. The tab
+opens under PVE Toolkit in the menu of the node.
 
 The commands below also work from an extracted archive.
 
@@ -54,6 +76,7 @@ usr/bin/pve-toolkit-ups observe --simulate low
 usr/bin/pve-toolkit-ups inventory --dry-run
 usr/bin/pve-toolkit-ups enroll --ups lab --dry-run
 usr/bin/pve-toolkit-ups collect --ups lab --dry-run
+usr/bin/pve-toolkit-ups schedule --ups lab --enable --dry-run
 usr/bin/pve-toolkit-ups history demo.db --simulate online
 usr/bin/pve-toolkit-ups history demo.db --show
 usr/bin/pve-toolkit-ups history demo.db --html > report.html
@@ -115,9 +138,31 @@ count of unavailable devices.
 
 ## Scheduled observations
 
-The archive includes inactive systemd templates. No schedule is enabled.
-Keep them inactive during private review. Static checks and isolated
-collector tests are possible without installing or starting any unit.
+The package includes a systemd timer template. Installing it enables no
+timer. `schedule` turns the timer of one UPS on or off:
+
+| Command | What it does |
+| --- | --- |
+| `schedule --ups lab --enable` | Collect every minute, now and after each reboot. |
+| `schedule --ups lab --disable` | Stop collecting and do not start again. |
+| `schedule --ups lab --enable --dry-run` | Only show the `systemctl` call. |
+
+Repeating a command is safe. The result is one JSON line. It shows what
+systemd reports after the change: `boot` (`enabled` or `disabled` for the
+next reboot) and `timer` (`active` or `inactive` now). PASS and exit 0
+mean both are as requested. FAIL and exit 1 mean at least one is not, or
+that systemd did not answer (`unknown`). Only half of the change may be
+done then, for example `"boot": "enabled", "timer": "inactive"`. Look at
+`systemctl status pve-toolkit-ups-collect@lab.timer` and repeat the
+command. Exit 2 means wrong options. A reading that is being taken while
+you turn collection off is still finished and saved.
+`--enable` refuses a UPS that is not enrolled, whose history is blocked or
+whose last check was interrupted, because nothing would be saved. The
+reason names the command that helps. Histories are never changed.
+
+If no reading was saved for 3 minutes, the tab says that collection has
+stopped and shows the command that turns it on again. A UPS that does not
+answer is something else: the collector runs and saves a missing reading.
 
 Each instance selects one local NUT name. Before the first collection,
 enroll the device once:
@@ -169,8 +214,8 @@ Before each NUT query the collector saves an open check, and it closes
 that check in the same write that saves the result (a sample, or the
 block). If the collector stops in between, for example after a power
 cut or a full disk, it is not known which UPS answered. The next run
-then saves nothing and reports UNCONFIRMED and exit 1; the view shows
-`owner_unconfirmed`. Confirm the owner with:
+then saves nothing and reports UNCONFIRMED and exit 1; the tab says that
+the UPS is not confirmed and shows this command, which confirms it:
 
 ```sh
 usr/bin/pve-toolkit-ups enroll --ups lab --resume
@@ -236,7 +281,7 @@ systemctl start "pve-toolkit-ups-collect@${NAME}.timer"
 ```
 
 Only files named NAME.db are listed as devices, so the kept file does
-not appear in the node window. A refused poll leaves the owner check
+not appear in the node tab. A refused poll leaves the owner check
 closed and the history unblocked.
 
 Each sample also stores the boot it was taken in and the time of the

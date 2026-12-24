@@ -6,3 +6,8 @@ OnActiveSec=5s
 OnUnitInactiveSec=60s
 AccuracySec=1s
 Unit=pve-toolkit-ups-collect@%i.service
+
+# Used by "pve-toolkit-ups schedule --enable". Installing the package
+# does not enable any timer.
+[Install]
+WantedBy=timers.target

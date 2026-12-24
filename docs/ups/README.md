@@ -6,15 +6,30 @@ It is not published. Its [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/
 covers lab installation and checks in an extracted archive.
 The repository commands below import the same package sources.
 
-## Reading the node window
+## Reading the node tab
 
-Open Power Management on a ready node and select a recorded device.
-Refresh to request the latest history. A disconnected, starting or stale
-driver leaves the five current values blank. The charts and event list
-keep earlier measurements. The heading shows the time of the latest poll
-and a separate time range for the charts. All times are UTC.
+Open a node, then PVE Toolkit and Power Management in its menu. The entry
+appears a moment after the menu, and only on a node where the package is
+ready. The coloured line says how the UPS is powered and what needs
+attention: green for mains power, yellow for a warning, red for a low
+battery, an announced shutdown or a missing reading.
 
-If the window cannot load the matching interface, verify that the web node
+The open tab asks the node again every 20 seconds and keeps the chosen
+table, its sorting and the scroll position. It does not ask while the
+browser tab is hidden. Refresh starts over at once.
+
+A disconnected, starting or stale driver leaves the five current values
+blank. The charts and event list keep earlier measurements. If no reading
+was saved for 3 minutes, the tab says that collection has stopped and
+shows the command that turns it on. Times are shown in the time zone of
+the browser, like everywhere in PVE. Battery time is rounded down to
+minutes. JSON and HTML exports keep UTC and seconds.
+
+PVE reopens the last used tab of a node page. Right after a browser
+reload the menu does not know yet whether the node has the package, so
+PVE may open another entry; choose Power Management again.
+
+If the tab cannot load the matching interface, verify that the web node
 and the selected node have identical UPS browser files. Reload the page
 after the files match. A missing permission or an expired poll clears the
 display. No history is fetched from a different node as a fallback.
@@ -162,20 +177,27 @@ python3 -B -m tools.ups_runtime.ups_collect --ups lab --dry-run
 python3 -B -m unittest tests.test_ups_collect tests.test_ups_enroll
 ```
 
-The template polls one registered local device at a time. No timer is
-installed or enabled. The timer template has no `[Install]` section, so a
-timer started by hand does not come back after a reboot. Scheduling will
-add `WantedBy=timers.target` once it is qualified.
+The template polls one registered local device at a time. Installing the
+package enables no timer. `pve-toolkit-ups schedule --ups NAME --enable`
+collects every minute and again after each reboot; `--disable` turns this
+off. A timer started by hand with `systemctl start` does not come back
+after a reboot. Check the plan from the repository:
+
+```sh
+python3 -B -m tools.ups_runtime.ups_schedule --help
+python3 -B -m tools.ups_runtime.ups_schedule --ups lab --enable --dry-run
+python3 -B -m unittest tests.test_ups_schedule
+```
 
 If the collector stops in the middle of a write, the web view reports the
 history as unavailable. The next collection repairs the file and restores
 the previous samples. The device list leaves out a device whose history
 window cannot be read, is busy, or was not checked within 3 seconds, and
 still shows the others. The list also counts the devices that were left
-out, so the view can say "UPS history is unavailable" instead of "No
-recorded UPS devices". When histories are unavailable, the toolbar names
-each one and why, for example "Unavailable histories: old (unreadable),
-slow (busy)". A node with an older package reports only the count. The
+out, so the view can say "The saved UPS histories cannot be read" instead
+of "No UPS is enrolled on this node". When some histories cannot be read,
+the toolbar names each one and why, for example "Histories that cannot be
+read: old (damaged or unknown format), slow (in use)". A node with an older package reports only the count. The
 remaining devices stay selectable. Refresh clears the notice when all
 histories recover or access is denied.
 
@@ -190,6 +212,7 @@ See [integration details](INTEGRATION.md) and the [driver lab](LAB.md).
 python3 -B -m unittest tests.test_ups_history tests.test_ups_observation
 python3 -B -m unittest tests.test_ups_limits tests.test_ups_recovery
 node --test tests/ups_view_ui_test.js
+python3 -B -m unittest tests.test_ups_translation
 ```
 
 Numeric examples were adapted from the public
@@ -261,6 +284,9 @@ See [browser checks](BROWSER.md) for the ExtJS preview.
 
 ## Migration notes
 
-The node view now uses GET /nodes/{node}/toolkit/ups. Core registers the
+Power Management moved from a button and window in the PVE Toolkit
+overview to a tab of its own in the node menu.
+
+The node view uses GET /nodes/{node}/toolkit/ups. Core registers the
 route through Nodes.pm. Blank lines left after `1;` in Storage/Scan.pm
 by earlier Core builds remain until libpve-storage-perl replaces the file.

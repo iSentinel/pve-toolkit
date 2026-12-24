@@ -38,8 +38,9 @@ class Sandbox(unittest.TestCase):
         for folder in ("bin", "run/systemd/system", "usr/bin", "usr/sbin",
                        "usr/share/pve-toolkit", "var/lib/pve-toolkit-ups"):
             (self.box / folder).mkdir(parents=True)
-        for stub in ("bin/systemctl", "bin/dpkg-trigger", "usr/bin/py3clean",
-                     "usr/bin/python3", "usr/sbin/pve-toolkit-pve-refresh"):
+        for stub in ("bin/systemctl", "bin/dpkg-trigger", "bin/sleep",
+                     "usr/bin/py3clean", "usr/bin/python3",
+                     "usr/sbin/pve-toolkit-pve-refresh"):
             self.install(stub, STUB)
         self.install("usr/share/pve-toolkit/service_helpers.sh",
                      self.moved(HELPERS.read_text()))
@@ -145,21 +146,57 @@ class InstallTests(Sandbox):
 class RemoveTests(Sandbox):
     """prerm and postrm, including commands that fail."""
 
+    STOP_TIMERS = "systemctl stop pve-toolkit-ups-collect@*.timer"
+    BUSY = ("systemctl list-units --plain --no-legend "
+            "--state=active,activating pve-toolkit-ups-collect@*.service")
     STOP = ("systemctl stop pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service")
     LIST = ("systemctl list-units --plain --no-legend "
             "--state=active,activating pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service")
+    RESET = ("systemctl reset-failed pve-toolkit-ups-collect@*.timer "
+             "pve-toolkit-ups-collect@*.service")
+    ORDER = [STOP_TIMERS, BUSY, STOP, LIST, RESET]
+    DISABLE = "systemctl disable --quiet pve-toolkit-ups-collect@.timer"
     # The timer instance for a UPS named "lab".
     TIMER = "pve-toolkit-ups-collect@" + "lab" + ".timer"
     UNIT = TIMER + " loaded active waiting\n"
 
     def test_remove_stops_collectors(self) -> None:
-        """Removal stops collectors and checks that none is left."""
-        for action in ("remove", "deconfigure"):
-            with self.subTest(action=action):
-                self.assertEqual(self.run_script("prerm", action)[0], 0)
-        self.assertEqual(self.calls(), [self.STOP, self.LIST] * 2)
+        """Removal stops collectors, checks that and clears the schedule."""
+        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertEqual(self.calls(), [*self.ORDER, self.DISABLE])
+
+    def test_deconfigure_keeps_the_schedule(self) -> None:
+        """The package stays, so collection returns with the next boot."""
+        self.assertEqual(self.run_script("prerm", "deconfigure")[0], 0)
+        self.assertEqual(self.calls(), self.ORDER)
+
+    def test_running_reading_may_finish(self) -> None:
+        """Only the timers are stopped while a collector still runs."""
+        self.answer("systemctl-list-units", 0, self.UNIT)
+        # The reading ends during the third pause.
+        self.install("bin/sleep", STUB.replace(
+            "exit 0", '[ "$(grep -c ^sleep "$SANDBOX/calls")" -lt 3 ] || '
+            'rm -f "$SANDBOX/systemctl-list-units.out"\nexit 0'))
+        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertEqual(self.calls(), [
+            self.STOP_TIMERS, *[self.BUSY, "sleep 1"] * 3, *self.ORDER[1:],
+            self.DISABLE])
+
+    def test_wait_is_limited(self) -> None:
+        """A collector that never ends is stopped after 20 seconds."""
+        self.answer("systemctl-list-units", 0, self.UNIT)
+        self.assertEqual(self.run_script("prerm", "remove")[0], 1)
+        self.assertEqual(self.calls().count("sleep 1"), 20)
+        self.assertEqual(self.calls()[-2:], [self.STOP, self.LIST])
+
+    def test_failed_disable_blocks_removal(self) -> None:
+        """No boot link may silently point to a removed timer."""
+        self.answer("systemctl-disable", 1)
+        status, errors = self.run_script("prerm", "remove")
+        self.assertEqual(status, 1)
+        self.assertIn("cannot switch off scheduled collection", errors)
 
     def test_collector_still_running_blocks_removal(self) -> None:
         """A collector that survives the stop fails the removal."""

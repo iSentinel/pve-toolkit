@@ -41,15 +41,19 @@ path, PVE login, permissions, the installed module lifecycle or a
 physical UPS. Permissions and the package lifecycle were checked on lab
 nodes through the API; see [the integration review](INTEGRATION.md).
 
-## Optional node window
+## Node tab
 
-After checking the standalone tabs, the test opens the actual Toolkit
-node overview with synthetic inventory and an intercepted API transport.
-It exercises the Power Management button, asset loader, initial device
-selection, switch to a second device, removal of that selection, simulated
-HTTP 403 and parent destruction. It checks that only the exact node-local
-GET route was requested. The additional node-preview.png uses synthetic
-samples with times shifted to the test clock. No live PVE data is shown.
+After checking the standalone tabs, the test opens the tab that Core adds
+to the node menu, with synthetic inventory and an intercepted API
+transport. It exercises the package check, the asset loader, initial
+device selection, switch to a second device, automatic refresh, removal
+of that selection, simulated HTTP 403 and closing the tab. The page clock
+is moved forward to reach each automatic refresh. It checks that a refresh
+keeps the chosen table, that a closed tab asks nothing more and that only
+the exact node-local GET route was requested. The node menu of PVE itself
+is not part of this test; tests/workspace_ui_test.js covers it with a
+stand-in. The additional node-preview.png uses synthetic samples with
+times shifted to the test clock. No live PVE data is shown.
 
 ## Mixed builds and driver loss
 
@@ -57,7 +61,7 @@ The test returns HTTP 404 and then a different JavaScript file at the
 same local URL. It verifies that Chrome refuses both attempts, never
 executes the substituted script and sends no UPS API request. It retries
 with the matching file. A second synthetic node later declares a different
-digest with the same package version. The cached window must stay closed.
+digest with the same package version. The cached view must stay closed.
 
 A simulated driver disconnect checks all five current values, the reason
 in History and the subsequent recovery. The optional output directory

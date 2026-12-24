@@ -10,6 +10,6 @@ case "${1:-configure}" in configure|triggered) ;; *) exit 0 ;; esac
 # collection stays off until an operator enrolls a UPS and starts it.
 pvetk_daemon_reload
 # Ask Core to reload the PVE API and page loader once at the end of the
-# package transaction, so the UPS route and window appear.
+# package transaction, so the UPS route and tab appear.
 pvetk_request_refresh
 exit 0
