@@ -743,8 +743,8 @@ html .x-btn.pvetk-btn-danger.x-btn-disabled .x-btn-inner, html .x-btn.pvetk-btn-
 .pvt-workspace-header span, .pvt-workspace-freshness { color: var(--pvetk-token-text-muted); font-size: 12px; }
 .pvt-workspace-version { font-variant-numeric: tabular-nums; }
 .pvt-workspace-state { margin: 10px 0; font-weight: 600; }
-.pvt-workspace-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
-.pvt-workspace-metric { padding: 10px 12px; background: var(--pvetk-token-surface); border: 1px solid var(--pvetk-token-border); border-radius: 4px; color: var(--pvetk-token-text); min-width: 0; overflow-wrap: anywhere; }
+.pvt-workspace-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+.pvt-workspace-metric { padding: 10px 8px; background: var(--pvetk-token-surface); border: 1px solid var(--pvetk-token-border); border-radius: 4px; color: var(--pvetk-token-text); min-width: 0; overflow-wrap: anywhere; }
 .pvt-workspace-metric span { display: block; font-size: 12px; color: var(--pvetk-token-text-muted); }
-.pvt-workspace-metric strong { display: block; margin-top: 5px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pvt-workspace-metric strong { display: block; margin-top: 5px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pvt-workspace-freshness { margin-top: 8px; }
