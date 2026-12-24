@@ -606,6 +606,17 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Lab run of the module problems on two PVE 9.3.1 nodes (2026-12-24): chrony and the time sources, a simulated UPS, stopped services, rights and repeated installation at a8b352e; times, rights and load again at 8f97898; layout in both languages and themes at 8c9df43. PASS. The defects found were fixed. SR-IOV drift and the short wait for the UPS collector: SIMULATED.
 - [ ] SR-IOV drift with a real adapter in the list. NOT_RUN.
 
+## Russian translation and cut-off text, 2026-12-24
+
+- [x] SR-IOV, Virtual NVMe, Time Sync, Storage inventory and Diagnostics are translated, together with the server messages they show. Names of devices, fields and commands stay in English on purpose.
+- [x] `tests/test_ui_translation.py` fails when a page text or a listed server message has no Russian translation, or when a listed Core, SR-IOV, Time Sync or Virtual NVMe message no longer exists in the server code.
+- [x] Columns, toolbars and notes that cut their text at 1280 px are fixed, also in the 670 px that PVE leaves for a page. Local browser check of 24 views, 670 to 1600 px wide, with sample data (ExtJS 6.2, Russian).
+- [x] Tooltips in Diagnostics, the overview and the detail windows show their text as plain text. Before, HTML inside a log line could run in the browser.
+- [x] Browser check on two PVE 9.3.1 lab nodes (2026-12-24, commit ec3e8fb, ExtJS 7.0): all pages in Russian at 1280 and 1600 px and in the dark theme, and in English at 1280 px. No JavaScript or HTTP errors, no English texts apart from names and raw log lines; HTML in a log line stays text in the tooltip. A few narrow SR-IOV columns and "VM" in Russian window titles were fixed after this run and checked in a local browser only.
+- [ ] Dialogs of Virtual NVMe that are switched off, SR-IOV with a real adapter and the UPS pages with a physical UPS. NOT_RUN.
+- [ ] Virtual NVMe migration asks for version 2.4 of the module on the target node, but the package has version 0.1.0. Decide on the check before migration is enabled.
+- [ ] Not translated yet: the firmware check line with two numbers, raw systemd states and the names of SR-IOV operations.
+
 ## Privacy and release readiness (PRV), 2026-12-15
 
 Based on the external privacy audit of `d746763`. These steps do not touch the VM qualification environment.

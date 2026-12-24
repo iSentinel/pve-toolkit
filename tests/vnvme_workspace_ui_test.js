@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const i18n = require('./i18n_runtime');
 const source = fs.readFileSync(path.join(__dirname, '../source/pve9/pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src/10-vm-tab.js'), 'utf8');
 function fixture() {
     const definitions = {}, requests = [], alerts = [], components = {};
     const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const V = {request: config => requests.push(config), apiUrl: (node, route) => route, escape, isPluginMissing: () => false};
     const Ext = {define: (name, config) => {definitions[name] = config;}, Msg: {alert: (...args) => alerts.push(args)}};
-    vm.runInNewContext(source, {window:{PVEToolkitVirtualNVMe:V,performance:{now:()=>100}}, Ext, gettext:v=>v});
+    vm.runInNewContext(i18n + source, {window:{PVEToolkitVirtualNVMe:V,performance:{now:()=>100}}, Ext, gettext:v=>v});
     const view = Object.assign({}, definitions['PVE.virtualnvme.View'], {node:'pve01', vmid:101, rendered:true,
         store:{data:[],removeAll(){this.data=[];},loadData(rows){this.data=rows;},getCount(){return this.data.length;}},
         setLoading(value){this.loading=value;}, down(id){return components[id] ||= {setDisabled(v){this.disabled=v;},setTooltip(){},update(v){this.html=v;},addCls(){},removeCls(){}};}});
@@ -68,6 +69,7 @@ test('clear marker observation does not grant any mutation or recovery release',
     const {view, requests, components} = fixture();
     view.reloadData(); requests[0].success(layout([]));
     requests[1].success(recovery());
+    assert.match(components['#vmStateInfo'].html, /Operation lock<\/span><strong>None/);
     assert.equal(components['#createDiskBtn'].disabled, true);
     for (const id of ['attachBtn','detachBtn','paramsBtn','activateBtn']) {
         assert.equal(components['#'+id].disabled, true);

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const i18n = require('./i18n_runtime');
 const share = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
 const core = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-core.js'), 'utf8');
 const attention = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-attention.js'), 'utf8');
@@ -18,7 +19,7 @@ function fixture(document) {
         defer: callback => deferred.push(callback),
         String: {htmlEncode: value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}};
     const context = {window, document, Ext, gettext: value => value};
-    vm.runInNewContext(core, context);
+    vm.runInNewContext(i18n + core, context);
     return {S: window.PVEToolkit, classes, deferred, window, Ext, context};
 }
 function snapshot(overrides = {}) {

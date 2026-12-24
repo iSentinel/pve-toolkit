@@ -44,7 +44,7 @@
     }
     function impact(row) {
         return row.owners.map(function (owner) {
-            return 'VM ' + owner.vmid + (owner.name ? ' (' + owner.name + ')' : '') + ': '
+            return tr('VM') + ' ' + owner.vmid + (owner.name ? ' (' + owner.name + ')' : '') + ': '
                 + tr(owner.status === 'running' ? 'Running' : 'Stopped') + (owner.lock ? ' · ' + owner.lock : '');
         }).join('; ') || tr('No VM assignments');
     }
@@ -56,7 +56,7 @@
         var details=Ext.create('Ext.Component',{padding:10,scrollable:true,height:100,html:''});
         var grid=Ext.create('Ext.grid.Panel',{border:false,flex:1,store:store,scrollable:true,
             viewConfig:{emptyText:tr('No persisted adapters. Configure an adapter first.'),deferEmptyText:false},columns:[
-                {text:tr('PCI'),dataIndex:'pci',width:110,renderer:enc},
+                {text:'PCI',dataIndex:'pci',width:110,renderer:enc},
                 {text:tr('Interface'),dataIndex:'iface',width:105,renderer:enc},
                 {text:tr('Current VFs'),dataIndex:'current_vfs',width:95},
                 {text:tr('Desired VFs'),dataIndex:'desired_vfs',width:130},

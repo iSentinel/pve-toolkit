@@ -21,7 +21,7 @@
     }
     function render(report) {
         var boot = report.boot, yes = encode(pvetkGettext('Yes')), no = encode(pvetkGettext('No'));
-        var warnings = (boot.warnings || []).map(encode).join('<br>');
+        var warnings = (boot.warnings || []).map(text => encode(PVEToolkitI18n.diagnostic(text))).join('<br>');
         return '<div style="padding:12px;overflow-wrap:anywhere">'
             + '<h3>' + encode(pvetkGettext('Host readiness')) + '</h3>'
             + detail('CPU vendor', encode(report.cpu_vendor))
@@ -36,7 +36,7 @@
             + detail('Running kernel', '<code>' + encode(boot.active_cmdline) + '</code>')
             + detail('Recommended IOMMU', list(boot.recommended_params))
             + (warnings ? detail('Warning', warnings) : '')
-            + (boot.safe_fix_available ? detail('Safe fix', encode(boot.safe_fix_summary)) : '')
+            + (boot.safe_fix_available ? detail('Safe fix', encode(PVEToolkitI18n.diagnostic(boot.safe_fix_summary))) : '')
             + detail('Missing from configuration', list(boot.missing_configured_params))
             + detail('Missing from running kernel', list(boot.missing_active_params))
             + detail('Reboot required', boot.reboot_required ? yes : no)

@@ -19,7 +19,7 @@
 
     function planText(plan) {
         var actions = (plan.actions || []).map(function (item) {
-            return '&bull; ' + Ext.String.htmlEncode(item.description);
+            return '&bull; ' + Ext.String.htmlEncode(PVEToolkitI18n.diagnostic(item.description));
         }).join('<br>');
         if (!actions) { actions = Ext.String.htmlEncode(pvetkGettext('No changes required.')); }
         actions += '<br><br><b>' + Ext.String.htmlEncode(pvetkGettext('Firmware device')) + ':</b> ' + Ext.String.htmlEncode(plan.firmware_pci || plan.pci)
@@ -46,7 +46,7 @@
             bodyPadding: 12,
             defaults: { anchor: '100%', labelWidth: 180 },
             items: [
-                { xtype: 'displayfield', fieldLabel: pvetkGettext('PCI'), value: Ext.String.htmlEncode(String(record.get('pci') || '')) },
+                { xtype: 'displayfield', fieldLabel: 'PCI', value: Ext.String.htmlEncode(String(record.get('pci') || '')) },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Interface'), value: Ext.String.htmlEncode(String(record.get('iface') || '')) || '' },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Physical card'), value: Ext.String.htmlEncode(String(record.get('card_id') || '')) || '' },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Firmware management PCI'),
@@ -72,11 +72,11 @@
                     value: !Number.isInteger(record.get('max_vfs'))
                         ? pvetkGettext('Unknown') : record.get('max_vfs') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('PTP Hardware Clock'),
-                    value: record.get('phc_device') || 'Not detected' },
+                    value: record.get('phc_device') || pvetkGettext('Not detected') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('PHC name'),
-                    value: Ext.String.htmlEncode(String(record.get('phc_clock_name') || '')) || 'Not detected' },
+                    value: Ext.String.htmlEncode(String(record.get('phc_clock_name') || '')) || pvetkGettext('Not detected') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('HW timestamping'),
-                    value: (record.get('ptp_hw_tx') ? 'TX ' : '') + (record.get('ptp_hw_rx') ? 'RX' : '') || 'Not detected' },
+                    value: (record.get('ptp_hw_tx') ? 'TX ' : '') + (record.get('ptp_hw_rx') ? 'RX' : '') || pvetkGettext('Not detected') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Firmware command'),
                     value: '<code style="white-space:normal;overflow-wrap:anywhere">' + Ext.String.htmlEncode('mstconfig -y -d ' + (record.get('firmware_pci') || record.get('pci'))
                         + ' set SRIOV_EN=<0|1> NUM_OF_VFS=<count>') + '</code>' },
@@ -115,7 +115,7 @@
     }
     function configure(node, record, reload) {
         var pci = record.get('pci');
-        if (!pciValue(pci)) { S.msgAlert(pvetkGettext('SR-IOV'), pvetkGettext('Invalid server response')); return null; }
+        if (!pciValue(pci)) { S.msgAlert('SR-IOV', pvetkGettext('Invalid server response')); return null; }
         var state = {busy: false, loaded: false, allowed: false, sampled: 0, generation: 0};
         var form, cancelPoll, applyButton, refreshButton;
         var scope = Ext.create('Ext.Component', {padding: '8 12', ariaRole: 'status', html: '',
@@ -147,7 +147,7 @@
         function failure(error, generation) {
             if (!live(generation)) { return; }
             invalidate(); busy(false);
-            S.msgAlert(pvetkGettext('SR-IOV'), S.errorText(error) + ' ' + pvetkGettext('Reload and review Jobs before retrying.'));
+            S.msgAlert('SR-IOV', S.errorText(error) + ' ' + pvetkGettext('Reload and review Jobs before retrying.'));
         }
         function refresh() {
             if (state.busy || win.destroyed) { return; }
@@ -186,7 +186,7 @@
                     throw new Error(pvetkGettext('Adapter state changed. Reload and review a new plan.'));
                 }
 
-                if (!result.data.actions.length) { busy(false); S.msgAlert(pvetkGettext('SR-IOV'), pvetkGettext('No changes required.')); return; }
+                if (!result.data.actions.length) { busy(false); S.msgAlert('SR-IOV', pvetkGettext('No changes required.')); return; }
                 body.mac_prefix = result.data.mac_prefix; body.confirm_token = result.confirm_token;
                 var message = '<b>' + Ext.String.htmlEncode(pvetkGettext('Node') + ': ' + node + ' · PF ' + pci) + '</b><br>'
                     + '<br>' + Ext.String.htmlEncode(pvetkGettext('Active VFs') + ': ' + result.data.current_vfs + ' → ' + result.data.vf_count)
@@ -205,7 +205,7 @@
                         cancelPoll = S.pollJob(node, job && job.id, function (finished) {
                             if (!live(generation)) { return; }
                             if (finished.state !== 'success') { failure(new Error(finished.error || pvetkGettext('Unknown error')), generation); return; }
-                            win.close(); reload(); S.msgAlert(pvetkGettext('SR-IOV'), finished.result && finished.result.message || pvetkGettext('Configuration applied.'));
+                            win.close(); reload(); S.msgAlert('SR-IOV', finished.result && finished.result.message || pvetkGettext('Configuration applied.'));
                         }, function (error) {failure(error, generation);});
                     }).catch(function (error) { failure(error, generation); });
                 });
@@ -224,20 +224,20 @@
             store: store, border: false, viewConfig: {emptyText: pvetkGettext('No adapters available. Reload inventory.'), deferEmptyText: false},
             title: pvetkGettext('Adapter observations') + ' — ' + encode(node),
             columns: [
-                { text: pvetkGettext('PCI'), dataIndex: 'pci', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: 'PCI', dataIndex: 'pci', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
                 { text: pvetkGettext('Card'), dataIndex: 'card_id', width: 85, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
-                { text: pvetkGettext('FW PCI'), dataIndex: 'firmware_pci', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
+                { text: pvetkGettext('FW PCI'), dataIndex: 'firmware_pci', width: 125, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
                 { text: pvetkGettext('Interface'), dataIndex: 'iface', width: 130, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
                 { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 100, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } },
-                { text: pvetkGettext('Active VFs'), dataIndex: 'current_vfs', width: 90, renderer: count },
+                { text: pvetkGettext('Active VFs'), dataIndex: 'current_vfs', width: 110, renderer: count },
                 { text: pvetkGettext('Runtime cap.'), dataIndex: 'max_vfs', width: 115, renderer: count },
-                { text: pvetkGettext('PHC'), dataIndex: 'phc_device', width: 90, renderer: encode },
+                { text: 'PHC', dataIndex: 'phc_device', width: 90, renderer: encode },
                 { text: pvetkGettext('PTP clock'), dataIndex: 'phc_clock_name', width: 150, renderer: function (v) { return Ext.String.htmlEncode(v || '-'); } },
                 { text: 'HW TX/RX', dataIndex: 'ptp_capable', width: 95, renderer: function (v, m, r) { var tx = r.get('ptp_hw_tx'), rx = r.get('ptp_hw_rx'); return typeof tx === 'boolean' && typeof rx === 'boolean' ? (tx ? 'TX' : '-') + '/' + (rx ? 'RX' : '-') : encode(null); } },
-                { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 105,
+                { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 150,
                     renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
-                { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 120, renderer: count },
-                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
+                { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 185, renderer: count },
+                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: {enableOverflow: true, items: [
                 { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: function () { reload(); } },

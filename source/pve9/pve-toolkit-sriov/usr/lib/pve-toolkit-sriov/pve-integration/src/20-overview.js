@@ -5,31 +5,42 @@
 
     var S = window.SRIOV;
 
+    // Short codes of the job queue, in words.
+    var ADMISSION_REASONS = {
+        'worker-state-busy': 'The change service is busy.',
+        'job-state-unavailable': 'The list of change jobs cannot be read.',
+        'restore-transaction-completion-unconfirmed': 'An earlier restore is not confirmed as finished.',
+        'publication-unconfirmed': 'The last job record is not confirmed as saved.',
+        'publication-intent-retained-or-unavailable': 'An unfinished job record is kept or cannot be read.',
+        'unresolved-jobs': 'Some change jobs have no confirmed result.',
+        'job-capacity-reached': 'The job list is full.'
+    };
+
+    /* Return the reasons as a list, or an empty string without reasons. */
+    function reasonList(reasons) {
+        if (!Array.isArray(reasons) || !reasons.length) { return ''; }
+        return '<ul style="margin-bottom:0">' + reasons.map(function (reason) {
+            return '<li>' + Ext.String.htmlEncode(PVEToolkitI18n.diagnostic(String(reason))) + '</li>';
+        }).join('') + '</ul>';
+    }
+
     function rebootHtml(data) {
-        var reasons = Array.isArray(data.reboot_reasons) ? data.reboot_reasons : [];
-        var items = reasons.map(function (reason) {
-            return '<li>' + Ext.String.htmlEncode(String(reason)) + '</li>';
-        }).join('');
         if (data.reboot_required !== true && data.manual_recovery_required !== true) {
             return '';
         }
         return '<div class="sriov-alert ' + (data.manual_recovery_required === true ? 'sriov-alert-error' : 'sriov-alert-warning') + '">'
             + '<b>' + (data.manual_recovery_required === true ? pvetkGettext('Manual recovery required — do not reboot') : pvetkGettext('Host reboot required')) + '</b>'
-            + (items ? '<ul style="margin-bottom:0">' + items + '</ul>' : '')
+            + reasonList(data.reboot_reasons)
             + '</div>';
     }
 
 
     function attentionHtml(data) {
-        var reasons = Array.isArray(data.attention_reasons) ? data.attention_reasons : [];
         if (data.attention_required !== true) { return ''; }
-        var items = reasons.map(function (reason) {
-            return '<li>' + Ext.String.htmlEncode(String(reason)) + '</li>';
-        }).join('');
         return '<div class="sriov-alert sriov-alert-error">'
             + '<b><span class="fa fa-times-circle"></span> '
-            + 'SR-IOV runtime needs attention</b>'
-            + (items ? '<ul style="margin-bottom:0">' + items + '</ul>' : '')
+            + pvetkGettext('SR-IOV runtime needs attention') + '</b>'
+            + reasonList(data.attention_reasons)
             + '</div>';
     }
 
@@ -39,8 +50,7 @@
         var reasons = status && Array.isArray(status.reasons) ? status.reasons : [];
         return '<div class="sriov-alert sriov-alert-warning"><b>'
             + pvetkGettext('Change admission held or unconfirmed') + '</b>'
-            + (reasons.length ? '<ul>' + reasons.map(reason => '<li>'
-                + Ext.String.htmlEncode(String(reason)) + '</li>').join('') + '</ul>' : '')
+            + reasonList(reasons.map(reason => pvetkGettext(ADMISSION_REASONS[reason] || String(reason))))
             + '</div>';
     }
 
@@ -83,12 +93,11 @@
     function recoveryGuide(node, data, reload, isCurrent) {
         if (!isCurrent()) { return; }
         var reasons = data.manual_recovery.reasons || [];
-        var details = reasons.map(function (r) { return '<li>'+Ext.String.htmlEncode(r.reason)+'</li>'; }).join('');
         var win = Ext.create('Ext.window.Window', {
             title: pvetkGettext('SR-IOV recovery'), modal: true, width: 700,
             layout: 'fit', items: [{xtype: 'component', padding: 12,
                 html: '<p>'+pvetkGettext('Do not reboot before verifying boot files, bootloader and initramfs.')+
-                    '</p><ul>'+details+'</ul><p>'+pvetkGettext('Recovery acknowledgement is unavailable; markers retained.')+'</p>'}],
+                    '</p>'+reasonList(reasons.map(item => item.reason))+'<p>'+pvetkGettext('Recovery acknowledgement is unavailable; markers retained.')+'</p>'}],
             buttons: [{text: pvetkGettext('Close'), handler: function () { win.close(); }}]
         });
         win.show();
