@@ -1027,10 +1027,13 @@
         const config = grid(title, fields, [], encode, formats);
         for (const column of config.columns) {
             [column.flex, column.minWidth] = CLUSTER_WIDTHS[column.dataIndex];
-            if (column.dataIndex === marked) {
-                column.renderer = (value, meta, record) => '<span class="pvetk-state pvetk-state-' +
-                    record.get('kind') + '" style="white-space:normal">' + encode(value) + '</span>';
-            }
+            const write = column.renderer;
+            column.renderer = (value, meta, record) => {
+                // Break a long name instead of cutting it off.
+                meta.tdStyle = 'overflow-wrap:anywhere';
+                return column.dataIndex !== marked ? write(value) : '<span class="pvetk-state pvetk-state-' +
+                    record.get('kind') + '" style="white-space:normal">' + write(value) + '</span>';
+            };
         }
         config.columns.push({xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, items: [{
             iconCls: 'fa fa-chevron-right', tooltip: t('Open the page of this node'),

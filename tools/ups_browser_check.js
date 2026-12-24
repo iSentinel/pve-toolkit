@@ -235,13 +235,13 @@ async function checkNode(page, report, output) {
 }
 
 // Answers of a cluster: node "alpha" has two UPSes, "beta" uses one of them
-// and one of another system, "gamma" is off and "delta" lacks the package.
+// and one of another system, "gamma..." has a long name and is off and "delta" lacks the package.
 function clusterTransport({report, digest}) {
     window.digest = digest;
     window.denied = false;
     window.opened = [];
     const single = Proxmox.Utils.API2Request;
-    const status = {alpha: 'online', beta: 'online', gamma: 'offline', delta: 'online'};
+    const status = {alpha: 'online', beta: 'online', ['gamma' + 'x'.repeat(40)]: 'offline', delta: 'online'};
     const powered = (...rows) => rows.map(([ups, node, host]) => ({ups, node, host}));
     function device(node, name, changes) {
         const time = new Date(Date.now() - 1000).toISOString();
