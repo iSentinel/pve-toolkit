@@ -457,3 +457,30 @@ test('values without an answer become stale and the text is written once', () =>
     assert.equal(log.filter(entry => entry.includes('Stale snapshot')).length, 1);
     assert.ok(S.overviewStaleMs > 2 * S.overviewRefreshMs);
 });
+
+test('requests that hang end by their time limit and the refresh goes on', () => {
+    const {view, clock, log, context, window, Ext, S} = overviewPage();
+    const requests = [];
+    // The real loading code of Core, only the transport is replaced.
+    vm.runInNewContext(core, context);
+    context.Proxmox = {Utils: {API2Request: request => requests.push(request)}};
+    Ext.isArray = Array.isArray;
+    Ext.defer = callback => callback();
+    S.loadSnapshot = window.PVEToolkit.loadSnapshot;
+    const timedOut = {status: 0, htmlStatus: 'communication failure (0)'};
+    view.reload();
+    requests[0].success({result: {data: [onlineNode, {...onlineNode, node: 'b'}]}});
+    assert.equal(requests.length, 3);
+    requests[1].failure(timedOut);
+    assert.equal(view.pending, true);
+    requests[2].failure(timedOut);
+    // The page is shown with the nodes that did not answer.
+    assert.equal(log.at(-1), 'rendered');
+    assert.equal(view.pending, false);
+    clock.now += S.overviewRefreshMs;
+    view.tick();
+    assert.equal(requests.length, 4);
+    requests[3].failure(timedOut);
+    assert.equal(view.pending, false);
+    assert.ok(requests.every(request => request.timeout === 30000));
+});

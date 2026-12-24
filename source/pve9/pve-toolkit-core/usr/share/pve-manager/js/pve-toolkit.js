@@ -356,7 +356,7 @@
     };
     S.clusterApi = function (path, ok, fail) {
         Proxmox.Utils.API2Request({
-            url: path, method: 'GET',
+            url: path, method: 'GET', timeout: 30000,
             success: function (r) { if (ok) { ok((r.result && r.result.data) || []); } },
             failure: function (r) { if (fail) { fail(r); } }
         });
