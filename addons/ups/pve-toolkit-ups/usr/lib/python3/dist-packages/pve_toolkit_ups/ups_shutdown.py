@@ -21,12 +21,16 @@ Exit codes: 0 the check ran, 1 it failed, 2 wrong options.
 import argparse
 import heapq
 import json
+import os
+import re
 import socket
 import subprocess
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from itertools import groupby
+from pathlib import Path
 
 from loguru import logger
 
@@ -36,9 +40,14 @@ from . import ups_api, ups_upsmon
 FACTS = "/usr/lib/pve-toolkit-ups/shutdown-facts"
 # With empty file caches it took 5 seconds on a test node.
 FACTS_TIMEOUT = 10
-# Longest time for all questions to the UPSes. The PVE route stops the
-# whole program after 16 seconds.
-NUT_SECONDS = 3
+# Longest time for the questions to the UPSes, which are asked at the same
+# time. The PVE route stops the whole program after 4 seconds.
+NUT_SECONDS = 2
+# The usual ways to switch a system off at once. Any other command may be
+# fine as well, but this check cannot tell.
+USUAL_COMMAND = re.compile(
+    r"(?:(?:/usr)?/s?bin/)?"
+    r"(?:shutdown(?: -[hP])* (?:\+0|now)|poweroff|systemctl poweroff)")
 # HA gives each of its guests this time and ignores the guest's own value.
 HA_GUEST_SECONDS = 60
 # PVE waits this long before it ends a guest that did not stop in time.
@@ -55,7 +64,11 @@ CHECKS = {
     "upsmon_not_at_boot": "warning",
     "upsmon_unknown": "unknown",
     "no_shutdown_command": "fail",
+    "command_missing": "fail",
+    "command_unverified": "warning",
+    "command_usual": "ok",
     "never_shuts_down": "fail",
+    "supplies_too_few": "fail",
     "no_monitor": "fail",
     "ups_not_watched": "warning",
     "ups_no_answer": "fail",
@@ -161,6 +174,18 @@ def ha_code(facts: dict) -> str:
     return "ha_stops"
 
 
+def command_check(command: str) -> dict:
+    """Check the shutdown command without running it."""
+    if not command:
+        return check("no_shutdown_command")
+    program = Path(command.split()[0])
+    if program.is_absolute() and not (program.is_file()
+                                      and os.access(program, os.X_OK)):
+        return check("command_missing")
+    usual = USUAL_COMMAND.fullmatch(command)
+    return check("command_usual" if usual else "command_unverified")
+
+
 def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
     """Check that upsmon runs and is able to shut this node down."""
     try:
@@ -171,17 +196,23 @@ def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
     else:
         code = "upsmon_running" if at_boot else "upsmon_not_at_boot"
         checks = [check(code if running else "upsmon_stopped")]
-    if not settings.has_command:
-        checks.append(check("no_shutdown_command"))
+    checks.append(command_check(settings.command))
     if settings.minimum_supplies == 0:
         checks.append(check("never_shuts_down"))
     if not settings.monitors:
         checks.append(check("no_monitor"))
+    elif settings.minimum_supplies > sum(monitor.power for monitor
+                                         in settings.monitors):
+        # upsmon ends with an error when it reads such settings.
+        checks.append(check("supplies_too_few"))
     return checks
 
 
 def role_check(monitor: ups_upsmon.Monitor, signed_in: list[str]) -> dict:
-    """Check the sign-in and the role of this node for one UPS.
+    """Check the sign-in and the configured role of this node for one UPS.
+
+    The server names the addresses of the programs that are signed in, but
+    not their users or roles. So the role is the one from the settings.
 
     The node with the NUT server of the UPS must be the primary. It waits
     for the others and switches the UPS off at the end.
@@ -257,16 +288,19 @@ def upsmon_checks(enrolled: Iterable[str], facts: dict | None) -> list[dict]:
         needed = (settings.notice_seconds + guest_seconds(facts)
                   + SYSTEM_SECONDS)
     end = time.monotonic() + NUT_SECONDS
-    for monitor in settings.monitors:
-        checks += ups_checks(monitor, needed, end)
+    # Ask at the same time, so a silent server does not use up the time
+    # for the others.
+    with ThreadPoolExecutor(ups_upsmon.MAX_MONITORS) as pool:
+        for found in pool.map(lambda monitor: ups_checks(monitor, needed, end),
+                              settings.monitors):
+            checks += found
     watched = {monitor.name for monitor in settings.monitors if monitor.local}
     return checks + [check("ups_not_watched", ups=name)
                      for name in sorted(set(enrolled) - watched)]
 
 
-def report(node: str, enrolled: Iterable[str]) -> dict:
+def report(node: str, enrolled: Iterable[str], facts: dict | None) -> dict:
     """Run all checks and sum them up in one word."""
-    facts = guest_facts()
     checks = upsmon_checks(enrolled, facts)
     checks += guest_checks(facts) if facts else [check("guests_unknown")]
     states = {row["state"] for row in checks}
@@ -287,6 +321,8 @@ def main() -> int:
                         default=socket.gethostname().split(".", 1)[0])
     parser.add_argument("--dry-run", action="store_true",
                         help="Show what would be read without reading it")
+    parser.add_argument("--facts", metavar="JSON",
+                        help="Guests and HA settings from the PVE route")
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps({"reads": [str(ups_upsmon.CONFIG), FACTS,
@@ -296,7 +332,9 @@ def main() -> int:
     try:
         ups_api.require_local(args.node)
         enrolled = ups_api.inventory(ups_api.DIRECTORY)
-        print(json.dumps(report(args.node, enrolled)))
+        facts = (guest_facts() if args.facts is None
+                 else json.loads(args.facts))
+        print(json.dumps(report(args.node, enrolled, facts)))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         logger.error("Shutdown check failed ({})", type(exc).__name__)
         print(json.dumps({"result": "FAIL"}))

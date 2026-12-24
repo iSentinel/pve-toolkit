@@ -18,7 +18,7 @@ from loguru import logger
 from . import ups_observation as ups
 
 CONFIG = Path("/etc/nut/upsmon.conf")
-SYSTEMCTL_TIMEOUT = 2
+SYSTEMCTL_TIMEOUT = 1
 MAX_MONITORS = 16
 # upsmon runs in the first unit. The second one starts it with the node.
 SERVICE = "nut-monitor.service"
@@ -41,6 +41,8 @@ class Monitor(NamedTuple):
     name: str
     local: bool
     primary: bool
+    # How much of the needed supply (MINSUPPLIES) this UPS provides.
+    power: int
 
 
 class Settings(NamedTuple):
@@ -48,7 +50,7 @@ class Settings(NamedTuple):
 
     monitors: list[Monitor]
     minimum_supplies: int
-    has_command: bool
+    command: str
     # Longest time from a low battery to the start of the shutdown.
     notice_seconds: int
 
@@ -93,7 +95,7 @@ def monitor(args: list[str]) -> Monitor | None:
     if int(args[1]) == 0:
         return None
     return Monitor(args[0], found[1], is_local(found[2]),
-                   args[4].casefold() in PRIMARY)
+                   args[4].casefold() in PRIMARY, int(args[1]))
 
 
 def parse(text: str) -> Settings:
@@ -120,7 +122,7 @@ def parse(text: str) -> Settings:
     notice = sum(value for name, value in numbers.items()
                  if name != "MINSUPPLIES")
     return Settings(list(monitors.values()), numbers["MINSUPPLIES"],
-                    bool(command.strip()), notice)
+                    command.strip(), notice)
 
 
 def settings() -> Settings:

@@ -4,6 +4,7 @@ use warnings;
 use Test::More;
 use JSON::PP qw(encode_json);
 use POSIX ();
+use Scalar::Util ();
 use Time::HiRes ();
 
 
@@ -78,12 +79,15 @@ my %scripts = (
     # Closes its output at once, then keeps running.
     linger => 'close(STDOUT); sleep 30',
 );
+our $facts;
 sub capture {
     my ($cmd) = @_;
     ++$calls;
-    if ("@$cmd" eq '/usr/bin/python3 -IB -m pve_toolkit_ups.ups_shutdown --node pve1') {
+    if ("@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_shutdown --node pve1 --facts (.*)\z}) {
+        $facts = $1;
+        die "unsafe argument" if grep { Scalar::Util::tainted($_) } @$cmd;
         no warnings 'once';
-        die "short timeout" unless $PVEToolkitUPSHistory::HELPER_TIMEOUT == 16;
+        die "short timeout" unless $PVEToolkitUPSHistory::HELPER_TIMEOUT == 4;
         my %found = (schema => 'ups-shutdown-v1', node => 'pve1', result => 'ready',
             checks => [{code => 'ha_none', state => 'ok'}]);
         $found{node} = 'other' if $failure eq 'check-node';
@@ -145,7 +149,12 @@ unless ($native) {
     };
     *PVE::API2::PVEToolkit::register_method = sub { $info = $_[1] };
 }
-require './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api/UPSHistory.pm';
+my $folder = './addons/ups/pve-toolkit-ups/usr/share/pve-toolkit/optional-api';
+require "$folder/UPSHistory.pm";
+# A stand-in for the module that asks PVE for the guests. Like text from a
+# file, its answer counts as unsafe until it has been checked.
+$INC{"$folder/UPSShutdownFacts.pm"} = 1;
+sub PVEToolkitUPSShutdownFacts::as_json { return '{"nodes":1}' . substr($ENV{PATH}, 0, 0) }
 {
     no warnings 'redefine';
     $Fake::capture = \&PVEToolkitUPSHistory::_capture;
@@ -212,6 +221,16 @@ unless ($native) {
 my %check = (node => 'pve1', report => 'shutdown');
 is(request({%check})->{result}, 'ready', 'read the shutdown check');
 is($PVE::RPCEnvironment::checks, 2, 'rechecked before the shutdown check');
+is($Fake::facts, '{"nodes":1}', 'the guests are passed on');
+{
+    no warnings 'redefine';
+    local *PVEToolkitUPSShutdownFacts::as_json = sub { die "no cluster files\n" };
+    my $logged = '';
+    local $SIG{__WARN__} = sub { $logged .= $_[0] };
+    is(request({%check})->{result}, 'ready', 'the check runs without the guests');
+    is($Fake::facts, 'null', 'unknown guests are not taken for none');
+    is($logged, "UPS shutdown check: no cluster files\n", 'the reason is logged');
+}
 for my $bad (qw(check-node check-schema check-type check-size)) {
     $Fake::failure = $bad;
     eval { request({%check}); };

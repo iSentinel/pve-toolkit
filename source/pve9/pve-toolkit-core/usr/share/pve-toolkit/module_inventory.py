@@ -26,6 +26,7 @@ MODULE_ASSETS = {
     'timesync': ('/usr/bin/pve-toolkit-timesyncd',),
     'ups': (
         '/usr/share/pve-toolkit/optional-api/UPSHistory.pm',
+        '/usr/share/pve-toolkit/optional-api/UPSShutdownFacts.pm',
         '/usr/share/pve-manager/js/pve-toolkit-ups.js',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/__init__.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_api.py',

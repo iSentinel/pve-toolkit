@@ -36,7 +36,7 @@ Python helper. The checks use the current RPC environment and its ACL
 cache. They do not guarantee immediate detection of an external change
 during one request. The helper has a six-second command timeout and a
 128 KiB response limit. Client parameters cannot supply paths or hosts.
-Only report=shutdown runs upsc; it has 16 seconds. No request writes a
+Only report=shutdown runs upsc; it has 4 seconds. No request writes a
 sample.
 
 A valid device name with no history on the node answers HTTP 404. The
@@ -179,15 +179,19 @@ the package explains every answer. It reads from three places:
   password are dropped at once and never logged.
 - The NUT servers that this file names, with `upsc` and `upsc -c`. These
   can be other systems, so this is the only request that may use the
-  network. Only root can change the file. All questions share 3 seconds.
-- `shutdown-facts`, a Perl program that loads the PVE modules for the
-  cluster files, HA and guests. It prints numbers, not names, and the
-  report gives only counts, because a caller with `Sys.Audit` on the node
+  network. Only root can change the file. All servers are asked at the same time and have
+  2 seconds.
+- `UPSShutdownFacts.pm`, which asks the PVE modules for the cluster
+  files, HA and guests. The route calls it inside the API worker, where
+  these modules are loaded already; the command line starts it through
+  `shutdown-facts`. It returns numbers, not names, and the report gives only counts, because a caller with `Sys.Audit` on the node
   may lack the right to see its guests.
 
-The sign-in is proved by the server: `upsc -c` lists the addresses of the
-clients that have logged in, which needs the right password. The address of
-this node has to be among them.
+`upsc -c` lists the addresses of the programs that have logged in, which
+needs a right password. The address of this node has to be among them. This
+is strong evidence but no proof for the settings that were read: the list
+has no users or roles, so another program on this node or an upsmon with
+older settings looks the same.
 
 These facts were read from the sources installed on a PVE 9.3.1 node
 (2026-12-24) and have to be checked again for a new release:
@@ -205,11 +209,12 @@ These facts were read from the sources installed on a PVE 9.3.1 node
 A change there makes the time wrong but breaks nothing. If a module or a
 function is gone, the answer is `guests_unknown`.
 
-One check keeps a pvedaemon worker busy for 2 to 5 seconds, and PVE has
-three of them. On a lab node 4 checks at once took up to 7 seconds and 8
-up to 18, and other API requests have to wait as well. That is why an
-open tab repeats the check only every 5 minutes. Do not call the report
-from a frequent monitoring job.
+A pvedaemon worker handles one request at a time. It closes connections on
+which nothing was read for 5 seconds, also when it was busy itself, and
+pveproxy then answers "596 Broken pipe" to a request that waited there. The
+first version of the check needed 2 to 5 seconds because it loaded all PVE
+modules again, and one answer was lost in the lab. So the route now has a
+limit of 4 seconds, and an open tab repeats the check only every 5 minutes.
 
 ## Notifications
 

@@ -26,8 +26,11 @@ our $MAX_OUTPUT = 131072;
 # Exit code of the helper when the named UPS has no history on this node.
 # tests/test_ups_limits.py checks that it matches the Python helper.
 my $UNKNOWN_DEVICE = 4;
-# The shutdown check asks PVE modules and NUT servers, so it may take longer.
-my $CHECK_TIMEOUT = 16;
+# The PVE API worker handles one request at a time. After 5 seconds it drops
+# other connections that wait for it, and their requests fail with error 596.
+# So the shutdown check has to end earlier.
+my $CHECK_TIMEOUT = 4;
+my $FACTS_FILE = __FILE__ =~ s/UPSHistory/UPSShutdownFacts/r;
 my $MAX_CHECKS = 100;
 
 # Keep the RPC identity intact, including a scoped token's suffix.
@@ -147,6 +150,20 @@ sub _capture {
     return $out;
 }
 
+# Return the guests and the HA settings as JSON, or "null" if PVE does not
+# give them. The file is loaded here and not at the top, so a function that
+# a new PVE release lacks does not take the history away as well.
+sub _facts {
+    my $json = eval { require $FACTS_FILE; PVEToolkitUPSShutdownFacts::as_json() };
+    if (!$json) {
+        warn "UPS shutdown check: $@";
+        return 'null';
+    }
+    # Perl does not pass on text that contains file contents without a
+    # match. No shell sees it, and as_json() has just built it.
+    return $json =~ /\A(.*)\z/s ? $1 : 'null';
+}
+
 # Run the shutdown check of this node. It is not about one device: a node
 # without an own UPS can be shut down by the NUT server of another one.
 sub _shutdown {
@@ -154,7 +171,8 @@ sub _shutdown {
     local $HELPER_TIMEOUT = $CHECK_TIMEOUT;
     my $data = eval {
         decode_json(_capture(['/usr/bin/python3', '-IB', '-m',
-            'pve_toolkit_ups.ups_shutdown', '--node', $node]));
+            'pve_toolkit_ups.ups_shutdown', '--node', $node,
+            '--facts', _facts()]));
     };
     die "UPS shutdown check unavailable\n" if $@ || ref($data) ne 'HASH'
         || ($data->{node} // '') ne $node

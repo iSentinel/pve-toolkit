@@ -237,8 +237,8 @@ pve-toolkit-ups shutdown-check
 pve-toolkit-ups shutdown-check --dry-run
 ```
 
-The command runs as root and prints one JSON line. `result` is `ready`,
-`attention` (something should be looked at or is not known) or
+The command runs as root and prints one JSON line. `result` is `ready` (no
+problem found in the settings; a real shutdown was not tested), `attention` (something should be looked at or is not known) or
 `not_ready`. Exit 0 means that the check ran, whatever the result is;
 exit 1 that it failed, exit 2 wrong options. No UPS has to be enrolled, so
 the check also works on nodes that watch the UPS of another system.
@@ -258,13 +258,17 @@ pvesh get /nodes/$(hostname)/toolkit/ups --report shutdown --output-format json
 | `upsmon_not_at_boot` | warning | Run `systemctl enable nut.target nut-monitor`. |
 | `upsmon_unknown` | unknown | The settings or the state of the service cannot be read. |
 | `no_shutdown_command` | fail | Set `SHUTDOWNCMD`. |
+| `command_missing` | fail | The program in `SHUTDOWNCMD` does not exist or cannot be started. |
+| `command_unverified` | warning | `SHUTDOWNCMD` is an own script or not one of the usual commands, so the check cannot tell what it does. Try it when the node may go down. |
+| `command_usual` | ok | `SHUTDOWNCMD` is `shutdown -h +0`, `poweroff` or similar. It was not run. |
 | `never_shuts_down` | fail | `MINSUPPLIES` is 0. Set it to 1 or more. |
+| `supplies_too_few` | fail | `MINSUPPLIES` is higher than the sum of the power values of all `MONITOR` lines. upsmon ends with an error when it reads such settings. |
 | `no_monitor` | fail | No `MONITOR` line has a power value of 1 or more. |
 | `ups_not_watched` | warning | The UPS is enrolled here, but upsmon does not watch it. |
-| `ups_no_answer` | fail | The NUT server does not answer for this UPS within 3 seconds. |
+| `ups_no_answer` | fail | The NUT server does not answer for this UPS within 2 seconds. |
 | `not_signed_in` | fail | upsmon is not signed in to the NUT server, usually because of a wrong user or password. |
 | `sign_in_unclear` | warning | Other systems are signed in to the remote NUT server, but not the address of this node. Usually the user or password is wrong. With address translation (NAT) between them the check cannot tell; then look for `Login on UPS` in `journalctl -u nut-monitor`. |
-| `role_primary`, `role_secondary` | ok | The role fits. `others` counts the other systems that are signed in. |
+| `role_primary`, `role_secondary` | ok | The role in `upsmon.conf` fits. `others` counts the other systems that are signed in. |
 | `should_be_primary`, `should_be_secondary` | warning | The system with the NUT server of the UPS must be the primary, all others secondaries. |
 | `battery_enough` | ok | See below. |
 | `battery_estimate` | warning | The time is long enough but only estimated from the charge. |
@@ -314,6 +318,11 @@ displayed. The check notices this and does not use the number.
 
 - It compares settings and worst cases. It does not test a shutdown. Try
   one with `upsmon -c fsd` when the node may go down.
+- The NUT server tells only the addresses of the programs that are signed
+  in, not their users or roles. Another program on this node, or an upsmon
+  that still runs with older settings, looks the same. The role is read
+  from the settings. Messages of upsmon about a refused role or sign-in
+  are in `journalctl -u nut-monitor`.
 - Only guests that run at the moment of the check count.
 - The primary does not wait until the guests of the other systems have
   stopped, only until those have started to shut down. Then it shuts

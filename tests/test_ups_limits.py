@@ -92,11 +92,11 @@ class SharedLimitTests(unittest.TestCase):
             self.assertGreaterEqual(int(limit), most)
 
     def test_shutdown_time(self) -> None:
-        """The PVE route waits longer than the check may take."""
+        """The check ends in time, and before PVE drops other requests."""
         wait = _value(PERL.read_text(), r"^my \$CHECK_TIMEOUT = (\d+);")
-        self.assertGreater(int(wait), ups_shutdown.FACTS_TIMEOUT
-                           + ups_shutdown.NUT_SECONDS
+        self.assertGreater(int(wait), ups_shutdown.NUT_SECONDS
                            + ups_upsmon.SYSTEMCTL_TIMEOUT)
+        self.assertLess(int(wait), 5)
 
 
 class CoreCopyTests(unittest.TestCase):

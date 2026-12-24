@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -54,8 +55,8 @@ class SettingsTests(unittest.TestCase):
         """Names, roles and times are kept; user and password are not."""
         found = ups_upsmon.parse(SETTINGS)
         self.assertEqual(found.monitors, [
-            ups_upsmon.Monitor("lab@localhost", "lab", True, True)])
-        self.assertTrue(found.has_command)
+            ups_upsmon.Monitor("lab@localhost", "lab", True, True, 1)])
+        self.assertEqual(found.command, "/sbin/shutdown -h +0")
         self.assertEqual(found.notice_seconds, 25)
         self.assertNotIn("secret", repr(found))
         self.assertNotIn("monitor user", repr(found))
@@ -63,7 +64,7 @@ class SettingsTests(unittest.TestCase):
     def test_defaults(self) -> None:
         """An empty file means the values that are built into upsmon."""
         self.assertEqual(ups_upsmon.parse(""),
-                         ups_upsmon.Settings([], 1, False, 25))
+                         ups_upsmon.Settings([], 1, "", 25))
 
     def test_lines(self) -> None:
         """Old role names, ports, comments and duplicates are understood."""
@@ -259,16 +260,17 @@ class ReportTests(unittest.TestCase):
 
     def report(self, *enrolled: str) -> tuple[str, list[str]]:
         """Return the result and the codes of all checks."""
-        data = ups_shutdown.report("pve1", enrolled)
+        data = ups_shutdown.report("pve1", enrolled,
+                                   ups_shutdown.guest_facts())
         self.assertNotIn("SECRET", json.dumps(data))
         return data["result"], [row["code"] for row in data["checks"]]
 
     def test_ready(self) -> None:
         """Everything is fine, and the numbers are in the report."""
         self.assertEqual(self.report("lab"), ("ready", [
-            "upsmon_running", "role_primary", "battery_enough",
-            "duration_ok", "ha_none"]))
-        rows = ups_shutdown.report("pve1", [])["checks"]
+            "upsmon_running", "command_usual", "role_primary",
+            "battery_enough", "duration_ok", "ha_none"]))
+        rows = ups_shutdown.report("pve1", [], self.facts)["checks"][1:]
         self.assertEqual(rows[1]["others"], 1)
         # 25 s for upsmon, 190 s for the guest and 60 s for the system.
         self.assertEqual(rows[2]["needed_seconds"], 275)
@@ -295,6 +297,60 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.report("lab"), ("not_ready", [
             "upsmon_running", "no_shutdown_command", "never_shuts_down",
             "no_monitor", "ups_not_watched", "duration_ok", "ha_none"]))
+
+    def test_supplies(self) -> None:
+        """upsmon ends if MINSUPPLIES is more than all UPSes provide."""
+        two = SETTINGS + 'MONITOR lab@192.0.2.1 1 u p secondary\n'
+        for text, enough in (
+                (SETTINGS, True),
+                (SETTINGS.replace("SUPPLIES 1", "SUPPLIES 2"), False),
+                (two.replace("SUPPLIES 1", "SUPPLIES 2"), True),
+                (two.replace("SUPPLIES 1", "SUPPLIES 3"), False)):
+            self.config.write_text(text)
+            result, codes = self.report()
+            self.assertEqual("supplies_too_few" not in codes, enough, text)
+            self.assertEqual(result == "not_ready", not enough, text)
+
+    def test_commands(self) -> None:
+        """Only a usual shutdown command counts as one."""
+        for command, code in (
+                ("/sbin/shutdown -h +0", "command_usual"),
+                ("shutdown -h now", "command_usual"),
+                ("/usr/bin/systemctl poweroff", "command_usual"),
+                ("/nonexistent/shutdown -h +0", "command_missing"),
+                ("/etc/passwd", "command_missing"),
+                ("/usr", "command_missing"),
+                ("/bin/true", "command_unverified"),
+                ("shutdwn -h now", "command_unverified"),
+                ("/sbin/shutdown -c", "command_unverified"),
+                ("/sbin/shutdown -r now", "command_unverified"),
+                ("/sbin/shutdown -h +0; true", "command_unverified"),
+                ("", "no_shutdown_command")):
+            with patch.object(Path, "is_file",
+                              lambda path: str(path).startswith("/sbin/")
+                              or os.path.isfile(path)), \
+                    patch.object(os, "access", lambda path, mode: "bin/"
+                                 in str(path)):
+                self.assertEqual(ups_shutdown.command_check(command)["code"],
+                                 code, command)
+
+    def test_silent_server(self) -> None:
+        """A server that does not answer takes no time from the others."""
+        def client(args: list[str], end: float) -> bytes:
+            """Wait until the end for the first UPS."""
+            if args[-1] == "lab@localhost":
+                time.sleep(max(0, end - time.monotonic()))
+                raise TimeoutError
+            ups.remaining(end)
+            return self.signed_in if "-c" in args else self.values
+
+        self.config.write_text(
+            SETTINGS + "MONITOR lab@192.0.2.1 1 u p secondary\n")
+        with patch.object(ups, "run_client", client), \
+                patch.object(ups_shutdown, "NUT_SECONDS", 0.2):
+            codes = self.report()[1]
+        self.assertEqual(codes[2:5],
+                         ["ups_no_answer", "role_secondary", "battery_enough"])
 
     def test_sign_in(self) -> None:
         """A wrong password shows as a missing sign-in."""
@@ -333,14 +389,15 @@ class ReportTests(unittest.TestCase):
         """A silent NUT server is a failure."""
         with patch.object(ups, "run_client", side_effect=TimeoutError):
             self.assertEqual(self.report(), ("not_ready", [
-                "upsmon_running", "ups_no_answer", "duration_ok",
-                "ha_none"]))
+                "upsmon_running", "command_usual", "ups_no_answer",
+                "duration_ok", "ha_none"]))
 
     def test_unknown_guests(self) -> None:
         """Without the guests the needed time is not known."""
         with patch.object(ups_shutdown, "guest_facts", return_value=None):
             self.assertEqual(self.report(), ("attention", [
-                "upsmon_running", "role_primary", "guests_unknown"]))
+                "upsmon_running", "command_usual", "role_primary",
+                "guests_unknown"]))
 
     def test_command(self) -> None:
         """The command prints one line and refuses another node."""
