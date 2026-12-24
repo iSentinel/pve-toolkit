@@ -118,9 +118,9 @@ Three things stay separate and are checked on their own:
 
 ## Notifications
 
-The collector unit names pve-toolkit-ups-notify@NAME.service in OnSuccess
-and OnFailure, so systemd starts it after every reading, also after a
-missing one. It reads the history through the same bounded reader as the
+The collector unit starts pve-toolkit-ups-notify@NAME.service in
+ExecStopPost, so after every reading, also after a missing one. The
+notifier reads the history through the same bounded reader as the
 GET route, compares it with /var/lib/pve-toolkit-ups/alerts/NAME.json and
 hands each change to a small Perl program that calls
 `PVE::Notify::notify`. It never asks NUT and never writes a history. The
@@ -145,10 +145,13 @@ Reviewed on the installed libpve-notify-perl 9.1.18 and pve-notify-worker
 - The types offered for "Exact" rules in the web interface are a fixed
   list in PVE/API2/Cluster/Notifications.pm. The type `pve-toolkit-ups`
   is not in it and the list is not patched; a "Regex"
-  rule needs no entry there.
+  rule needs no entry there. The dialog offers no rules for `ups` and
+  `event`; `pvesh` and the API accept them.
 
 Removal waits for a running notifier like for a running reading, and
-stops it after the collectors because their end starts it.
+stops it after the collectors because their end starts it. The templates
+are read at delivery, not when a message is queued, so removal also waits
+up to 15 seconds while the queue holds a message of this package.
 
 ## Node overview
 

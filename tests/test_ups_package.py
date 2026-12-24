@@ -92,10 +92,9 @@ class PackageTests(unittest.TestCase):
         self.assertIn("ProtectSystem=strict", service)
         self.assertIn("ExecStart=/usr/bin/pve-toolkit-ups collect --ups %i",
                       service)
-        # Good and missing readings both lead to the notifier.
-        for result in ("OnSuccess", "OnFailure"):
-            self.assertIn(result + "=pve-toolkit-ups-notify@%i.service",
-                          service)
+        # This also runs after a missing reading.
+        self.assertIn("ExecStopPost=-/usr/bin/systemctl start --no-block "
+                      "pve-toolkit-ups-notify@%i.service", service)
         notifier = (units / "pve-toolkit-ups-notify@.service").read_text()
         self.assertNotIn("[Install]", notifier)
         self.assertIn("ExecStart=/usr/bin/pve-toolkit-ups notify --ups %i",

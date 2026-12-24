@@ -49,7 +49,7 @@ class Sandbox(unittest.TestCase):
 
     def moved(self, text: str) -> str:
         """Point absolute system paths in a script at the sandbox."""
-        for prefix in ("/usr/", "/run/"):
+        for prefix in ("/usr/", "/run/", "/var/lib/pve-manager/"):
             text = text.replace(prefix, f"{self.box}{prefix}")
         return text
 
@@ -148,13 +148,15 @@ class RemoveTests(Sandbox):
 
     STOP_TIMERS = "systemctl stop pve-toolkit-ups-collect@*.timer"
     BUSY = ("systemctl list-units --plain --no-legend "
-            "--state=active,activating pve-toolkit-ups-collect@*.service "
+            "--state=active,activating,deactivating "
+            "pve-toolkit-ups-collect@*.service "
             "pve-toolkit-ups-notify@*.service")
     STOP = ("systemctl stop pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service")
     STOP_NOTIFIERS = "systemctl stop pve-toolkit-ups-notify@*.service"
     LIST = ("systemctl list-units --plain --no-legend "
-            "--state=active,activating pve-toolkit-ups-collect@*.timer "
+            "--state=active,activating,deactivating "
+            "pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service "
             "pve-toolkit-ups-notify@*.service")
     RESET = ("systemctl reset-failed pve-toolkit-ups-collect@*.timer "
@@ -195,6 +197,37 @@ class RemoveTests(Sandbox):
         self.assertEqual(self.calls().count("sleep 1"), 20)
         self.assertEqual(self.calls()[-3:],
                          [self.STOP, self.STOP_NOTIFIERS, self.LIST])
+
+    def queue(self, name: str, text: str) -> None:
+        """Put a file into the notification queue of Proxmox VE."""
+        folder = self.box / "var/lib/pve-manager/notifications/queue"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"notification-{name}").write_text(text)
+
+    def test_queued_message_is_delivered_first(self) -> None:
+        """Removal keeps the templates while a message waits for them."""
+        self.queue("1.attempt-1", '{"template-name":"pve-toolkit-ups"}')
+        # The message is delivered during the third pause.
+        self.install("bin/sleep", STUB.replace(
+            "exit 0", '[ "$(grep -c ^sleep "$SANDBOX/calls")" -lt 3 ] || '
+            'rm -f "$SANDBOX"/var/lib/pve-manager/notifications/queue/*\n'
+            'exit 0'))
+        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertEqual(self.calls(), [*self.ORDER, self.DISABLE,
+                                        *["sleep 1"] * 3])
+
+    def test_wait_for_queue_is_limited(self) -> None:
+        """An undelivered message delays the removal but never stops it."""
+        self.queue("1", '{"template-name":"pve-toolkit-ups"}')
+        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertEqual(self.calls().count("sleep 1"), 15)
+
+    def test_other_queue_files_do_not_matter(self) -> None:
+        """Messages of PVE and broken files cause no wait."""
+        self.queue("1", '{"template-name":"vzdump"}')
+        self.queue("2.broken", '{"template-name":"pve-toolkit-ups"}')
+        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertNotIn("sleep 1", self.calls())
 
     def test_failed_disable_blocks_removal(self) -> None:
         """No boot link may silently point to a removed timer."""

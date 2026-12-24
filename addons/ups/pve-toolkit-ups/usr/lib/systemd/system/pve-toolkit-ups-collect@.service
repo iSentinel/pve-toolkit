@@ -1,13 +1,14 @@
 [Unit]
 Description=Record a local NUT observation for %i
 After=nut-server.service
-# A missing reading ends as a failure and must be reported too.
-OnSuccess=pve-toolkit-ups-notify@%i.service
-OnFailure=pve-toolkit-ups-notify@%i.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/pve-toolkit-ups collect --ups %i
+# Runs after every reading, also after a missing one, which ends as a
+# failure. OnSuccess= and OnFailure= with the same unit would do the same,
+# but systemd then logs a remark about it every minute.
+ExecStopPost=-/usr/bin/systemctl start --no-block pve-toolkit-ups-notify@%i.service
 TimeoutStartSec=15s
 UMask=0077
 NoNewPrivileges=yes

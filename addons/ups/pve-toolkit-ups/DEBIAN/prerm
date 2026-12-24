@@ -9,9 +9,10 @@ TIMERS='pve-toolkit-ups-collect@*.timer'
 SERVICES='pve-toolkit-ups-collect@*.service'
 # A finished collector starts this one, so it is stopped last.
 NOTIFIERS='pve-toolkit-ups-notify@*.service'
+QUEUE=/var/lib/pve-manager/notifications/queue
 running() {
     systemctl list-units --plain --no-legend \
-        --state=active,activating "$@"
+        --state=active,activating,deactivating "$@"
 }
 systemctl stop "$TIMERS" >/dev/null 2>&1 || true
 # Let a reading that has begun finish and be saved. Stopping it halfway
@@ -48,4 +49,13 @@ if ! systemctl disable --quiet 'pve-toolkit-ups-collect@.timer'; then
         'so the package is not removed. See the systemctl message above.' >&2
     exit 1
 fi
+# Proxmox VE needs the templates of this package to deliver a message that
+# is still in its queue, which it reads every 5 s. Other packages' messages
+# and files that it gave up on (.broken) do not matter.
+tries=15
+while [ "$tries" -gt 0 ] && grep -qsF --exclude='*.broken' \
+        pve-toolkit-ups "$QUEUE"/notification-*; do
+    sleep 1
+    tries=$((tries - 1))
+done
 exit 0

@@ -25,7 +25,8 @@ apt remove pve-toolkit-ups
 Installing and removing reload the PVE API and page loader through
 Core, so the "Power Management" tab in the node menu appears or
 disappears. Removal stops all collectors and turns their schedule off.
-A reading that is being taken gets up to 20 seconds to finish first.
+A reading that is being taken gets up to 20 seconds to finish first, and
+a message that waits in the queue of Proxmox VE up to 15 seconds.
 An upgrade leaves them running and keeps the schedule.
 
 Removal does not hide a failed step:
@@ -118,10 +119,12 @@ by mail to the address of `root@pam`. A filter can use these fields:
 | `ups` | NUT name of the UPS |
 | `event` | Event from the table, or `test` |
 
-The web interface offers only the types of Proxmox VE itself under
-"Exact". Choose the match type "Regex" and enter `^pve-toolkit-ups$`.
-With an inverted rule a filter leaves these messages out. Send a test
-message as root to check the delivery:
+The dialog in the web interface offers only the types of Proxmox VE itself
+under "Exact". Choose the match type "Regex" and enter
+`^pve-toolkit-ups$`. With an inverted rule a filter leaves these messages
+out. The dialog has no entry for the fields `ups` and `event`; rules for
+them can only be made with `pvesh` or the API. Send a test message as root
+to check the delivery:
 
 ```sh
 pve-toolkit-ups notify --ups lab --test
