@@ -46,6 +46,15 @@ duplicate callbacks cannot pollute the displayed results. Encode all data column
 keep native management navigation and no custom editor. This is an offline UI
 slice; the ExtJS grouping layout and native ACL behavior require browser tests.
 
+The SAN rows also count connections by the state that PVE reports, for example
+`2 · Connected: 1, Reconnecting: 1`. A problem changes the status to Warning or
+Failed and colours the row with the classes PVE uses in its own lists. An iSCSI
+session or NVMe-oF controller that is connected but offers no volume is a
+warning. A target that is known but not connected is not a problem by itself.
+Names of targets, volumes and addresses are still never copied into the page.
+A node that does not answer is a warning; a refused request is not.
+The page shows the state at the time of the last refresh.
+
 ## Performance workspace
 
 Separate passive resource/network observations from explicitly initiated host,

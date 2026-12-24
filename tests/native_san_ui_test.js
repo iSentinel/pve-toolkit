@@ -63,7 +63,7 @@ test('empty, unavailable, malformed and available remain distinct', () => {
     respond(requests[5], [{wwid: 'private'}]);
     assert.equal(rows.get('luns').value, '0');
     assert.equal(rows.get('nvmeof').state, 'Unavailable');
-    assert.equal(rows.get('nvmeof').value, '—');
+    assert.equal(rows.get('nvmeof').value, 'No answer');
     assert.equal(rows.get('nvme_status').value, 'Available');
     assert.equal(rows.get('iscsi').state, 'Unavailable');
     assert.equal(rows.get('iscsi_status').value, 'Not available');
@@ -78,7 +78,7 @@ test('late response cannot overwrite newer refresh', () => {
     respond(requests[9], [{devpath: '/dev/a', wwid: 'a', usage: 'unused', multipath: 'none'},
         {devpath: '/dev/b', wwid: 'b', usage: 'unused', multipath: 'none'}]);
     respond(requests[0], []);
-    assert.equal(rows.get('luns').value, '2');
+    assert.equal(rows.get('luns').value, '2 · State not reported: 2');
 });
 
 test('invalid node cannot dispatch API request', () => {
@@ -248,7 +248,9 @@ test('oversized inventory and repeated callbacks cannot pollute observations', (
 test('grouped UI encodes every data column and disables grouping menu', () => {
     const {panel} = fixture();
     const code = panel.initComponent.toString();
-    assert.match(code, /groupField: 'group'/);
+    assert.match(code, /grouper: \{property: 'group', sortProperty: 'order'\}/);
+    assert.match(code, /cellWrap: true/);
+    assert.match(code, /dataIndex: 'state', flex: 1, minWidth: 140/);
     assert.match(code, /enableGroupingMenu: false/);
     assert.match(code, /groupHeaderTpl: '\{name:htmlEncode\}'/);
     assert.equal((code.match(/renderer: Ext.String.htmlEncode/g) || []).length, 4);
@@ -298,4 +300,136 @@ test('the view calls its parent class directly, because strict mode breaks callP
     panel.initComponent();
     assert.deepEqual(calls, [panel]);
     assert.doesNotMatch(source.replace(/\/\/.*$/gm, ''), /callParent\s*\(/);
+});
+
+const lun = (name, state) => Object.assign({devpath: '/dev/' + name, wwid: name, usage: 'unused', multipath: 'none'},
+    state ? {state: state} : {});
+const controller = (index, state, namespaces = 1, subsysnqn = 'nqn.private') => ({
+    controller: 'nvme' + index, subsysnqn: subsysnqn, transport: 'tcp', portal: 'private', state: state,
+    namespaces: namespaces});
+const session = (state, devices = [{devpath: '/dev/private', lun: 0}]) => ({
+    target: 'iqn.private', portal: 'private', state: state, devices: devices});
+
+test('healthy connections stay quiet and show their state', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], [lun('a', 'optimal'), lun('b')]);
+    respond(requests[1], [controller(1, 'live'), controller(2, 'live')]);
+    respond(requests[3], [session('logged-in'), session('not-connected', [])]);
+    assert.equal(rows.get('luns').value, '2 · OK: 1, State not reported: 1');
+    assert.equal(rows.get('nvmeof').value, '2 · Connected: 2');
+    assert.equal(rows.get('iscsi').value, '2 · Connected: 1, Not connected: 1');
+    for (const id of ['luns', 'nvmeof', 'iscsi']) {
+        assert.equal(rows.get(id).state, 'Observed');
+        assert.equal(panel.rowClass({get: () => rows.get(id).level}), '');
+    }
+});
+
+test('a lost connection is visible and the worst state wins', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], [lun('a', 'failed'), lun('b', 'degraded'), lun('c', 'optimal')]);
+    respond(requests[1], [controller(1, 'live'), controller(2, 'connecting')]);
+    respond(requests[3], [session('failed'), session('recovering')]);
+    assert.equal(rows.get('luns').value, '3 · Failed: 1, Degraded: 1, OK: 1');
+    assert.equal(rows.get('luns').state, 'Failed');
+    assert.equal(rows.get('nvmeof').value, '2 · Connected: 1, Reconnecting: 1');
+    assert.equal(rows.get('nvmeof').state, 'Warning');
+    assert.equal(rows.get('iscsi').state, 'Failed');
+    assert.equal(panel.rowClass({get: () => rows.get('nvmeof').level}), 'proxmox-warning-row');
+    assert.equal(panel.rowClass({get: () => rows.get('iscsi').level}), 'proxmox-invalid-row');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('a connected target without volumes is a warning, a discovery controller is not', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[1], [controller(1, 'live', 0)]);
+    respond(requests[3], [session('logged-in', [])]);
+    assert.equal(rows.get('nvmeof').value, '1 · No volumes: 1');
+    assert.equal(rows.get('nvmeof').state, 'Warning');
+    assert.equal(rows.get('iscsi').state, 'Warning');
+    panel.refreshSan();
+    respond(requests[10], [controller(1, 'live', 0, 'nqn.2014-08.org.nvmexpress.discovery')]);
+    assert.equal(rows.get('nvmeof').value, '1 · Connected: 1');
+    assert.equal(rows.get('nvmeof').state, 'Observed');
+});
+
+test('an unlisted controller state is unknown and never copied', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[1], [controller(1, 'constructor'), controller(2, 'new-private-state')]);
+    assert.equal(rows.get('nvmeof').value, '2 · Unknown: 2');
+    assert.equal(rows.get('nvmeof').state, 'Warning');
+});
+
+test('an enabled storage that is not active is a warning, a disabled one is not', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[8], [{storage: 'down', type: 'iscsi', enabled: 1, active: 0},
+        {storage: 'off', type: 'iscsi', enabled: 0, active: 0}]);
+    assert.equal(rows.get('storage_status:0').state, 'Warning');
+    assert.equal(rows.get('storage_status:1').state, 'Observed');
+});
+
+test('every state word has a Russian translation', () => {
+    const catalog = JSON.parse(fs.readFileSync(path.join(__dirname,
+        '../source/pve9/pve-toolkit-core/usr/share/pve-toolkit/ui/i18n-ru.json'), 'utf8'));
+    const {panel} = fixture();
+    const words = Object.values(panel.connectionStates)
+        .flatMap(states => Object.values(states).map(entry => entry[0]));
+    for (const word of [...words, 'Unknown', 'No volumes', 'State not reported', 'Warning',
+        'Observed', 'Unavailable', 'No answer', 'Inactive']) {
+        assert.ok(catalog[word], word);
+    }
+});
+
+test('rows without a valid volume count or device list never reach the summary', () => {
+    const {panel, requests, rows} = fixture();
+    const described = [];
+    const describe = panel.describeConnection;
+    panel.describeConnection = function (...args) { described.push(args); return describe.apply(this, args); };
+    for (const namespaces of [undefined, null, -1, 1.5, '1', true]) {
+        requests.length = 0;
+        panel.refreshSan();
+        respond(requests[1], [Object.assign(controller(1, 'live'), {namespaces: namespaces})]);
+        assert.equal(rows.get('nvmeof').state, 'Unavailable');
+        assert.equal(rows.get('nvmeof').value, '—');
+    }
+    for (const devices of [undefined, null, {}, 'sda', [null], [{devpath: '/dev/a'}]]) {
+        requests.length = 0;
+        panel.refreshSan();
+        respond(requests[3], [Object.assign(session('logged-in'), {devices: devices})]);
+        assert.equal(rows.get('iscsi').state, 'Unavailable');
+        assert.equal(rows.get('iscsi').value, '—');
+    }
+    assert.equal(described.length, 0);
+});
+
+test('a node that does not answer is a warning, a refused request is not', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    requests[0].failure({timedout: true, status: 0});
+    requests[1].failure({status: 596, statusText: 'private'});
+    requests[3].failure({status: 200, result: {success: 0, status: 500, message: 'private'}});
+    requests[5].failure({status: 200, result: {success: 0, status: 403, message: 'private'}});
+    requests[6].failure({status: 501});
+    for (const id of ['luns', 'nvmeof', 'iscsi']) {
+        assert.equal(rows.get(id).state, 'Unavailable');
+        assert.equal(rows.get(id).value, 'No answer');
+        assert.equal(panel.rowClass({get: () => rows.get(id).level}), 'proxmox-warning-row');
+    }
+    assert.equal(rows.get('multipath').state, 'Unavailable');
+    assert.equal(rows.get('multipath').value, '—');
+    assert.equal(panel.rowClass({get: () => rows.get('multipath').level}), '');
+    assert.equal(panel.rowClass({get: () => rows.get('plugins').level}), '');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('groups follow the order of the routes, SAN first', () => {
+    const {panel} = fixture();
+    const groups = Array.from(panel.routes(), route => panel.inventoryGroup(route[0]));
+    const firstSeen = [...new Set(groups)];
+    assert.equal(firstSeen[0], 'SAN connectivity');
+    assert.deepEqual(groups, firstSeen.flatMap(name => groups.filter(group => group === name)));
 });

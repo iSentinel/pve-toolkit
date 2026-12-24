@@ -52,6 +52,10 @@ not seen.
 down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests and
 the run on two lab nodes with a simulated UPS pass.
 
+2026-12-24: the lab nodes connect to two target VMs over iSCSI and NVMe/TCP
+(docs/SAN_OBSERVATION_REVIEW.md). Storage inventory now shows connection
+states; offline tests and the browser run on a lab node pass.
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at
