@@ -580,6 +580,7 @@ html .pvetk-suite-support-panel {
 
 /* Inline state indicator for grids: PVE-style icon + text, no filled pill. */
 .pvetk-state { white-space: nowrap; }
+.x-wrap-cell .pvetk-state { white-space: normal; }
 .pvetk-state:before { font-family: FontAwesome; display: inline-block; width: 14px; margin-right: 4px; text-align: center; }
 .pvetk-state-success:before { content: "\f058"; color: var(--pvetk-token-success-icon); }
 .pvetk-state-warning:before { content: "\f071"; color: var(--pvetk-token-warning-icon); }

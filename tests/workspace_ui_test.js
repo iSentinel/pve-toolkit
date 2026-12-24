@@ -433,6 +433,7 @@ test('a node that the user may not read is missing data, not a problem', () => {
     assert.deepEqual([refused.forbidden, refused.error], [true, 'You have no permission to read this node']);
     const snapshot = S.buildSnapshot([onlineNode, {...onlineNode, node: 'b'}, localStorage], [readyInventory, refused]);
     assert.deepEqual([snapshot.alerts.length, snapshot.complete, snapshot.state], [0, false, 'Partial']);
+    assert.equal(S.scopeSnapshot(snapshot, 'b').state, 'Unknown');
     // Any other failure stays a problem of the node, with its reason.
     const failed = S.failedInventory('b', {status: 500, statusText: 'no answer'});
     assert.deepEqual([failed.forbidden, failed.error], [false, 'no answer']);

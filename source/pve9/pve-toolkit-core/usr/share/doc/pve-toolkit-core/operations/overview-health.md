@@ -45,4 +45,6 @@ These checks read only what a node can answer quickly. Firmware, guests that use
 
 The page reads its data every 30 seconds while it is visible. The selected line stays selected. A page in a hidden browser tab asks nothing and refreshes when it is shown again. The modules of one node are asked one after the other, and at most four nodes at the same time. The overview of one node asks only the modules of that node. When the cluster gives no answer, the old values are removed and the next attempt follows after 30 seconds. Values older than 75 seconds are marked as stale.
 
+Measured on two lab nodes with one open page (2026-12-24, PVE 9.3.1): one refresh took about one second and raised the CPU use of each node by about half a percent point.
+
 Private checkpoint: publication HOLD.

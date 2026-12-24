@@ -71,8 +71,9 @@ with simulated UPS devices pass.
 2026-12-24: the tab "Requires attention" also lists problems inside the
 modules: UPS, SR-IOV and Time Sync (operations/overview-health.md in the
 Core package). SR-IOV has a new short report for it,
-`GET /nodes/{node}/toolkit/sriov/attention`. Offline tests pass; the lab
-run is NOT_RUN.
+`GET /nodes/{node}/toolkit/sriov/attention`. Offline tests and the run on
+two lab nodes with a simulated UPS pass. SR-IOV drift was only shown with a
+changed answer in the browser; a real adapter is NOT_RUN.
 
 2026-12-24: SR-IOV, Virtual NVMe, Time Sync, Storage inventory and
 Diagnostics are translated into Russian, with the server messages they show.

@@ -747,7 +747,7 @@
                 {advice: 'Install the same PVE Toolkit version on all nodes, then reload this page', open: {overview: 'overviewModules'}})); }
         });
         alerts.sort(function (a, b) { return S.severityRank[a.severity] - S.severityRank[b.severity]; });
-        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
+        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? statesComplete ? 'Unavailable' : 'Unknown' :
             observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : statesComplete ? 'Healthy' : 'Partial';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
             inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
@@ -1020,11 +1020,15 @@
             me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
             function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
             // Long texts go to the next line, a single long word too: a cut
-            // name could be another node or adapter. The widths have room for
-            // the longest usual words when the PVE window is 1280 px wide.
-            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: {node: 105, object: 115, message: 140, advice: 135}[field] || 95, cellWrap: true, sortable: true, renderer: text}; }
-            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, minWidth: field === 'severity' ? 145 : 180, sortable: true, renderer: function (value, meta, record) {
+            // name could be another node or adapter.
+            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: field === 'node' ? 110 : 95, cellWrap: true, sortable: true, renderer: text}; }
+            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, minWidth: 180, cellWrap: true, sortable: true, renderer: function (value, meta, record) {
                 text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
+            // In the list of problems only the two columns with texts grow. A
+            // PVE window of 1280 px leaves 670 px for all columns; there each
+            // of them has room for its longest usual word.
+            function fixed(width, config) { return Object.assign(config, {flex: null, width: width, minWidth: 95}); }
+            function growing(width, config) { return Object.assign(config, {flex: width, minWidth: width}); }
             // Rows have a fixed "id", so a refresh keeps the selected row.
             function grid(id, title, fields, columns) {
                 return {xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
@@ -1034,7 +1038,8 @@
                         itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
             }
             var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'advice', 'open', 'raw'], [
-                stateColumn('Severity', 'severity'), column('Node', 'node'), column('Object', 'object'), column('Problem', 'message', 2), column('What to do', 'advice', 3),
+                fixed(145, stateColumn('Severity', 'severity')), fixed(100, column('Node', 'node')), fixed(115, column('Object', 'object')),
+                growing(136, column('Problem', 'message')), growing(124, column('What to do', 'advice')),
                 // Focus on this cell would scroll the list under the mouse, and the
                 // click would be lost. The button "Go to" works with the keyboard.
                 {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, cellFocusable: false, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
