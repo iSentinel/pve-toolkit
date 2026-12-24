@@ -27,7 +27,7 @@ our $MAX_OUTPUT = 131072;
 # tests/test_ups_limits.py checks that it matches the Python helper.
 my $UNKNOWN_DEVICE = 4;
 # The shutdown check asks PVE modules and NUT servers, so it may take longer.
-my $CHECK_TIMEOUT = 12;
+my $CHECK_TIMEOUT = 16;
 my $MAX_CHECKS = 100;
 
 # Keep the RPC identity intact, including a scoped token's suffix.

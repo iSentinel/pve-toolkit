@@ -34,9 +34,10 @@ from . import ups_api, ups_upsmon
 
 # This program reads the guests and the HA settings through PVE modules.
 FACTS = "/usr/lib/pve-toolkit-ups/shutdown-facts"
-FACTS_TIMEOUT = 6
+# With empty file caches it took 5 seconds on a test node.
+FACTS_TIMEOUT = 10
 # Longest time for all questions to the UPSes. The PVE route stops the
-# whole program after 12 seconds.
+# whole program after 16 seconds.
 NUT_SECONDS = 3
 # HA gives each of its guests this time and ignores the guest's own value.
 HA_GUEST_SECONDS = 60

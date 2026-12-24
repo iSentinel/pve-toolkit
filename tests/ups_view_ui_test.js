@@ -762,7 +762,7 @@ test('the shutdown check says what is wrong and what to do', () => {
     const [role, battery, ha, other] = tab.store.data;
     assert.match(role.answer, / · Other systems signed in: 0$/);
     assert.equal(role.remedy, '');
-    assert.match(battery.answer, / · Time left at low battery: 120 s · Time needed: 275 s$/);
+    assert.match(battery.answer, / · Time left at low battery: 120\u00a0s · Time needed: 275\u00a0s$/);
     assert.match(battery.remedy, /ignorelb/);
     assert.match(ha.answer, / · Guests: 2$/);
     assert.equal(other.answer, 'from_a_newer_node');
@@ -804,11 +804,11 @@ test('the shutdown check fills its tab and is repeated less often', async () => 
     assert.equal(view.items.items[4].title, 'Shutdown');
     assert.equal(view.items.items[4].store.data.length, 4);
     const tick = tab.timers.get(1);
-    now += 20000;
+    now += 280000;
     tick();
     await settle();
     assert.equal(count(), 1);
-    now += 40000;
+    now += 20000;
     tick();
     await settle();
     assert.equal(count(), 2);

@@ -83,7 +83,7 @@ sub capture {
     ++$calls;
     if ("@$cmd" eq '/usr/bin/python3 -IB -m pve_toolkit_ups.ups_shutdown --node pve1') {
         no warnings 'once';
-        die "short timeout" unless $PVEToolkitUPSHistory::HELPER_TIMEOUT == 12;
+        die "short timeout" unless $PVEToolkitUPSHistory::HELPER_TIMEOUT == 16;
         my %found = (schema => 'ups-shutdown-v1', node => 'pve1', result => 'ready',
             checks => [{code => 'ha_none', state => 'ok'}]);
         $found{node} = 'other' if $failure eq 'check-node';

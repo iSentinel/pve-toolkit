@@ -18,9 +18,9 @@
     const STALE_MS = 180000;
     // How often an open tab asks the node again.
     const REFRESH_MS = 20000;
-    // The shutdown check starts more programs on the node, and settings
-    // change rarely, so it is repeated less often.
-    const CHECK_MS = 60000;
+    // The shutdown check keeps one of the few PVE API workers busy for some
+    // seconds, and settings change rarely, so it is repeated less often.
+    const CHECK_MS = 300000;
     const MAX_CHECKS = 100;
 
     // Plain words for every code a node reports as an event, a finding, a
@@ -507,7 +507,7 @@
     // One row of the table. The numbers follow the words. Times are given
     // in seconds, as they have to be entered in /etc/nut/ups.conf.
     function shutdownRow(row, t) {
-        const time = value => value + ' ' + t('s');
+        const time = value => value + '\u00a0' + t('s');
         const numbers = [['seconds', 'Time', time], ['available_seconds', 'Time left at low battery', time],
             ['needed_seconds', 'Time needed', time], ['guests', 'Guests', String],
             ['others', 'Other systems signed in', String],
@@ -786,7 +786,7 @@
         // the readings. "checked" is the time of the last start.
         async function check() {
             const started = checked = Date.now();
-            const found = await request(suite, node, {report: 'shutdown'}, 15000)
+            const found = await request(suite, node, {report: 'shutdown'}, 20000)
                 .then(data => root.upsShutdownReport(data, node), () => null);
             if (started !== checked) {return;}
             answers = found;

@@ -36,7 +36,7 @@ Python helper. The checks use the current RPC environment and its ACL
 cache. They do not guarantee immediate detection of an external change
 during one request. The helper has a six-second command timeout and a
 128 KiB response limit. Client parameters cannot supply paths or hosts.
-Only report=shutdown runs upsc; it has 12 seconds. No request writes a
+Only report=shutdown runs upsc; it has 16 seconds. No request writes a
 sample.
 
 A valid device name with no history on the node answers HTTP 404. The
@@ -204,6 +204,12 @@ These facts were read from the sources installed on a PVE 9.3.1 node
 
 A change there makes the time wrong but breaks nothing. If a module or a
 function is gone, the answer is `guests_unknown`.
+
+One check keeps a pvedaemon worker busy for 2 to 5 seconds, and PVE has
+three of them. On a lab node 4 checks at once took up to 7 seconds and 8
+up to 18, and other API requests have to wait as well. That is why an
+open tab repeats the check only every 5 minutes. Do not call the report
+from a frequent monitoring job.
 
 ## Notifications
 

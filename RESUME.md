@@ -49,8 +49,8 @@ UPS pass. A power cut between two readings, up to a minute long, is still
 not seen.
 
 2026-12-24: a read-only shutdown check says whether NUT can shut the node
-down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests
-pass; the lab run is open.
+down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests and
+the run on two lab nodes with a simulated UPS pass.
 
 ## Native API integration, 2026-12-14
 

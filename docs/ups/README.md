@@ -49,8 +49,8 @@ power cut: whether upsmon runs, watches the UPS and is signed in, whether
 the battery lasts for the slowest shutdown, and whether HA gets in the
 way. Each line has a next step if something is wrong. The tab only reads,
 and it is also shown on a node without an own UPS. An open tab repeats the
-check every 60 seconds. The codes, the calculation and the limits are in
-"Shutdown check" in the
+check every 5 minutes, and "Refresh" repeats it at once. The codes, the
+calculation and the limits are in "Shutdown check" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#shutdown-check).
 
 ```sh
