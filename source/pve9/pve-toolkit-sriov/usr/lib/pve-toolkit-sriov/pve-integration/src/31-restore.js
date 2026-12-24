@@ -44,7 +44,7 @@
     }
     function impact(row) {
         return row.owners.map(function (owner) {
-            return 'VM ' + owner.vmid + (owner.name ? ' (' + owner.name + ')' : '') + ': '
+            return tr('VM') + ' ' + owner.vmid + (owner.name ? ' (' + owner.name + ')' : '') + ': '
                 + tr(owner.status === 'running' ? 'Running' : 'Stopped') + (owner.lock ? ' · ' + owner.lock : '');
         }).join('; ') || tr('No VM assignments');
     }

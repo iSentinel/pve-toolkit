@@ -311,7 +311,7 @@
             }).then(function (result) {
                 if (!live(generation)) { return; }
                 updateRecord(record, result.data);
-                P.message(pvetkGettext('VM Time Sync status') + ' · ' + node + ' · VM ' + record.get('vmid'), inspectHtml(result.data || {}), Ext.Msg.INFO);
+                P.message(pvetkGettext('VM Time Sync status') + ' · ' + node + ' · ' + pvetkGettext('VM') + ' ' + record.get('vmid'), inspectHtml(result.data || {}), Ext.Msg.INFO);
                 state.note = pvetkGettext('Refresh VM inventory before the next action.');
             }).catch(function (error) { failure(error, generation, started); })
                 .finally(function () { if (live(generation)) { busy(false); } });
@@ -350,7 +350,7 @@
             readiness(record, 'disable', generation).then(function () {
                 if (!live(generation)) { return; }
                 busy(false);
-                Ext.Msg.confirm(pvetkGettext('Disable managed time source'), P.escape(pvetkGettext('Node') + ': ' + node + ' · VM ' + record.get('vmid') + '. '
+                Ext.Msg.confirm(pvetkGettext('Disable managed time source'), P.escape(pvetkGettext('Node') + ': ' + node + ' · ' + pvetkGettext('VM') + ' ' + record.get('vmid') + '. '
                     + pvetkGettext('Remove only configuration managed by this plugin?')), function (answer) {
                     if (answer !== 'yes' || !live(generation) || state.busy || !fresh()) { update(); return; }
                     var started = false; busy(true);

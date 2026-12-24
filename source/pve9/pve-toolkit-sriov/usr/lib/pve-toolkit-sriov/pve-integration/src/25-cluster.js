@@ -23,7 +23,8 @@
                 { text: pvetkGettext('Configured'), dataIndex: 'configured_count', width: 100 },
                 { text: pvetkGettext('Reboot'), dataIndex: 'reboot_required', width: 125,
                     renderer: function (v) { return pvetkGettext(v ? 'Yes' : 'No'); } },
-                { text: pvetkGettext('Error / drift'), dataIndex: 'error', flex: 1 }
+                { text: pvetkGettext('Error / drift'), dataIndex: 'error', flex: 1, minWidth: 220, cellWrap: true,
+                    renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
         });

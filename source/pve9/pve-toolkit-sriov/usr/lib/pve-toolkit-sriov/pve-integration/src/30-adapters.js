@@ -237,7 +237,7 @@
                 { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 150,
                     renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
                 { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 185, renderer: count },
-                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
+                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: {enableOverflow: true, items: [
                 { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: function () { reload(); } },

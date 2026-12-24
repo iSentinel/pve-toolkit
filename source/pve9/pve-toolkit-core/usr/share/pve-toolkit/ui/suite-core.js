@@ -148,7 +148,8 @@
         });
         function cell(value, meta) {
             var text = String(value === undefined || value === null ? '' : value);
-            meta.tdAttr = 'data-qtip="' + esc(text) + '"';
+            // Encoded twice: the tooltip decodes the attribute once and shows the rest as HTML.
+            meta.tdAttr = 'data-qtip="' + esc(esc(text)) + '"';
             return esc(text);
         }
         return Ext.create('Ext.window.Window', {
@@ -163,7 +164,7 @@
                     viewConfig: {deferEmptyText: false, emptyText: esc(pvetkGettext('No records available.'))},
                     columns: [{text: pvetkGettext('Node'), dataIndex: 'node', width: 110, renderer: cell},
                         {text: pvetkGettext('Object'), dataIndex: 'object', flex: 1, minWidth: 120, renderer: cell},
-                        {text: pvetkGettext('Status'), dataIndex: 'status', width: 120, renderer: cell},
+                        {text: pvetkGettext('Status'), dataIndex: 'status', width: 130, renderer: cell},
                         {text: pvetkGettext('Reason'), dataIndex: 'message', flex: 2, minWidth: 160, renderer: cell}]},
                 {xtype: 'fieldset', itemId: 'operationTechnicalDetails', title: pvetkGettext('Technical details'),
                     collapsible: true, collapsed: true, anchor: '100%',
@@ -1018,7 +1019,7 @@
         initComponent: function () {
             var me = this;
             me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
-            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
+            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + S.escape(escaped) + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
             // Long texts go to the next line, a single long word too: a cut
             // name could be another node or adapter.
             function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: field === 'node' ? 110 : 95, cellWrap: true, sortable: true, renderer: text}; }

@@ -35,7 +35,7 @@
         var metrics = [['VM state', PVEToolkitI18n.state(status || 'unknown')], ['Namespaces reported', view.layoutReady ? view.store.getCount() : unknown],
             ['Operation lock', view.isOperationStateFresh() ? (view.operationRecovery.blocked ? pvetkGettext('Blocked') : pvetkGettext('None')) : unknown]];
         return '<div class="pvt-workspace-header"><div><strong>Virtual NVMe</strong><span>'
-            + V.escape(view.node) + ' · VM ' + V.escape(view.vmid) + '</span></div></div>'
+            + V.escape(view.node) + ' · ' + V.escape(pvetkGettext('VM')) + ' ' + V.escape(view.vmid) + '</span></div></div>'
             + '<div class="pvt-workspace-metrics">' + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
                 + V.escape(pvetkGettext(row[0])) + '</span><strong>' + V.escape(row[1]) + '</strong></div>').join('') + '</div>'
             + '<p class="pvt-workspace-freshness">' + message + '</p>';
@@ -880,11 +880,11 @@
         showRecovery: function () {
             var me = this;
             me.refreshOperationState(function (report, response) {
-                if (!report) { Ext.Msg.alert(pvetkGettext('Recovery status'), V.escape(pvetkGettext('Node') + ': ' + me.node + ' · VM ' + me.vmid) + '<br>' + V.escape(window.PVEToolkit.apiErrorMessage(response)) + '<br>' + V.escape(pvetkGettext('Refresh operation status before changing disks.'))); return; }
+                if (!report) { Ext.Msg.alert(pvetkGettext('Recovery status'), V.escape(pvetkGettext('Node') + ': ' + me.node + ' · ' + pvetkGettext('VM') + ' ' + me.vmid) + '<br>' + V.escape(window.PVEToolkit.apiErrorMessage(response)) + '<br>' + V.escape(pvetkGettext('Refresh operation status before changing disks.'))); return; }
                 window.PVEToolkit.showOperationalReport({title: pvetkGettext('Recovery status'),
-                    scope: pvetkGettext('Node') + ': ' + me.node + ' · VM ' + me.vmid,
+                    scope: pvetkGettext('Node') + ': ' + me.node + ' · ' + pvetkGettext('VM') + ' ' + me.vmid,
                     summary: report.blocked ? pvetkGettext('Action required') : pvetkGettext('Observation status'),
-                    rows: [{node: me.node, object: 'VM ' + me.vmid,
+                    rows: [{node: me.node, object: pvetkGettext('VM') + ' ' + me.vmid,
                         status: PVEToolkitI18n.state(report.state || 'unknown'),
                         message: PVEToolkitI18n.diagnostic(report.reason) || pvetkGettext('No persistent operation marker.')},
                         {node: me.node, object: pvetkGettext('Task'),

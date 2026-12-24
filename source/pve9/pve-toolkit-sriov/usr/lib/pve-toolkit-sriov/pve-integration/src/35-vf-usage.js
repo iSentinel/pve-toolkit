@@ -102,7 +102,7 @@
                     renderer: vfPhcRenderer },
                 { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 85, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
                 { text: pvetkGettext('VMs'), dataIndex: 'vmid', flex:1, minWidth:160, renderer: ownerRenderer },
-                { text: pvetkGettext('Guest Hardware PHC'), dataIndex: 'guest_phcs', flex:1, minWidth:160,
+                { text: pvetkGettext('Guest Hardware PHC'), dataIndex: 'guest_phcs', flex:1, minWidth:200, cellWrap:true,
                     renderer: guestPhcRenderer },
                 { text: pvetkGettext('Assignment(s)'), dataIndex: 'hostpci', width:220, hidden:true,
                     renderer: sourceRenderer },
