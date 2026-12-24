@@ -42,6 +42,22 @@ between two readings is not recorded. See "Power cuts" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
 for the accuracy and the file.
 
+## Shutdown
+
+The tab "Shutdown" says whether NUT can shut this node down safely in a
+power cut: whether upsmon runs, watches the UPS and is signed in, whether
+the battery lasts for the slowest shutdown, and whether HA gets in the
+way. Each line has a next step if something is wrong. The tab only reads,
+and it is also shown on a node without an own UPS. An open tab repeats the
+check every 60 seconds. The codes, the calculation and the limits are in
+"Shutdown check" in the
+[CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#shutdown-check).
+
+```sh
+python3 -B -m tools.ups_runtime.ups_shutdown --help
+python3 -B -m unittest tests.test_ups_shutdown
+```
+
 ## Battery operation
 
 The node overview uses the last 120 polls. Offline JSON and HTML exports

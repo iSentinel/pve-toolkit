@@ -83,6 +83,7 @@ usr/bin/pve-toolkit-ups inventory --dry-run
 usr/bin/pve-toolkit-ups enroll --ups lab --dry-run
 usr/bin/pve-toolkit-ups collect --ups lab --dry-run
 usr/bin/pve-toolkit-ups schedule --ups lab --enable --dry-run
+usr/bin/pve-toolkit-ups shutdown-check --dry-run
 usr/bin/pve-toolkit-ups history demo.db --simulate online
 usr/bin/pve-toolkit-ups history demo.db --show
 usr/bin/pve-toolkit-ups history demo.db --html > report.html
@@ -224,6 +225,105 @@ cannot be read, the journal has the line "Log of power cuts of NAME not
 updated", and readings are saved as before. Move the file away to start a
 new log. The next reading fills it again from the saved history, so the
 power cuts of about the last day come back.
+
+## Shutdown check
+
+The package never shuts anything down. In a power cut that is the task of
+`upsmon`, a service of NUT. The tab "Shutdown" and this command check
+whether it can do so on this node, and only read:
+
+```sh
+pve-toolkit-ups shutdown-check
+pve-toolkit-ups shutdown-check --dry-run
+```
+
+The command runs as root and prints one JSON line. `result` is `ready`,
+`attention` (something should be looked at or is not known) or
+`not_ready`. Exit 0 means that the check ran, whatever the result is;
+exit 1 that it failed, exit 2 wrong options. No UPS has to be enrolled, so
+the check also works on nodes that watch the UPS of another system.
+
+The same report through the API needs the privilege `Sys.Audit` on the
+node:
+
+```sh
+pvesh get /nodes/$(hostname)/toolkit/ups --report shutdown --output-format json
+```
+
+| Code | Result | Meaning and next step |
+| --- | --- | --- |
+| `upsmon_running` | ok | upsmon runs and starts with the node. |
+| `upsmon_missing` | fail | There is no `/etc/nut/upsmon.conf`. Install nut-client and set it up. |
+| `upsmon_stopped` | fail | Set `MODE` in `/etc/nut/nut.conf`, then run `systemctl enable --now nut.target nut-monitor`. With `MODE=none` the service ends at once without an error. |
+| `upsmon_not_at_boot` | warning | Run `systemctl enable nut.target nut-monitor`. |
+| `upsmon_unknown` | unknown | The settings or the state of the service cannot be read. |
+| `no_shutdown_command` | fail | Set `SHUTDOWNCMD`. |
+| `never_shuts_down` | fail | `MINSUPPLIES` is 0. Set it to 1 or more. |
+| `no_monitor` | fail | No `MONITOR` line has a power value of 1 or more. |
+| `ups_not_watched` | warning | The UPS is enrolled here, but upsmon does not watch it. |
+| `ups_no_answer` | fail | The NUT server does not answer for this UPS within 3 seconds. |
+| `not_signed_in` | fail | upsmon is not signed in to the NUT server, usually because of a wrong user or password. |
+| `role_primary`, `role_secondary` | ok | The role fits. `others` counts the other systems that are signed in. |
+| `should_be_primary`, `should_be_secondary` | warning | The system with the NUT server of the UPS must be the primary, all others secondaries. |
+| `battery_enough` | ok | See below. |
+| `battery_estimate` | warning | The time is long enough but only estimated from the charge. |
+| `battery_short` | fail | The battery may be empty before the shutdown is complete. |
+| `battery_unknown` | unknown | The UPS does not report enough to tell. |
+| `duration_ok` | ok | Longest time to shut the node down. |
+| `duration_long` | fail | Longer than 30 minutes. Then systemd switches the node off at once. |
+| `guests_locked` | warning | Proxmox VE does not shut down a guest with a lock, for example during a backup. |
+| `guests_unknown` | unknown | Proxmox VE did not give the guests or the HA settings. |
+| `ha_none`, `ha_stops` | ok | HA is not in the way. |
+| `ha_restarts` | warning | Other nodes start the HA guests of this node again. This is the default. If the whole cluster depends on the UPS, choose the policy `freeze`. |
+| `ha_migrates` | fail | With the policy `migrate` the shutdown waits until all HA guests have moved. |
+| `ha_frozen` | fail | HA is disarmed with `freeze`: neither HA nor the node stops its guests. |
+
+### Is the battery large enough?
+
+upsmon starts the shutdown only when the UPS reports a low battery. So
+the time that is left *then* counts, and not the time left now. The UPS
+gives it as `battery.runtime.low`. Without it, it is estimated from the
+charge at which the battery counts as low. Batteries often lose their last
+charge faster, so this can be too optimistic and is only a warning.
+
+It has to be longer than the time needed, which is the sum of
+
+- the longest wait of upsmon: `POLLFREQALERT`, `HOSTSYNC` and `FINALDELAY`;
+- the longest shutdown of all guests that run now. Each guest is given its
+  whole "Shutdown timeout" (180 seconds if not set) and 10 seconds more.
+  Guests of one start order stop together, as many as `max_workers`
+  allows. HA guests follow afterwards with 60 seconds each, because HA
+  ignores their own timeout;
+- 60 seconds for the node itself. This is an assumption.
+
+If the time is too short, let the driver report the low battery earlier.
+For this the UPS must report the time left. In `/etc/nut/ups.conf` on the
+system with the NUT server, with the needed time in seconds:
+
+```ini
+[lab]
+    ignorelb
+    override.battery.runtime.low = 600
+```
+
+Without `ignorelb` the second line only changes the number that is
+displayed. The check notices this and does not use the number.
+
+### What the check does not cover
+
+- It compares settings and worst cases. It does not test a shutdown. Try
+  one with `upsmon -c fsd` when the node may go down.
+- Only guests that run at the moment of the check count.
+- The primary does not wait until the guests of the other systems have
+  stopped, only until those have started to shut down. Then it shuts
+  itself down and switches the UPS off. So the others must be faster.
+- When several nodes of a cluster go down, the rest may lose quorum. A
+  node on which HA guests still run is then reset by the HA watchdog.
+- An HA container that does not stop within 60 seconds is not ended by
+  force.
+- With several UPSes each one is checked as if it were the only one.
+- Names of guests and settings of other systems are not part of the
+  report. User names and passwords of NUT are never read into it.
 
 ## Battery history
 

@@ -39,8 +39,11 @@ MODULE_ASSETS = {
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_reader.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_report.py',
         '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_schedule.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_shutdown.py',
+        '/usr/lib/python3/dist-packages/pve_toolkit_ups/ups_upsmon.py',
         '/usr/bin/pve-toolkit-ups',
         '/usr/lib/pve-toolkit-ups/send-notification',
+        '/usr/lib/pve-toolkit-ups/shutdown-facts',
     ),
     'virtual-nvme': ('/usr/bin/pve-toolkit-vnvme',),
 }

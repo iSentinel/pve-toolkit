@@ -48,6 +48,10 @@ power cuts"). Offline tests and the lab run on two nodes without a physical
 UPS pass. A power cut between two readings, up to a minute long, is still
 not seen.
 
+2026-12-24: a read-only shutdown check says whether NUT can shut the node
+down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests
+pass; the lab run is open.
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at

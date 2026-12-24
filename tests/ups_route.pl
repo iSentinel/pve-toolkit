@@ -81,6 +81,17 @@ my %scripts = (
 sub capture {
     my ($cmd) = @_;
     ++$calls;
+    if ("@$cmd" eq '/usr/bin/python3 -IB -m pve_toolkit_ups.ups_shutdown --node pve1') {
+        no warnings 'once';
+        die "short timeout" unless $PVEToolkitUPSHistory::HELPER_TIMEOUT == 12;
+        my %found = (schema => 'ups-shutdown-v1', node => 'pve1', result => 'ready',
+            checks => [{code => 'ha_none', state => 'ok'}]);
+        $found{node} = 'other' if $failure eq 'check-node';
+        $found{schema} = 'ups-history-v1' if $failure eq 'check-schema';
+        $found{checks} = ['text'] if $failure eq 'check-type';
+        $found{checks} = [map { {} } 0 .. 100] if $failure eq 'check-size';
+        return JSON::PP::encode_json(\%found) . "\n";
+    }
     die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab(?: --outages)?)?\z};
     no warnings 'once';
     local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1
@@ -167,7 +178,8 @@ ok(!eval { request({node => 'pve1'}); 1 }, 'permission denied');
 $PVE::RPCEnvironment::allowed = 1;
 for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path => '/tmp'},
                 {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'},
-                {node => 'pve1', report => 'outages'},
+                {node => 'pve1', report => 'outages'}, {node => 'pve1', report => 'history'},
+                {node => 'pve1', device => 'lab', report => 'shutdown'},
                 {node => 'pve1', device => 'lab', report => 'other'}) {
     ok(!eval { request($params); 1 }, 'invalid scope');
 }
@@ -195,6 +207,20 @@ unless ($native) {
         ok(!eval { request({%cuts}); 1 }, "reject $bad");
     }
     $Fake::failure = '';
+}
+# The shutdown check is about the node and takes no UPS name.
+my %check = (node => 'pve1', report => 'shutdown');
+is(request({%check})->{result}, 'ready', 'read the shutdown check');
+is($PVE::RPCEnvironment::checks, 2, 'rechecked before the shutdown check');
+for my $bad (qw(check-node check-schema check-type check-size)) {
+    $Fake::failure = $bad;
+    eval { request({%check}); };
+    like($@, qr/^UPS shutdown check unavailable/, "reject $bad");
+}
+$Fake::failure = '';
+unless ($native) {
+    eval { request({node => 'pve1', report => 'outages'}); };
+    is($@->{code}, 400, 'a missing UPS name is 400');
 }
 if ($native && ($ARGV[2] // '') eq '--serial') {
     my @stale = grep { ($_->{error} // '') eq 'driver_stale' } @{$report->{samples}};

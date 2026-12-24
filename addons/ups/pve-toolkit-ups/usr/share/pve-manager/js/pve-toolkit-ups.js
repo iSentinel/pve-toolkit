@@ -18,6 +18,10 @@
     const STALE_MS = 180000;
     // How often an open tab asks the node again.
     const REFRESH_MS = 20000;
+    // The shutdown check starts more programs on the node, and settings
+    // change rarely, so it is repeated less often.
+    const CHECK_MS = 60000;
+    const MAX_CHECKS = 100;
 
     // Plain words for every code a node reports as an event, a finding, a
     // power state or a driver error. tests/test_ups_limits.py checks that
@@ -294,7 +298,7 @@
     }
 
     // Texts need more room than numbers.
-    const WIDTHS = {time: 1.7, details: 1.7, runtime: 1.3, events: 4};
+    const WIDTHS = {time: 1.7, details: 1.7, runtime: 1.3, events: 4, answer: 4, remedy: 4};
     const MIN_WIDTHS = {time: 172, runtime: 150, started: 172, ended: 172};
 
     // "formats" may name a function that writes the values of a column.
@@ -425,6 +429,112 @@
             padding: 12, html: outageSummary(log, t, encode)}]};
     }
 
+    // Plain words for every answer of the shutdown check, and what to do
+    // about it. tests/test_ups_limits.py checks that no code is missing.
+    const ANSWERS = {
+        upsmon_running: 'upsmon runs and starts with the node',
+        upsmon_missing: 'upsmon is not set up, so a power cut never shuts this node down',
+        upsmon_stopped: 'upsmon does not run, so a power cut never shuts this node down',
+        upsmon_not_at_boot: 'upsmon runs now but does not start with the node',
+        upsmon_unknown: 'The state or the settings of upsmon cannot be read',
+        no_shutdown_command: 'upsmon has no shutdown command',
+        never_shuts_down: 'MINSUPPLIES is 0, so upsmon never shuts this node down',
+        no_monitor: 'upsmon watches no UPS that powers this node',
+        ups_not_watched: 'Readings are collected, but upsmon does not watch this UPS',
+        ups_no_answer: 'The NUT server does not answer for this UPS',
+        not_signed_in: 'upsmon is not signed in to the NUT server of this UPS',
+        role_primary: 'This node is the primary: it waits for the others and switches the UPS off',
+        role_secondary: 'This node is a secondary of a UPS on another system',
+        should_be_primary: 'The UPS is connected to this node, but upsmon is only a secondary',
+        should_be_secondary: 'The UPS is connected to another system, but upsmon is the primary here',
+        battery_enough: 'The battery lasts long enough after the low battery signal',
+        battery_estimate: 'The battery probably lasts long enough, but the UPS does not report the time left at low battery',
+        battery_short: 'The battery may be empty before the shutdown is complete',
+        battery_unknown: 'The UPS does not report how long the battery lasts after the low battery signal',
+        guests_unknown: 'The guests and the HA settings of this node cannot be read',
+        guests_locked: 'Locked guests are not shut down',
+        duration_ok: 'Longest time to shut down the node with its running guests',
+        duration_long: 'The shutdown may take longer than 30 minutes. The system then switches the node off at once',
+        ha_none: 'No running guest is managed by HA',
+        ha_stops: 'HA stops its guests and no other node starts them again',
+        ha_restarts: 'Other nodes start the HA guests of this node again, even if they lose power as well',
+        ha_migrates: 'HA moves its guests to other nodes first. If none can take them, the shutdown waits',
+        ha_frozen: 'HA is disarmed with "freeze", so nothing shuts its guests down',
+    };
+    const REMEDIES = {
+        upsmon_missing: 'Install nut-client and set up /etc/nut/upsmon.conf',
+        upsmon_stopped: 'Set MODE in /etc/nut/nut.conf, then run: systemctl enable --now nut.target nut-monitor',
+        upsmon_not_at_boot: 'Run: systemctl enable nut.target nut-monitor',
+        no_shutdown_command: 'Set SHUTDOWNCMD in /etc/nut/upsmon.conf',
+        never_shuts_down: 'Set MINSUPPLIES in /etc/nut/upsmon.conf to 1 or more',
+        no_monitor: 'Add a MONITOR line with a power value of 1 or more to /etc/nut/upsmon.conf',
+        ups_not_watched: 'If this UPS powers the node, add a MONITOR line for it to /etc/nut/upsmon.conf',
+        ups_no_answer: 'Check the driver and the NUT server of this UPS',
+        not_signed_in: 'Compare the user and the password in /etc/nut/upsmon.conf with upsd.users on the NUT server',
+        should_be_primary: 'Change secondary to primary in the MONITOR line and in upsd.users',
+        should_be_secondary: 'Change primary to secondary in the MONITOR line and in upsd.users',
+        battery_estimate: 'Set ignorelb and override.battery.runtime.low in /etc/nut/ups.conf on the NUT server to the time needed or more',
+        battery_short: 'Set ignorelb and override.battery.runtime.low in /etc/nut/ups.conf on the NUT server to the time needed or more, or shorten the shutdown timeouts of the guests',
+        battery_unknown: 'Set ignorelb and override.battery.runtime.low in /etc/nut/ups.conf on the NUT server, if the UPS reports the time left',
+        guests_locked: 'Wait for the running task, or remove a lock that was left behind: qm unlock ID, pct unlock ID',
+        duration_long: 'Shorten the shutdown timeouts of the guests under Options, Start/Shutdown order',
+        ha_restarts: 'If the whole cluster depends on the UPS, set the HA shutdown policy to freeze under Datacenter, Options',
+        ha_migrates: 'Set the HA shutdown policy to freeze under Datacenter, Options',
+        ha_frozen: 'Run: ha-manager crm-command arm-ha',
+    };
+    // The states of one answer: the word and the colour of the summary.
+    const RATINGS = {ok: 'Ready', warning: 'Please check', fail: 'Must be fixed', unknown: 'Not known'};
+    const VERDICTS = {
+        ready: ['success', 'This node is ready to be shut down in a power cut'],
+        attention: ['warning', 'Some answers need a look before you rely on the shutdown'],
+        not_ready: ['error', 'This node is not ready to be shut down in a power cut'],
+    };
+
+    // Check the answers of the node. Anything unexpected gives null.
+    root.upsShutdownReport = function (data, node) {
+        const amounts = ['seconds', 'needed_seconds', 'available_seconds', 'guests', 'others'];
+        const ok = data && data.schema === 'ups-shutdown-v1' && data.node === node &&
+            Object.hasOwn(VERDICTS, data.result) && Number.isFinite(Date.parse(data.checked_at)) &&
+            Array.isArray(data.checks) && data.checks.length && data.checks.length <= MAX_CHECKS &&
+            data.checks.every(row => row && typeof row.code === 'string' && Object.hasOwn(RATINGS, row.state) &&
+                (row.ups === undefined || (typeof row.ups === 'string' && NAME.test(row.ups))) &&
+                amounts.every(key => row[key] === undefined || (Number.isFinite(row[key]) && row[key] >= 0)));
+        return ok ? data : null;
+    };
+
+    // One row of the table. The numbers follow the words. Times are given
+    // in seconds, as they have to be entered in /etc/nut/ups.conf.
+    function shutdownRow(row, t) {
+        const time = value => value + ' ' + t('s');
+        const numbers = [['seconds', 'Time', time], ['available_seconds', 'Time left at low battery', time],
+            ['needed_seconds', 'Time needed', time], ['guests', 'Guests', String],
+            ['others', 'Other systems signed in', String],
+        ].filter(([key]) => row[key] !== undefined).map(([key, label, format]) => t(label) + ': ' + format(row[key]));
+        const known = Object.hasOwn(ANSWERS, row.code);
+        return {
+            state: t(RATINGS[row.state]), about: row.ups || t('Node'),
+            answer: [known ? t(ANSWERS[row.code]) : row.code, ...numbers].join(' · '),
+            remedy: Object.hasOwn(REMEDIES, row.code) ? t(REMEDIES[row.code]) : '',
+        };
+    }
+
+    // The tab with the shutdown check. "report" is undefined until the node
+    // has answered and null if it gave no usable answer.
+    root.upsShutdownTab = function (report, t, encode) {
+        let [kind, text] = ['info', 'The shutdown settings are being checked'];
+        if (report === null) {[kind, text] = ['warning', 'The shutdown check gave no answer on this node'];}
+        if (report) {[kind, text] = VERDICTS[report.result];}
+        const lines = report ? [t('Last check') + ': ' + localTime(report.checked_at),
+            t('This is a check of settings and worst case times. Nothing is changed. Try a real shutdown before you rely on it.')] : [];
+        return {...grid(t('Shutdown'), {
+            state: t('State'), about: t('Concerns'), answer: t('Result'), remedy: t('What to do'),
+        }, (report ? report.checks : []).map(row => shutdownRow(row, t)), encode),
+        itemId: 'upsShutdown', dockedItems: [{xtype: 'component', itemId: 'upsShutdownSummary', dock: 'top',
+            padding: 12, html: '<div role="status" class="pvetk-suite-status pvetk-suite-status-' + kind +
+                '"><b style="font-weight:600">' + encode(t(text)) + '</b></div>' +
+                lines.map(line => '<div style="margin-top:8px">' + encode(line) + '</div>').join('')}]};
+    };
+
     // The caller provides the Toolkit translator and Ext.String.htmlEncode.
     // historyOnly keeps the charts and tables but blanks every current
     // value, for a report whose newest reading is no longer recent.
@@ -451,13 +561,13 @@
     // Put a newer report of the same UPS into a view that is already open.
     // The chosen tab, the sorting and the scroll position stay.
     function repaint(view, config) {
-        view.items.items.forEach((tab, index) => {
-            tab.getStore().loadData(config.items[index].store.data);
-        });
-        for (const panel of config.items) {
-            for (const {itemId, html} of panel.dockedItems || []) {
-                view.down('#' + itemId).update(html);
-            }
+        view.items.items.forEach((tab, index) => paint(tab, config.items[index]));
+    }
+
+    function paint(tab, config) {
+        tab.getStore().loadData(config.store.data);
+        for (const {itemId, html} of config.dockedItems || []) {
+            tab.down('#' + itemId).update(html);
         }
     }
 
@@ -544,9 +654,9 @@
         return {clear, refresh};
     };
 
-    function request(suite, node, params = {}) {
+    function request(suite, node, params = {}, timeout = 10000) {
         return new Promise((resolve, reject) => {
-            suite.api(node, 'ups', 'GET', params, resolve, reject, 10000);
+            suite.api(node, 'ups', 'GET', params, resolve, reject, timeout);
         });
     }
 
@@ -640,16 +750,46 @@
         let preferred;
         let busy = false;
         let view = null;
+        let empty = null;
+        let checked = 0;
+        let answers;
+        const checkTab = () => root.upsShutdownTab(answers, t, Ext.String.htmlEncode);
         function display(config, message = 'No data to show for this UPS', kind = 'info') {
             if (!suite.alive(body)) {return;}
+            const full = config && {...config, items: [...config.items, checkTab()]};
             if (config && view) {
-                repaint(view, config);
+                repaint(view, full);
                 return;
             }
+            empty = null;
             body.removeAll(true);
-            const shown = body.add(config || {xtype: 'component', padding: 16,
+            const shown = body.add(full || {xtype: 'component', padding: 16,
                 html: suite.statusHtml(kind, message)});
             view = config ? shown : null;
+        }
+        // A node without an own UPS can still be shut down by the NUT
+        // server of another one, so the check is shown below the message.
+        // A refresh with the same message leaves the page as it is.
+        function displayEmpty(message, kind) {
+            if (message === empty) {return;}
+            controller.clear();
+            if (!suite.alive(body)) {return;}
+            empty = message;
+            body.removeAll(true);
+            body.add({xtype: 'container', layout: {type: 'vbox', align: 'stretch'}, items: [
+                {xtype: 'component', padding: 16, html: suite.statusHtml(kind, message)},
+                {...checkTab(), flex: 1}]});
+        }
+        // Run the shutdown check on its own, so a slow one never delays
+        // the readings. "checked" is the time of the last start.
+        async function check() {
+            const started = checked = Date.now();
+            const found = await request(suite, node, {report: 'shutdown'}, 15000)
+                .then(data => root.upsShutdownReport(data, node), () => null);
+            if (started !== checked) {return;}
+            answers = found;
+            const tab = suite.alive(body) && body.down('#upsShutdown');
+            if (tab) {paint(tab, checkTab());}
         }
         const controller = root.upsHistoryController(
             (host, name) => readDevice(suite, host, name), display, t, Ext.String.htmlEncode);
@@ -665,7 +805,7 @@
             if (message) {
                 resetDevices(picker, notice);
                 notice.setText(Ext.String.htmlEncode(text));
-                blank(message, skipped ? 'warning' : 'info');
+                displayEmpty(message, skipped ? 'warning' : 'info');
                 return;
             }
             showDevices(picker, notice, names, text);
@@ -681,6 +821,7 @@
             const ticket = ++generation;
             if (name) {preferred = name;}
             busy = true;
+            if (!keep || Date.now() - checked >= CHECK_MS) {check();}
             if (!keep) {
                 controller.clear();
                 resetDevices(picker, notice);

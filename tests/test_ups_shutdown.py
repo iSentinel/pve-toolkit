@@ -1,0 +1,416 @@
+"""Check the answers about a shutdown by NUT, without NUT and PVE.
+
+The settings file is a temporary one. The programs upsc, systemctl and
+the PVE reader are replaced by stand-ins, except in the tests of the Perl
+program itself, which use stand-ins for the PVE modules.
+"""
+
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+from tools.ups_runtime import ups_api, ups_shutdown, ups_upsmon
+from tools.ups_runtime import ups_observation as ups
+
+ROOT = Path(__file__).resolve().parents[1]
+FACTS = (ROOT / "addons/ups/pve-toolkit-ups/usr/lib/pve-toolkit-ups"
+         / "shutdown-facts")
+SETTINGS = """# a comment
+MONITOR lab@localhost 1 "monitor user" "secret word" primary
+MINSUPPLIES 1
+SHUTDOWNCMD "/sbin/shutdown -h +0"
+POLLFREQALERT 5
+HOSTSYNC 15
+FINALDELAY 5
+"""
+SYSTEMD = "ActiveState={}\nUnitFileState=enabled\n\n" \
+          "ActiveState=active\nUnitFileState={}\n"
+
+
+def guest(vmid: int, **changes: object) -> dict:
+    """Describe a running guest without own settings."""
+    return {"vmid": vmid, "ha": False, "order": None, "down": 180,
+            "locked": False, **changes}
+
+
+def facts(*guests: dict, **changes: object) -> dict:
+    """Describe a single node with default settings."""
+    return {"nodes": 1, "policy": "conditional", "disarm": None,
+            "workers": 3, "ha_workers": 4, "guests": list(guests), **changes}
+
+
+class SettingsTests(unittest.TestCase):
+    """The settings file is read like upsmon reads it."""
+
+    def test_values(self) -> None:
+        """Names, roles and times are kept; user and password are not."""
+        found = ups_upsmon.parse(SETTINGS)
+        self.assertEqual(found.monitors, [
+            ups_upsmon.Monitor("lab@localhost", "lab", True, True)])
+        self.assertTrue(found.has_command)
+        self.assertEqual(found.notice_seconds, 25)
+        self.assertNotIn("secret", repr(found))
+        self.assertNotIn("monitor user", repr(found))
+
+    def test_defaults(self) -> None:
+        """An empty file means the values that are built into upsmon."""
+        self.assertEqual(ups_upsmon.parse(""),
+                         ups_upsmon.Settings([], 1, False, 25))
+
+    def test_lines(self) -> None:
+        """Old role names, ports, comments and duplicates are understood."""
+        found = ups_upsmon.parse(
+            "MONITOR a 1 u p master # local\n"
+            "MONITOR b@192.0.2.7:3493 2 u p slave\n"
+            "MONITOR b@192.0.2.7:3493 1 u p primary\n"
+            "MONITOR c@[2001:db8::1] 1 u p SECONDARY\n"
+            "MONITOR watched@localhost 0 u p secondary\n")
+        self.assertEqual([(m.name, m.local, m.primary)
+                          for m in found.monitors],
+                         [("a", True, True), ("b", False, False),
+                          ("c", False, False)])
+
+    def test_unusable_lines(self) -> None:
+        """A bad line is left out, and the log never shows its text."""
+        with patch.object(ups_upsmon.logger, "warning") as log:
+            found = ups_upsmon.parse(
+                'MONITOR lab@localhost 1 u "secret\n'
+                "MONITOR -c 1 u secret primary\n"
+                "MONITOR lab@host;id 1 u secret primary\n"
+                "MONITOR lab@localhost 1 secret primary\n")
+        self.assertEqual(found.monitors, [])
+        self.assertEqual(log.call_count, 4)
+        self.assertNotIn("secret", str(log.call_args_list))
+
+    def test_own_addresses(self) -> None:
+        """Names and addresses of this node count as local."""
+        with patch.object(socket, "gethostname", return_value="pve1.lab"):
+            for host in (None, "localhost", "PVE1", "pve1.lab", "127.0.0.1"):
+                self.assertTrue(ups_upsmon.is_local(host), host)
+            for host in ("nas", "192.0.2.7", "[2001:db8::1]"):
+                self.assertFalse(ups_upsmon.is_local(host), host)
+
+    def test_size_limit(self) -> None:
+        """A huge file is refused."""
+        with tempfile.NamedTemporaryFile() as stream:
+            stream.write(b"#" * (ups.LIMIT + 1))
+            stream.flush()
+            with patch.object(ups_upsmon, "CONFIG", Path(stream.name)), \
+                    self.assertRaises(ValueError):
+                ups_upsmon.settings()
+
+
+class DurationTests(unittest.TestCase):
+    """The worst case follows the order in which PVE stops guests."""
+
+    def seconds(self, *guests: dict, **changes: object) -> int:
+        """Return the time for the guests without the waiting for a kill."""
+        with patch.object(ups_shutdown, "KILL_SECONDS", 0):
+            return ups_shutdown.guest_seconds(facts(*guests, **changes))
+
+    def test_no_guests(self) -> None:
+        """An empty node needs no time for guests."""
+        self.assertEqual(self.seconds(), 0)
+
+    def test_workers(self) -> None:
+        """Only some guests of one order stop at the same time."""
+        guests = [guest(vmid) for vmid in range(100, 104)]
+        self.assertEqual(self.seconds(*guests[:3]), 180)
+        self.assertEqual(self.seconds(*guests), 360)
+
+    def test_free_place(self) -> None:
+        """The next guest takes the place that is free first."""
+        guests = [guest(103, down=100), guest(102, down=10),
+                  guest(101, down=50)]
+        self.assertEqual(self.seconds(*guests, workers=2), 100)
+
+    def test_orders(self) -> None:
+        """One order after the other; the slowest guest of each counts."""
+        self.assertEqual(self.seconds(
+            guest(100, order=1, down=30), guest(101, order=1, down=60),
+            guest(102, order=2, down=20), guest(103, down=5)), 85)
+
+    def test_ha_guests(self) -> None:
+        """HA stops its guests afterwards and ignores their own time."""
+        managed = [guest(vmid, ha=True, down=999) for vmid in range(200, 205)]
+        self.assertEqual(self.seconds(guest(100), *managed), 180 + 120)
+
+    def test_kill(self) -> None:
+        """A guest that does not stop needs some seconds more."""
+        self.assertEqual(ups_shutdown.guest_seconds(facts(guest(100))), 190)
+
+
+class BatteryTests(unittest.TestCase):
+    """The time left at a low battery counts, not the time left now."""
+
+    def answer(self, needed: int = 300, **values: float) -> tuple:
+        """Return the code and the time that is available."""
+        names = {"runtime": "battery.runtime", "low": "battery.runtime.low",
+                 "charge": "battery.charge",
+                 "charge_low": "battery.charge.low"}
+        row = ups_shutdown.battery_check(
+            "lab", {names[key]: value for key, value in values.items()},
+            needed)
+        return row["code"], row.get("available_seconds")
+
+    def test_reported(self) -> None:
+        """The UPS says how much time is left at a low battery."""
+        self.assertEqual(self.answer(runtime=2700, low=300),
+                         ("battery_enough", 300))
+        self.assertEqual(self.answer(runtime=2700, low=120),
+                         ("battery_short", 120))
+
+    def test_empty_battery(self) -> None:
+        """Less time now than at a low battery is never enough."""
+        self.assertEqual(self.answer(runtime=100, low=600),
+                         ("battery_short", 100))
+
+    def test_estimated(self) -> None:
+        """Without this time it is estimated from the charge."""
+        self.assertEqual(self.answer(runtime=3000, charge=100, charge_low=20),
+                         ("battery_estimate", 600))
+        self.assertEqual(self.answer(runtime=1000, charge=100, charge_low=20),
+                         ("battery_short", 200))
+
+    def test_unknown(self) -> None:
+        """Nothing is guessed, but a short time now is already too little."""
+        self.assertEqual(self.answer(), ("battery_unknown", None))
+        self.assertEqual(self.answer(runtime=2700, charge=100),
+                         ("battery_unknown", None))
+        self.assertEqual(self.answer(runtime=2700, low=0),
+                         ("battery_unknown", None))
+        self.assertEqual(self.answer(runtime=60), ("battery_short", 60))
+
+
+class HaTests(unittest.TestCase):
+    """What HA does with its guests decides."""
+
+    def codes(self, *guests: dict, **changes: object) -> list[str]:
+        """Return the codes of the checks about guests."""
+        rows = ups_shutdown.guest_checks(facts(*guests, **changes))
+        return [row["code"] for row in rows]
+
+    def test_policies(self) -> None:
+        """Only some policies suit a power cut of the whole cluster."""
+        for changes, expected in (
+                ({}, "ha_stops"),
+                ({"nodes": 3}, "ha_restarts"),
+                ({"nodes": 3, "policy": "failover"}, "ha_restarts"),
+                ({"nodes": 3, "policy": "freeze"}, "ha_stops"),
+                ({"policy": "migrate"}, "ha_migrates"),
+                ({"nodes": 3, "disarm": "freeze"}, "ha_frozen")):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.codes(guest(100, ha=True), **changes),
+                                 ["duration_ok", expected])
+
+    def test_other_guests(self) -> None:
+        """Without HA guests the policy does not matter."""
+        self.assertEqual(self.codes(guest(100), nodes=3, policy="migrate"),
+                         ["duration_ok", "ha_none"])
+
+    def test_limit_and_locks(self) -> None:
+        """Too long shutdowns and locked guests are named."""
+        slow = [guest(vmid, order=vmid, down=600, locked=vmid == 1)
+                for vmid in range(1, 4)]
+        self.assertEqual(self.codes(*slow),
+                         ["duration_long", "guests_locked", "ha_none"])
+
+
+class ReportTests(unittest.TestCase):
+    """The whole report, with stand-ins for all programs."""
+
+    def setUp(self) -> None:
+        """Set up a node that is ready."""
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.config = Path(work.name) / "upsmon.conf"
+        self.config.write_text(SETTINGS)
+        self.enterContext(patch.object(ups_upsmon, "CONFIG", self.config))
+        self.enterContext(patch.object(socket, "gethostname",
+                                       return_value="pve1.lab"))
+        self.active, self.boot = "active", "enabled"
+        self.signed_in = b"127.0.0.1\n192.0.2.8\n"
+        self.values = (b"battery.runtime: 2700\nbattery.runtime.low: 900\n"
+                       b"device.serial: SECRET\n")
+        self.facts = facts(guest(100))
+        self.enterContext(patch.object(ups, "run_client", self.client))
+        self.enterContext(patch.object(subprocess, "run", self.program))
+
+    def client(self, args: list[str], _end: float) -> bytes:
+        """Answer like upsc."""
+        self.assertEqual(args[-1], "lab@localhost")
+        return self.signed_in if "-c" in args else self.values
+
+    def program(self, args: list[str], **_: object) \
+            -> subprocess.CompletedProcess:
+        """Answer like systemctl and the PVE reader."""
+        text = SYSTEMD.format(self.active, self.boot)
+        if args == [ups_shutdown.FACTS]:
+            text = json.dumps(self.facts)
+        return subprocess.CompletedProcess(args, 0 if text else 1, text, "")
+
+    def report(self, *enrolled: str) -> tuple[str, list[str]]:
+        """Return the result and the codes of all checks."""
+        data = ups_shutdown.report("pve1", enrolled)
+        self.assertNotIn("SECRET", json.dumps(data))
+        return data["result"], [row["code"] for row in data["checks"]]
+
+    def test_ready(self) -> None:
+        """Everything is fine, and the numbers are in the report."""
+        self.assertEqual(self.report("lab"), ("ready", [
+            "upsmon_running", "role_primary", "battery_enough",
+            "duration_ok", "ha_none"]))
+        rows = ups_shutdown.report("pve1", [])["checks"]
+        self.assertEqual(rows[1]["others"], 1)
+        # 25 s for upsmon, 190 s for the guest and 60 s for the system.
+        self.assertEqual(rows[2]["needed_seconds"], 275)
+        self.assertEqual(rows[3]["seconds"], 250)
+
+    def test_service(self) -> None:
+        """A stopped service is worse than one that does not start later."""
+        self.boot = "disabled"
+        self.assertEqual(self.report()[0], "attention")
+        self.assertIn("upsmon_not_at_boot", self.report()[1])
+        self.active = "inactive"
+        result, codes = self.report()
+        self.assertEqual((result, codes[0]), ("not_ready", "upsmon_stopped"))
+
+    def test_missing_settings(self) -> None:
+        """Without the settings file the guests are still checked."""
+        self.config.unlink()
+        self.assertEqual(self.report("lab"), ("not_ready", [
+            "upsmon_missing", "duration_ok", "ha_none"]))
+
+    def test_useless_settings(self) -> None:
+        """Settings under which upsmon never shuts the node down."""
+        self.config.write_text("MINSUPPLIES 0\n")
+        self.assertEqual(self.report("lab"), ("not_ready", [
+            "upsmon_running", "no_shutdown_command", "never_shuts_down",
+            "no_monitor", "ups_not_watched", "duration_ok", "ha_none"]))
+
+    def test_sign_in(self) -> None:
+        """A wrong password shows as a missing sign-in."""
+        for clients in (b"", b"192.0.2.8\n"):
+            self.signed_in = clients
+            self.assertIn("not_signed_in", self.report()[1])
+
+    def test_roles(self) -> None:
+        """The node of the NUT server must be the primary, no other one."""
+        text = SETTINGS.replace("primary", "secondary")
+        self.config.write_text(text)
+        self.assertIn("should_be_primary", self.report()[1])
+        with patch.object(ups_upsmon, "is_local", return_value=False):
+            self.assertIn("role_secondary", self.report()[1])
+            self.config.write_text(SETTINGS)
+            self.assertIn("should_be_secondary", self.report()[1])
+
+    def test_changed_display(self) -> None:
+        """An override that the driver does not use is no answer."""
+        self.values += b"driver.parameter.override.battery.runtime.low: 900\n"
+        self.assertIn("battery_unknown", self.report()[1])
+        self.values += b"driver.flag.ignorelb: enabled\n"
+        self.assertIn("battery_enough", self.report()[1])
+
+    def test_no_answer(self) -> None:
+        """A silent NUT server is a failure."""
+        with patch.object(ups, "run_client", side_effect=TimeoutError):
+            self.assertEqual(self.report(), ("not_ready", [
+                "upsmon_running", "ups_no_answer", "duration_ok",
+                "ha_none"]))
+
+    def test_unknown_guests(self) -> None:
+        """Without the guests the needed time is not known."""
+        with patch.object(ups_shutdown, "guest_facts", return_value=None):
+            self.assertEqual(self.report(), ("attention", [
+                "upsmon_running", "role_primary", "guests_unknown"]))
+
+    def test_command(self) -> None:
+        """The command prints one line and refuses another node."""
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(ups_api, "DIRECTORY", Path(folder) / "none"):
+            for options, status, result in (
+                    ((), 0, "ready"), (("--node", "pve1"), 0, "ready"),
+                    (("--node", "pve2"), 1, "FAIL")):
+                output = io.StringIO()
+                with patch.object(sys, "argv", ["check", *options]), \
+                        redirect_stdout(output):
+                    self.assertEqual(ups_shutdown.main(), status)
+                self.assertEqual(json.loads(output.getvalue())["result"],
+                                 result)
+
+
+# Stand-ins for the PVE modules that the reader uses.
+MODULES = {
+    "Cluster": """sub cfs_update { die "no cluster files\\n" if $ENV{FAIL} }
+sub cfs_read_file { return $ENV{PLAIN} ? {} : {
+    max_workers => 2, ha => { shutdown_policy => 'freeze' } } }
+sub get_nodelist { return $ENV{PLAIN} ? [] : ['pve1', 'pve2'] }
+sub get_vmlist { return $ENV{PLAIN} ? { version => 1 } : { ids => {
+    100 => { node => 'pve1', type => 'qemu' },
+    101 => { node => 'pve1', type => 'lxc' },
+    102 => { node => 'pve1', type => 'qemu' },
+    103 => { node => 'pve2', type => 'qemu' } } } }
+sub get_guest_config_properties { return {
+    100 => { startup => 'order=2,down=30', lock => 'backup' },
+    101 => { startup => 'bad' } } }""",
+    "DataCenterConfig": "",
+    "HA/Config": """sub vm_is_ha_managed { return $_[0] == 101 }
+sub read_manager_status { return $ENV{PLAIN} ? {}
+    : { disarm => { mode => 'ignore' } } }""",
+    "INotify": "sub nodename { return 'pve1' }",
+    "JSONSchema": """sub pve_parse_startup_order {
+    return $_[0] =~ /order=(\\d+),down=(\\d+)/
+        ? { order => $1, down => $2 } : undef }""",
+    "LXC": "sub check_running { return 1 }",
+    "ProcFSTools": "sub read_cpuinfo { return { cpus => 4 } }",
+    "QemuServer/Helpers": "sub vm_running_locally { return $_[0] == 100 }",
+}
+
+
+class FactsTests(unittest.TestCase):
+    """The Perl program that reads the guests from PVE."""
+
+    def run_facts(self, **env: str) -> subprocess.CompletedProcess:
+        """Run the program with stand-ins for the PVE modules."""
+        with tempfile.TemporaryDirectory() as folder:
+            for name, body in MODULES.items():
+                path = Path(folder) / f"PVE/{name}.pm"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                package = "PVE::" + name.replace("/", "::")
+                path.write_text(f"package {package};\n{body}\n1;\n")
+            return subprocess.run(
+                ["/usr/bin/perl", f"-I{folder}", str(FACTS)],
+                env={**os.environ, **env}, capture_output=True, text=True,
+                timeout=10)
+
+    def test_guests(self) -> None:
+        """Only running guests of this node are listed."""
+        done = self.run_facts()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), {
+            "nodes": 2, "policy": "freeze", "disarm": "ignore",
+            "workers": 2, "ha_workers": 2, "guests": [
+                guest(100, order=2, down=30, locked=True),
+                guest(101, ha=True)]})
+
+    def test_defaults(self) -> None:
+        """A single node without settings uses the values of PVE."""
+        done = self.run_facts(PLAIN="1")
+        self.assertEqual(json.loads(done.stdout), facts())
+
+    def test_failure(self) -> None:
+        """An unreachable cluster file system is an error, not empty."""
+        done = self.run_facts(FAIL="1")
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

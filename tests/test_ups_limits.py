@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tools.ups_runtime import ups_api, ups_history, ups_inventory
 from tools.ups_runtime import ups_observation, ups_outages, ups_reader
-from tools.ups_runtime import ups_report
+from tools.ups_runtime import ups_report, ups_shutdown, ups_upsmon
 
 ROOT = Path(__file__).resolve().parents[1]
 UPS = ROOT / "addons/ups/pve-toolkit-ups/usr/share"
@@ -67,6 +67,36 @@ class SharedLimitTests(unittest.TestCase):
         found = _value(text, r"const BREAKS = \[([^\]]+)\];")
         self.assertEqual(tuple(re.findall(r"'([a-z_]+)'", found)),
                          ups_report.BREAKS)
+
+
+    def test_shutdown_check(self) -> None:
+        """Every answer has words, and each that is not fine has a remedy."""
+        text = VIEW.read_text()
+
+        def table(name: str) -> set[str]:
+            """Return the codes of one table of the browser view."""
+            body = _value(text, rf"(?s)const {name} = \{{(.*?)\n    \}};")
+            return set(re.findall(r"^        (\w+): '", body, re.MULTILINE))
+
+        checks = ups_shutdown.CHECKS
+        self.assertEqual(table("ANSWERS"), set(checks))
+        # What is not known has no remedy, except for the battery.
+        self.assertEqual(table("REMEDIES") - {"battery_unknown"}, {
+            code for code, state in checks.items()
+            if state in ("warning", "fail")})
+        self.assertEqual(set(checks.values()),
+                         {"ok", "warning", "fail", "unknown"})
+        most = 3 * ups_upsmon.MAX_MONITORS + ups_inventory.MAX_DEVICES + 10
+        for source in (text, PERL.read_text()):
+            limit = _value(source, r"^ *(?:const |my \$)MAX_CHECKS = (\d+);")
+            self.assertGreaterEqual(int(limit), most)
+
+    def test_shutdown_time(self) -> None:
+        """The PVE route waits longer than the check may take."""
+        wait = _value(PERL.read_text(), r"^my \$CHECK_TIMEOUT = (\d+);")
+        self.assertGreater(int(wait), ups_shutdown.FACTS_TIMEOUT
+                           + ups_shutdown.NUT_SECONDS
+                           + ups_upsmon.SYSTEMCTL_TIMEOUT)
 
 
 class CoreCopyTests(unittest.TestCase):

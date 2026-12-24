@@ -639,28 +639,34 @@ function fakeExt() {
             getValue: () => item.value, setValue(value) {item.value = value;},
             clearValue() {item.value = null;}, removeAll() {item.children = [];},
             add(child) {
-                const tabs = (child.items || []).map(tab => ({...tab, getStore: () => ({
+                const docked = {'#upsSummary': component({}), '#upsOutages': component({}),
+                    '#upsShutdownSummary': component({})};
+                const tabs = (child.items || []).map(tab => ({...tab, down: id => docked[id], getStore: () => ({
                     loadData(rows) {tab.store.data = rows;}})}));
-                const docked = {'#upsSummary': component({}), '#upsOutages': component({})};
                 const shown = {...child, items: {items: tabs}, summary: docked['#upsSummary'],
-                    log: docked['#upsOutages'], down: id => docked[id]};
+                    log: docked['#upsOutages'], check: docked['#upsShutdownSummary']};
                 item.children.push(shown);
                 return shown;
-            }});
+            },
+            down: id => item.children.flatMap(child => child.items.items)
+                .find(tab => '#' + tab.itemId === id)});
         made.push(item);
         return item;
     }};
 }
 
 // Open the node tab with a fixed set of answers from the node.
-function openTab(answers) {
+// "clock" may replace the time that the tab sees.
+function openTab(answers, clock = Date) {
     const timers = new Map();
     const context = {setTimeout, clearTimeout, document: {hidden: false},
         setInterval: run => {timers.set(1, run); return 1;},
         clearInterval: id => timers.delete(id)};
     const Ext = fakeExt();
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
-        'utf8'), {window: context, Ext});
+        'utf8'), {window: context, Ext, Date: class extends Date {
+        static now() {return clock.now();}
+    }});
     const requests = [];
     const suite = {alive: item => Boolean(item) && !item.destroyed,
         statusHtml: (kind, text) => kind + ': ' + text,
@@ -686,7 +692,7 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     const [view] = tab.body.children;
     assert.equal(view.xtype, 'tabpanel');
     assert.equal(tab.picker.value, 'lab');
-    assert.deepEqual(tab.requests.map(row => row[3]), ['list', 'lab', 'outages']);
+    assert.deepEqual(tab.requests.map(row => row[3]), ['shutdown', 'list', 'lab', 'outages']);
     const tick = tab.timers.get(1);
     tick();
     await settle();
@@ -694,12 +700,12 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     assert.equal(tab.body.children[0], view);
     assert.match(view.summary.html, /On battery/);
     assert.equal(tab.picker.getStore().data.loads, 1);
-    assert.equal(tab.requests.length, 6);
+    assert.equal(tab.requests.length, 7);
     assert.match(view.log.html, /Last 30 days: 2 /);
     // Nothing is asked while the browser tab is hidden.
     tab.context.document.hidden = true;
     tick();
-    assert.equal(tab.requests.length, 6);
+    assert.equal(tab.requests.length, 7);
     tab.context.document.hidden = false;
     // Readings stay when only the log of power cuts is refused.
     log = null;
@@ -734,6 +740,93 @@ test('a slow node is not asked again before it has answered', async () => {
     panel.listeners.afterrender();
     tab.timers.get(1)();
     tab.timers.get(1)();
-    assert.equal(waiting.length, 1);
+    // One request for the list of UPSes and one for the shutdown check.
+    assert.equal(waiting.length, 2);
     panel.listeners.beforedestroy();
+});
+
+function shutdownCheck() {
+    return {schema: 'ups-shutdown-v1', node: 'a', checked_at: '2026-01-03T00:00:00Z', result: 'not_ready',
+        checks: [
+            {code: 'role_primary', state: 'ok', ups: 'lab', others: 0},
+            {code: 'battery_short', state: 'fail', ups: 'lab', needed_seconds: 275, available_seconds: 120},
+            {code: 'ha_restarts', state: 'warning', guests: 2},
+            {code: 'from_a_newer_node', state: 'unknown'},
+        ]};
+}
+
+test('the shutdown check says what is wrong and what to do', () => {
+    const tab = window.upsShutdownTab(window.upsShutdownReport(shutdownCheck(), 'a'), String, String);
+    assert.deepEqual(tab.store.data.map(row => [row.state, row.about]), [
+        ['Ready', 'lab'], ['Must be fixed', 'lab'], ['Please check', 'Node'], ['Not known', 'Node']]);
+    const [role, battery, ha, other] = tab.store.data;
+    assert.match(role.answer, / · Other systems signed in: 0$/);
+    assert.equal(role.remedy, '');
+    assert.match(battery.answer, / · Time left at low battery: 120 s · Time needed: 275 s$/);
+    assert.match(battery.remedy, /ignorelb/);
+    assert.match(ha.answer, / · Guests: 2$/);
+    assert.equal(other.answer, 'from_a_newer_node');
+    const html = tab.dockedItems[0].html;
+    assert.match(html, /status-error.*not ready/);
+    assert.match(html, /Last check: 2026-01-03 03:00:00/);
+    assert.match(window.upsShutdownTab(undefined, String, String).dockedItems[0].html, /being checked/);
+    assert.match(window.upsShutdownTab(null, String, String).dockedItems[0].html, /no answer/);
+});
+
+test('an unexpected shutdown check is never shown', () => {
+    for (const change of [
+        data => {data.schema = 'ups-shutdown-v2';},
+        data => {data.node = 'b';},
+        data => {data.result = 'fine';},
+        data => {data.checked_at = 'now';},
+        data => {data.checks = [];},
+        data => {data.checks = Array(101).fill(data.checks[0]);},
+        data => {data.checks[0].state = 'good';},
+        data => {data.checks[0].ups = '<b>';},
+        data => {data.checks[1].needed_seconds = '275';},
+    ]) {
+        const data = shutdownCheck();
+        change(data);
+        assert.equal(window.upsShutdownReport(data, 'a'), null);
+    }
+    assert.equal(window.upsShutdownReport(null, 'a'), null);
+});
+
+test('the shutdown check fills its tab and is repeated less often', async () => {
+    const list = {schema: 'ups-devices-v1', node: 'a', devices: ['lab'], unavailable: 0};
+    let now = Date.now();
+    const tab = openTab((device, report) => report === 'shutdown' ? shutdownCheck() :
+        report ? powerCuts() : device ? live('a') : list, {now: () => now});
+    const count = () => tab.requests.filter(row => row[3] === 'shutdown').length;
+    tab.panel.listeners.afterrender();
+    await settle();
+    const [view] = tab.body.children;
+    assert.equal(view.items.items[4].title, 'Shutdown');
+    assert.equal(view.items.items[4].store.data.length, 4);
+    const tick = tab.timers.get(1);
+    now += 20000;
+    tick();
+    await settle();
+    assert.equal(count(), 1);
+    now += 40000;
+    tick();
+    await settle();
+    assert.equal(count(), 2);
+    assert.match(view.check.html, /not ready/);
+    assert.equal(tab.body.children[0], view);
+    tab.panel.listeners.beforedestroy();
+});
+
+test('a node without an own UPS still shows the shutdown check', async () => {
+    const list = {schema: 'ups-devices-v1', node: 'a', devices: [], unavailable: 0};
+    const tab = openTab((device, report) => report ? shutdownCheck() : list);
+    tab.panel.listeners.afterrender();
+    await settle();
+    const [page] = tab.body.children;
+    assert.match(page.items.items[0].html, /^info: No UPS is enrolled/);
+    assert.equal(page.items.items[1].store.data.length, 4);
+    // The next refresh leaves the same page in place.
+    tab.timers.get(1)();
+    await settle();
+    assert.equal(tab.body.children[0], page);
 });

@@ -661,6 +661,11 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Notice power cuts shorter than the time between two readings (up to
   a minute). NUT does not remember them; this needs events of its driver
   or of upsmon.
+- [x] Check whether NUT can shut the node down in a power cut: upsmon, its
+  sign-in and role, battery time against the slowest shutdown, and HA.
+  Read-only command, API report and tab. Offline tests and a run with
+  upsd, upsmon and dummy-ups of NUT 2.8.1.
+- [ ] Lab run of the shutdown check on two PVE 9.3.1 nodes. NOT_RUN.
 - [ ] Hourly averages for charts of a month and a year.
 - [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
