@@ -26,7 +26,7 @@ function load(answers = () => 595) {
         const [, node, name] = request.url.match(/^\/nodes\/([^/]+)\/toolkit\/(.+)$/);
         const found = answers(node, name);
         if (typeof found === 'number') {request.failure({status: found, htmlStatus: 'error ' + found});}
-        else if (found) {request.success({result: {data: {data: found}}});}
+        else if (found) {request.success({result: {data: {data: {node, ...found}}}});}
     }}};
     const context = {window, Ext, Proxmox, gettext: String};
     vm.runInNewContext(read('suite-core.js'), context);
@@ -51,7 +51,8 @@ test('Time Sync names the first cause only', () => {
     assert.deepEqual(messages(clock({source_health: {selected: ''}})), ['No time source can be used']);
     // Another time service keeps the clock right: chrony is not needed.
     assert.deepEqual(messages(clock({chrony_installed: false, chrony_active: false, source_health: {selected: ''}})), []);
-    for (const broken of [undefined, {}, clock({ntp_synchronized: 'yes'}), clock({source_health: null})]) {
+    for (const broken of [undefined, {}, clock({ntp_synchronized: 'yes'}), clock({chrony_installed: undefined}),
+        clock({source_health: null})]) {
         assert.equal(S.timesyncProblems('a', broken), null);
     }
 });
@@ -95,8 +96,29 @@ test('the modules of one node are asked one after the other', () => {
     const {S, asked} = load(() => null);
     S.loadModuleProblems([inventory('a', {timesync: ready('timesync'), sriov: ready('sriov')})], null, () => {});
     assert.equal(asked.length, 1);
-    asked[0].success({result: {data: {data: clock()}}});
+    asked[0].success({result: {data: {data: {node: 'a', ...clock()}}}});
     assert.equal(asked.length, 2);
+});
+
+test('a damaged answer is a problem of the module and the refresh ends', () => {
+    const drift = {observation: 'count-drift', current_vfs: 0, desired_vfs: 4};
+    const throwing = sriov();
+    Object.defineProperty(throwing.restore, 'service', {enumerable: true, get() {throw new Error('broken');}});
+    const raw = data => ({raw: data});
+    for (const broken of [sriov([null]), sriov([{}]), sriov(['text']), sriov([{...drift, current_vfs: null}]),
+        sriov([], null), sriov([], 'completed', {}), sriov([], 'completed', {required: 'no'}), {restore: null},
+        {...sriov(), node: 'b'}, raw(null), raw({}), raw({data: null}), raw({data: 'text'}),
+        raw({data: {node: 'a', reboot: {required: false}, restore: throwing.restore}})]) {
+        const {S, asked} = load(() => null);
+        const rows = [inventory('a', {sriov: ready('sriov')}), inventory('b', {timesync: ready('timesync')})];
+        let done = 0;
+        S.loadModuleProblems(rows, null, () => {done += 1;});
+        asked[0].success({result: {data: 'raw' in broken ? broken.raw : {data: {node: 'a', ...broken}}}});
+        asked[1].success({result: {data: {data: {node: 'b', ...clock()}}}});
+        assert.equal(done, 1);
+        assert.deepEqual([rows[0].problems.map(row => row.message), rows[1].problems.length].flat(),
+            ['The state of this module cannot be read', 0]);
+    }
 });
 
 test('a module without an answer is a problem, a missing permission is missing data', () => {
