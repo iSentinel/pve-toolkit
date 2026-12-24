@@ -326,25 +326,25 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(result == "not_ready", not enough, text)
 
     def test_commands(self) -> None:
-        """Only a usual shutdown command counts as one."""
-        for command, code in (
-                ("/sbin/shutdown -h +0", "command_usual"),
-                ("shutdown -h now", "command_usual"),
-                ("/usr/bin/systemctl poweroff", "command_usual"),
-                ("/nonexistent/shutdown -h +0", "command_missing"),
-                ("/etc/passwd", "command_missing"),
-                ("/usr", "command_missing"),
-                ("/bin/true", "command_unverified"),
-                ("shutdwn -h now", "command_unverified"),
-                ("/sbin/shutdown -c", "command_unverified"),
-                ("/sbin/shutdown -r now", "command_unverified"),
-                ("/sbin/shutdown -h +0; true", "command_unverified"),
-                ("", "no_shutdown_command")):
-            with patch.object(Path, "is_file",
-                              lambda path: str(path).startswith("/sbin/")
-                              or os.path.isfile(path)), \
-                    patch.object(os, "access", lambda path, mode: "bin/"
-                                 in str(path)):
+        """Only a usual shutdown command that exists counts as one."""
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(ups_shutdown, "SERVICE_PATH", folder):
+            for name in ("shutdown", "systemctl"):
+                (Path(folder) / name).symlink_to("/bin/true")
+            for command, code in (
+                    ("shutdown -h now", "command_usual"),
+                    ("shutdown -h +0", "command_usual"),
+                    ("systemctl poweroff", "command_usual"),
+                    ("poweroff", "command_missing"),
+                    ("/nonexistent/shutdown -h +0", "command_missing"),
+                    ("/etc/passwd", "command_missing"),
+                    ("/usr", "command_missing"),
+                    ("/bin/true", "command_unverified"),
+                    ("shutdwn -h now", "command_unverified"),
+                    ("shutdown -c", "command_unverified"),
+                    ("shutdown -r now", "command_unverified"),
+                    ("shutdown -h +0; true", "command_unverified"),
+                    ("", "no_shutdown_command")):
                 self.assertEqual(ups_shutdown.command_check(command)["code"],
                                  code, command)
 

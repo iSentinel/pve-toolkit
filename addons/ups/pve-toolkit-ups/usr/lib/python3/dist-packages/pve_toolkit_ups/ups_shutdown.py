@@ -21,8 +21,8 @@ Exit codes: 0 the check ran, 1 it failed, 2 wrong options.
 import argparse
 import heapq
 import json
-import os
 import re
+import shutil
 import socket
 import subprocess
 import time
@@ -30,7 +30,6 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from itertools import groupby
-from pathlib import Path
 
 from loguru import logger
 
@@ -48,6 +47,8 @@ NUT_SECONDS = 2
 USUAL_COMMAND = re.compile(
     r"(?:(?:/usr)?/s?bin/)?"
     r"(?:shutdown(?: -[hP])* (?:\+0|now)|poweroff|systemctl poweroff)")
+# Where a service such as upsmon looks for a program without a folder.
+SERVICE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
 # HA gives each of its guests this time and ignores the guest's own value.
 HA_GUEST_SECONDS = 60
 # PVE waits this long before it ends a guest that did not stop in time.
@@ -179,11 +180,12 @@ def command_check(command: str) -> dict:
     """Check the shutdown command without running it."""
     if not command:
         return check("no_shutdown_command")
-    program = Path(command.split()[0])
-    if program.is_absolute() and not (program.is_file()
-                                      and os.access(program, os.X_OK)):
-        return check("command_missing")
+    program = command.split()[0]
     usual = USUAL_COMMAND.fullmatch(command)
+    # Other text without a folder may be a command of the shell itself.
+    if ((usual or program.startswith("/"))
+            and not shutil.which(program, path=SERVICE_PATH)):
+        return check("command_missing")
     return check("command_usual" if usual else "command_unverified")
 
 
