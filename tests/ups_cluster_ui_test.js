@@ -260,6 +260,24 @@ test('a page without a list of nodes shows no old rows', async () => {
     assert.match(page.status.html, /^error: The nodes of the cluster cannot be read/);
 });
 
+test('a new overview waits once for the check of the UPS collector', async () => {
+    const now = Date.now();
+    const busy = summary('a', [device('a', 'rack', now, {owner_state: 'check_running', owner_ready: false,
+        current_reading_withheld: true, recent_sample: false,
+        diagnostics: {maintenance_allowed: false, shutdown_allowed: false, findings: ['owner_check_running']}})]);
+    const battery = summary('a', [device('a', 'rack', now, {}, {mode: 'battery', flags: ['OB', 'LB']})]);
+    const ask = async replies => {
+        const {window} = load();
+        window.setTimeout = (run, ms) => setTimeout(run, ms === 1500 ? 0 : ms);
+        const suite = {api: (node, route, method, params, ok) => ok(replies.shift())};
+        const rows = await window.PVEToolkitUPS.nodeProblems(suite, 'a', String);
+        return [plain(rows).map(row => row.message), replies.length];
+    };
+    assert.deepEqual(await ask([busy, battery]), [['On battery · Battery low'], 0]);
+    // A check that does not end gets its line. The node is not asked again.
+    assert.deepEqual(await ask([busy, busy, battery]), [['Current values are hidden: UPS check in progress'], 1]);
+});
+
 test('the overview gets the problems of one node, and nothing for a healthy one', async () => {
     const {window, clock} = load();
     let found = null;

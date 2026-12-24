@@ -1067,11 +1067,15 @@
             listeners: {itemdblclick: (view, record) => openNode(suite, record.get('open'))}};
     }
 
-    // Before every reading the collector checks the UPS for a moment. Keep
-    // the reading from before until then. It still becomes too old in time.
+    // Before every reading the collector checks the UPS for a moment.
+    function checkRunning(row) {
+        return row.state === 'busy' || row.report?.owner_state === 'check_running';
+    }
+
+    // Keep the reading from before while the collector checks the UPS. It
+    // still becomes too old in time.
     function keepReadings(report, before) {
-        const waiting = row => row.state === 'busy' || row.report?.owner_state === 'check_running';
-        return {...report, devices: report.devices.map(row => waiting(row) &&
+        return {...report, devices: report.devices.map(row => checkRunning(row) &&
             before?.devices.find(old => old.device === row.device) || row)};
     }
 
@@ -1089,17 +1093,31 @@
         return {node, report: null, problem: problem || 'The node gives no usable answer'};
     }
 
+    // The check of the collector takes less than half a second.
+    const CHECK_WAIT_MS = 1500;
+
     // The newest answer of each node that the overview has asked for.
     const overviewAnswers = new Map();
+
+    // Ask for the summary of a node for the overview. A new page has no
+    // earlier reading, so it waits once for the check of the collector.
+    async function overviewReport(suite, node, again = true) {
+        const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+        if (!answer) {throw new Error('Invalid server response');}
+        const report = keepReadings(answer, overviewAnswers.get(node));
+        if (again && report.devices.some(checkRunning)) {
+            await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
+            return overviewReport(suite, node, false);
+        }
+        overviewAnswers.set(node, report);
+        return report;
+    }
 
     // What the overview of the Toolkit lists about the UPSes of one node:
     // {severity, object, message, advice}. A refused request is passed on.
     async function nodeProblems(suite, node, t) {
-        const before = overviewAnswers.get(node);
-        const report = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
-        if (!report) {throw new Error('Invalid server response');}
-        const answer = {node, report: keepReadings(report, before), problem: null};
-        overviewAnswers.set(node, answer.report);
+        const report = await overviewReport(suite, node);
+        const answer = {node, report, problem: null};
         const look = t('Look at the page Power Management of the node');
         const rows = unitRows([answer], t).filter(row => ['warning', 'error'].includes(row.kind)).map(row => ({
             severity: row.kind === 'error' ? 'critical' : 'warning', object: t('UPS') + ' ' + row.ups, message: row.state,

@@ -472,6 +472,7 @@
   "Format": "Формат",
   "Free": "Свободно",
   "Fresh readiness": "Проверки актуальны",
+  "Fresh snapshot, but some data is missing.": "Снимок актуален, но часть данных недоступна.",
   "Fresh snapshot of readiness, resources and module states.": "Снимок актуален: готовность компонентов, ресурсы и состояния модулей.",
   "Full Qualification": "Полная проверка",
   "GID": "GID",

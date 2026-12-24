@@ -114,6 +114,11 @@ test('a module without an answer is a problem, a missing permission is missing d
     assert.deepEqual([snapshot.complete, snapshot.state], [false, 'Action required']);
     // The page of one node keeps the problems of that node.
     assert.equal(S.scopeSnapshot(snapshot, 'a').alerts.length, 1);
+    // Without other problems the page must not say that all is well.
+    rows[0].problems = [];
+    assert.equal(S.buildSnapshot([node, storage], rows).state, 'Partial');
+    rows[0].unchecked = false;
+    assert.equal(S.buildSnapshot([node, storage], rows).state, 'Healthy');
 });
 
 test('a node that cannot be reached is not asked again for its other modules', () => {
