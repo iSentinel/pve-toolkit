@@ -312,6 +312,11 @@ test('a healthy cluster has no problems', () => {
     assert.equal(snapshot.complete, true);
 });
 
+test('data without any visible storage is not complete', () => {
+    const {S} = overviewFixture();
+    assert.equal(S.buildSnapshot([onlineNode], [readyInventory]).complete, false);
+});
+
 test('every problem names the node, the next step and the page to open', () => {
     const {S} = overviewFixture();
     const shared = {type: 'storage', storage: 'nfs', shared: 1, status: 'available', disk: 1, maxdisk: 10};

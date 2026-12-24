@@ -598,7 +598,8 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] First tab "Requires attention": node, object, problem, what to do and a jump to the native page. An offline node is one line. A local storage that is not available on an online node is now reported.
 - [x] Automatic refresh every 30 seconds while the page is visible; the selected line stays selected.
 - [x] Offline tests and a local browser check (ExtJS 6.2 with a stand-in for the PVE pages, English and Russian).
-- [ ] Browser check on a lab node after a real login. NOT_RUN.
+- [x] Browser check on a PVE 9.3.1 lab node after a real login (2026-12-24, commit 5188d8b, ExtJS 7.0): list, jumps, refresh with a selected line, hidden tab, slow and missing answers, limited users, both themes PASS. No measurable load from the refresh. Names cut off at 1280 px were found and fixed.
+- [ ] A node that really goes offline while the page is open. NOT_RUN; PASS with a changed answer in the browser.
 - [ ] Add states of the modules to the list: UPS on battery, SR-IOV drift, lost time source.
 
 ## Privacy and release readiness (PRV), 2026-12-15

@@ -743,7 +743,7 @@
         var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
             observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : 'Healthy';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
-            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && observedNodes === nodes.length && unknownModules === 0 && cpuComplete && memComplete && diskComplete,
+            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && cpuComplete && memComplete && diskComplete,
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
             ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
             storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
@@ -1015,9 +1015,10 @@
                     listeners: {itemdblclick: function (view, record) { me.showDetails(record); }, selectionchange: function () { me.updateDetails(); },
                         itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
             }
-            function wrapped(label, field, flex) { return Ext.apply(column(label, field, flex), {cellWrap: true}); }
-            var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'value', 'advice', 'open', 'raw'], [
-                Ext.apply(stateColumn('Severity', 'severity'), {minWidth: 165}), column('Node', 'node'), column('Object', 'object'), wrapped('Problem', 'message', 2), wrapped('Value', 'value'), wrapped('What to do', 'advice', 3),
+            // Long texts go to the next line: a cut name could be another node.
+            function wrapped(label, field, flex, minWidth) { return Ext.apply(column(label, field, flex), {cellWrap: true, minWidth: minWidth}); }
+            var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'advice', 'open', 'raw'], [
+                Ext.apply(stateColumn('Severity', 'severity'), {minWidth: 165}), wrapped('Node', 'node', 1, 110), wrapped('Object', 'object', 1, 95), wrapped('Problem', 'message', 2), wrapped('What to do', 'advice', 3),
                 {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
                     handler: function (view, row, col, item, event, record) { me.openRecord(record); }}]}]);
             problems.store.sort([{property: 'rank', direction: 'ASC'}, {property: 'node', direction: 'ASC'}]);
@@ -1102,10 +1103,12 @@
             me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
             me.down('#overviewStorage').store.loadData(visibility);
             me.setProblemText(snapshot.complete ? 'No problems found' : 'No problems found, but some data is missing');
+            // Only numbers and versions add something to the problem text.
+            function problemText(row) { return pvetkGettext(row.message) + (/\d/.test(row.value) ? ': ' + row.value : ''); }
             me.down('#overviewAlerts').store.loadData(Ext.Array.map(snapshot.alerts, function (row) {
                 return {id: [row.source, row.node, row.resource, row.message].join('|'), rank: S.severityRank[row.severity], kind: S.overviewKind(row.severity), severity: pvetkGettext(row.severity),
                     node: row.node || pvetkGettext('All nodes'), object: row.resource === row.node ? pvetkGettext(row.source) : row.resource,
-                    message: pvetkGettext(row.message), value: pvetkGettext(row.value), advice: pvetkGettext(row.advice), open: row.open, raw: row};
+                    message: problemText(row), advice: pvetkGettext(row.advice), open: row.open, raw: row};
             }));
             me.summaryKind = S.overviewKind(snapshot.state);
             me.summaryHtml = S.workspaceSummary(me.scopeText(), snapshot, counts.total,
