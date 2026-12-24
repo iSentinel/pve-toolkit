@@ -75,6 +75,12 @@ Core package). SR-IOV has a new short report for it,
 two lab nodes with a simulated UPS pass. SR-IOV drift was only shown with a
 changed answer in the browser; a real adapter is NOT_RUN.
 
+2026-12-24: SR-IOV, Virtual NVMe, Time Sync, Storage inventory and
+Diagnostics are translated into Russian, with the server messages they show.
+Columns and toolbars that cut their text at 1280 px are wider or wrap.
+Offline tests and the browser run on two lab nodes pass (ROADMAP.md,
+"Russian translation and cut-off text").
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at

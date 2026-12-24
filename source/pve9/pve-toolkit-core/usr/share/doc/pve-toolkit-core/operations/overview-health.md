@@ -39,6 +39,8 @@ The UPS lines need the optional package pve-toolkit-ups also on the node that se
 
 These checks read only what a node can answer quickly. Firmware, guests that use the same virtual function, the detailed shutdown check of the UPS package and the connections of Storage inventory are not part of them. Look at the pages of the modules for these.
 
+A needed restart is listed only after a change made by PVE Toolkit. The page SR-IOV also asks for one if the node was never prepared for SR-IOV.
+
 "No problems found" covers only these two tables. If you have no permission to read a node or a module, this is not listed as a problem. The state above the list is then "Partial" if there is no other problem, or if a whole node cannot be read, and the text below it says that some data is missing. With a critical problem in the list the state is always red, also when data is missing.
 
 ## Automatic refresh

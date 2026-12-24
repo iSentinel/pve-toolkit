@@ -5,12 +5,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const i18n = require('./i18n_runtime');
 const root = path.join(__dirname, '../source/pve9');
 const src = path.join(root, 'pve-toolkit-sriov/usr/lib/pve-toolkit-sriov/pve-integration/src');
 const overview = fs.readFileSync(path.join(src, '20-overview.js'), 'utf8');
 const grouped = fs.readFileSync(path.join(src, '70-grouped.js'), 'utf8');
 const generated = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js'), 'utf8');
-function fixture() {
+function fixture(language) {
     const requests = [];
     const S = {views: {}, errorPanel: message => ({error: message}), errorText: error => error.message,
         api: {get: (node, route) => new Promise((resolve, reject) => requests.push({node, route, resolve, reject}))}};
@@ -21,7 +22,8 @@ function fixture() {
                 down: () => button, setLoading: value => { config.loading = value; },
                 update: html => { config.html = html; }});
         }};
-    const context = vm.createContext({window: {SRIOV: S}, gettext: x => x, Ext});
+    const context = vm.createContext({window: {SRIOV: S}, gettext: x => x, Ext, Proxmox: {defaultLang: language}});
+    vm.runInContext(i18n, context);
     vm.runInContext(overview, context);
     vm.runInContext(grouped, context);
     return {S, requests};
@@ -109,6 +111,22 @@ test('overview displays admission HOLD, escapes reasons and treats missing state
     requests[1].resolve({data: {node: 'pve01', job_admission: {schema: 1, state: 'clear', changes_allowed: true}}});
     await flush();
     assert.doesNotMatch(panel.html, /Change admission held or unconfirmed/);
+});
+
+test('overview shows server reasons and job codes in the language of the user', async () => {
+    const {S, requests} = fixture('ru');
+    const panel = S.views.overview.factory('pve01');
+    panel.afterrender();
+    requests[0].resolve({data: {node: 'pve01', reboot_required: true, attention_required: true,
+        reboot_reasons: ['Preflight changes require a host reboot.', '01:00.0: vendor text'],
+        attention_reasons: ['Boot restore service: failed'],
+        job_admission: {schema: 1, state: 'held', changes_allowed: false, reasons: ['unresolved-jobs']}}});
+    await flush();
+    assert.match(panel.html, /<li>Изменения предварительной проверки вступят в силу после перезагрузки узла\.<\/li>/);
+    assert.match(panel.html, /<li>Служба восстановления при загрузке: failed<\/li>/);
+    assert.match(panel.html, /<li>Результат некоторых заданий не подтверждён\.<\/li>/);
+    // A message nobody translated stays as the server wrote it.
+    assert.match(panel.html, /<li>01:00\.0: vendor text<\/li>/);
 });
 
 const restore = fs.readFileSync(path.join(src, '31-restore.js'), 'utf8');

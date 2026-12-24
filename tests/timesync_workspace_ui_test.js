@@ -11,7 +11,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture() {
     const requests = [];
     const escape = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    const P = {views:{}, escape, statusBoxHtml: (kind,html) => html, statusBox: (kind,text) => escape(text), errorText: error => error.message, isNodeUnavailable: () => false,
+    const P = {views:{}, escape, statusBoxHtml: (kind,html) => html, statusBox: (kind,text) => escape(text), offsetText: value => value, errorText: error => error.message, isNodeUnavailable: () => false,
         api:{get: (node,route) => new Promise((resolve,reject) => requests.push({node,route,resolve,reject}))}};
     const Ext = {Date:{format:()=>'00:00:00'}, create:(type,config) => Object.assign(config,{on(event,handler){this[event]=handler;},update(html){this.html=html;},setLoading(v){this.loading=v;}})};
     vm.runInNewContext(fragment,{window:{PVEToolkitTimeSync:P},gettext:v=>v,Ext});

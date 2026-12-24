@@ -135,7 +135,7 @@
         var before = Ext.Component.layoutSuspendCount || 0, guard = 0;
         try { card.add(makeConfig()); } catch (e) {
             while ((Ext.Component.layoutSuspendCount || 0) > before && guard++ < 32) { Ext.resumeLayouts(true); }
-            card.add({xtype:'component',padding:20,html:S.statusHtml('error','Unable to open '+title+': '+e.message)});
+            card.add({xtype:'component',padding:20,html:S.statusHtml('error',PVEToolkitI18n.format('Unable to open {0}: {1}',[title,e.message]))});
         }
     };
     S.escape = function (v) { return Ext.String.htmlEncode(String(v === undefined || v === null ? '' : v)); };
@@ -148,7 +148,8 @@
         });
         function cell(value, meta) {
             var text = String(value === undefined || value === null ? '' : value);
-            meta.tdAttr = 'data-qtip="' + esc(text) + '"';
+            // Encoded twice: the tooltip decodes the attribute once and shows the rest as HTML.
+            meta.tdAttr = 'data-qtip="' + esc(esc(text)) + '"';
             return esc(text);
         }
         return Ext.create('Ext.window.Window', {
@@ -163,7 +164,7 @@
                     viewConfig: {deferEmptyText: false, emptyText: esc(pvetkGettext('No records available.'))},
                     columns: [{text: pvetkGettext('Node'), dataIndex: 'node', width: 110, renderer: cell},
                         {text: pvetkGettext('Object'), dataIndex: 'object', flex: 1, minWidth: 120, renderer: cell},
-                        {text: pvetkGettext('Status'), dataIndex: 'status', width: 120, renderer: cell},
+                        {text: pvetkGettext('Status'), dataIndex: 'status', width: 130, renderer: cell},
                         {text: pvetkGettext('Reason'), dataIndex: 'message', flex: 2, minWidth: 160, renderer: cell}]},
                 {xtype: 'fieldset', itemId: 'operationTechnicalDetails', title: pvetkGettext('Technical details'),
                     collapsible: true, collapsed: true, anchor: '100%',
@@ -469,7 +470,7 @@
         function failed() {
             cleanup();
             if (script.parentNode) { script.parentNode.removeChild(script); }
-            if (fail) { fail('Unable to load ' + url + '. Retry after checking node connectivity.'); }
+            if (fail) { fail(PVEToolkitI18n.format('Unable to load {0}. Check the connection to the node and try again.', [url])); }
         }
         script.addEventListener('load', loaded, {once:true});
         script.addEventListener('error', failed, {once:true});
@@ -502,7 +503,7 @@
         if (!meta.asset || !meta.ready || meta.ready()) { ok(S.modules[meta.id] || meta); return; }
         S.loadScriptOnce('pve-toolkit-module-' + meta.id, meta.asset + '?ver=' + encodeURIComponent((row && row.version) || ''), function () {
             var loaded = S.modules[meta.id] || meta;
-            if (loaded.ready && !loaded.ready()) { if (fail) { fail(meta.title + ' UI loaded but did not initialize.'); } return; }
+            if (loaded.ready && !loaded.ready()) { if (fail) { fail(PVEToolkitI18n.format('{0} was loaded but did not start.', [meta.title])); } return; }
             ok(loaded);
         }, fail);
     };
@@ -876,10 +877,10 @@
             me.listeners={afterrender:function(){me.loadModule();}}; Ext.panel.Panel.prototype.initComponent.call(me);
         },
         loadModule:function(){
-            var me=this, meta=S.modules[me.moduleId]; if(!meta){return;} me.setLoading('Checking PVE Toolkit module...');
+            var me=this, meta=S.modules[me.moduleId]; if(!meta){return;} me.setLoading(pvetkGettext('Checking PVE Toolkit module...'));
             S.loadInventory(me.nodename,function(map){
                 if(!S.alive(me)){return;} me.setLoading(false); var row=map[me.moduleId]; me.removeAll(true);
-                if(!row || !row.installed || row.ready === false){me.add({xtype:'component',padding:20,html:S.statusHtml('warning',((row && row.readiness_reason) || (meta.title+' is not installed'))+' on node '+me.nodename+'.')});return;}
+                if(!row || !row.installed || row.ready === false){me.add({xtype:'component',padding:20,html:S.statusHtml('warning',((row && row.readiness_reason) || PVEToolkitI18n.format('{0} is not installed', [meta.title]))+' · '+pvetkGettext('Node')+': '+me.nodename)});return;}
                 S.ensureModuleReady(meta,row,function(loaded){if(!S.alive(me)){return;}S.addModuleView(me,function(){return loaded.makeConfig(me.nodename);},meta.title);},function(message){if(S.alive(me)){me.add({xtype:'component',padding:20,html:S.statusHtml('error',message||('Unable to load '+meta.title+' UI.'))});}});
             },function(resp){if(S.alive(me)){me.setLoading(false);me.removeAll(true);me.add({xtype:'component',padding:20,html:S.statusHtml('error',(resp&&resp.htmlStatus)||'Suite API unavailable on this node.')});}});
         }
@@ -889,7 +890,7 @@
         extend:'Ext.panel.Panel', alias:'widget.pveToolkitLazyAssetCard', border:false, layout:'fit',
         initComponent:function(){
             var me=this;
-            me.items=[{xtype:'component',padding:20,html:S.statusHtml('loading','Loading '+(me.assetTitle||'PVE Toolkit page')+'...')}];
+            me.items=[{xtype:'component',padding:20,html:S.statusHtml('loading',PVEToolkitI18n.format('Loading {0}...',[me.assetTitle||'PVE Toolkit']))}];
             me.listeners={afterrender:function(){me.loadAsset();}};
             Ext.panel.Panel.prototype.initComponent.call(me);
         },
@@ -897,12 +898,12 @@
         loadAsset:function(){
             var me=this;
             if(me.assetReady()){me.mountAsset();return;}
-            me.setLoading('Loading '+(me.assetTitle||'PVE Toolkit page')+'...');
+            me.setLoading(PVEToolkitI18n.format('Loading {0}...',[me.assetTitle||'PVE Toolkit']));
             S.loadScriptOnce(me.scriptId,me.asset+'?ver='+encodeURIComponent(S.version),function(){
                 if(!S.alive(me)){return;}
-                if(!me.assetReady()){me.showAssetError((me.assetTitle||'UI')+' loaded but did not initialize.');return;}
+                if(!me.assetReady()){me.showAssetError(PVEToolkitI18n.format('{0} was loaded but did not start.',[me.assetTitle||'PVE Toolkit']));return;}
                 me.mountAsset();
-            },function(message){if(S.alive(me)){me.showAssetError(message||('Unable to load '+(me.assetTitle||'PVE Toolkit UI')+'.'));}});
+            },function(message){if(S.alive(me)){me.showAssetError(message||PVEToolkitI18n.format('Unable to load {0}.',[me.assetTitle||'PVE Toolkit']));}});
         },
         showAssetError:function(message){
             var me=this;me.setLoading(false);me.removeAll(true);
@@ -911,7 +912,7 @@
         mountAsset:function(){
             var me=this;me.setLoading(false);me.removeAll(true);
             try{me.add({xtype:me.targetXtype,nodename:me.nodename});}
-            catch(error){me.showAssetError('Unable to open '+(me.assetTitle||'PVE Toolkit page')+': '+error.message);}
+            catch(error){me.showAssetError(PVEToolkitI18n.format('Unable to open {0}: {1}',[me.assetTitle||'PVE Toolkit',error.message]));}
         }
     });
 
@@ -1021,7 +1022,7 @@
         initComponent: function () {
             var me = this;
             me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
-            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
+            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + S.escape(escaped) + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
             // Long texts go to the next line, a single long word too: a cut
             // name could be another node or adapter.
             function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: field === 'node' ? 110 : 95, cellWrap: true, sortable: true, renderer: text}; }
@@ -1083,7 +1084,7 @@
         showDetails: function (record) {
             var me = this; if (!record) { return; }
             var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
-            S.showOperationalReport({title: pvetkGettext('View details'), scope: me.scopeText() + ' / ' + (record.get('node') || pvetkGettext('Unknown')),
+            S.showOperationalReport({title: pvetkGettext('Details'), scope: me.scopeText() + ' / ' + (record.get('node') || pvetkGettext('Unknown')),
                 summary: me.sampleAt !== null && performance.now() - me.sampleAt < S.overviewStaleMs ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
                 rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('object') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
         },

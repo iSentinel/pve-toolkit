@@ -49,7 +49,7 @@
             + '<tr><td><b>' + P.escape(pvetkGettext('Managed PHC details')) + '</b></td><td>' + P.escape(data.chrony_managed_source_details || '') + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Managed PHC device')) + '</b></td><td>' + P.escape(data.managed_phc_device || '') + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Chrony service')) + '</b></td><td>' + P.escape(service) + '</td></tr>'
-            + '<tr><td><b>' + P.escape(pvetkGettext('Last offset')) + '</b></td><td>' + P.escape(data.chrony_last_offset || '') + '</td></tr>'
+            + '<tr><td><b>' + P.escape(pvetkGettext('Last offset')) + '</b></td><td>' + P.escape(P.offsetText(data.chrony_last_offset || '')) + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Leap status')) + '</b></td><td>' + P.escape(data.chrony_leap_status || '') + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Runtime state')) + '</b></td><td>'
             + P.statusBadge(P.stateKind(runtime, data.sync_healthy, false), pvetkGettext(runtime)) + '</td></tr>'
@@ -174,9 +174,9 @@
             flex: 1,
             border: false,
             columns: [
-                { text: pvetkGettext('VMID'), dataIndex: 'vmid', width: 70, renderer: P.textRenderer },
+                { text: 'VMID', dataIndex: 'vmid', width: 80, renderer: P.textRenderer },
                 { text: pvetkGettext('Name'), dataIndex: 'name', flex: 1, minWidth: 140, renderer: P.textRenderer },
-                { text: pvetkGettext('Status'), dataIndex: 'status', width: 95, renderer: function (value) {
+                { text: pvetkGettext('Status'), dataIndex: 'status', width: 130, renderer: function (value) {
                     return P.stateCell(value === 'running' ? 'running' : value === 'stopped' ? 'stopped' : 'unknown', value || 'unknown');
                 } },
                 { text: pvetkGettext('State'), dataIndex: 'time_state', width: 240,
@@ -186,14 +186,16 @@
                         return P.statusBadge(P.stateKind(value, record.get('sync_healthy'), !!error), pvetkGettext(value || 'Unknown'));
                     } },
                 { text: pvetkGettext('Selected'), dataIndex: 'selected_mode', width: 85, renderer: P.textRenderer },
-                { text: pvetkGettext('Recommended'), dataIndex: 'recommended_mode', width: 105, renderer: P.textRenderer },
-                { text: pvetkGettext('QGA'), dataIndex: 'agent_configured', width: 70,
+                { text: pvetkGettext('Recommended'), dataIndex: 'recommended_mode', width: 135, renderer: P.textRenderer },
+                { text: 'QGA', dataIndex: 'agent_configured', width: 70,
                     renderer: function (value) { return P.boolState(value, 'warning'); } },
-                { text: pvetkGettext('Chrony'), dataIndex: 'chrony_active', width: 80,
+                { text: 'Chrony', dataIndex: 'chrony_active', width: 80,
                     renderer: function (value) { return P.boolState(value, 'warning'); } },
                 { text: pvetkGettext('Source'), dataIndex: 'chrony_selected_source', width: 90, renderer: P.textRenderer },
-                { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 150, renderer: P.textRenderer },
-                { text: 'OS', dataIndex: 'ostype', width: 75, renderer: P.textRenderer },
+                { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 150,
+                    renderer: function (value) { return P.escape(P.offsetText(value || '')); } },
+                { text: 'OS', dataIndex: 'ostype', width: 95,
+                    renderer: function (value) { return P.escape(value === 'unknown' ? pvetkGettext('Unknown') : value); } },
                 { hidden: true, text: pvetkGettext('Kernel'), dataIndex: 'kernel', width: 155, renderer: P.textRenderer }
             ],
             tbar: {enableOverflow: true, items: [
@@ -274,7 +276,7 @@
                     throw new Error(pvetkGettext('Invalid server response'));
                 }
                 if (data.vm.status === 'running' && data.qga.ready !== true) {
-                    throw new Error(pvetkGettext('QEMU Guest Agent is unavailable. Check VM Options and the guest agent service.') + ' ' + data.qga.reason);
+                    throw new Error(pvetkGettext('QEMU Guest Agent is unavailable. Check VM Options and the guest agent service.') + ' ' + PVEToolkitI18n.diagnostic(data.qga.reason));
                 }
 
                 record.set('host_config_allowed', data.actions.host_config);
@@ -309,7 +311,7 @@
             }).then(function (result) {
                 if (!live(generation)) { return; }
                 updateRecord(record, result.data);
-                P.message(pvetkGettext('VM Time Sync status') + ' · ' + node + ' · VM ' + record.get('vmid'), inspectHtml(result.data || {}), Ext.Msg.INFO);
+                P.message(pvetkGettext('VM Time Sync status') + ' · ' + node + ' · ' + pvetkGettext('VM') + ' ' + record.get('vmid'), inspectHtml(result.data || {}), Ext.Msg.INFO);
                 state.note = pvetkGettext('Refresh VM inventory before the next action.');
             }).catch(function (error) { failure(error, generation, started); })
                 .finally(function () { if (live(generation)) { busy(false); } });
@@ -348,7 +350,7 @@
             readiness(record, 'disable', generation).then(function () {
                 if (!live(generation)) { return; }
                 busy(false);
-                Ext.Msg.confirm(pvetkGettext('Disable managed time source'), P.escape(pvetkGettext('Node') + ': ' + node + ' · VM ' + record.get('vmid') + '. '
+                Ext.Msg.confirm(pvetkGettext('Disable managed time source'), P.escape(pvetkGettext('Node') + ': ' + node + ' · ' + pvetkGettext('VM') + ' ' + record.get('vmid') + '. '
                     + pvetkGettext('Remove only configuration managed by this plugin?')), function (answer) {
                     if (answer !== 'yes' || !live(generation) || state.busy || !fresh()) { update(); return; }
                     var started = false; busy(true);

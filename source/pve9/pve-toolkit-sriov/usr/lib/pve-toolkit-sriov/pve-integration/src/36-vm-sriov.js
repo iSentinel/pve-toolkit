@@ -38,8 +38,8 @@
             + '<br><b>' + html(pvetkGettext('Remove')) + ':</b> ' + html(plan.removed.join(', ') || pvetkGettext('None'));
     }
     function ownerText(record) {
-        var message = record.get('conflict') ? record.get('conflict_reason') || pvetkGettext('VF assignment conflict')
-            : record.get('locked') ? record.get('locked_reason') || pvetkGettext('In use')
+        var message = record.get('conflict') ? PVEToolkitI18n.diagnostic(record.get('conflict_reason')) || pvetkGettext('VF assignment conflict')
+            : record.get('locked') ? PVEToolkitI18n.diagnostic(record.get('locked_reason')) || pvetkGettext('In use')
             : record.get('assigned_to_current') ? Ext.String.format(pvetkGettext('Assigned to this VM ({0})'), record.get('hostpci') || 'hostpci')
             : pvetkGettext('Available');
         return '<span class="' + (record.get('conflict') ? 'sriov-text-error' : record.get('locked') ? 'sriov-muted' : 'sriov-text-success') + '">' + html(message) + '</span>';
@@ -63,12 +63,12 @@
         });
         var grid = Ext.create('Ext.grid.Panel', {
             store: vfs, border: false, columns: [
-                { xtype: 'checkcolumn', text: pvetkGettext('Use'), dataIndex: 'selected', width: 100,
+                { xtype: 'checkcolumn', text: pvetkGettext('Use'), dataIndex: 'selected', width: 125,
                     listeners: { beforecheckchange: function (column, row, checked, record) { return !state.busy && fresh() && !(checked && record.get('locked')); } } },
                 { text: 'VF', dataIndex: 'vf_index', width: 55 },
-                { text: pvetkGettext('PCI'), dataIndex: 'vf_pci', width: 125, renderer: html },
-                { text: pvetkGettext('MAC'), dataIndex: 'vf_mac', width: 155, renderer: function (value) { return html(value || '-'); } },
-                { text: pvetkGettext('Assignment'), dataIndex: 'locked_reason', flex: 1, minWidth: 200, renderer: function (value, meta, record) { return ownerText(record); } }
+                { text: 'PCI', dataIndex: 'vf_pci', width: 125, renderer: html },
+                { text: 'MAC', dataIndex: 'vf_mac', width: 155, renderer: function (value) { return html(value || '-'); } },
+                { text: pvetkGettext('Assignment'), dataIndex: 'locked_reason', flex: 1, minWidth: 200, cellWrap: true, renderer: function (value, meta, record) { return ownerText(record); } }
             ], viewConfig: { emptyText: pvetkGettext('No active VFs are available on the selected adapter.'), deferEmptyText: false }
         });
         var applyButton = Ext.create('Ext.button.Button', { text: pvetkGettext('Apply VF selection'), iconCls: 'fa fa-check', disabled: true, handler: applySelection });
@@ -168,5 +168,5 @@
         panel.vmSriov = { state: state, grid: grid, scope: scope, adapter: adapter, apply: applySelection, reload: reload, update: update, validState: validState };
         update(); return panel;
     }
-    S.views.vmsriov = { itemId: 'sriov-vm-settings', text: pvetkGettext('SR-IOV'), iconCls: 'fa fa-sitemap', factory: factory };
+    S.views.vmsriov = { itemId: 'sriov-vm-settings', text: 'SR-IOV', iconCls: 'fa fa-sitemap', factory: factory };
 })();

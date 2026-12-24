@@ -15,14 +15,16 @@
             columns: [
                 { text: pvetkGettext('Node'), dataIndex: 'node', width: 180 },
                 { text: pvetkGettext('Version'), dataIndex: 'version', width: 100 },
-                { text: pvetkGettext('State'), dataIndex: 'state', width: 100 },
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 100,
+                    renderer: function (v) { return Ext.String.htmlEncode(PVEToolkitI18n.state(v)); } },
                 { text: pvetkGettext('Ready'), dataIndex: 'ready', width: 80,
-                    renderer: function (v) { return v ? 'Yes' : 'No'; } },
+                    renderer: function (v) { return pvetkGettext(v ? 'Yes' : 'No'); } },
                 { text: pvetkGettext('Adapters'), dataIndex: 'adapter_count', width: 90 },
                 { text: pvetkGettext('Configured'), dataIndex: 'configured_count', width: 100 },
-                { text: pvetkGettext('Reboot'), dataIndex: 'reboot_required', width: 80,
-                    renderer: function (v) { return v ? 'Yes' : 'No'; } },
-                { text: pvetkGettext('Error / drift'), dataIndex: 'error', flex: 1 }
+                { text: pvetkGettext('Reboot'), dataIndex: 'reboot_required', width: 125,
+                    renderer: function (v) { return pvetkGettext(v ? 'Yes' : 'No'); } },
+                { text: pvetkGettext('Error / drift'), dataIndex: 'error', flex: 1, minWidth: 220, cellWrap: true,
+                    renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
         });
@@ -31,7 +33,7 @@
             S.api.get(name, '/status').then(function (result) {
                 var data = result.data || {};
                 var drift = baseVersion && data.version !== baseVersion
-                    ? 'Version drift: ' + data.version + ' vs ' + baseVersion : '';
+                    ? PVEToolkitI18n.format('Version differs: {0} here, {1} on the selected node', [data.version, baseVersion]) : '';
                 store.add({ node: name, version: data.version || '', state: 'online',
                     ready: data.ready, adapter_count: data.adapter_count || 0,
                     configured_count: data.configured_count || 0,

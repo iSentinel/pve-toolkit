@@ -15,7 +15,7 @@
                 {text: pvetkGettext('Created'), dataIndex: 'created_at', width: 220, renderer: encode},
                 {text: pvetkGettext('Reason'), dataIndex: 'reason', width: 200, renderer: encode},
                 {text: pvetkGettext('User'), dataIndex: 'actor', width: 160, renderer: encode},
-                {text: pvetkGettext('Backup ID'), dataIndex: 'id', flex: 1, minWidth: 220, renderer: encode}
+                {text: pvetkGettext('Backup ID'), dataIndex: 'id', flex: 1, minWidth: 250, renderer: encode}
             ]});
         var panel = Ext.create('Ext.panel.Panel', {border: false, layout: {type: 'vbox', align: 'stretch'}, items: [context,grid],
             tbar: {enableOverflow: true, items: [
