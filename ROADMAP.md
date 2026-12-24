@@ -649,6 +649,19 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   UPS devices (2026-12-24, commit 069f860): queueing from the restricted
   service, delivery from both nodes, filters, two runs at once, removal
   with and without a waiting message, stopped PVE worker PASS.
+- [x] Read the UPS every 10 seconds while it runs on battery, and keep a
+  log of power cuts for a year with a tab of its own. Histories keep
+  their format and about one reading a minute.
+- [x] Lab run of the frequent readings and the log of power cuts on two PVE
+  9.3.1 nodes with simulated UPS devices (2026-12-24, commit 35e2132; the
+  interval, notifications and thinning in full at c64a906): restart of a
+  node, missing readings, clock set back, removal during a reading,
+  upgrade, permissions on both nodes and the tab after a real sign-in PASS.
+  A physical UPS is NOT_RUN.
+- [ ] Notice power cuts shorter than the time between two readings (up to
+  a minute). NUT does not remember them; this needs events of its driver
+  or of upsmon.
+- [ ] Hourly averages for charts of a month and a year.
 - [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits

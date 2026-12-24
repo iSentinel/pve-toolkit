@@ -1,7 +1,8 @@
 """Turn the regular collection for one enrolled UPS on or off.
 
 Turning it on starts the collector timer now and again after every
-reboot. Turning it off stops the timer and keeps it off. Saved
+reboot. Turning it off stops the timer and keeps it off, and with it the
+more frequent readings of a UPS that runs on battery. Saved
 histories are never changed. Repeating a command is safe.
 
 The result is what systemd reports afterwards, not what the command was

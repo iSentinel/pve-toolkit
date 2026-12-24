@@ -81,7 +81,7 @@ my %scripts = (
 sub capture {
     my ($cmd) = @_;
     ++$calls;
-    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab)?\z};
+    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab(?: --outages)?)?\z};
     no warnings 'once';
     local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1
         if $failure eq 'timeout' || $failure eq 'linger';
@@ -110,7 +110,12 @@ PY
         return $capture->(['/usr/bin/python3', '-IB', '-c', $script,
             $folder, @$cmd[4 .. $#$cmd]]);
     }
-    my $result = @$cmd == 6
+    my %log = (schema => 'ups-outages-v1', node => 'pve1', device => 'lab',
+        outages => [{seconds => 5}]);
+    $log{device} = 'other' if $failure eq 'log-device';
+    $log{outages} = 'none' if $failure eq 'log-type';
+    $log{outages} = [map { {} } 0 .. 500] if $failure eq 'log-size';
+    my $result = $cmd->[-1] eq '--outages' ? \%log : @$cmd == 6
         ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'],
             unavailable => $skipped, states => \@states }
         : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
@@ -161,7 +166,9 @@ $PVE::RPCEnvironment::allowed = 0;
 ok(!eval { request({node => 'pve1'}); 1 }, 'permission denied');
 $PVE::RPCEnvironment::allowed = 1;
 for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path => '/tmp'},
-                {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'}) {
+                {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'},
+                {node => 'pve1', report => 'outages'},
+                {node => 'pve1', device => 'lab', report => 'other'}) {
     ok(!eval { request($params); 1 }, 'invalid scope');
 }
 is($Fake::calls, 0, 'denied requests never start helper');
@@ -178,6 +185,17 @@ unless ($native) {
 my $report = request({node => 'pve1', device => 'lab'});
 is($report->{samples}[0]{source}, 'nut:lab', 'read scoped history');
 is($PVE::RPCEnvironment::checks, 2, 'rechecked before response');
+my %cuts = (node => 'pve1', device => 'lab', report => 'outages');
+is(request({%cuts})->{schema}, 'ups-outages-v1', 'read power cuts');
+is($PVE::RPCEnvironment::checks, 2, 'rechecked before power cuts');
+unless ($native) {
+    is(request({%cuts, report => 'history'})->{schema}, 'ups-history-v1', 'history by name');
+    for my $bad (qw(log-device log-type log-size)) {
+        $Fake::failure = $bad;
+        ok(!eval { request({%cuts}); 1 }, "reject $bad");
+    }
+    $Fake::failure = '';
+}
 if ($native && ($ARGV[2] // '') eq '--serial') {
     my @stale = grep { ($_->{error} // '') eq 'driver_stale' } @{$report->{samples}};
     ok(@stale && !grep({ defined($_->{snapshot}) } @stale), 'no data during serial silence');

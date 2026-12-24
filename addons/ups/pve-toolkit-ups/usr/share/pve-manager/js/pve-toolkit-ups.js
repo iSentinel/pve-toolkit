@@ -8,6 +8,9 @@
     const MAX_DEVICES = 16;
     const MAX_SAMPLES = 120;
     const KEEP_SAMPLES = 1440;
+    const MAX_OUTAGES = 500;
+    // The totals of the power cut log are given for these numbers of days.
+    const PERIODS = {30: 'Last 30 days', 365: 'Last 365 days'};
     // Events after which the chart line must not be joined.
     const BREAKS = ['sampling_gap', 'reboot', 'clock_jump', 'clock_unknown'];
     // A reading of this age (in milliseconds) is no longer current. The
@@ -292,7 +295,7 @@
 
     // Texts need more room than numbers.
     const WIDTHS = {time: 1.7, details: 1.7, runtime: 1.3, events: 4};
-    const MIN_WIDTHS = {time: 172, runtime: 150};
+    const MIN_WIDTHS = {time: 172, runtime: 150, started: 172, ended: 172};
 
     // "formats" may name a function that writes the values of a column.
     function grid(title, fields, data, encode, formats = {}) {
@@ -361,9 +364,71 @@
         };
     }
 
+    // Check the log of power cuts. Anything unexpected counts as unreadable
+    // and gives null, because the readings are useful without it.
+    root.upsOutageLog = function (log, node, device) {
+        const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+        const amount = value => Number.isFinite(value) && value >= 0;
+        const limits = (least, most) => amount(least) && (most === null || most >= least);
+        const ok = log && log.schema === 'ups-outages-v1' && log.node === node &&
+            log.device === device && (log.since === null || time(log.since)) &&
+            Array.isArray(log.outages) && log.outages.length <= MAX_OUTAGES &&
+            log.outages.every(row => time(row.started) && (row.ended === null || time(row.ended)) &&
+                limits(row.min_seconds, row.max_seconds) && typeof row.earlier_enrollment === 'boolean' &&
+                (row.lowest_charge_percent === null || amount(row.lowest_charge_percent))) &&
+            Array.isArray(log.totals) && log.totals.every(row => Object.hasOwn(PERIODS, row.days) &&
+                amount(row.count) && limits(row.min_seconds, row.max_seconds) &&
+                limits(row.longest_min_seconds, row.longest_max_seconds));
+        return ok ? log : null;
+    };
+
+    // Readings show the time on battery only within limits. The lower one is
+    // the time between readings on battery. It is measured and not certain:
+    // mains power may have returned in between. The upper one is the time
+    // between the readings on mains power around them, if both are known,
+    // rounded up to the next second or minute.
+    function outageTime(least, most, t) {
+        if (most === null) {return t('measured') + ' ' + duration(least, t);}
+        const unit = most < 60 ? 1 : 60;
+        const limits = [least, Math.ceil(most / unit) * unit].map(value => duration(value, t));
+        return [...new Set(limits)].join(' – ');
+    }
+
+    // The lines above the table of power cuts.
+    function outageSummary(log, t, encode) {
+        if (!log) {return encode(t('The log of power cuts cannot be read on this node.'));}
+        if (!log.since) {return encode(t('The log starts with the next reading.'));}
+        const lines = log.totals.map(row => t(PERIODS[row.days]) + ': ' +
+            (row.count ? row.count + ' · ' + t('Time on battery') + ': ' +
+                outageTime(row.min_seconds, row.max_seconds, t) + ' · ' + t('Longest') + ': ' +
+                outageTime(row.longest_min_seconds, row.longest_max_seconds, t) : t('no power cuts recorded')));
+        lines.push(t('Recorded since') + ': ' + localTime(log.since));
+        lines.push(t('A power cut between two readings, up to a minute long, is not recorded.'));
+        lines.push(t('The time on battery is estimated from readings. A short return of mains power between them is not noticed. "Measured" means that the upper limit is not known.'));
+        return lines.map(encode).join('<br>');
+    }
+
+    // The tab with the power cuts of the last year.
+    function outageTab(log, t, encode) {
+        const rows = (log ? log.outages : []).map(row => ({
+            started: localTime(row.started) +
+                (row.earlier_enrollment ? ' (' + t('earlier enrollment') + ')' : ''),
+            ended: row.ended !== null ? localTime(row.ended) :
+                row.earlier_enrollment ? t('Not seen') : t('Not yet at the last reading'),
+            duration: outageTime(row.min_seconds, row.max_seconds, t),
+            lowest: row.lowest_charge_percent,
+        }));
+        return {...grid(t('Power cuts'), {
+            started: t('On battery since'), ended: t('Back on mains power'),
+            duration: t('Time on battery'), lowest: t('Lowest charge, %'),
+        }, rows, encode), dockedItems: [{xtype: 'component', itemId: 'upsOutages', dock: 'top',
+            padding: 12, html: outageSummary(log, t, encode)}]};
+    }
+
     // The caller provides the Toolkit translator and Ext.String.htmlEncode.
     // historyOnly keeps the charts and tables but blanks every current
     // value, for a report whose newest reading is no longer recent.
+    // Reports without "outages", such as saved ones, get no tab for them.
     root.upsHistoryView = function (report, translate, encode, historyOnly = false) {
         validate(report);
         const t = translate;
@@ -379,6 +444,7 @@
             }, rows, encode, {runtime: value => duration(value, t)}),
             grid(t('Events'), {time: t('Time'), events: t('Event')},
                 rows.filter(row => row.events), encode),
+            ...(report.outages === undefined ? [] : [outageTab(report.outages, t, encode)]),
         ]};
     };
 
@@ -388,7 +454,11 @@
         view.items.items.forEach((tab, index) => {
             tab.getStore().loadData(config.items[index].store.data);
         });
-        view.down('#upsSummary').update(config.items[0].dockedItems[0].html);
+        for (const panel of config.items) {
+            for (const {itemId, html} of panel.dockedItems || []) {
+                view.down('#' + itemId).update(html);
+            }
+        }
     }
 
     // Decide how a report may be shown on this node and device:
@@ -474,11 +544,20 @@
         return {clear, refresh};
     };
 
-    function request(suite, node, device) {
+    function request(suite, node, params = {}) {
         return new Promise((resolve, reject) => {
-            suite.api(node, 'ups', 'GET', device ? {device} : {},
-                resolve, reject, 10000);
+            suite.api(node, 'ups', 'GET', params, resolve, reject, 10000);
         });
+    }
+
+    // Read the history and the power cuts of one UPS at the same time. The
+    // history is still shown when only the power cuts cannot be read.
+    async function readDevice(suite, node, device) {
+        const [report, log] = await Promise.all([
+            request(suite, node, {device}),
+            request(suite, node, {device, report: 'outages'}).catch(() => null),
+        ]);
+        return {...report, outages: root.upsOutageLog(log, node, device)};
     }
 
     // Readable labels for the device states the node reports.
@@ -573,7 +652,7 @@
             view = config ? shown : null;
         }
         const controller = root.upsHistoryController(
-            (host, name) => request(suite, host, name), display, t, Ext.String.htmlEncode);
+            (host, name) => readDevice(suite, host, name), display, t, Ext.String.htmlEncode);
         function blank(message, kind) {
             controller.clear();
             display(null, message, kind);

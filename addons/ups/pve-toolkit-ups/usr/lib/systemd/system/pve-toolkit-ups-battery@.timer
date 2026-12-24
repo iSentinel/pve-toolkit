@@ -1,0 +1,15 @@
+# Started by the collector after each reading on battery, so the next one
+# follows in 10 seconds instead of 60. It elapses once. When mains power
+# is back nothing starts it again. It only runs next to the regular timer:
+# it does not start without it and stops together with it.
+[Unit]
+Description=Read local UPS %i again soon while it runs on battery
+Requisite=pve-toolkit-ups-collect@%i.timer
+After=pve-toolkit-ups-collect@%i.timer
+PartOf=pve-toolkit-ups-collect@%i.timer
+
+[Timer]
+OnActiveSec=10s
+AccuracySec=1s
+RemainAfterElapse=no
+Unit=pve-toolkit-ups-collect@%i.service

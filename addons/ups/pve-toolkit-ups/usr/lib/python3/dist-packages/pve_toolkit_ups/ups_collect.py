@@ -1,14 +1,24 @@
-"""Poll one explicitly selected local UPS with an existing private history."""
+"""Poll one explicitly selected local UPS with an existing private history.
+
+Each reading also updates the log of power cuts. While the UPS runs on
+battery, systemd is asked for the next reading in 10 seconds instead of
+60. This only works while regular collection is turned on.
+"""
 
 import argparse
 import json
 import sqlite3
+import subprocess
 from contextlib import closing
 from datetime import datetime, timezone
 
 from loguru import logger
 
-from . import ups_api, ups_history, ups_observation
+from . import ups_api, ups_history, ups_observation, ups_outages
+
+# This timer starts the collector once, 10 seconds after it was started.
+BATTERY_TIMER = "pve-toolkit-ups-battery@{}.timer"
+SYSTEMCTL_TIMEOUT = 3
 
 
 def verify_stream(db: sqlite3.Connection, name: str) -> str:
@@ -39,8 +49,46 @@ def verify_stream(db: sqlite3.Connection, name: str) -> str:
     return owners[0][1]
 
 
-def collect(name: str) -> bool:
-    """Append one sample. Reject overlaps for the same device."""
+def after_reading(db: sqlite3.Connection, name: str,
+                  reading: dict | None) -> None:
+    """Update the log of power cuts and thin out frequent readings.
+
+    The reading is saved already, so a failure here only leads to a log
+    line. The next run adds what is missing in the log.
+    """
+    try:
+        ups_outages.update(ups_api.DIRECTORY, name, db)
+        if reading and ups_outages.on_battery(False, reading):
+            ups_history.thin(db)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        logger.error("Log of power cuts of {} not updated ({})", name,
+                     type(exc).__name__)
+
+
+def read_again_soon(name: str) -> None:
+    """Start the timer for the next reading of a UPS on battery.
+
+    Every reading on battery starts it again. So it ends by itself when
+    mains power is back. Without it the next reading follows as usual.
+    """
+    try:
+        done = subprocess.run(
+            ["/usr/bin/systemctl", "restart", "--no-block",
+             BATTERY_TIMER.format(name)], stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=SYSTEMCTL_TIMEOUT)
+        if done.returncode:
+            # This text comes from systemd and only names the unit.
+            logger.warning("systemctl: {}", done.stderr.strip())
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("Frequent readings not started ({})",
+                       type(exc).__name__)
+
+
+def collect(name: str) -> dict | None:
+    """Append one sample and return the reading, or None if it is missing.
+
+    Overlaps for the same device are rejected.
+    """
     if not ups_observation.NAME.fullmatch(name):
         raise ValueError("invalid local UPS name")
     path = ups_api.inventory(ups_api.DIRECTORY).get(name)
@@ -56,7 +104,7 @@ def collect(name: str) -> bool:
             ups_history.set_owner_state(db, "pending",
                                         datetime.now(timezone.utc))
             try:
-                return ups_history.record(db, argparse.Namespace(
+                reading = ups_history.record(db, argparse.Namespace(
                     ups=name, simulate=None,
                 ), expected)
             except ups_observation.DeviceChanged:
@@ -66,13 +114,17 @@ def collect(name: str) -> bool:
                 # The identity check passed or nothing was read.
                 ups_history.set_owner_state(db, "pending", None)
                 raise
+            after_reading(db, name, reading)
+            return reading
 
 
 def outcome(name: str) -> dict:
     """Run one collection and describe the result for the journal."""
     try:
-        available = collect(name)
-        return {"result": "PASS" if available else "UNAVAILABLE"}
+        reading = collect(name)
+        if reading and ups_outages.on_battery(False, reading):
+            read_again_soon(name)
+        return {"result": "PASS" if reading else "UNAVAILABLE"}
     except ups_observation.DeviceChanged:
         logger.warning("UPS sample not saved: the UPS answering to {} is "
                        "not the one this history was enrolled for. The "

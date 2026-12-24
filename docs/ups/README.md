@@ -34,6 +34,14 @@ and the selected node have identical UPS browser files. Reload the page
 after the files match. A missing permission or an expired poll clears the
 display. No history is fetched from a different node as a fallback.
 
+## Power cuts
+
+The tab "Power cuts" lists the times on battery of the last 365 days with
+totals for 30 and 365 days. A power cut of less than a minute that falls
+between two readings is not recorded. See "Power cuts" in the
+[CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
+for the accuracy and the file.
+
 ## Battery operation
 
 The node overview uses the last 120 polls. Offline JSON and HTML exports
@@ -179,9 +187,10 @@ python3 -B -m unittest tests.test_ups_collect tests.test_ups_enroll
 
 The template polls one registered local device at a time. Installing the
 package enables no timer. `pve-toolkit-ups schedule --ups NAME --enable`
-collects every minute and again after each reboot; `--disable` turns this
-off. A timer started by hand with `systemctl start` does not come back
-after a reboot. Check the plan from the repository:
+collects every minute (every 10 seconds on battery) and again after each
+reboot; `--disable` turns this off. A timer started by hand with
+`systemctl start` does not come back after a reboot. Check the plan from
+the repository:
 
 ```sh
 python3 -B -m tools.ups_runtime.ups_schedule --help

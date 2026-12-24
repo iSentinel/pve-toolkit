@@ -13,5 +13,7 @@ pve-toolkit-ups (0.1.0-1+pve9) unstable; urgency=medium
   * Show the history in a node tab that refreshes itself, with plain
     words, local time, durations in minutes and Russian translation.
   * Report power changes through the Proxmox VE notification system.
+  * Read the UPS every 10 seconds while it runs on battery.
+  * Keep a log of power cuts for a year and show it in the node tab.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Tue, 15 Dec 2026 00:00:00 +0000
