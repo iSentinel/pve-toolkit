@@ -605,6 +605,15 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Problems inside the modules in the list: UPS, SR-IOV drift and failed restore, chrony and the time sources. Short reports only, one module of a node at a time. Offline tests.
 - [ ] Lab run of the module problems on PVE 9.3.1 nodes, with the time of each report and the load of an open page. NOT_RUN. SR-IOV drift needs a real adapter.
 
+## Russian translation and cut-off text, 2026-12-24
+
+- [x] SR-IOV, Virtual NVMe, Time Sync, Storage inventory and Diagnostics are translated, together with the server messages they show. Names of devices, fields and commands stay in English on purpose.
+- [x] `tests/test_ui_translation.py` fails when a page text or a listed server message has no Russian translation, or when a listed SR-IOV, Time Sync or Virtual NVMe message no longer exists in the server code.
+- [x] Columns, toolbars and notes that cut their text at 1280 px are fixed. Local browser check of 24 views at 1280 and 1600 px with sample data (ExtJS 6.2, Russian).
+- [x] Tooltips in Diagnostics show log text as plain text. Before, HTML inside a log line could run in the browser.
+- [ ] Browser check on a PVE 9.3.1 lab node in Russian and English, both themes. NOT_RUN.
+- [ ] Not translated yet: the firmware check line with two numbers, raw systemd states and the names of SR-IOV operations.
+
 ## Privacy and release readiness (PRV), 2026-12-15
 
 Based on the external privacy audit of `d746763`. These steps do not touch the VM qualification environment.

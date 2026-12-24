@@ -14,7 +14,7 @@
             try {
                 content = view && view.factory
                     ? view.factory(node)
-                    : S.errorPanel('SR-IOV view is unavailable: ' + key);
+                    : S.errorPanel(pvetkGettext('SR-IOV view is unavailable.') + ' ' + key);
             } catch (e) {
                 content = S.errorPanel(S.errorText(e));
             }

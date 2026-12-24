@@ -27,6 +27,11 @@ Never edit the generated files by hand. Change a source file, run the
 script and commit both. `tests/test_ui_assets_generated.py` fails when the
 generated files are out of date.
 
+To translate a text of a page, write it as `pvetkGettext('...')` and add it to
+`i18n-ru.json`. A message that comes from the server goes into
+`diagnostic-messages.json` first; `{0}` stands for one changing value.
+`tests/test_ui_translation.py` names every text that has no translation.
+
 When the translation catalog changes, also raise `I18N_REVISION` in the
 script, so that browsers prefer the new catalog over an older copy.
 

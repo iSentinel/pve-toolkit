@@ -17,7 +17,8 @@
             viewConfig: {emptyText: pvetkGettext('No jobs reported by this query'), deferEmptyText: false},
             store: store,
             columns: [
-                { text: pvetkGettext('State'), dataIndex: 'state', width: 90, renderer: encode },
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 110,
+                    renderer: function (value) { return encode(PVEToolkitI18n.state(value)); } },
                 { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 150, renderer: encode },
                 { text: pvetkGettext('User'), dataIndex: 'actor', width: 150, renderer: encode },
                 { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 210, renderer: encode },

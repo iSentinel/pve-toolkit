@@ -14,25 +14,25 @@
         routes: function () {
             const base = '/nodes/' + encodeURIComponent(this.nodename) + '/san/';
             return [
-                ['luns', gettext('SAN LUNs'), base + 'luns'],
-                ['nvmeof', gettext('NVMe-oF controllers'), base + 'nvmeof/controller'],
-                ['nvme_status', gettext('NVMe-oF availability'), base + 'nvmeof/status', ['host-id', 'host-nqn', 'error']],
-                ['iscsi', gettext('iSCSI targets'), base + 'iscsi/target'],
-                ['iscsi_status', gettext('iSCSI availability'), base + 'iscsi/status', ['initiator-name', 'initiator-alias']],
-                ['multipath', gettext('Multipath entries'), '/cluster/multipath/wwid'],
-                ['plugins', gettext('Plugins reported by API node'), '/plugins/storage/plugin'],
-                ['storage_config', gettext('Visible storage configurations'), '/storage'],
-                ['storage_status', gettext('Visible node storage status'), '/nodes/' + encodeURIComponent(this.nodename) + '/storage'],
+                ['luns', pvetkGettext('SAN LUNs'), base + 'luns'],
+                ['nvmeof', pvetkGettext('NVMe-oF controllers'), base + 'nvmeof/controller'],
+                ['nvme_status', pvetkGettext('NVMe-oF availability'), base + 'nvmeof/status', ['host-id', 'host-nqn', 'error']],
+                ['iscsi', pvetkGettext('iSCSI targets'), base + 'iscsi/target'],
+                ['iscsi_status', pvetkGettext('iSCSI availability'), base + 'iscsi/status', ['initiator-name', 'initiator-alias']],
+                ['multipath', pvetkGettext('Multipath entries'), '/cluster/multipath/wwid'],
+                ['plugins', pvetkGettext('Plugins reported by API node'), '/plugins/storage/plugin'],
+                ['storage_config', pvetkGettext('Visible storage configurations'), '/storage'],
+                ['storage_status', pvetkGettext('Visible node storage status'), '/nodes/' + encodeURIComponent(this.nodename) + '/storage'],
             ];
         },
 
         inventoryGroup: function (section) {
             const groups = {
-                plugins: gettext('Plugin registry'),
-                storage_config: gettext('Storage configuration'),
-                storage_status: gettext('Node storage status'),
+                plugins: pvetkGettext('Plugin registry'),
+                storage_config: pvetkGettext('Storage configuration'),
+                storage_status: pvetkGettext('Node storage status'),
             };
-            return groups[section] || gettext('SAN connectivity');
+            return groups[section] || pvetkGettext('SAN connectivity');
         },
 
         // Optional content metadata is descriptive, never an operation capability.
@@ -90,7 +90,7 @@
                     [0, 1, false, true].includes(data.supported) &&
                     route[3].every(key => !(key in data) || typeof data[key] === 'string');
                 if (!valid) { return null; }
-                return data.supported ? gettext('Available') : gettext('Not available');
+                return data.supported ? pvetkGettext('Available') : pvetkGettext('Not available');
             }
             if (!Array.isArray(data) || data.length > 4096 || !data.every(row => row &&
                 typeof row === 'object' && !Array.isArray(row)) ||
@@ -196,15 +196,15 @@
                 let level = 'good';
                 if (plugin) {
                     if (!['builtin', 'custom'].includes(item.origin)) { return null; }
-                    value = item.origin === 'custom' ? gettext('Custom') : gettext('Built-in');
+                    value = item.origin === 'custom' ? pvetkGettext('Custom') : pvetkGettext('Built-in');
                 } else if (section === 'storage_status') {
                     if (!flag(item.enabled) || !flag(item.active)) { return null; }
-                    value += ' · ' + (!item.enabled ? gettext('Disabled') :
-                        item.active ? gettext('Active') : pvetkGettext('Inactive'));
+                    value += ' · ' + (!item.enabled ? pvetkGettext('Disabled') :
+                        item.active ? pvetkGettext('Active') : pvetkGettext('Inactive'));
                     if (item.enabled && !item.active) { level = 'warning'; }
                 }
                 rows.push({id: section + ':' + rows.length,
-                    section: (plugin ? gettext('Plugin') : gettext('Storage')) + ': ' + id,
+                    section: (plugin ? pvetkGettext('Plugin') : pvetkGettext('Storage')) + ': ' + id,
                     state: this.stateLabel(level), level: level, value: value,
                     group: this.inventoryGroup(section),
                     order: order + rows.length + 1, content: this.contentLabel(section, item)});
@@ -223,7 +223,7 @@
             }
             const routes = me.routes();
             me.getStore().loadData(routes.map((route, index) => ({
-                id: route[0], section: route[1], state: gettext('Loading...'), value: '—',
+                id: route[0], section: route[1], state: pvetkGettext('Loading...'), value: '—',
                 group: me.inventoryGroup(route[0]), order: index * 10000, content: '—',
             })));
             routes.forEach((route, index) => {
@@ -284,24 +284,27 @@
                 }),
                 features: [{ftype: 'grouping', groupHeaderTpl: '{name:htmlEncode}',
                     startCollapsed: false, enableGroupingMenu: false}],
-                viewConfig: {emptyText: gettext('No observations available.'),
+                viewConfig: {emptyText: pvetkGettext('No observations available.'),
                     deferEmptyText: false, enableTextSelection: true,
+                    // Rows are filled by requests, not edited: no red corners.
+                    markDirty: false,
                     getRowClass: record => me.rowClass(record)},
                 // Long state lists wrap instead of being cut off.
                 columns: {defaults: {cellWrap: true}, items: [
-                    {text: gettext('Observation'), dataIndex: 'section', flex: 2, renderer: Ext.String.htmlEncode},
+                    {text: pvetkGettext('Observation'), dataIndex: 'section', flex: 2, renderer: Ext.String.htmlEncode},
                     // Wide enough for the longest status word in Russian.
-                    {text: gettext('Status'), dataIndex: 'state', flex: 1, minWidth: 140, renderer: Ext.String.htmlEncode},
-                    {text: gettext('Observed value'), dataIndex: 'value', flex: 2, renderer: Ext.String.htmlEncode},
-                    {text: gettext('Content'), dataIndex: 'content', flex: 2, renderer: Ext.String.htmlEncode},
+                    {text: pvetkGettext('Status'), dataIndex: 'state', flex: 1, minWidth: 140, renderer: Ext.String.htmlEncode},
+                    {text: pvetkGettext('Observed value'), dataIndex: 'value', flex: 2, renderer: Ext.String.htmlEncode},
+                    {text: pvetkGettext('Content'), dataIndex: 'content', flex: 2, renderer: Ext.String.htmlEncode},
                 ]},
                 tbar: [
-                    {text: gettext('Refresh'), handler: () => me.refreshSan()},
-                    {text: gettext('Open native Storage'), iconCls: 'fa fa-database',
+                    {text: pvetkGettext('Refresh'), handler: () => me.refreshSan()},
+                    {text: pvetkGettext('Open native Storage'), iconCls: 'fa fa-database',
                         disabled: !me.nativeStorageAccess(),
                         handler: () => me.openNativeStorage()},
                 ],
-                bbar: [{xtype: 'tbtext', text: gettext('Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage in native Datacenter > Storage. Ownership and compatibility are not verified.')}],
+                // A component wraps the long note; a toolbar text would be cut off.
+                bbar: [{xtype: 'component', flex: 1, html: pvetkGettext('Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage in native Datacenter > Storage. Ownership and compatibility are not verified.')}],
                 listeners: {afterrender: () => me.refreshSan()},
             });
             // This file runs in strict mode, where ExtJS callParent() fails.

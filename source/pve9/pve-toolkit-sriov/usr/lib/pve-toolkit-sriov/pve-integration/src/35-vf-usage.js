@@ -45,7 +45,7 @@
 
     function vfPhcRenderer(value, meta, record) {
         var state = record.get('vf_ptp_state') || 'unknown';
-        var note = record.get('vf_ptp_note') || '';
+        var note = PVEToolkitI18n.diagnostic(record.get('vf_ptp_note') || '');
         if (note) {
             meta.tdAttr = 'data-qtip="' + Ext.String.htmlEncode(Ext.String.htmlEncode(note)) + '"';
         }
@@ -76,7 +76,7 @@
         if (!Number.isSafeInteger(count) || count < 0) { return Ext.String.htmlEncode(pvetkGettext('Unknown')); }
         if (count < 2) { return ''; }
         return '<span class="sriov-text-error">'+Ext.String.htmlEncode(pvetkGettext('Conflict'))+': '
-            + count + ' VMs</span>';
+            + PVEToolkitI18n.html('{0} VMs', [count]) + '</span>';
     }
 
     function factory(node) {
@@ -94,19 +94,19 @@
                         if(typeof tx!=='boolean' || typeof rx!=='boolean')return Ext.String.htmlEncode(pvetkGettext('Unknown'));
                         return (tx ? 'TX' : '-') + '/' + (rx ? 'RX' : '-');
                     } },
-                { text: 'VF', dataIndex: 'vf_index', width: 50 },
+                { text: 'VF', dataIndex: 'vf_index', width: 60 },
                 { text: pvetkGettext('VF PCI'), dataIndex: 'vf_pci', width: 120, renderer: Ext.String.htmlEncode },
                 { text: pvetkGettext('VF MAC'), dataIndex: 'vf_mac', width: 140, hidden:true,
                     renderer: function (value) { return value ? Ext.String.htmlEncode(value) : '-'; } },
                 { text: pvetkGettext('VF PHC'), dataIndex: 'vf_phc_device', width: 105, hidden:true,
                     renderer: vfPhcRenderer },
                 { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 85, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
-                { text: 'VM(s)', dataIndex: 'vmid', flex:1, minWidth:160, renderer: ownerRenderer },
+                { text: pvetkGettext('VMs'), dataIndex: 'vmid', flex:1, minWidth:160, renderer: ownerRenderer },
                 { text: pvetkGettext('Guest Hardware PHC'), dataIndex: 'guest_phcs', flex:1, minWidth:160,
                     renderer: guestPhcRenderer },
                 { text: pvetkGettext('Assignment(s)'), dataIndex: 'hostpci', width:220, hidden:true,
                     renderer: sourceRenderer },
-                { text: pvetkGettext('Conflict'), dataIndex: 'conflict', width: 110,
+                { text: pvetkGettext('Conflict'), dataIndex: 'conflict', width: 140,
                     renderer: conflictRenderer }
             ],
             dockedItems:[{xtype:'component',itemId:'vf-details',dock:'bottom',height:110,scrollable:true,padding:8,ariaRole:'status',autoEl:{tag:'div',role:'status','aria-live':'polite'}}],

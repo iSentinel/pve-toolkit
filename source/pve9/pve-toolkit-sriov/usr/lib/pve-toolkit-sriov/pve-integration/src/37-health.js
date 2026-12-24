@@ -16,17 +16,18 @@
     function stateRenderer(value, meta, record) {
         stateCell(meta, record);
         if (record.get('level') === 'warning') {
-            return '<span class="fa fa-exclamation-triangle"></span> Warning';
+            return '<span class="fa fa-exclamation-triangle"></span> ' + pvetkGettext('Warning');
         }
         if (record.get('level') === 'error') {
-            return '<span class="fa fa-times-circle"></span> Needs attention';
+            return '<span class="fa fa-times-circle"></span> ' + pvetkGettext('Needs attention');
         }
-        return value ? 'OK' : 'Needs attention';
+        return value ? 'OK' : pvetkGettext('Needs attention');
     }
 
     function textRenderer(value, meta, record) {
         stateCell(meta, record);
-        return Ext.String.htmlEncode(String(value || ''));
+        // Details can hold several messages, joined by the server with "; ".
+        return Ext.String.htmlEncode(PVEToolkitI18n.diagnosticList(String(value || '').split('; ')));
     }
 
     function factory(node) {
@@ -34,7 +35,7 @@
             fields: ['id', 'name', 'ok', 'detail', 'level']
         });
         var statusText = Ext.create('Ext.toolbar.TextItem', {
-            text: '<span class="sriov-muted">Not refreshed yet</span>'
+            text: '<span class="sriov-muted">' + pvetkGettext('Not refreshed yet') + '</span>'
         });
         var repairButton = Ext.create('Ext.button.Button', {
             text: pvetkGettext('Apply safe fixes'), iconCls: 'fa fa-wrench',
@@ -46,8 +47,8 @@
         var grid = Ext.create('Ext.grid.Panel', {
             border: false, store: store,
             columns: [
-                { text: pvetkGettext('State'), dataIndex: 'ok', width: 120, renderer: stateRenderer },
-                { text: pvetkGettext('Check'), dataIndex: 'name', width: 240, renderer: textRenderer },
+                { text: pvetkGettext('State'), dataIndex: 'ok', width: 160, renderer: stateRenderer },
+                { text: pvetkGettext('Check name'), dataIndex: 'name', width: 290, renderer: textRenderer },
                 { text: pvetkGettext('Details'), dataIndex: 'detail', flex: 1, renderer: textRenderer }
             ],
             tbar: [reloadButton, repairButton, '-', statusText]
@@ -57,17 +58,17 @@
             reloadButton.setDisabled(busy);
             repairButton.setDisabled(true);
             statusText.setText(busy
-                ? '<span class="fa fa-spinner fa-spin"></span> Refreshing health checks...'
+                ? '<span class="fa fa-spinner fa-spin"></span> ' + pvetkGettext('Refreshing health checks...')
                 : '');
-            S.setLoadingSafe(grid, busy ? 'Refreshing health checks...' : false);
+            S.setLoadingSafe(grid, busy ? pvetkGettext('Refreshing health checks...') : false);
         }
 
         function setUpdated(data) {
             var now = Ext.Date.format(new Date(), 'H:i:s');
-            statusText.setText('<span class="sriov-muted">Updated ' + now + '</span>');
+            statusText.setText('<span class="sriov-muted">' + pvetkGettext('Updated') + ' ' + now + '</span>');
             repairButton.setDisabled(!data.safe_fix_available);
             repairButton.setTooltip(
-                data.safe_fix_summary || 'No safe fixes required.'
+                PVEToolkitI18n.diagnosticList(String(data.safe_fix_summary || '').split('; ')) || pvetkGettext('No safe fixes required.')
             );
         }
 
@@ -82,7 +83,7 @@
             }).catch(function (error) {
                 if (!grid.destroyed) {
                     statusText.setText(
-                        '<span class="sriov-text-error">Refresh failed</span>'
+                        '<span class="sriov-text-error">' + pvetkGettext('Refresh failed') + '</span>'
                     );
                     S.warn(S.errorText(error));
                 }
@@ -95,7 +96,7 @@
         }
 
         function repair() {
-            S.msgConfirm('Apply safe fixes?',
+            S.msgConfirm(pvetkGettext('Apply safe fixes?'),
                 pvetkGettext('Repair packages, boot parameters and modules. Restore persisted VFs separately from Adapters. A reboot may be required.'),
                 function (choice) {
                     if (choice !== 'yes') { return; }

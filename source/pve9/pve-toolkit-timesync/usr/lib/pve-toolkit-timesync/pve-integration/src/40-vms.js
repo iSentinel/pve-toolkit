@@ -174,9 +174,9 @@
             flex: 1,
             border: false,
             columns: [
-                { text: pvetkGettext('VMID'), dataIndex: 'vmid', width: 70, renderer: P.textRenderer },
+                { text: 'VMID', dataIndex: 'vmid', width: 80, renderer: P.textRenderer },
                 { text: pvetkGettext('Name'), dataIndex: 'name', flex: 1, minWidth: 140, renderer: P.textRenderer },
-                { text: pvetkGettext('Status'), dataIndex: 'status', width: 95, renderer: function (value) {
+                { text: pvetkGettext('Status'), dataIndex: 'status', width: 130, renderer: function (value) {
                     return P.stateCell(value === 'running' ? 'running' : value === 'stopped' ? 'stopped' : 'unknown', value || 'unknown');
                 } },
                 { text: pvetkGettext('State'), dataIndex: 'time_state', width: 240,
@@ -186,10 +186,10 @@
                         return P.statusBadge(P.stateKind(value, record.get('sync_healthy'), !!error), pvetkGettext(value || 'Unknown'));
                     } },
                 { text: pvetkGettext('Selected'), dataIndex: 'selected_mode', width: 85, renderer: P.textRenderer },
-                { text: pvetkGettext('Recommended'), dataIndex: 'recommended_mode', width: 105, renderer: P.textRenderer },
-                { text: pvetkGettext('QGA'), dataIndex: 'agent_configured', width: 70,
+                { text: pvetkGettext('Recommended'), dataIndex: 'recommended_mode', width: 135, renderer: P.textRenderer },
+                { text: 'QGA', dataIndex: 'agent_configured', width: 70,
                     renderer: function (value) { return P.boolState(value, 'warning'); } },
-                { text: pvetkGettext('Chrony'), dataIndex: 'chrony_active', width: 80,
+                { text: 'Chrony', dataIndex: 'chrony_active', width: 80,
                     renderer: function (value) { return P.boolState(value, 'warning'); } },
                 { text: pvetkGettext('Source'), dataIndex: 'chrony_selected_source', width: 90, renderer: P.textRenderer },
                 { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 150, renderer: P.textRenderer },
@@ -274,7 +274,7 @@
                     throw new Error(pvetkGettext('Invalid server response'));
                 }
                 if (data.vm.status === 'running' && data.qga.ready !== true) {
-                    throw new Error(pvetkGettext('QEMU Guest Agent is unavailable. Check VM Options and the guest agent service.') + ' ' + data.qga.reason);
+                    throw new Error(pvetkGettext('QEMU Guest Agent is unavailable. Check VM Options and the guest agent service.') + ' ' + PVEToolkitI18n.diagnostic(data.qga.reason));
                 }
 
                 record.set('host_config_allowed', data.actions.host_config);

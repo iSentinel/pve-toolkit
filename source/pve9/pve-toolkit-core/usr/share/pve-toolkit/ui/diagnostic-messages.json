@@ -258,6 +258,328 @@
       "source": "PV {0} is not one uniquely identified remote multipath/NVMe-oF device",
       "prefix": "PV ",
       "suffix": " is not one uniquely identified remote multipath/NVMe-oF device"
+    },
+    {
+      "code": "sriov.preflight-reboot",
+      "source": "Preflight changes require a host reboot."
+    },
+    {
+      "code": "sriov.boot-parameters",
+      "source": "Configured boot parameters are not active yet."
+    },
+    {
+      "code": "sriov.boot-changed",
+      "source": "Boot configuration changed and is not active yet."
+    },
+    {
+      "code": "sriov.firmware-updated",
+      "source": "Adapter firmware was updated online."
+    },
+    {
+      "code": "sriov.firmware-disabled",
+      "source": "Firmware SR-IOV is disabled but the running kernel still exposes VFs."
+    },
+    {
+      "code": "sriov.adapter-firmware-disabled",
+      "prefix": "",
+      "source": "{0}: Firmware SR-IOV is disabled but the running kernel still exposes VFs.",
+      "suffix": ": Firmware SR-IOV is disabled but the running kernel still exposes VFs."
+    },
+    {
+      "code": "sriov.reboot-marker",
+      "source": "Reboot marker unavailable; review retained state."
+    },
+    {
+      "code": "sriov.restore-unconfirmed",
+      "source": "Restore intent or transaction completion unconfirmed; do not reboot."
+    },
+    {
+      "code": "sriov.recovery-evidence",
+      "source": "Manual recovery evidence retained; do not reboot."
+    },
+    {
+      "code": "sriov.scope-unavailable",
+      "source": "Persisted adapter scope unavailable; review required."
+    },
+    {
+      "code": "sriov.restore-service",
+      "prefix": "Boot restore service: ",
+      "source": "Boot restore service: {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.restore-unavailable",
+      "source": "Boot restore service observation unavailable"
+    },
+    {
+      "code": "sriov.vf-count",
+      "prefix": "",
+      "source": "{0} VF count differs from desired state.",
+      "suffix": " VF count differs from desired state."
+    },
+    {
+      "code": "sriov.vf-mac",
+      "prefix": "",
+      "source": "{0} VF MAC differs from desired state; reviewed restore required.",
+      "suffix": " VF MAC differs from desired state; reviewed restore required."
+    },
+    {
+      "code": "sriov.vf-recovery",
+      "prefix": "",
+      "source": "{0} Interrupted reviewed restore requires recovery review.",
+      "suffix": " Interrupted reviewed restore requires recovery review."
+    },
+    {
+      "code": "sriov.vf-unknown",
+      "prefix": "",
+      "source": "{0} Runtime identity, MAC or recovery evidence unavailable.",
+      "suffix": " Runtime identity, MAC or recovery evidence unavailable."
+    },
+    {
+      "code": "sriov.vf-conflict",
+      "prefix": "Conflict: also assigned to ",
+      "source": "Conflict: also assigned to {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.vf-assigned",
+      "prefix": "Assigned to ",
+      "source": "Assigned to {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.ptp-guest",
+      "source": "VF is bound to vfio-pci; host PTP capability is unavailable."
+    },
+    {
+      "code": "sriov.ptp-no-interface",
+      "source": "No host network interface is available for probing."
+    },
+    {
+      "code": "sriov.plan-firmware-off",
+      "source": "Disable SR-IOV in firmware"
+    },
+    {
+      "code": "sriov.plan-firmware-on",
+      "prefix": "Enable SR-IOV and set NUM_OF_VFS=",
+      "source": "Enable SR-IOV and set NUM_OF_VFS={0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.plan-firmware-count",
+      "prefix": "Set firmware NUM_OF_VFS=",
+      "source": "Set firmware NUM_OF_VFS={0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.plan-remove-vfs",
+      "source": "Remove active VFs"
+    },
+    {
+      "code": "sriov.plan-remove-state",
+      "source": "Remove persisted runtime configuration"
+    },
+    {
+      "code": "sriov.plan-save-state",
+      "source": "Persist desired runtime configuration"
+    },
+    {
+      "code": "sriov.plan-apply",
+      "source": "Apply VF count and MAC addresses"
+    },
+    {
+      "code": "sriov.health-version",
+      "source": "Product version"
+    },
+    {
+      "code": "sriov.health-service",
+      "source": "pve-toolkit-sriovd service"
+    },
+    {
+      "code": "sriov.health-packages",
+      "source": "Required packages"
+    },
+    {
+      "code": "sriov.health-recommended",
+      "source": "Recommended diagnostics"
+    },
+    {
+      "code": "sriov.health-iommu",
+      "source": "IOMMU kernel parameters"
+    },
+    {
+      "code": "sriov.health-modules",
+      "source": "Persistent kernel modules"
+    },
+    {
+      "code": "sriov.health-boot-warnings",
+      "source": "Kernel command-line warnings"
+    },
+    {
+      "code": "sriov.health-discovery",
+      "source": "Mellanox PF discovery"
+    },
+    {
+      "code": "sriov.health-firmware",
+      "source": "Firmware/runtime consistency"
+    },
+    {
+      "code": "sriov.health-restore",
+      "source": "Boot restore service"
+    },
+    {
+      "code": "sriov.health-drift",
+      "source": "Persisted/runtime VF state"
+    },
+    {
+      "code": "sriov.health-conflicts",
+      "source": "VM/VF assignment conflicts"
+    },
+    {
+      "code": "sriov.health-ui",
+      "source": "PVE UI integration"
+    },
+    {
+      "code": "sriov.detail-active",
+      "source": "active"
+    },
+    {
+      "code": "sriov.detail-inactive",
+      "source": "inactive or unavailable"
+    },
+    {
+      "code": "sriov.detail-missing",
+      "prefix": "Missing: ",
+      "source": "Missing: {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.detail-pf-count",
+      "prefix": "",
+      "source": "{0} PF(s) detected",
+      "suffix": " PF(s) detected"
+    },
+    {
+      "code": "sriov.detail-firmware-ok",
+      "source": "Firmware matches current runtime capacity"
+    },
+    {
+      "code": "sriov.detail-no-drift",
+      "source": "No persisted VF count/MAC drift observed"
+    },
+    {
+      "code": "sriov.detail-no-conflict",
+      "source": "No VF is referenced by more than one VM"
+    },
+    {
+      "code": "sriov.detail-ui-core",
+      "source": "Managed by PVE Toolkit core"
+    },
+    {
+      "code": "sriov.detail-duplicates",
+      "prefix": "Duplicate configured parameters: ",
+      "source": "Duplicate configured parameters: {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.detail-active-duplicates",
+      "prefix": "Duplicate active kernel parameters: ",
+      "source": "Duplicate active kernel parameters: {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.detail-grub",
+      "prefix": "Could not safely evaluate GRUB_CMDLINE_LINUX_DEFAULT in ",
+      "source": "Could not safely evaluate GRUB_CMDLINE_LINUX_DEFAULT in {0}.",
+      "suffix": "."
+    },
+    {
+      "code": "sriov.fix-duplicates",
+      "prefix": "Remove duplicate IOMMU parameters: ",
+      "source": "Remove duplicate IOMMU parameters: {0}",
+      "suffix": ""
+    },
+    {
+      "code": "sriov.fix-packages",
+      "source": "install required packages"
+    },
+    {
+      "code": "sriov.fix-iommu",
+      "source": "persist IOMMU parameters"
+    },
+    {
+      "code": "sriov.fix-modules",
+      "source": "persist kernel modules"
+    },
+    {
+      "code": "sriov.fix-boot",
+      "source": "remove safe boot-parameter duplicates"
+    },
+    {
+      "code": "timesync.agent-privilege",
+      "source": "Guest execution privilege is required to check agent readiness."
+    },
+    {
+      "code": "timesync.agent-vm-stopped",
+      "source": "VM is not running. Host-only configuration remains available."
+    },
+    {
+      "code": "timesync.agent-disabled",
+      "source": "Enable QEMU Guest Agent in VM Options and start the agent inside the guest."
+    },
+    {
+      "code": "vnvme.vm-exists",
+      "prefix": "VM ",
+      "source": "VM {0} exists",
+      "suffix": " exists"
+    },
+    {
+      "code": "vnvme.no-lock",
+      "source": "No PVE lock"
+    },
+    {
+      "code": "vnvme.unique",
+      "prefix": "",
+      "source": "{0}: unique",
+      "suffix": ": unique"
+    },
+    {
+      "code": "vnvme.duplicates",
+      "prefix": "",
+      "source": "{0}: duplicates found",
+      "suffix": ": duplicates found"
+    },
+    {
+      "code": "vnvme.drive-link",
+      "prefix": "",
+      "source": "{0}: drive link",
+      "suffix": ": drive link"
+    },
+    {
+      "code": "vnvme.controller-link",
+      "prefix": "",
+      "source": "{0}: controller link",
+      "suffix": ": controller link"
+    },
+    {
+      "code": "vnvme.drive-parameters",
+      "source": "Incomplete -drive parameters"
+    },
+    {
+      "code": "vnvme.lbads",
+      "source": "Legacy lbads= detected"
+    },
+    {
+      "code": "vnvme.backup",
+      "source": "Virtual NVMe backing volumes remain unusedN entries; standard PVE vzdump does not include unused volumes in VM backups."
+    },
+    {
+      "code": "vnvme.marker-inspect",
+      "source": "Inspect the native task log and backing volumes. Recovery release is held pending cluster transaction qualification."
+    },
+    {
+      "code": "vnvme.marker-directory",
+      "source": "Required cluster directory unavailable"
     }
   ]
 }

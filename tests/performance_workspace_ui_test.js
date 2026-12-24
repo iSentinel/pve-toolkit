@@ -5,13 +5,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const i18n = require('./i18n_runtime');
 const asset = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit-pve-performance.js');
 const source = fs.readFileSync(asset, 'utf8');
 function fixture() {
     const classes = {};
     const requests = [];
     const S = {escape: text => text, api: (...args) => requests.push(args)};
-    vm.runInNewContext(source, {window: {PVEToolkit: S}, gettext: x => x,
+    vm.runInNewContext(i18n + source, {window: {PVEToolkit: S}, gettext: x => x,
         Ext: {define: (name, config) => { classes[name] = config; }}});
     return {S, classes, requests};
 }
@@ -42,7 +43,7 @@ function jobFixture() {
     const classes = {}, requests = [], deferred = [], messages = [], results = [], failures = [];
     let now = 0;
     const S = {escape: String, alive: p => !p.destroyed, api: (...args) => requests.push(args)};
-    vm.runInNewContext(source, {window: {PVEToolkit: S}, gettext: x => x,
+    vm.runInNewContext(i18n + source, {window: {PVEToolkit: S}, gettext: x => x,
         performance: {now: () => now}, Ext: {define: (name, config) => { classes[name] = config; },
             defer: callback => deferred.push(callback), Array: {unique: x => [...new Set(x)], every: (a, f) => a.every(f), each: (a, f) => a.forEach(f)}}});
     const panel = {jobKind: 'pveperf', jobWait: 1000, request: 0,

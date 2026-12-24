@@ -32,8 +32,8 @@
 
     function observationHeader(view, status, message) {
         var unknown = pvetkGettext('Unknown');
-        var metrics = [['VM state', status || unknown], ['Namespaces reported', view.layoutReady ? view.store.getCount() : unknown],
-            ['Operation barrier', view.isOperationStateFresh() ? (view.operationRecovery.blocked ? pvetkGettext('Blocked') : pvetkGettext('Clear')) : unknown]];
+        var metrics = [['VM state', PVEToolkitI18n.state(status || 'unknown')], ['Namespaces reported', view.layoutReady ? view.store.getCount() : unknown],
+            ['Operation lock', view.isOperationStateFresh() ? (view.operationRecovery.blocked ? pvetkGettext('Blocked') : pvetkGettext('None')) : unknown]];
         return '<div class="pvt-workspace-header"><div><strong>Virtual NVMe</strong><span>'
             + V.escape(view.node) + ' · VM ' + V.escape(view.vmid) + '</span></div></div>'
             + '<div class="pvt-workspace-metrics">' + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
@@ -70,7 +70,7 @@
             activate: true
         };
         if (mutations[action]) {
-            Ext.Msg.alert('Virtual NVMe', 'Mutation held pending durable recovery qualification.');
+            Ext.Msg.alert('Virtual NVMe', pvetkGettext('Mutation held pending durable recovery qualification.'));
             return;
         }
         V.request({
@@ -132,20 +132,19 @@
             var description;
 
             if (!linked && missing) {
-                description = 'The backing path no longer exists. Only the orphan Virtual NVMe QEMU arguments will be removed.';
+                description = pvetkGettext('The backing path no longer exists. Only the orphan Virtual NVMe QEMU arguments will be removed.');
             } else {
-                description = 'By default only the Virtual NVMe QEMU arguments are removed. The backing PVE volume remains registered as <b>' +
-                    V.escape(record.get('slot')) + '</b>.';
+                description = PVEToolkitI18n.html('By default only the Virtual NVMe QEMU arguments are removed. The backing PVE volume remains registered as {0}.', [record.get('slot')]);
             }
 
             me.items = [{
                 xtype: 'component',
-                html: '<div class="vnvme-dialog-lead">Detach <b>nvme' +
-                    V.escape(record.get('index')) + '</b>?</div><div>' + description + '</div>'
+                html: '<div class="vnvme-dialog-lead">' +
+                    PVEToolkitI18n.html('Detach {0}?', ['nvme' + record.get('index')]) + '</div><div>' + description + '</div>'
             }, {
                 xtype: 'checkboxfield',
                 itemId: 'deleteBacking',
-                boxLabel: '<b>Delete backing disk permanently</b>',
+                boxLabel: '<b>' + pvetkGettext('Delete backing disk permanently') + '</b>',
                 checked: false,
                 disabled: !linked,
                 margin: '16 0 4 0'
@@ -153,9 +152,7 @@
                 xtype: 'component',
                 hidden: !linked,
                 cls: 'vnvme-status-box vnvme-status-error',
-                html: 'When selected, the linked volume <b>' +
-                    V.escape(record.get('volid') || '') +
-                    '</b> will be removed from storage after detach. This cannot be undone.'
+                html: PVEToolkitI18n.html('When selected, the linked volume {0} will be removed from storage after detach. This cannot be undone.', [record.get('volid')])
             }];
             me.buttons = [{
                 text: pvetkGettext('Detach'),
@@ -186,9 +183,8 @@
                 return;
             }
             Ext.Msg.confirm(
-                'Delete backing disk',
-                'Permanently delete <b>' + V.escape(record.get('volid') || '') +
-                    '</b> after detaching nvme' + V.escape(record.get('index')) + '?',
+                pvetkGettext('Delete backing disk'),
+                PVEToolkitI18n.html('Permanently delete {0} after detaching {1}?', [record.get('volid'), 'nvme' + record.get('index')]),
                 function (answer) {
                     if (answer === 'yes') {
                         run();
@@ -230,7 +226,7 @@
                 itemId: 'diskselector',
                 nodename: me.view.node,
                 storageContent: 'images',
-                storageLabel: 'Storage',
+                storageLabel: pvetkGettext('Storage'),
                 autoSelect: true,
                 hideSelection: true,
                 hideFormat: false,
@@ -275,20 +271,20 @@
                 collapsed: true,
                 defaults: { anchor: '100%', labelWidth: 160 },
                 items: [{
-                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: pvetkGettext('max_ioqpairs'), minValue: 1
+                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: 'max_ioqpairs', minValue: 1
                 }, {
-                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: pvetkGettext('msix_qsize'), minValue: 1
+                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: 'msix_qsize', minValue: 1
                 }, {
-                    xtype: 'numberfield', name: 'mdts', fieldLabel: pvetkGettext('mdts'), minValue: 0
+                    xtype: 'numberfield', name: 'mdts', fieldLabel: 'mdts', minValue: 0
                 }, {
-                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: pvetkGettext('use-intel-id')
+                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: 'use-intel-id'
                 }, {
                     xtype: 'checkbox', name: 'ocp', fieldLabel: pvetkGettext('OCP mode')
                 }]
             }, {
                 xtype: 'displayfield',
                 fieldLabel: pvetkGettext('Storage behavior'),
-                value: 'Allocates one ordinary PVE VM image only. It does not create, edit, or delete storage configuration. If NVMe attach fails, the new volume remains preserved as unusedN.'
+                value: pvetkGettext('Allocates one ordinary PVE VM image only. It does not create, edit, or delete storage configuration. If NVMe attach fails, the new volume remains preserved as unusedN.')
             }];
         },
 
@@ -396,20 +392,20 @@
                 collapsed: true,
                 defaults: { anchor: '100%', labelWidth: 160 },
                 items: [{
-                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: pvetkGettext('max_ioqpairs'), minValue: 1
+                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: 'max_ioqpairs', minValue: 1
                 }, {
-                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: pvetkGettext('msix_qsize'), minValue: 1
+                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: 'msix_qsize', minValue: 1
                 }, {
-                    xtype: 'numberfield', name: 'mdts', fieldLabel: pvetkGettext('mdts'), minValue: 0
+                    xtype: 'numberfield', name: 'mdts', fieldLabel: 'mdts', minValue: 0
                 }, {
-                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: pvetkGettext('use-intel-id')
+                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: 'use-intel-id'
                 }, {
                     xtype: 'checkbox', name: 'ocp', fieldLabel: pvetkGettext('OCP mode')
                 }]
             }, {
                 xtype: 'displayfield',
                 fieldLabel: pvetkGettext('Storage behavior'),
-                value: 'The selected volume is not resized, moved, deleted, or reconfigured.'
+                value: pvetkGettext('The selected volume is not resized, moved, deleted, or reconfigured.')
             }];
         },
 
@@ -479,13 +475,13 @@
                     xtype: 'numberfield', name: 'nsid', fieldLabel: pvetkGettext('Namespace ID'),
                     value: parseInt(record.get('nsid'), 10) || 1, minValue: 1
                 }, {
-                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: pvetkGettext('max_ioqpairs'), value: cp.max_ioqpairs
+                    xtype: 'numberfield', name: 'max_ioqpairs', fieldLabel: 'max_ioqpairs', value: cp.max_ioqpairs
                 }, {
-                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: pvetkGettext('msix_qsize'), value: cp.msix_qsize
+                    xtype: 'numberfield', name: 'msix_qsize', fieldLabel: 'msix_qsize', value: cp.msix_qsize
                 }, {
-                    xtype: 'numberfield', name: 'mdts', fieldLabel: pvetkGettext('mdts'), value: cp.mdts
+                    xtype: 'numberfield', name: 'mdts', fieldLabel: 'mdts', value: cp.mdts
                 }, {
-                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: pvetkGettext('use-intel-id'),
+                    xtype: 'checkbox', name: 'use_intel_id', fieldLabel: 'use-intel-id',
                     checked: !!record.get('use_intel_id')
                 }, {
                     xtype: 'checkbox', name: 'ocp', fieldLabel: pvetkGettext('OCP mode'), checked: !!record.get('ocp')
@@ -493,9 +489,9 @@
                     xtype: 'fieldset', title: pvetkGettext('Namespace metadata / protection'), collapsible: true,
                     collapsed: true, defaults: { anchor: '100%', labelWidth: 160 }, items: [
                         { xtype: 'numberfield', name: 'ms', fieldLabel: 'ms', value: np.ms },
-                        { xtype: 'numberfield', name: 'mset', fieldLabel: pvetkGettext('mset'), value: np.mset },
+                        { xtype: 'numberfield', name: 'mset', fieldLabel: 'mset', value: np.mset },
                         { xtype: 'numberfield', name: 'pi', fieldLabel: 'pi', value: np.pi },
-                        { xtype: 'numberfield', name: 'pil', fieldLabel: pvetkGettext('pil'), value: np.pil },
+                        { xtype: 'numberfield', name: 'pil', fieldLabel: 'pil', value: np.pil },
                         { xtype: 'numberfield', name: 'pif', fieldLabel: pvetkGettext('pif (0 or 2)'), value: np.pif }
                     ]
                 }]
@@ -537,7 +533,7 @@
                 defaults: { anchor: '100%', labelWidth: 150 },
                 items: [{
                     xtype: 'displayfield', fieldLabel: pvetkGettext('Selected'),
-                    value: me.record ? ('nvme' + me.record.get('index') + ' - ' + me.record.get('volid')) : 'Whole VM'
+                    value: me.record ? ('nvme' + me.record.get('index') + ' - ' + me.record.get('volid')) : pvetkGettext('Whole VM')
                 }, {
                     xtype: 'checkbox', name: 'all_devices', fieldLabel: pvetkGettext('Scope'),
                     boxLabel: pvetkGettext('Move all Virtual NVMe backing volumes'), checked: !me.record
@@ -551,7 +547,7 @@
                     storageContent: 'images', autoSelect: false, allowBlank: false
                 }, {
                     xtype: 'displayfield', fieldLabel: pvetkGettext('Safety'),
-                    value: 'VM must be stopped. Native PVE disk move transfers standard and Virtual NVMe backing volumes. CD-ROM/ISO devices are not moved. Source volumes are kept until final verification succeeds.'
+                    value: pvetkGettext('VM must be stopped. Native PVE disk move transfers standard and Virtual NVMe backing volumes. CD-ROM/ISO devices are not moved. Source volumes are kept until final verification succeeds.')
                 }]
             }];
             me.buttons = [{
@@ -607,10 +603,10 @@
                     emptyText: pvetkGettext('Keep native PVE storage mapping')
                 }, {
                     xtype: 'displayfield', fieldLabel: pvetkGettext('Migration mode'),
-                    value: '<b>Offline only.</b> Native PVE migrates the whole VM. If target storage is selected, PVE applies it to all local VM disks. Virtual NVMe volumes are then activated and relinked on the destination.'
+                    value: pvetkGettext('Offline only. Native PVE migrates the whole VM. If target storage is selected, PVE applies it to all local VM disks. Virtual NVMe volumes are then activated and relinked on the destination.')
                 }, {
                     xtype: 'displayfield', fieldLabel: pvetkGettext('Requirement'),
-                    value: 'PVE Virtual NVMe Manager 2.4+ must be installed on the destination node.'
+                    value: pvetkGettext('PVE Virtual NVMe Manager 2.4+ must be installed on the destination node.')
                 }]
             }];
             me.buttons = [{
@@ -626,13 +622,12 @@
             if (!form.isValid()) { return; }
             values = V.compactParams(form.getValues());
             if (values.target_node === me.view.node) {
-                Ext.Msg.alert('Virtual NVMe', 'Target node must differ from the current node.');
+                Ext.Msg.alert('Virtual NVMe', pvetkGettext('Target node must differ from the current node.'));
                 return;
             }
-            Ext.Msg.confirm('Offline VM migration',
-                'Migrate VM ' + me.view.vmid + ' from <b>' + V.escape(me.view.node) +
-                '</b> to <b>' + V.escape(values.target_node) + '</b>?<br><br>' +
-                'The VM must remain stopped until destination Virtual NVMe verification completes.',
+            Ext.Msg.confirm(pvetkGettext('Offline VM migration'),
+                PVEToolkitI18n.html('Migrate VM {0} from {1} to {2}?', [me.view.vmid, me.view.node, values.target_node]) + '<br><br>' +
+                pvetkGettext('The VM must remain stopped until destination Virtual NVMe verification completes.'),
                 function (answer) {
                     if (answer !== 'yes') { return; }
                     me.close();
@@ -641,7 +636,7 @@
                         method: 'POST',
                         params: Ext.apply({ vmid: me.view.vmid }, V.approvedMutationParams('migrate-node', values)),
                         failure: function (response) {
-                            handlePluginFailure(me.view, response, 'Virtual NVMe migration');
+                            handlePluginFailure(me.view, response, pvetkGettext('Virtual NVMe migration'));
                         },
                         success: function (response) {
                             V.showTask(response.result.data);
@@ -672,21 +667,20 @@
                 data: []
             });
             me.columns = me.gridColumns();
-            me.tbar = me.toolbarItems();
+            me.tbar = { enableOverflow: true, items: me.toolbarItems() };
             me.dockedItems = [{
                 xtype: 'component',
                 dock: 'top',
                 itemId: 'vmStateInfo',
                 cls: 'vnvme-status-box vnvme-status-loading',
-                html: '<b>VM state:</b> loading · disk-changing operations are disabled until the VM is confirmed stopped.'
+                html: pvetkGettext('Loading VM state. Disk changes stay disabled until the VM is confirmed stopped.')
             }, {
                 xtype: 'component',
                 dock: 'top',
                 itemId: 'compatWarning',
                 cls: 'vnvme-status-box vnvme-status-warning',
-                html: '<b>Compatibility:</b> backing volumes stay as unusedN entries. ' +
-                    'Standard PVE vzdump does not include unused volumes. ' +
-                    'Native snapshot, clone and migration are blocked; use Virtual NVMe offline migration.'
+                html: '<b>' + pvetkGettext('Compatibility') + ':</b> ' +
+                    pvetkGettext('backing volumes stay as unusedN entries. Standard PVE vzdump does not include unused volumes. Native snapshot, clone and migration are blocked; use Virtual NVMe offline migration.')
             }];
             PVE.virtualnvme.View.superclass.initComponent.call(me);
             me.on('afterrender', function () {
@@ -713,9 +707,9 @@
             return [
                 { text: pvetkGettext('Index'), dataIndex: 'index', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Controller'), dataIndex: 'controller', width: 100, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
-                { text: pvetkGettext('NSID'), dataIndex: 'nsid', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
-                { text: pvetkGettext('LBA'), dataIndex: 'logical_block_size', width: 90, renderer: function (v) { return Number.isSafeInteger(v) && v > 0 ? v + ' B' : pvetkGettext('Unknown'); } },
-                { text: pvetkGettext('unusedN'), dataIndex: 'slot', width: 90, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: 'NSID', dataIndex: 'nsid', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: 'LBA', dataIndex: 'logical_block_size', width: 90, renderer: function (v) { return Number.isSafeInteger(v) && v > 0 ? v + ' B' : pvetkGettext('Unknown'); } },
+                { text: 'unusedN', dataIndex: 'slot', width: 90, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('PVE volume'), dataIndex: 'volid', flex: 1, minWidth: 180, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Backing path'), dataIndex: 'path', flex: 1, minWidth: 220, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Format'), dataIndex: 'format', width: 80, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
@@ -749,11 +743,11 @@
                 }
             }, {
                 text: pvetkGettext('Preflight'), itemId: 'preflightBtn', iconCls: 'fa fa-check-square-o', handler: function () {
-                    resultRequest(me, 'preflight', 'Virtual NVMe preflight');
+                    resultRequest(me, 'preflight', pvetkGettext('Virtual NVMe preflight'));
                 }
             }, {
                 text: pvetkGettext('Verify'), itemId: 'verifyBtn', iconCls: 'fa fa-search', handler: function () {
-                    resultRequest(me, 'verify', 'Virtual NVMe verification');
+                    resultRequest(me, 'verify', pvetkGettext('Virtual NVMe verification'));
                 }
             }, {
                 text: pvetkGettext('Repair preview'), itemId: 'repairBtn', disabled: true, iconCls: 'fa fa-wrench', handler: function () { me.previewRepair(); }
@@ -790,7 +784,7 @@
                 var button = me.down('#' + id);
                 if (button) {
                     button.setDisabled(true);
-                    button.setTooltip('PVE Virtual NVMe Manager is not installed on this node.');
+                    button.setTooltip(pvetkGettext('PVE Virtual NVMe Manager is not installed on this node.'));
                 }
             });
             if (cmp && !me.destroyed && !me.destroying) {
@@ -813,18 +807,16 @@
             var recoveryBlocked = !me.isOperationStateFresh() || !me.operationRecovery || me.operationRecovery.blocked !== false;
             var stopped = status === 'stopped' && !me.pluginUnavailable && !recoveryBlocked;
             var message = me.pluginUnavailable
-                ? '<b>VM state:</b> ' + V.escape(status || 'unknown') +
-                    ' · Virtual NVMe operations are unavailable because the plugin is not installed on this node.'
+                ? pvetkGettext('Virtual NVMe operations are unavailable because the plugin is not installed on this node.')
                 : (stopped
-                    ? '<b>VM state:</b> stopped · observation checks passed; the server still authorizes every change.'
-                    : '<b>VM state:</b> ' + V.escape(status || 'unknown') +
-                        ' · <b>disk-changing operations are disabled.</b> Stop the VM first.');
+                    ? pvetkGettext('Observation checks passed; the server still authorizes every change.')
+                    : pvetkGettext('Disk-changing operations are disabled. Stop the VM first.'));
             if (recoveryBlocked && !me.pluginUnavailable) {
                 message = '<b>' + V.escape(pvetkGettext('Recovery verification required')) + '</b> · ' +
-                    V.escape((me.operationRecovery || {}).reason || me.recoveryError || pvetkGettext('Refresh operation status before changing disks.'));
+                    V.escape(PVEToolkitI18n.diagnostic((me.operationRecovery || {}).reason) || me.recoveryError || pvetkGettext('Refresh operation status before changing disks.'));
             }
             message = observationHeader(me, status, message) +
-                '<div>Mutation held pending durable recovery qualification.</div>';
+                '<div>' + pvetkGettext('Mutation held pending durable recovery qualification.') + '</div>';
             var stateInfo = me.down('#vmStateInfo');
             var ids = [
                 'createDiskBtn', 'attachBtn', 'detachBtn', 'paramsBtn',
@@ -837,7 +829,7 @@
                 if (button) {
                     var preview = id === 'repairBtn';
                     button.setDisabled(!preview || me.pluginUnavailable || !me.layoutReady);
-                    button.setTooltip(preview ? 'Read-only repair preview' : 'Mutation held pending durable recovery qualification.');
+                    button.setTooltip(pvetkGettext(preview ? 'Read-only repair preview' : 'Mutation held pending durable recovery qualification.'));
                 }
             });
             if (stateInfo) {
@@ -893,8 +885,8 @@
                     scope: pvetkGettext('Node') + ': ' + me.node + ' · VM ' + me.vmid,
                     summary: report.blocked ? pvetkGettext('Action required') : pvetkGettext('Observation status'),
                     rows: [{node: me.node, object: 'VM ' + me.vmid,
-                        status: report.state || pvetkGettext('Unknown'),
-                        message: report.reason || pvetkGettext('No persistent operation marker.')},
+                        status: PVEToolkitI18n.state(report.state || 'unknown'),
+                        message: PVEToolkitI18n.diagnostic(report.reason) || pvetkGettext('No persistent operation marker.')},
                         {node: me.node, object: pvetkGettext('Task'),
                             status: pvetkGettext('Verification required'), message: pvetkGettext('Review native tasks with appropriate permissions. Historical archives are held.')}],
                     details: report});
@@ -944,7 +936,7 @@
             me.operationProbePending = false; me.recoveryCallbacks = [];
             me.store.removeAll(); me.setOperationRecovery(null);
             me.updateMutationState('unknown');
-            if (me.rendered) { me.setLoading('Refreshing Virtual NVMe...'); }
+            if (me.rendered) { me.setLoading(pvetkGettext('Refreshing Virtual NVMe...')); }
             function current() { return !me.destroyed && !me.destroying && generation === me.layoutGeneration && me.layoutPending; }
             function failed(response) {
                 if (!current()) { return; }
@@ -977,15 +969,14 @@
             var me = this;
             var record = selectedRecord(me);
             if (!record) {
-                Ext.Msg.alert('Virtual NVMe', 'Select a virtual NVMe device first.');
+                Ext.Msg.alert('Virtual NVMe', pvetkGettext('Select a virtual NVMe device first.'));
                 return;
             }
             if (!record.get('slot') && record.get('path_exists') !== false) {
                 Ext.Msg.alert(
                     'Virtual NVMe',
-                    'nvme' + record.get('index') +
-                    ' has an existing backing path but no unusedN link.<br><br>' +
-                    '<b>Detach is blocked to avoid losing the storage reference. Recover/register the PVE volume first.</b>'
+                    PVEToolkitI18n.html('{0} has an existing backing path but no unusedN link.', ['nvme' + record.get('index')]) +
+                    '<br><br><b>' + pvetkGettext('Detach is blocked to avoid losing the storage reference. Recover/register the PVE volume first.') + '</b>'
                 );
                 return;
             }
@@ -1000,8 +991,7 @@
             var record = selectedRecord(me);
             if (record && !record.get('slot')) {
                 Ext.Msg.alert('Virtual NVMe',
-                    'nvme' + record.get('index') + ' is an orphan and is not linked to an unusedN volume. ' +
-                    'Remove/recover the orphan first. To move all VM disks, clear the selection and use Move VM Storage again.');
+                    PVEToolkitI18n.html('{0} is an orphan and is not linked to an unusedN volume. Remove/recover the orphan first. To move all VM disks, clear the selection and use Move VM Storage again.', ['nvme' + record.get('index')]));
                 return;
             }
             Ext.create('PVE.virtualnvme.MoveStorageWindow', { view: me, record: record }).show();
@@ -1011,7 +1001,7 @@
             var me = this;
             var record = selectedRecord(me);
             if (!record) {
-                Ext.Msg.alert('Virtual NVMe', 'Select a virtual NVMe device first.');
+                Ext.Msg.alert('Virtual NVMe', pvetkGettext('Select a virtual NVMe device first.'));
                 return;
             }
             Ext.create('PVE.virtualnvme.ParamsWindow', { view: me, record: record }).show();
@@ -1019,16 +1009,16 @@
 
         previewRepair: function () {
             var me = this;
-            resultRequest(me, 'repair-preview', 'Repair preview', function (result) {
+            resultRequest(me, 'repair-preview', pvetkGettext('Repair preview'), function (result) {
                 var count = (result.changes || []).length;
                 if (!count) {
-                    Ext.Msg.alert('Repair preview', 'No repairable issues found.');
+                    Ext.Msg.alert(pvetkGettext('Repair preview'), pvetkGettext('No repairable issues found.'));
                     return;
                 }
-                Ext.Msg.alert('Repair preview',
+                Ext.Msg.alert(pvetkGettext('Repair preview'),
                     '<pre class="vnvme-pre vnvme-pre-scroll">' +
                     V.escape(JSON.stringify(result.changes, null, 2)) + '</pre>' +
-                    '<br>Apply is held pending durable recovery qualification.');
+                    '<br>' + pvetkGettext('Apply is held pending durable recovery qualification.'));
             });
         }
     });

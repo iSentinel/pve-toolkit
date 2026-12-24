@@ -9,9 +9,8 @@
         var api = String(data.api_version || '');
         var engine = String(data.engine_version || '');
         if (pkg && api && engine && (pkg !== api || pkg !== engine)) {
-            return P.statusBoxHtml('error', '<b>Version mismatch:</b> package='
-                + P.escape(data.package_version || '') + ', API=' + P.escape(api)
-                + ', engine=' + P.escape(engine));
+            return P.statusBox('error', PVEToolkitI18n.format('Version mismatch: package {0}, API {1}, engine {2}.',
+                [data.package_version, api, engine]));
         }
         return '';
     }
@@ -29,8 +28,9 @@
         if (!validPhcs(data)) { return '<p>' + P.escape(pvetkGettext('PHC inventory unavailable or inconsistent')) + '</p>'; }
         var items = data.hardware_phcs;
         if (!items.length) { return '<p>' + P.escape(pvetkGettext('No host PHC devices reported')) + '</p>'; }
-        return '<table class="proxmox-rrd-grid"><tr><th>Device</th><th>Clock</th>'
-            + '<th>PCI</th><th>Network</th></tr>' + items.map(function (item) {
+        return '<table class="proxmox-rrd-grid"><tr>' + ['Device', 'Clock', 'PCI', 'Network'].map(function (name) {
+                return '<th>' + P.escape(pvetkGettext(name)) + '</th>';
+            }).join('') + '</tr>' + items.map(function (item) {
                 return '<tr><td>' + P.escape(item.device) + '</td><td>'
                     + P.escape(item.clock_name || '') + '</td><td>'
                     + P.escape(item.pci || '') + '</td><td>'
@@ -45,22 +45,22 @@
         var metrics = [
             ['Chrony active', yesNo(data.chrony_active)],
             ['Host synchronized', yesNo(data.ntp_synchronized)],
-            ['Reference', text(data.reference_id)],
+            ['Reference source', text(data.reference_id)],
             ['Last offset', text(data.last_offset)],
             ['QEMU VMClock device', yesNo(data.vmclock_supported)],
             ['Host PHC devices', validPhcs(data) ? data.hardware_phc_count : unknown]
         ];
-        return '<div class="pvetk-timesync-page"><div class="pvt-workspace-header"><div><strong>Time Sync</strong><span>'
+        return '<div class="pvetk-timesync-page"><div class="pvt-workspace-header"><div><strong>' + P.escape(pvetkGettext('Time Sync')) + '</strong><span>'
             + P.escape(pvetkGettext('Node')) + ': ' + P.escape(data.node) + '</span></div>'
             + '<span class="pvt-workspace-version">' + P.escape(text(data.package_version || data.version)) + '</span></div>'
             + versionWarning(data) + '<div class="pvt-workspace-metrics" style="margin-top:10px">'
             + metrics.map(row => '<div class="pvt-workspace-metric"><span>' + P.escape(pvetkGettext(row[0]))
                 + '</span><strong>' + P.escape(row[1]) + '</strong></div>').join('') + '</div>'
             + '<p class="pvt-workspace-freshness">' + P.escape(pvetkGettext('Observed status. Refresh before making changes.')) + '</p>'
-            + '<p>API: ' + P.escape(text(data.api_version)) + ' · Engine: ' + P.escape(text(data.engine_version)) + '</p>'
-            + '<h3>Host PHC inventory</h3>' + phcRows(data)
-            + P.statusBoxHtml('info', '<b>Hardware PHC note:</b> selecting a passed-through PHC assumes it is disciplined by an appropriate PTP setup. Hardware PHC is an explicit choice; automatic selection prefers attached VMClock, then KVM PTP, then NTP.')
-            + '<p class="pvetk-timesync-status-muted pvetk-timesync-note-gap">Updated: '
+            + '<p>API ' + P.escape(text(data.api_version)) + ' · ' + P.escape(pvetkGettext('engine')) + ' ' + P.escape(text(data.engine_version)) + '</p>'
+            + '<h3>' + P.escape(pvetkGettext('Host PHC inventory')) + '</h3>' + phcRows(data)
+            + P.statusBox('info', pvetkGettext('Selecting a passed-through PHC assumes it is disciplined by an appropriate PTP setup. Hardware PHC is an explicit choice; automatic selection prefers attached VMClock, then KVM PTP, then NTP.'))
+            + '<p class="pvetk-timesync-status-muted pvetk-timesync-note-gap">' + P.escape(pvetkGettext('Updated')) + ': '
             + P.escape(Ext.Date.format(new Date(), 'H:i:s')) + '</p></div>';
     }
 
@@ -72,13 +72,13 @@
             autoScroll: true,
             tbar: [{text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: reload}],
             html: '<div class="pvetk-timesync-page">'
-                + P.statusBox('loading', 'Loading Time Sync status...') + '</div>'
+                + P.statusBox('loading', pvetkGettext('Loading Time Sync status...')) + '</div>'
         });
         function reload() {
             if (panel.destroyed || panel.pvetkTimesyncNodeUnavailable) { return; }
             var request = ++generation;
-            panel.update(P.statusBox('loading', 'Refreshing Time Sync status...'));
-            panel.setLoading('Refreshing Time Sync status...');
+            panel.update(P.statusBox('loading', pvetkGettext('Refreshing Time Sync status...')));
+            panel.setLoading(pvetkGettext('Refreshing Time Sync status...'));
             P.api.get(node, '/status').then(function (result) {
                 if (panel.destroyed || request !== generation) { return; }
                 var data = result && result.data;
