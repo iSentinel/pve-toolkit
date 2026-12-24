@@ -48,6 +48,10 @@ power cuts"). Offline tests and the lab run on two nodes without a physical
 UPS pass. A power cut between two readings, up to a minute long, is still
 not seen.
 
+2026-12-24: a read-only shutdown check says whether NUT can shut the node
+down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests and
+the run on two lab nodes with a simulated UPS pass.
+
 2026-12-24: the lab nodes connect to two target VMs over iSCSI and NVMe/TCP
 (docs/SAN_OBSERVATION_REVIEW.md). Storage inventory now shows connection
 states; offline tests pass, the browser run on the lab is open.
