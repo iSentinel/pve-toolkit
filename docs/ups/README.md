@@ -58,6 +58,22 @@ python3 -B -m tools.ups_runtime.ups_shutdown --help
 python3 -B -m unittest tests.test_ups_shutdown
 ```
 
+## All UPSes of a cluster
+
+"Datacenter", PVE Toolkit, Power Management shows all UPSes of the cluster
+on one page: the state of each UPS, the nodes it powers, and whether upsmon
+runs on each node. Nodes that are offline, lack the package or refuse the
+answer stay in the list with the reason, and the line at the top is green
+only if no data is missing. What the page can and cannot know is in "All
+UPSes of a cluster" in the
+[CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#all-upses-of-a-cluster).
+
+```sh
+python3 -B -m tools.ups_runtime.ups_summary --help
+python3 -B -m unittest tests.test_ups_summary
+node --test tests/ups_cluster_ui_test.js
+```
+
 ## Battery operation
 
 The node overview uses the last 120 polls. Offline JSON and HTML exports

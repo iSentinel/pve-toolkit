@@ -96,6 +96,13 @@ sub capture {
         $found{checks} = [map { {} } 0 .. 100] if $failure eq 'check-size';
         return JSON::PP::encode_json(\%found) . "\n";
     }
+    if ("@$cmd" eq '/usr/bin/python3 -IB -m pve_toolkit_ups.ups_summary --node pve1') {
+        my %found = (schema => 'ups-summary-v1', node => 'pve1', service => 'upsmon_running',
+            powered_by => [], devices => [{device => 'lab', state => 'busy'}]);
+        $found{node} = 'other' if $failure eq 'summary-node';
+        $found{devices} = [map { {} } 0 .. 16] if $failure eq 'summary-size';
+        return JSON::PP::encode_json(\%found) . "\n";
+    }
     die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab(?: --outages)?)?\z};
     no warnings 'once';
     local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1
@@ -189,6 +196,7 @@ for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path 
                 {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'},
                 {node => 'pve1', report => 'outages'}, {node => 'pve1', report => 'history'},
                 {node => 'pve1', device => 'lab', report => 'shutdown'},
+                {node => 'pve1', device => 'lab', report => 'summary'},
                 {node => 'pve1', device => 'lab', report => 'other'}) {
     ok(!eval { request($params); 1 }, 'invalid scope');
 }
@@ -235,6 +243,16 @@ for my $bad (qw(check-node check-schema check-type check-size)) {
     $Fake::failure = $bad;
     eval { request({%check}); };
     like($@, qr/^UPS shutdown check unavailable/, "reject $bad");
+}
+$Fake::failure = '';
+# So does the summary for the page of the whole cluster.
+my %summary = (node => 'pve1', report => 'summary');
+is(request({%summary})->{devices}[0]{device}, 'lab', 'read the summary');
+is($PVE::RPCEnvironment::checks, 2, 'rechecked before the summary');
+for my $bad (qw(summary-node summary-size)) {
+    $Fake::failure = $bad;
+    eval { request({%summary}); };
+    like($@, qr/^UPS summary unavailable/, "reject $bad");
 }
 $Fake::failure = '';
 unless ($native) {

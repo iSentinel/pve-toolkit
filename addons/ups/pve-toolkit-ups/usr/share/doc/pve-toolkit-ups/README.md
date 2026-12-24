@@ -335,6 +335,45 @@ displayed. The check notices this and does not use the number.
 - Names of guests and settings of other systems are not part of the
   report. User names and passwords of NUT are never read into it.
 
+## All UPSes of a cluster
+
+In the web interface open "Datacenter", then PVE Toolkit and "Power
+Management". The page shows every UPS of the cluster with its state,
+charge, time left and the nodes it powers, and every node with its UPSes
+and the state of upsmon. A double click or the arrow opens the page of the
+node. The page only reads and refreshes itself every 30 seconds.
+
+Each node gives its part with this command, which runs as root and prints
+one JSON line:
+
+```sh
+pve-toolkit-ups summary
+pve-toolkit-ups summary --dry-run
+```
+
+`devices` holds the newest saved reading of each UPS enrolled on this node.
+`service` is one of the codes `upsmon_...` or `no_monitor` of the shutdown
+check. `powered_by` names the UPSes that upsmon watches here and where they
+are connected. The command asks no UPS and no other system. Exit 0 means
+that the report is complete, exit 1 that it failed, exit 2 wrong options.
+
+Limits:
+
+- A node counts as powered by a UPS only if its `/etc/nut/upsmon.conf` has
+  a `MONITOR` line for it with a power value of 1 or more. The page cannot
+  see the cables.
+- Install the package on every node. A node without it is shown as such,
+  and the menu entry is there only if the node that serves the web
+  interface has the package.
+- You see the nodes for which you have the privilege `Sys.Audit`.
+- A `MONITOR` line should name another node by its node name or its cluster
+  address. With another name, or an address of a second network, the UPS
+  is shown a second time as "Other system".
+- A UPS on another system, for example a NAS, is listed by name only,
+  because no readings of it are collected.
+- "upsmon runs" does not mean that a shutdown would work. The tab
+  "Shutdown" of the node checks that in detail.
+
 ## Battery history
 
 Use `history demo.db --show` or `history demo.db --html` to review

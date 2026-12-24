@@ -1,0 +1,228 @@
+/* Check the UPS page of the Datacenter with made-up answers of the nodes. */
+'use strict';
+process.env.TZ = 'Etc/GMT-3';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const source = fs.readFileSync(path.join(__dirname,
+    '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'), 'utf8');
+
+// Load the view with its own clock and with stand-ins for ExtJS.
+function load(Ext = {}) {
+    const clock = {now: Date.now()};
+    const timers = new Map();
+    const window = {document: {hidden: false}, setTimeout, clearTimeout,
+        setInterval: run => {timers.set(1, run); return 1;}, clearInterval: id => timers.delete(id)};
+    vm.runInNewContext(source, {window, Ext, Date: class extends Date {
+        static now() {return clock.now;}
+    }});
+    return {window, clock, timers};
+}
+
+function device(node, name, now, changes = {}, reading = {}) {
+    const time = new Date(now - 1000).toISOString();
+    return {device: name, state: 'ok', report: {
+        schema: 'ups-history-v1', node, recent_sample: true, reported_at: time,
+        owner_state: 'confirmed', owner_ready: true, current_reading_withheld: false,
+        diagnostics: {maintenance_allowed: false, shutdown_allowed: false, findings: []},
+        samples: [{time, source: 'nut:' + name, events: [], error: null, snapshot: {
+            mode: 'online', flags: ['OL'], charge_percent: 100, load_percent: 30, runtime_seconds: 1800, ...reading}}],
+        ...changes}};
+}
+
+function summary(node, devices = [], powered = [], service = 'upsmon_running') {
+    return {schema: 'ups-summary-v1', node, devices, service, checked_at: '2026-01-01T00:00:00Z',
+        powered_by: powered.map(([ups, place, host = null]) => ({ups, node: place, host}))};
+}
+const answer = report => ({node: report.node, report, problem: null});
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('nodes that name the same UPS lead to one line', () => {
+    const {window, clock} = load();
+    const rows = window.upsClusterRows([
+        answer(summary('a', [device('a', 'rack', clock.now)], [['rack', 'a']])),
+        answer(summary('b', [], [['rack', 'a'], ['nas', null, '192.0.2.9']])),
+        answer(summary('c', [device('c', 'rack', clock.now)], [], 'no_monitor')),
+    ], String);
+    assert.deepEqual(plain(rows.units.map(row => [row.ups, row.place, row.powers, row.state, row.charge ?? null, row.open ?? null])), [
+        ['rack', 'a', 'a, b', 'On mains power', 100, 'a'],
+        ['nas', 'Other system: 192.0.2.9', 'b', 'No readings are collected', null, null],
+        ['rack', 'c', 'No node known', 'On mains power', 100, 'c']]);
+    assert.deepEqual(plain(rows.nodes.map(row => [row.node, row.powered, row.kind])), [
+        ['a', 'rack (a)', 'success'], ['b', 'rack (a), nas (192.0.2.9)', 'success'], ['c', 'No UPS known', 'warning']]);
+    // A UPS without readings is not a problem, but the page is not green.
+    assert.deepEqual(plain(rows.status), {kind: 'info', text: 'No UPS reports a problem, but some data is missing'});
+});
+
+test('the line above the tables names every problem', () => {
+    const {window, clock} = load();
+    const status = (...answers) => plain(window.upsClusterRows(answers, String).status);
+    const good = answer(summary('a', [device('a', 'rack', clock.now)]));
+    const battery = answer(summary('b', [device('b', 'desk', clock.now, {}, {mode: 'battery', flags: ['OB']})]));
+    const low = answer(summary('c', [device('c', 'old', clock.now, {}, {mode: 'battery', flags: ['OB', 'LB']})]));
+    const offline = {node: 'd', report: null, problem: 'Node is offline'};
+    assert.equal(status(good).kind, 'success');
+    assert.deepEqual(status(good, battery), {kind: 'warning', text: 'desk (b): On battery'});
+    assert.deepEqual(status(battery, low), {kind: 'error', text: 'desk (b): On battery; old (c): On battery · Battery low'});
+    assert.equal(status(good, offline).kind, 'info');
+    assert.match(status(answer(summary('a'))).text, /^No UPS is known in this cluster/);
+    assert.match(status(answer(summary('a')), offline).text, /some nodes gave no answer$/);
+});
+
+test('a UPS on a silent node keeps its line without values', () => {
+    const {window} = load();
+    const rows = window.upsClusterRows([
+        {node: 'a', report: null, problem: 'Node is offline'},
+        answer(summary('b', [], [['rack', 'a']]))], String);
+    assert.deepEqual([rows.units[0].place, rows.units[0].state, rows.units[0].open], ['a', 'Node is offline', null]);
+    assert.deepEqual([rows.nodes[0].service, rows.nodes[0].kind, rows.nodes[0].open], ['Node is offline', 'muted', null]);
+});
+
+test('old, withheld and unreadable readings show no values', () => {
+    const {window, clock} = load();
+    const withheld = {owner_state: 'changed', owner_ready: false, current_reading_withheld: true, recent_sample: false};
+    const node = answer(summary('a', [device('a', 'fine', clock.now), device('a', 'swap', clock.now, withheld),
+        {device: 'busy', state: 'busy', report: null}, device('a', 'future', clock.now + 60000)]));
+    const rows = () => window.upsClusterRows([node], String).units;
+    assert.deepEqual(plain(rows().map(row => row.state)), ['On mains power',
+        'Current values are hidden: UPS not confirmed', 'The saved readings cannot be read: in use', 'No recent reading']);
+    assert.deepEqual(plain(rows().map(row => row.charge ?? null)), [100, null, null, null]);
+    clock.now += 180000;
+    assert.equal(rows()[0].state, 'Collection has stopped');
+    assert.equal(rows()[0].charge, undefined);
+});
+
+test('an unexpected summary is never shown', () => {
+    const {window, clock} = load();
+    const make = () => summary('a', [device('a', 'rack', clock.now)], [['rack', 'a'], ['nas', null, 'nas']]);
+    assert.ok(window.upsSummaryReport(make(), 'a'));
+    for (const change of [
+        data => {data.schema = 'ups-summary-v2';},
+        data => {data.node = 'b';},
+        data => {data.service = 1;},
+        data => {data.devices = Array(17).fill(data.devices[0]);},
+        data => {data.devices[0].device = '<b>';},
+        data => {data.devices[0].state = 'good';},
+        data => {data.devices[0].report = null;},
+        data => {data.devices[0].report.samples.push({});},
+        data => {data.devices[0].state = 'busy';},
+        data => {data.powered_by[0].host = 'both';},
+        data => {data.powered_by[1].host = null;},
+        data => {data.powered_by[0].ups = '../x';},
+        data => {delete data.powered_by;},
+    ]) {
+        const data = make();
+        change(data);
+        assert.equal(window.upsSummaryReport(data, 'a'), null, String(change));
+    }
+    assert.equal(window.upsSummaryReport(null, 'a'), null);
+});
+
+// Open the page. "answers" gives the report of a node or an HTTP status.
+function openPage(nodes, answers) {
+    const Ext = {String: {htmlEncode: value => String(value).replaceAll('<', '&lt;')}, create(name, config) {
+        const parts = Object.fromEntries(config.items.filter(item => item.itemId).map(item => {
+            const part = {config: item, rows: [], loads: 0, html: item.html, update(html) {part.html = html;},
+                getStore: () => ({loadData(rows) {part.rows = rows; part.loads++;}})};
+            return ['#' + item.itemId, part];
+        }));
+        return {...config, parts, down: id => parts[id]};
+    }};
+    const page = load(Ext);
+    const asked = [];
+    const opened = [];
+    const suite = {alive: () => true, statusHtml: (kind, text) => kind + ': ' + text, apiStatus: response => response.status,
+        loadClusterNodeStates(ok, fail) {if (nodes.length) {ok(Object.fromEntries(nodes.map(row => [row.node, row])));} else {fail({});}},
+        mapLimit(rows, worker, finish) {
+            const results = [];
+            let left = rows.length;
+            rows.forEach((row, i) => worker(row, result => {results[i] = result; if (!--left) {finish(results);}}));
+        },
+        loadInventory(node, ok) {opened.push(['inventory', node]); ok();},
+        openPage(target) {opened.push([target.select, target.tab]);},
+        api(node, route, method, params, ok, fail) {
+            asked.push([node, route, method, params.report]);
+            const found = answers(node, page.clock.now);
+            if (typeof found === 'number') {fail({status: found});} else {ok(found);}
+        }};
+    const panel = page.window.PVEToolkitUPS.createCluster(suite, String);
+    const [status, units, table] = ['Status', 'Units', 'Nodes'].map(id => panel.parts['#upsCluster' + id]);
+    return {...page, panel, status, units, table, asked, opened, tick: () => page.timers.get(1)()};
+}
+const settle = () => new Promise(done => {setTimeout(done, 5);});
+
+test('the page asks online nodes only and says why others are missing', async () => {
+    const nodes = [['f', 'unknown'], ['e', 'offline'], ['d', 'online'], ['c', 'online'], ['b', 'online'], ['a', 'online']]
+        .map(([node, status]) => ({node, status}));
+    const page = openPage(nodes, (node, now) => ({a: summary('a', [device('a', 'rack', now)]),
+        b: 501, c: 595, d: {schema: 'other'}})[node]);
+    assert.match(page.status.html, /Loading/);
+    page.panel.listeners.afterrender();
+    await settle();
+    assert.deepEqual(page.asked, ['a', 'b', 'c', 'd'].map(node => [node, 'ups', 'GET', 'summary']));
+    assert.deepEqual(plain(page.table.rows.map(row => row.service)), ['upsmon runs and starts with the node',
+        'The UPS package is not installed on this node', 'The node gives no usable answer',
+        'The node gives no usable answer', 'Node is offline', 'Node status is unknown']);
+    assert.match(page.status.html, /^info: No UPS reports a problem, but some data is missing/);
+    // A line opens the UPS page of its node, if the node has one.
+    const {listeners, columns} = page.units.config;
+    const record = open => ({get: () => open});
+    listeners.itemdblclick(null, record('a'));
+    listeners.itemdblclick(null, record(null));
+    assert.deepEqual(page.opened, [['inventory', 'a'], ['node/a', 'pve-toolkit-ups']]);
+    assert.equal(columns.at(-1).items[0].isActionDisabled(null, 0, 0, null, record(null)), true);
+    const cell = columns.find(column => column.dataIndex === 'state').renderer('<b>', {}, record('error'));
+    assert.match(cell, /pvetk-state-error.*&lt;b>/);
+});
+
+test('the page refreshes itself, lets old readings expire and stops when closed', async () => {
+    let result = (node, now) => summary(node, [device(node, 'rack', now)]);
+    const page = openPage([{node: 'a', status: 'online'}], (...args) => result(...args));
+    page.panel.listeners.afterrender();
+    await settle();
+    page.clock.now += 5000;
+    page.tick();
+    await settle();
+    // Too early for another request, and nothing on the page has changed.
+    assert.deepEqual([page.asked.length, page.units.loads], [1, 1]);
+    page.window.document.hidden = true;
+    page.clock.now += 60000;
+    page.tick();
+    assert.equal(page.asked.length, 1);
+    page.window.document.hidden = false;
+    // While the collector checks the UPS, the reading from before stays.
+    result = (node, now) => summary(node, [device(node, 'rack', now, {owner_state: 'check_running',
+        owner_ready: false, current_reading_withheld: true, recent_sample: false})]);
+    page.tick();
+    await settle();
+    assert.deepEqual([page.asked.length, page.units.rows[0].state], [2, 'On mains power']);
+    // But it is not kept for longer than any other old reading.
+    page.clock.now += 120000;
+    page.tick();
+    assert.deepEqual([page.units.rows[0].state, page.units.rows[0].charge], ['Collection has stopped', undefined]);
+    await settle();
+    result = () => 403;
+    page.clock.now += 30000;
+    page.tick();
+    await settle();
+    assert.equal(page.units.rows.length, 0);
+    assert.equal(page.table.rows[0].service, 'You have no permission to read this node');
+    page.panel.listeners.beforedestroy();
+    assert.equal(page.timers.size, 0);
+});
+
+test('a page without a list of nodes shows no old rows', async () => {
+    const nodes = [{node: 'a', status: 'online'}];
+    const page = openPage(nodes, (node, now) => summary(node, [device(node, 'rack', now)]));
+    page.panel.listeners.afterrender();
+    await settle();
+    assert.equal(page.units.rows.length, 1);
+    nodes.pop();
+    page.clock.now += 30000;
+    page.tick();
+    await settle();
+    assert.deepEqual([page.units.rows.length, page.table.rows.length], [0, 0]);
+    assert.match(page.status.html, /^error: The nodes of the cluster cannot be read/);
+});

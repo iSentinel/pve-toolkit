@@ -28,10 +28,17 @@ our $MAX_OUTPUT = 131072;
 my $UNKNOWN_DEVICE = 4;
 # The PVE API worker handles one request at a time. After 5 seconds it drops
 # other connections that wait for it, and their requests fail with error 596.
-# So the shutdown check has to end earlier.
+# So the reports about the whole node have to end earlier.
 my $CHECK_TIMEOUT = 4;
 my $FACTS_FILE = __FILE__ =~ s/UPSHistory/UPSShutdownFacts/r;
 my $MAX_CHECKS = 100;
+# These reports take no UPS name: a node without an own UPS can be powered
+# by one that is connected to another system. "list" is the part of the
+# answer that must be a list of at most "most" entries.
+my %NODE_REPORTS = (
+    shutdown => { name => 'shutdown check', list => 'checks', most => $MAX_CHECKS },
+    summary => { name => 'summary', list => 'devices', most => $MAX_DEVICES },
+);
 
 # Keep the RPC identity intact, including a scoped token's suffix.
 sub _authorize {
@@ -164,21 +171,21 @@ sub _facts {
     return $json =~ /\A(.*)\z/s ? $1 : 'null';
 }
 
-# Run the shutdown check of this node. It is not about one device: a node
-# without an own UPS can be shut down by the NUT server of another one.
-sub _shutdown {
-    my ($node) = @_;
+# Run one of the reports about the whole node.
+sub _node_report {
+    my ($node, $report) = @_;
+    my $rule = $NODE_REPORTS{$report};
     local $HELPER_TIMEOUT = $CHECK_TIMEOUT;
     my $data = eval {
+        my @facts = $report eq 'shutdown' ? ('--facts', _facts()) : ();
         decode_json(_capture(['/usr/bin/python3', '-IB', '-m',
-            'pve_toolkit_ups.ups_shutdown', '--node', $node,
-            '--facts', _facts()]));
+            "pve_toolkit_ups.ups_$report", '--node', $node, @facts]));
     };
-    die "UPS shutdown check unavailable\n" if $@ || ref($data) ne 'HASH'
+    my $rows = ref($data) eq 'HASH' ? $data->{$rule->{list}} : undef;
+    die "UPS $rule->{name} unavailable\n" if ref($rows) ne 'ARRAY'
         || ($data->{node} // '') ne $node
-        || ($data->{schema} // '') ne 'ups-shutdown-v1'
-        || ref($data->{checks}) ne 'ARRAY' || @{$data->{checks}} > $MAX_CHECKS
-        || grep { ref($_) ne 'HASH' } @{$data->{checks}};
+        || ($data->{schema} // '') ne "ups-$report-v1"
+        || @$rows > $rule->{most} || grep { ref($_) ne 'HASH' } @$rows;
     return $data;
 }
 
@@ -253,13 +260,14 @@ sub _history {
         die "Invalid UPS name\n" if !defined($device);
     }
     my $report = $param->{report} // 'history';
-    die "Invalid UPS report\n" if $report !~ /\A(?:history|outages|shutdown)\z/;
-    my $shutdown = $report eq 'shutdown';
-    raise("The shutdown report takes no UPS name, the others need one\n", code => 400)
-        if exists($param->{report}) && $shutdown == defined($device);
+    ($report) = $report =~ /\A(history|outages|shutdown|summary)\z/
+        or die "Invalid UPS report\n";
+    my $whole_node = exists($NODE_REPORTS{$report});
+    raise("The reports shutdown and summary take no UPS name, the others need one\n", code => 400)
+        if exists($param->{report}) && $whole_node == defined($device);
     my $caller = _authorize($node);
     my $result = eval {
-        $shutdown ? _shutdown($node) : _read($node, $device, $report eq 'outages');
+        $whole_node ? _node_report($node, $report) : _read($node, $device, $report eq 'outages');
     };
     my $error = $@;
     # Check the caller again before any answer, also before an error.
@@ -272,16 +280,18 @@ PVE::API2::PVEToolkit->register_method({
     name => 'pve_toolkit_ups_history', path => 'ups',
     method => 'GET', protected => 1, proxyto => 'node',
     description => 'Read local UPS history or power cuts, list recorded UPS names'
-        . ' or check whether the node is ready for a shutdown by NUT.',
+        . ', check whether the node is ready for a shutdown by NUT'
+        . ' or sum up its UPSes for the whole cluster.',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => {
         node => get_standard_option('pve-node'),
         device => { type => 'string', optional => 1, maxLength => 64,
             pattern => "^$NAME\$" },
         report => { type => 'string', optional => 1, default => 'history',
-            enum => ['history', 'outages', 'shutdown'],
+            enum => ['history', 'outages', 'shutdown', 'summary'],
             description => 'Recent readings or power cuts of the last year, both with a'
-                . ' device, or the shutdown check of the node without one.' },
+                . ' device, or without one the shutdown check of the node or the summary'
+                . ' of its own UPSes and those that power it.' },
     } },
     returns => { type => 'object', additionalProperties => 1 },
     code => \&_history,

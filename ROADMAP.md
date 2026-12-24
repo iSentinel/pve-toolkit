@@ -681,6 +681,10 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   Second run at bd85cef with settings faults, silent NUT servers and up to
   16 requests at once: PASS, but with 16 at once 2 of 1600 requests failed
   (docs/ups/INTEGRATION.md). A physical UPS is NOT_RUN.
+- [x] Page of the Datacenter with all UPSes of the cluster and the nodes
+  they power. Read-only. Offline tests and a local browser check (ExtJS
+  6.2, English and Russian).
+- [ ] Lab run of the Datacenter page on two PVE 9.3.1 nodes. NOT_RUN.
 - [ ] Hourly averages for charts of a month and a year.
 - [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the

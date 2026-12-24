@@ -118,7 +118,7 @@ class PackageTests(unittest.TestCase):
         """Expose only observation and reporting commands."""
         self.assertIn("observe", self.invoke("--help"))
         for command in ("observe", "history", "inventory", "collect",
-                        "notify", "schedule"):
+                        "notify", "schedule", "summary"):
             self.assertIn("--dry-run", self.invoke(command, "--help"))
         self.invoke("shutdown", expected=2)
         self.invoke("calibrate", expected=2)

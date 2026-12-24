@@ -191,7 +191,7 @@ async function checkPowerCuts(page, panel, output) {
 async function checkShutdown(page, panel, output) {
     await panel.getByRole('tab', {name: 'Shutdown'}).click();
     await panel.getByText(/^This node is not ready to be shut down/).waitFor();
-    await panel.getByText(/Time left at low battery: 120 s · Time needed: 465 s$/).waitFor();
+    await panel.getByText(/Time left at low battery: 120\s*s · Time needed: 465\s*s$/).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'shutdown.png')});}
     await panel.getByRole('tab', {name: 'Overview'}).click();
 }
@@ -234,6 +234,69 @@ async function checkNode(page, report, output) {
     await refuseAsset(page, 'lab-second');
 }
 
+// Answers of a cluster: node "alpha" has two UPSes, "beta" uses one of them
+// and one of another system, "gamma" is off and "delta" lacks the package.
+function clusterTransport({report, digest}) {
+    window.digest = digest;
+    window.denied = false;
+    window.opened = [];
+    const single = Proxmox.Utils.API2Request;
+    const status = {alpha: 'online', beta: 'online', gamma: 'offline', delta: 'online'};
+    const powered = (...rows) => rows.map(([ups, node, host]) => ({ups, node, host}));
+    function device(node, name, changes) {
+        const time = new Date(Date.now() - 1000).toISOString();
+        const good = report.samples.find(row => row.snapshot && row.snapshot.mode === 'online');
+        return {device: name, state: 'ok', report: {...report, node, recent_sample: true,
+            samples: [{...good, time, source: 'nut:' + name, events: [], snapshot: {...good.snapshot, ...changes}}]}};
+    }
+    const summaries = {
+        alpha: () => ({service: 'upsmon_running', powered_by: powered(['rack', 'alpha', null]), devices: [
+            device('alpha', 'desk', {}), device('alpha', 'rack', window.mainsBack ? {} : {mode: 'battery', flags: ['OB', 'DISCHRG']})]}),
+        beta: () => ({service: 'upsmon_not_at_boot', devices: [],
+            powered_by: powered(['rack', 'alpha', null], ['nas', null, '192.0.2.9'])}),
+    };
+    Proxmox.NodeName = 'alpha';
+    Proxmox.Utils.API2Request = req => {
+        if (req.url.startsWith('/cluster/resources')) {
+            req.success({result: {data: Object.keys(status).map(node => ({type: 'node', node, status: status[node]}))}});
+        } else if (req.params?.report === 'summary') {
+            const node = req.url.split('/')[2];
+            window.requests.push([req.method, req.url, 'summary']);
+            if (!summaries[node]) {req.failure({status: 501}); return;}
+            req.success({result: {data: {schema: 'ups-summary-v1', node, ...summaries[node]()}}});
+        } else {single(req);}
+    };
+    window.PVEToolkit.openPage = target => window.opened.push(target.select);
+    window.PVEToolkit.invalidateModuleInventory();
+    window.preview.removeAll(true);
+    window.card = window.preview.add({xtype: 'pveToolkitUPSCard', nodename: 'alpha', clusterScope: true});
+}
+
+// Check the page of the Datacenter: tables, refresh, jump to a node.
+async function checkCluster(page, report, output) {
+    await page.evaluate(clusterTransport, {report, digest: integrity()});
+    const panel = page.locator('body');
+    await panel.getByText('rack (alpha): On battery', {exact: true}).waitFor();
+    for (const text of ['alpha, beta', 'Other system: 192.0.2.9', 'No readings are collected', 'Node is offline',
+        'The UPS package is not installed on this node', 'rack (alpha), nas (192.0.2.9)']) {
+        await panel.getByText(text, {exact: true}).waitFor();
+    }
+    const cut = await page.locator('.x-grid-cell-inner').evaluateAll(cells =>
+        cells.filter(cell => cell.scrollWidth > cell.clientWidth).map(cell => cell.innerText));
+    assert.deepEqual(cut, []);
+    if (output) {await page.screenshot({path: path.join(output, 'datacenter.png')});}
+    await panel.getByText('alpha, beta', {exact: true}).dblclick();
+    assert.deepEqual(await page.evaluate(() => window.opened), ['node/alpha']);
+    await page.evaluate(() => {window.mainsBack = true;});
+    await page.clock.runFor(35000);
+    await panel.getByText('No UPS reports a problem, but some data is missing', {exact: true}).waitFor();
+    // A closed page asks nothing more.
+    await page.evaluate(() => window.card.destroy());
+    const count = await page.evaluate(() => window.requests.length);
+    await page.clock.runFor(70000);
+    assert.equal(await page.evaluate(() => window.requests.length), count);
+}
+
 async function check(page, options, report) {
     const failures = [];
     page.on('pageerror', error => {failures.push(error.message); console.error(error.message);});
@@ -267,6 +330,7 @@ async function check(page, options, report) {
         }
     }
     await checkNode(page, report, options.output);
+    await checkCluster(page, report, options.output);
     assert.deepEqual(failures, []);
 }
 
@@ -290,7 +354,7 @@ async function main() {
             serviceWorkers: 'block'});
         page.setDefaultTimeout(6000);
         await check(page, values, report);
-        console.log(JSON.stringify({result: 'PASS', tabs: 5, mixedBuild: true, outage: true, installed: false}));
+        console.log(JSON.stringify({result: 'PASS', tabs: 5, mixedBuild: true, outage: true, cluster: true, installed: false}));
     } finally {
         await browser.close();
     }

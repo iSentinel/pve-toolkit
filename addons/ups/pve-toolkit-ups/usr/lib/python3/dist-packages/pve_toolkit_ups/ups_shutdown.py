@@ -189,18 +189,22 @@ def command_check(command: str) -> dict:
     return check("command_usual" if usual else "command_unverified")
 
 
-def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
-    """Check that upsmon runs and is able to shut this node down."""
+def service_codes() -> list[str]:
+    """Tell whether upsmon runs, starts with the node and is up to date."""
     try:
         running, at_boot, current = ups_upsmon.service()
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         logger.warning("State of upsmon unknown ({})", type(exc).__name__)
-        checks = [check("upsmon_unknown")]
-    else:
-        code = "upsmon_running" if at_boot else "upsmon_not_at_boot"
-        checks = [check(code if running else "upsmon_stopped")]
-        if running and not current:
-            checks.append(check("settings_changed"))
+        return ["upsmon_unknown"]
+    if not running:
+        return ["upsmon_stopped"]
+    code = "upsmon_running" if at_boot else "upsmon_not_at_boot"
+    return [code] if current else [code, "settings_changed"]
+
+
+def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
+    """Check that upsmon runs and is able to shut this node down."""
+    checks = [check(code) for code in service_codes()]
     checks.append(command_check(settings.command))
     if settings.minimum_supplies == 0:
         checks.append(check("never_shuts_down"))

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tools.ups_runtime import ups_api, ups_history, ups_inventory
 from tools.ups_runtime import ups_observation, ups_outages, ups_reader
-from tools.ups_runtime import ups_report, ups_shutdown, ups_upsmon
+from tools.ups_runtime import ups_report, ups_shutdown, ups_summary, ups_upsmon
 
 ROOT = Path(__file__).resolve().parents[1]
 UPS = ROOT / "addons/ups/pve-toolkit-ups/usr/share"
@@ -95,6 +95,8 @@ class SharedLimitTests(unittest.TestCase):
         """The check ends in time, and before PVE drops other requests."""
         wait = _value(PERL.read_text(), r"^my \$CHECK_TIMEOUT = (\d+);")
         self.assertGreater(int(wait), ups_shutdown.NUT_SECONDS
+                           + ups_upsmon.SYSTEMCTL_TIMEOUT)
+        self.assertGreater(int(wait), ups_summary.READ_SECONDS
                            + ups_upsmon.SYSTEMCTL_TIMEOUT)
         self.assertLess(int(wait), 5)
 

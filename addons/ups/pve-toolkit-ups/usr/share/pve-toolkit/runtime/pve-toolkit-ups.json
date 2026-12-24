@@ -34,6 +34,7 @@
     "pve_toolkit_ups.ups_outages",
     "pve_toolkit_ups.ups_schedule",
     "pve_toolkit_ups.ups_shutdown",
+    "pve_toolkit_ups.ups_summary",
     "pve_toolkit_ups.ups_upsmon",
     "pve_toolkit_ups.ups_api"
   ]

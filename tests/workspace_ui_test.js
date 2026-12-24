@@ -262,6 +262,53 @@ test('a known UPS node has the entry from the start and only once', () => {
     assert.equal(asked, 1);
 });
 
+// Build the menu of the Datacenter page, served by node "web".
+function datacenterMenu(page) {
+    const late = [];
+    function Config() {}
+    Config.prototype.initComponent = () => 'native';
+    page.window.PVE = page.context.PVE = {panel: {Config}};
+    page.context.Proxmox = {NodeName: 'web'};
+    page.Ext.state = {Manager: {get: () => ({dc: {'Sys.Audit': 1}})}};
+    page.Ext.isArray = Array.isArray;
+    page.Ext.Array.some = (rows, check) => rows.some(check);
+    page.S.installMenu();
+    const panel = Object.assign(new Config(), {hstateid: 'dctab', items: [], insertNodes: items => late.push(...items)});
+    panel.initComponent();
+    return {items: panel.items, late};
+}
+
+test('the Datacenter menu gets the UPS page if the web node has the package', () => {
+    for (const [inventory, count] of [[{ups: readyUPS}, 1], [{}, 0], [null, 0]]) {
+        const page = fixture(), asked = [];
+        page.S.loadInventory = (node, ok) => {asked.push(node); if (inventory) {ok(inventory);}};
+        const {items, late} = datacenterMenu(page);
+        assert.deepEqual(items.map(item => item.itemId), ['pve-toolkit-root', 'pve-toolkit-performance']);
+        assert.deepEqual(asked, ['web']);
+        assert.equal(late.length, count);
+        if (count) {assert.deepEqual([late[0].itemId, late[0].nodename, late[0].clusterScope], ['pve-toolkit-ups', 'web', true]);}
+    }
+    // A known package gives the entry at once, so PVE can reopen the page.
+    const page = fixture();
+    page.S.moduleInventory.web = {ups: readyUPS};
+    page.S.loadInventory = (node, ok) => ok({ups: readyUPS});
+    const {items, late} = datacenterMenu(page);
+    assert.equal(items.at(-1).clusterScope, true);
+    assert.equal(late.length, 0);
+});
+
+test('the Datacenter card opens the view of all nodes', () => {
+    const page = fixture();
+    page.Ext.Component = {layoutSuspendCount: 0};
+    page.S.loadScriptOnce = (id, url, done) => done();
+    page.window.PVEToolkitUPS = {integrity: uiIntegrity, create() {assert.fail('opened a node view');},
+        createCluster: suite => ({cluster: suite === page.S})};
+    const card = upsCard(page, {ups: readyUPS});
+    card.clusterScope = true;
+    card.loadView();
+    assert.deepEqual(card.shown, [{cluster: true}]);
+});
+
 test('a module view that fails to build shows an error and resumes layouts', () => {
     const {S, Ext} = fixture();
     const added = [];
