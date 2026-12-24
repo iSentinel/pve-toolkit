@@ -98,6 +98,87 @@
             return String(data.length);
         },
 
+        // Words and severity of the connection states that PVE reports.
+        // "neutral" is neither good nor a problem: a known target that
+        // nobody asked to connect, or a volume whose state PVE leaves out.
+        connectionStates: {
+            luns: {
+                optimal: ['OK', 'good'],
+                degraded: ['Degraded', 'warning'],
+                failed: ['Failed', 'error'],
+            },
+            nvmeof: {
+                live: ['Connected', 'good'],
+                new: ['Connecting', 'warning'],
+                connecting: ['Reconnecting', 'warning'],
+                resetting: ['Reconnecting', 'warning'],
+                deleting: ['Disconnecting', 'warning'],
+                'deleting-no-io': ['Disconnecting', 'warning'],
+                dead: ['Failed', 'error'],
+            },
+            iscsi: {
+                'logged-in': ['Connected', 'good'],
+                recovering: ['Reconnecting', 'warning'],
+                failed: ['Failed', 'error'],
+                'not-connected': ['Not connected', 'neutral'],
+            },
+        },
+
+        // Return the words and severity for one connection. A target can be
+        // connected and still offer no volume, for example after it restarted.
+        // Rows come from validSanRows, so "devices" is always a list and
+        // "namespaces" a number here.
+        describeConnection: function (section, item) {
+            // PVE leaves out the state of a volume when it does not know it.
+            if (section === 'luns' && item.state === undefined) { return ['State not reported', 'neutral']; }
+            const states = this.connectionStates[section];
+            const known = Object.prototype.hasOwnProperty.call(states, item.state);
+            const [label, level] = known ? states[item.state] : ['Unknown', 'warning'];
+            // A discovery controller lists targets and never has volumes.
+            const discovery = item.subsysnqn === 'nqn.2014-08.org.nvmexpress.discovery';
+            const empty = section === 'nvmeof' ? item.namespaces === 0 && !discovery :
+                section === 'iscsi' && item.devices.length === 0;
+            return level === 'good' && empty ? ['No volumes', 'warning'] : [label, level];
+        },
+
+        // Count connections by state and keep the worst severity. Names of
+        // targets, volumes and addresses are never copied.
+        connectionSummary: function (section, data) {
+            const summary = {text: '', level: 'good'};
+            if (!this.connectionStates[section]) { return summary; }
+            const counts = new Map();
+            data.forEach(item => {
+                const [label, level] = this.describeConnection(section, item);
+                counts.set(label, (counts.get(label) || 0) + 1);
+                if (level === 'error' || (level === 'warning' && summary.level !== 'error')) {
+                    summary.level = level;
+                }
+            });
+            summary.text = [...counts].map(([label, count]) =>
+                pvetkGettext(label) + ': ' + count).join(', ');
+            return summary;
+        },
+
+        stateLabel: function (level) {
+            if (level === 'error') { return pvetkGettext('Failed'); }
+            return level === 'warning' ? pvetkGettext('Warning') : pvetkGettext('Observed');
+        },
+
+        // Tell a refused request (no permission, not known to this PVE
+        // release) from a node that did not answer. A lost connection can
+        // block the node's storage commands, so no answer is a warning.
+        failureReport: function (response) {
+            const status = response?.result?.status ?? response?.status;
+            const refused = (status >= 400 && status < 500) || status === 501;
+            return refused ? {value: '—', level: 'neutral'} :
+                {value: pvetkGettext('No answer'), level: 'warning'};
+        },
+
+        // Colour problem rows with the classes PVE uses in its own lists.
+        rowClass: function (record) {
+            return {warning: 'proxmox-warning-row', error: 'proxmox-invalid-row'}[record.get('level')] || '';
+        },
+
         // Project only public inventory fields; never retain raw schema/config.
         inventoryDetails: function (section, data, order = 0) {
             const text = value => typeof value === 'string' && value.length > 0 && value.length <= 256;
@@ -112,17 +193,20 @@
                 if (!text(id) || !text(item.type) || seen.has(id)) { return null; }
                 seen.add(id);
                 let value = item.type;
+                let level = 'good';
                 if (plugin) {
                     if (!['builtin', 'custom'].includes(item.origin)) { return null; }
                     value = item.origin === 'custom' ? gettext('Custom') : gettext('Built-in');
                 } else if (section === 'storage_status') {
                     if (!flag(item.enabled) || !flag(item.active)) { return null; }
                     value += ' · ' + (!item.enabled ? gettext('Disabled') :
-                        item.active ? gettext('Active') : gettext('Inactive'));
+                        item.active ? gettext('Active') : pvetkGettext('Inactive'));
+                    if (item.enabled && !item.active) { level = 'warning'; }
                 }
                 rows.push({id: section + ':' + rows.length,
                     section: (plugin ? gettext('Plugin') : gettext('Storage')) + ': ' + id,
-                    state: gettext('Observed'), value: value, group: this.inventoryGroup(section),
+                    state: this.stateLabel(level), level: level, value: value,
+                    group: this.inventoryGroup(section),
                     order: order + rows.length + 1, content: this.contentLabel(section, item)});
             }
             return rows;
@@ -144,24 +228,30 @@
             })));
             routes.forEach((route, index) => {
                 let completed = false;
-                const update = (data, failed) => {
+                const update = (data, failure) => {
                     if (completed || me.destroyed || me.destroying || generation !== me.sanGeneration) { return; }
                     completed = true;
                     const row = me.getStore().getById(route[0]);
                     if (!row) { return; }
-                    let result = failed ? null : me.summarize(route, data);
+                    let result = failure ? null : me.summarize(route, data);
                     let details = [];
                     if (result !== null && ['plugins', 'storage_config', 'storage_status'].includes(route[0])) {
                         details = me.inventoryDetails(route[0], data, index * 10000);
                         if (details === null) { result = null; }
                     }
-                    row.set({state: result === null ? gettext('Unavailable') : gettext('Observed'),
-                        value: result === null ? '—' : result});
-                    if (result !== null && details.length) { me.getStore().add(details); }
+                    if (result === null) {
+                        const report = failure || {value: '—', level: 'neutral'};
+                        row.set({state: pvetkGettext('Unavailable'), value: report.value, level: report.level});
+                        return;
+                    }
+                    const connections = me.connectionSummary(route[0], data);
+                    row.set({state: me.stateLabel(connections.level), level: connections.level,
+                        value: result + (connections.text ? ' · ' + connections.text : '')});
+                    if (details.length) { me.getStore().add(details); }
                 };
                 Proxmox.Utils.API2Request({url: route[2], method: 'GET', timeout: 15000,
-                    success: response => update(response.result && response.result.data, false),
-                    failure: () => update(null, true),
+                    success: response => update(response.result && response.result.data, null),
+                    failure: response => update(null, me.failureReport(response)),
                 });
             });
         },
@@ -187,19 +277,24 @@
             const me = this;
             Ext.apply(me, {
                 store: Ext.create('Ext.data.Store', {
-                    fields: ['id', 'section', 'state', 'value', 'group', 'order', 'content'],
-                    groupField: 'group', sorters: [{property: 'order', direction: 'ASC'}],
+                    fields: ['id', 'section', 'state', 'level', 'value', 'group', 'order', 'content'],
+                    // Keep the SAN group first, where a problem is seen at once.
+                    grouper: {property: 'group', sortProperty: 'order'},
+                    sorters: [{property: 'order', direction: 'ASC'}],
                 }),
                 features: [{ftype: 'grouping', groupHeaderTpl: '{name:htmlEncode}',
                     startCollapsed: false, enableGroupingMenu: false}],
                 viewConfig: {emptyText: gettext('No observations available.'),
-                    deferEmptyText: false, enableTextSelection: true},
-                columns: [
+                    deferEmptyText: false, enableTextSelection: true,
+                    getRowClass: record => me.rowClass(record)},
+                // Long state lists wrap instead of being cut off.
+                columns: {defaults: {cellWrap: true}, items: [
                     {text: gettext('Observation'), dataIndex: 'section', flex: 2, renderer: Ext.String.htmlEncode},
-                    {text: gettext('Status'), dataIndex: 'state', flex: 1, renderer: Ext.String.htmlEncode},
-                    {text: gettext('Observed value'), dataIndex: 'value', flex: 1, renderer: Ext.String.htmlEncode},
+                    // Wide enough for the longest status word in Russian.
+                    {text: gettext('Status'), dataIndex: 'state', flex: 1, minWidth: 140, renderer: Ext.String.htmlEncode},
+                    {text: gettext('Observed value'), dataIndex: 'value', flex: 2, renderer: Ext.String.htmlEncode},
                     {text: gettext('Content'), dataIndex: 'content', flex: 2, renderer: Ext.String.htmlEncode},
-                ],
+                ]},
                 tbar: [
                     {text: gettext('Refresh'), handler: () => me.refreshSan()},
                     {text: gettext('Open native Storage'), iconCls: 'fa fa-database',
