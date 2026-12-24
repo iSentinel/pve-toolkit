@@ -290,7 +290,8 @@
                 // Long state lists wrap instead of being cut off.
                 columns: {defaults: {cellWrap: true}, items: [
                     {text: gettext('Observation'), dataIndex: 'section', flex: 2, renderer: Ext.String.htmlEncode},
-                    {text: gettext('Status'), dataIndex: 'state', flex: 1, renderer: Ext.String.htmlEncode},
+                    // Wide enough for the longest status word in Russian.
+                    {text: gettext('Status'), dataIndex: 'state', flex: 1, minWidth: 140, renderer: Ext.String.htmlEncode},
                     {text: gettext('Observed value'), dataIndex: 'value', flex: 2, renderer: Ext.String.htmlEncode},
                     {text: gettext('Content'), dataIndex: 'content', flex: 2, renderer: Ext.String.htmlEncode},
                 ]},

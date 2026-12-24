@@ -52,6 +52,7 @@ Failed and colours the row with the classes PVE uses in its own lists. An iSCSI
 session or NVMe-oF controller that is connected but offers no volume is a
 warning. A target that is known but not connected is not a problem by itself.
 Names of targets, volumes and addresses are still never copied into the page.
+A node that does not answer is a warning; a refused request is not.
 The page shows the state at the time of the last refresh.
 
 ## Performance workspace

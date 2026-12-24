@@ -12,11 +12,30 @@ offers one volume over iSCSI and one over NVMe/TCP.
 | Restart of the target service and reboot of each target VM | sessions return by themselves in 2 to 24 s | PASS, one exception below |
 | NVMe/TCP volume of the kernel target after a reboot of its VM | the controller was live but had no volume, because the target made new identifiers at every start; fixed in the lab target, then PASS | fault of the lab setup |
 | Native SAN routes, `tools/native_san.py`, storage observation | values match the real sessions, faults are reported | PASS |
-| Storage inventory page | right counts, but a lost connection was not visible; read from the code and the API answers, not in a browser | REVIEW, changed after the run |
+| Storage inventory page | right counts, but a lost connection was not visible; read from the code and the API answers, not in a browser | REVIEW, changed, see below |
 | `pve-toolkit-fault-evidence` | the SAN part is still held | BLOCKED |
 
 Not run: multipath (each target has one address), guest disks and LVM on these
-volumes, RDMA, non-root users.
+volumes, RDMA.
+
+### Storage inventory with connection states, in a browser
+
+One node, a real login, the connections blocked on the node by a temporary
+firewall rule. The page was compared with `pvesh` at the same moment.
+
+| Case | Observed | Verdict |
+| --- | --- | --- |
+| No connections; all four up | no coloured row, no console error, SAN group first | PASS |
+| iSCSI or NVMe/TCP lost, then restored | Reconnecting with Warning, Failed after the iSCSI timeout, normal after the return | PASS |
+| Both lost at once | first run: some rows only said Unavailable without a colour; after the fix every SAN row matches PVE or says "No answer" as a warning | PASS after the fix |
+| NVMe volume switched off on the target; enabled storage not active | "No volumes: 1"; Inactive; both Warning | PASS |
+| User with only `Sys.Audit` on the node | page works, the multipath row is Unavailable without a colour | PASS |
+| Names, NQN, IQN, addresses, WWID in the page | none | PASS |
+| Russian at a width of 1280 | values wrap; the status word was cut, the column is wider now | not repeated in the lab after this last change |
+
+With both connections lost, the page needs up to 15 seconds. The delay comes
+from PVE: its status service runs `vgs`, which waits for the lost NVMe volume
+and holds the LVM status lock of PVE until the connection returns.
 
 Reviewed development-only `tools/san_identity_observation.py`,
 `native_device_observation.py` and `native_san.py` after F2C. No PVE GET calls,

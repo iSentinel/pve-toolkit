@@ -250,6 +250,7 @@ test('grouped UI encodes every data column and disables grouping menu', () => {
     const code = panel.initComponent.toString();
     assert.match(code, /grouper: \{property: 'group', sortProperty: 'order'\}/);
     assert.match(code, /cellWrap: true/);
+    assert.match(code, /dataIndex: 'state', flex: 1, minWidth: 140/);
     assert.match(code, /enableGroupingMenu: false/);
     assert.match(code, /groupHeaderTpl: '\{name:htmlEncode\}'/);
     assert.equal((code.match(/renderer: Ext.String.htmlEncode/g) || []).length, 4);
