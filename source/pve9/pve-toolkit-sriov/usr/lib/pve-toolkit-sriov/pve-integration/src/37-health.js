@@ -48,8 +48,8 @@
             border: false, store: store,
             columns: [
                 { text: pvetkGettext('State'), dataIndex: 'ok', width: 160, renderer: stateRenderer },
-                { text: pvetkGettext('Check name'), dataIndex: 'name', width: 290, renderer: textRenderer },
-                { text: pvetkGettext('Details'), dataIndex: 'detail', flex: 1, renderer: textRenderer }
+                { text: pvetkGettext('Check name'), dataIndex: 'name', width: 270, renderer: textRenderer },
+                { text: pvetkGettext('Details'), dataIndex: 'detail', flex: 1, cellWrap: true, renderer: textRenderer }
             ],
             tbar: [reloadButton, repairButton, '-', statusText]
         });

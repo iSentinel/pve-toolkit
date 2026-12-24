@@ -68,7 +68,7 @@
                 { text: 'VF', dataIndex: 'vf_index', width: 55 },
                 { text: 'PCI', dataIndex: 'vf_pci', width: 125, renderer: html },
                 { text: 'MAC', dataIndex: 'vf_mac', width: 155, renderer: function (value) { return html(value || '-'); } },
-                { text: pvetkGettext('Assignment'), dataIndex: 'locked_reason', flex: 1, minWidth: 200, renderer: function (value, meta, record) { return ownerText(record); } }
+                { text: pvetkGettext('Assignment'), dataIndex: 'locked_reason', flex: 1, minWidth: 200, cellWrap: true, renderer: function (value, meta, record) { return ownerText(record); } }
             ], viewConfig: { emptyText: pvetkGettext('No active VFs are available on the selected adapter.'), deferEmptyText: false }
         });
         var applyButton = Ext.create('Ext.button.Button', { text: pvetkGettext('Apply VF selection'), iconCls: 'fa fa-check', disabled: true, handler: applySelection });

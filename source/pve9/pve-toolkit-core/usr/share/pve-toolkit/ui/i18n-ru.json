@@ -577,7 +577,7 @@
   "Host operation failed": "Ошибка операции на узле",
   "Host readiness": "Готовность узла",
   "Host reboot required": "Требуется перезагрузка хоста",
-  "Host synchronized": "Время узла синхронизировано",
+  "Host synchronized": "Синхронизация узла",
   "I authorize this node-local CPU and storage benchmark": "Разрешаю нагрузочный тест процессора и хранилища этого узла",
   "I authorize writing LVM metadata to this unused device.": "Я разрешаю запись метаданных LVM на это неиспользуемое устройство.",
   "I checked the retained boot files, bootloader and initramfs.": "Я проверил сохранённые файлы загрузки, загрузчик и initramfs.",

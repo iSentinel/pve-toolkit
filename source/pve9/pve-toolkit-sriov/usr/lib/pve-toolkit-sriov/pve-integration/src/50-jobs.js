@@ -19,9 +19,9 @@
             columns: [
                 { text: pvetkGettext('State'), dataIndex: 'state', width: 110,
                     renderer: function (value) { return encode(PVEToolkitI18n.state(value)); } },
-                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 150, renderer: encode },
-                { text: pvetkGettext('User'), dataIndex: 'actor', width: 150, renderer: encode },
-                { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 210, renderer: encode },
+                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 130, renderer: encode },
+                { text: pvetkGettext('User'), dataIndex: 'actor', width: 110, renderer: encode },
+                { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 160, renderer: encode },
                 { text: pvetkGettext('Updated'), dataIndex: 'updated_at', flex: 1, renderer: encode }
             ],
             tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
