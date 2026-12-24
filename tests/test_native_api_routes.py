@@ -128,6 +128,17 @@ class RouteTables(unittest.TestCase):
                     self.assertIn('VM.Config.HWType', text)
                     self.assertIn('Sys.Modify', text)
 
+    def test_reports_without_a_second_check_need_node_read(self):
+        """The services trust the native check for these two reports."""
+        for module, path in (('sriov', 'attention'), ('timesync', 'host')):
+            rows = [row for row in self.rows if row['path'] == path
+                    and row['class'] == MODULES[module]]
+            with self.subTest(path=path):
+                self.assertEqual([row['method'] for row in rows], ['GET'])
+                self.assertEqual(rows[0]['permissions'], {'check': [
+                    'perm', '/nodes/{node}', ['Sys.Audit', 'Sys.Modify'],
+                    'any', 1]})
+
     def test_mutations_need_sys_modify(self):
         # The Time Sync task method also starts read-only inspections, so it
         # checks Sys.Modify in its code, only for the host change action.

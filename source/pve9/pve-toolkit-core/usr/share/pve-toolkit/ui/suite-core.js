@@ -591,6 +591,13 @@
             Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail(response); } });
         });
     };
+    // The row of a node without a module list. A user without the permission
+    // cannot repair anything, so "forbidden" is not a problem of the node.
+    S.failedInventory = function (node, response) {
+        var forbidden = S.apiStatus(response) === 403;
+        return {node: node, api: false, core: '', modules: {}, forbidden: forbidden,
+            error: forbidden ? pvetkGettext('You have no permission to read this node') : S.apiErrorMessage(response, 'Suite API unavailable')};
+    };
     S.loadClusterInventories = function (nodes, cb) {
         S.loadClusterNodeStates(function (states) {
             S.mapLimit(nodes, function (node, done) {
@@ -601,19 +608,13 @@
                 }
                 S.loadInventory(node, function (map, data) {
                     done({node:node, api:true, core:data.core_version || '', core_status:data.core_package_status, core_observed:data.core_observed_version, modules:map});
-                }, function (error) {
-                    done({node:node, api:false, core:'', modules:{},
-                        error:S.apiErrorMessage(error, 'Suite API unavailable')});
-                });
+                }, function (error) { done(S.failedInventory(node, error)); });
             }, cb);
         }, function () {
             S.mapLimit(nodes, function (node, done) {
                 S.loadInventory(node, function (map, data) {
                     done({node:node, api:true, core:data.core_version || '', core_status:data.core_package_status, core_observed:data.core_observed_version, modules:map});
-                }, function (error) {
-                    done({node:node, api:false, core:'', modules:{},
-                        error:S.apiErrorMessage(error, 'Suite API unavailable')});
-                });
+                }, function (error) { done(S.failedInventory(node, error)); });
             }, cb);
         });
     };
@@ -658,7 +659,7 @@
     S.buildSnapshot = function (resources, inventories) {
         var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
             maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
-            down = {}, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
+            down = {}, statesComplete = true, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
         Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
         Ext.Array.each(resources || [], function (row) {
             if (!row) { return; }
@@ -683,6 +684,7 @@
             if (!online) { problem('warning', 'Proxmox', 'Node status is unknown', 'Unknown', 'summary', 'Check the cluster network and the service pvestatd on the node'); return; }
             if (cpu !== null && cpu >= 80) { problem(cpu >= 90 ? 'critical' : 'warning', 'Resources', 'Node CPU utilization is high', S.formatPct(cpu), 'summary', 'Find the guest that uses the CPU, limit it or move it to another node'); }
             if (mem !== null && mem >= 85) { problem(mem >= 95 ? 'critical' : 'warning', 'Resources', 'Node memory utilization is high', S.formatPct(mem), 'summary', 'Stop guests or move them to another node'); }
+            if (inv && inv.forbidden) { statesComplete = false; return; }
             if (!inv || !inv.api) { problem('warning', 'PVE Toolkit', inv && inv.error || 'Suite API unavailable', 'Unavailable', 'services', 'Check that PVE Toolkit is installed on the node and that pvedaemon and pveproxy run'); return; }
             observedNodes += 1;
             if (inv.core && inv.core !== S.version) { problem('warning', 'PVE Toolkit', 'Core version differs from this UI', inv.core + ' / ' + S.version, 'summary', 'Install the same PVE Toolkit version on all nodes, then reload this page'); }
@@ -695,6 +697,9 @@
                 if (!mod) { return; }
                 if (mod.version) { moduleVersions[id] = moduleVersions[id] || {}; moduleVersions[id][mod.version] = true; }
             });
+            // What suite-attention.js found inside the modules.
+            alerts = alerts.concat(inv.problems || []);
+            if (inv.unchecked) { statesComplete = false; }
             if (nodeReady) { readyNodes += 1; }
         });
         // Keep all per-node observations. Deduplicate only the capacity total.
@@ -742,10 +747,10 @@
                 {advice: 'Install the same PVE Toolkit version on all nodes, then reload this page', open: {overview: 'overviewModules'}})); }
         });
         alerts.sort(function (a, b) { return S.severityRank[a.severity] - S.severityRank[b.severity]; });
-        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? 'Unavailable' :
-            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : 'Healthy';
+        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes ? statesComplete ? 'Unavailable' : 'Unknown' :
+            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.critical ? 'Degraded' : counts.warning ? 'Action required' : statesComplete ? 'Healthy' : 'Partial';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
-            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && cpuComplete && memComplete && diskComplete,
+            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
             ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
             storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
@@ -756,7 +761,8 @@
         return S.buildSnapshot(Ext.Array.filter(snapshot.resources || [], function (row) { return row.node === node; }),
             Ext.Array.filter(snapshot.inventories || [], function (row) { return row.node === node; }));
     };
-    S.loadSnapshot = function (cb, fail) {
+    // "extend" may add more data to the inventories before they are used.
+    S.loadSnapshot = function (cb, fail, extend) {
         S.clusterApi('/cluster/resources', function (resources) {
             if (!Ext.isArray(resources)) { if (fail) { fail({result: {message: 'Invalid cluster resource response'}}); } return; }
             var nodeNames = [];
@@ -765,7 +771,10 @@
                 return;
             }
             Ext.Array.each(S.clusterNodeRows, function (row) { nodeNames.push(row.node); });
-            S.loadClusterInventories(nodeNames, function (inventories) { cb(S.buildSnapshot(resources, inventories)); });
+            S.loadClusterInventories(nodeNames, function (inventories) {
+                function finish() { cb(S.buildSnapshot(resources, inventories)); }
+                if (extend) { extend(inventories, finish); } else { finish(); }
+            });
         }, fail);
     };
     S.base64Json = function (value) {
@@ -1009,11 +1018,17 @@
         initComponent: function () {
             var me = this;
             me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
-            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; return escaped; }
-            // Long texts go to the next line: a cut name could be another node.
+            function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; meta.tdStyle = 'overflow-wrap:anywhere'; return escaped; }
+            // Long texts go to the next line, a single long word too: a cut
+            // name could be another node or adapter.
             function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: field === 'node' ? 110 : 95, cellWrap: true, sortable: true, renderer: text}; }
-            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, minWidth: 180, sortable: true, renderer: function (value, meta, record) {
+            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, minWidth: 180, cellWrap: true, sortable: true, renderer: function (value, meta, record) {
                 text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
+            // In the list of problems only the two columns with texts grow. A
+            // PVE window of 1280 px leaves 670 px for all columns; there each
+            // of them has room for its longest usual word.
+            function fixed(width, config) { return Object.assign(config, {flex: null, width: width, minWidth: 95}); }
+            function growing(width, config) { return Object.assign(config, {flex: width, minWidth: width}); }
             // Rows have a fixed "id", so a refresh keeps the selected row.
             function grid(id, title, fields, columns) {
                 return {xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
@@ -1023,8 +1038,11 @@
                         itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
             }
             var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'advice', 'open', 'raw'], [
-                stateColumn('Severity', 'severity'), column('Node', 'node'), column('Object', 'object'), column('Problem', 'message', 2), column('What to do', 'advice', 3),
-                {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
+                fixed(145, stateColumn('Severity', 'severity')), fixed(100, column('Node', 'node')), fixed(115, column('Object', 'object')),
+                growing(136, column('Problem', 'message')), growing(124, column('What to do', 'advice')),
+                // Focus on this cell would scroll the list under the mouse, and the
+                // click would be lost. The button "Go to" works with the keyboard.
+                {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, cellFocusable: false, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
                     handler: function (view, row, col, item, event, record) { me.openRecord(record); }}]}]);
             problems.store.sort([{property: 'rank', direction: 'ASC'}, {property: 'node', direction: 'ASC'}]);
             me.summary = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status', html: '<div role="status" aria-live="polite">' + S.escape(pvetkGettext('Loading')) + '</div>'});
@@ -1078,7 +1096,7 @@
         updateFreshness: function () {
             var me = this; if (me.sampleAt === null) { return; }
             var stale = performance.now() - me.sampleAt >= S.overviewStaleMs;
-            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : 'Fresh snapshot; readiness and resource observations only.')) + '</div></div>';
+            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : me.freshText)) + '</div></div>';
             if (html !== me.shownHtml) { me.shownHtml = html; me.summary.update(html); }
         },
         // An empty list of problems must not look healthy without the data.
@@ -1116,6 +1134,7 @@
                     message: problemText(row), advice: pvetkGettext(row.advice), open: row.open, raw: row};
             }));
             me.summaryKind = S.overviewKind(snapshot.state);
+            me.freshText = snapshot.complete ? 'Fresh snapshot of readiness, resources and module states.' : 'Fresh snapshot, but some data is missing.';
             me.summaryHtml = S.workspaceSummary(me.scopeText(), snapshot, counts.total,
                 me.clusterScope ? me.nodename : null);
             me.sampleAt = performance.now(); me.updateFreshness(); me.updateDetails();
@@ -1137,6 +1156,8 @@
             function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.finishedAt = performance.now(); me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
             S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
                 if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable'))); }
+            }, function (inventories, done) {
+                S.loadModuleProblems(inventories, me.clusterScope ? null : me.nodename, done);
             });
         }
     });

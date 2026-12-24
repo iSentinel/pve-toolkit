@@ -1,7 +1,7 @@
 """Offline restore status observations; no hardware or writes."""
 from dataclasses import asdict
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_sriov_retired_diagnostics import app  # source imports
 from pve_toolkit_sriov import restore_status as status
@@ -27,6 +27,36 @@ class RestoreObservation(unittest.TestCase):
             ctx = patch.object(module, name, return_value=value)
             ctx.start()
             self.addCleanup(ctx.stop)
+
+    def test_short_report_asks_no_hardware_inventory(self):
+        """The overview asks often, so slow programs must not run."""
+        service = app.ApiApplication(jobs=Mock(), confirmations=Mock())
+        status.runtime._vf_count.return_value = 0
+        reboot = {'required': False, 'reasons': []}
+        with (patch.object(app, 'reboot_state', return_value=reboot),
+              patch.object(app, 'inspect_preflight') as preflight,
+              patch.object(app, 'hardware_cache') as hardware,
+              patch.object(app, 'vf_cache') as guests):
+            code, answer = service._route_get('/attention', None)
+        self.assertEqual((code, answer['data']['reboot']), (200, reboot))
+        drift = answer['data']['restore']['runtime_drift']
+        self.assertEqual(drift[0]['observation'], 'count-drift')
+        self.assertEqual(preflight.mock_calls + hardware.mock_calls
+                         + guests.mock_calls, [])
+
+    def test_short_report_starts_no_second_privilege_check(self):
+        """PVE has checked the user. The other routes keep their own check."""
+        service = app.ApiApplication(jobs=Mock(), confirmations=Mock())
+        base = f'/api/nodes/{service.node}/v1'
+        with (patch.object(app, 'authorize', return_value=False) as check,
+              patch.object(service, '_attention', return_value={})):
+            answer = service.dispatch('GET', base + '/attention', {}, Mock())
+            check.assert_not_called()
+            for method, path in (('GET', '/status'), ('POST', '/attention')):
+                with self.subTest(path=path), self.assertRaises(app.ApiError) as error:
+                    service.dispatch(method, base + path, {}, Mock())
+                self.assertEqual(error.exception.status, 403)
+        self.assertEqual(answer, (200, {'data': {}}))
 
     def test_matching_counts_and_macs(self):
         self.assertEqual(status.runtime_drift([]), [])

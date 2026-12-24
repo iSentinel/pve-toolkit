@@ -52,7 +52,7 @@ VNVME_CONTROL = PACKAGES / "pve-toolkit-vnvme/DEBIAN/control"
 
 # Raise this number whenever the translation catalog changes. The browser
 # keeps the copy with the highest number when several files carry one.
-I18N_REVISION = 1000150
+I18N_REVISION = 1000151
 
 I18N_BLOCK = re.compile(
     r"/\* PVE_TOOLKIT I18N GENERATED BEGIN \*/.*?"
@@ -164,6 +164,7 @@ def build_vnvme_block() -> str:
 def build_core_bundle(i18n: str) -> str:
     """Return pve-toolkit.js: translations, Core, SR-IOV, VNVMe, footer."""
     core = strip_i18n(_read(CORE_UI / "suite-core.js"))
+    attention = _read(CORE_UI / "suite-attention.js")
     sriov = _join(SRIOV_SRC, SRIOV_FILES)
     register = _read(CORE_UI / "sriov-register.js")
     # The footer file starts with an empty line that the bundle leaves out.
@@ -171,6 +172,7 @@ def build_core_bundle(i18n: str) -> str:
     return (
         i18n
         + core
+        + attention
         + sriov
         + "\n"
         + register

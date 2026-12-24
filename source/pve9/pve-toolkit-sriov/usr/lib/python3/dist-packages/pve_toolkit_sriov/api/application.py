@@ -43,6 +43,11 @@ from ..vm_assignment import (
 )
 from .. import __version__
 
+# The overview asks for this report every 30 seconds. The native API has just
+# checked the same privileges (access level "node-read"), and a second check
+# starts pvesh, which costs about two seconds of CPU time on the node.
+CHECKED_BY_NATIVE_API = {("GET", "/attention")}
+
 
 class ApiError(Exception):
     """Expected HTTP-facing error with status code."""
@@ -94,7 +99,7 @@ class ApiApplication:
                 409,
                 f"Remote node '{node}' must be forwarded by the transport.",
             )
-        if not authorize(user, node, write):
+        if (method, route) not in CHECKED_BY_NATIVE_API and not authorize(user, node, write):
             raise ApiError(403, "Insufficient Proxmox node privileges.")
         vmid = _vm_route_vmid(route)
         if vmid is not None and not authorize_vm(user, vmid, write):
@@ -162,6 +167,7 @@ class ApiApplication:
         direct = {
             "/health": lambda: {"status": "ok", "node": self.node},
             "/status": self._status,
+            "/attention": self._attention,
             "/recovery/status": self._recovery_status,
             "/cluster": cluster_nodes,
             "/backups": list_snapshots,
@@ -263,6 +269,16 @@ class ApiApplication:
             "attention_reasons": restore["reasons"],
             "adapters": adapters,
         }
+
+    def _attention(self) -> dict:
+        """Report what needs attention, quickly enough to be asked often.
+
+        The overview asks every 30 seconds. So this reads only the saved
+        settings, the markers and the current VFs. It does not query the
+        firmware or the guests.
+        """
+        return {"node": self.node, "restore": restore_attention([]),
+                "reboot": reboot_state()}
 
     def _get_adapter(self, route: str) -> tuple[int, dict]:
         """Return one adapter detail."""

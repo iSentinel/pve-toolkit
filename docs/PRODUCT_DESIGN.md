@@ -18,6 +18,9 @@ any distribution; the product identity does not establish distribution rights.
 - The first tab, Requires attention, lists problems with the node, the next step
   and a jump to the native page. Nodes, Capabilities and Storage visibility follow.
   The page refreshes itself every 30 seconds while it is visible.
+- The same list shows problems inside the modules: UPS, SR-IOV and Time Sync.
+  `ui/suite-attention.js` holds these checks. A check must use an answer that a
+  node gives quickly, because it is repeated with every refresh.
 - Capabilities replaces a previous overview tab label;
   Storage inventory and Diagnostics replace older navigation labels. Internal
   component identifiers remain unchanged where required for existing contracts.

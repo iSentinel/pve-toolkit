@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const share = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
 const core = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-core.js'), 'utf8');
+const attention = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-attention.js'), 'utf8');
 const generated = fs.readFileSync(path.join(share, 'pve-manager/js/pve-toolkit.js'), 'utf8');
 function fixture(document) {
     const classes = {};
@@ -50,7 +51,7 @@ test('zero is a valid observation and labels are encoded', () => {
     assert.doesNotMatch(html, /<img>|<script>/);
 });
 test('generated Core asset contains exact tested workspace source', () => {
-    assert.ok(generated.includes(core));
+    assert.ok(generated.includes(core + attention));
     const {S, classes} = fixture();
     assert.equal(S.modules.initiator.title, 'Storage inventory');
     assert.equal(typeof classes['PVEToolkit.Overview'].renderPage, 'function');
@@ -425,6 +426,19 @@ test('an offline node is one problem, also with its storages', () => {
     assert.equal(snapshot.storage, null);
 });
 
+test('a node that the user may not read is missing data, not a problem', () => {
+    const {S} = overviewFixture();
+    const refused = S.failedInventory('b', {status: 200, result: {success: 0, status: 403, message: 'Permission check failed'}});
+    assert.deepEqual([refused.forbidden, refused.error], [true, 'You have no permission to read this node']);
+    const snapshot = S.buildSnapshot([onlineNode, {...onlineNode, node: 'b'}, localStorage], [readyInventory, refused]);
+    assert.deepEqual([snapshot.alerts.length, snapshot.complete, snapshot.state], [0, false, 'Partial']);
+    assert.equal(S.scopeSnapshot(snapshot, 'b').state, 'Unknown');
+    // Any other failure stays a problem of the node, with its reason.
+    const failed = S.failedInventory('b', {status: 500, statusText: 'no answer'});
+    assert.deepEqual([failed.forbidden, failed.error], [false, 'no answer']);
+    assert.equal(S.buildSnapshot([onlineNode, {...onlineNode, node: 'b'}, localStorage], [readyInventory, failed]).alerts.length, 1);
+});
+
 test('a page is opened on the wanted tab the way PVE does it', () => {
     const {S, Ext} = overviewFixture();
     const calls = [];
@@ -448,7 +462,7 @@ function overviewPage() {
     const view = Object.assign(Object.create(page.Overview), {
         generation: 0, pending: false, sampleAt: null, finishedAt: null, visible: true,
         refreshButton: {setDisabled() {}}, tabs: {setLoading() {}},
-        summaryHtml: 'summary', summary: {update: html => log.push(html)},
+        summaryHtml: 'summary', freshText: 'Fresh snapshot', summary: {update: html => log.push(html)},
         isVisible() {return this.visible;},
         clearPage(message) {this.sampleAt = null; log.push('cleared: ' + message);},
         renderPage() {this.sampleAt = clock.now; log.push('rendered');},
@@ -528,7 +542,7 @@ test('requests that hang end by their time limit and the refresh goes on', () =>
     const {view, clock, log, context, window, Ext, S} = overviewPage();
     const requests = [];
     // The real loading code of Core, only the transport is replaced.
-    vm.runInNewContext(core, context);
+    vm.runInNewContext(core + attention, context);
     context.Proxmox = {Utils: {API2Request: request => requests.push(request)}};
     Ext.isArray = Array.isArray;
     Ext.defer = callback => callback();
