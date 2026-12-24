@@ -248,6 +248,15 @@ part of it, because that check may wait 2 seconds for a NUT server.
 - HTTP 501, 403 and 400 are shown as a missing package, a missing
   permission and an older package. Every other failure is "no usable
   answer".
+- The node that serves the page has to know the route. If its package is
+  removed while the page is open, all nodes are shown as without a package.
+- Core and the UPS package of a node belong together. A newer Core shows no
+  menu entry for an older UPS package.
+
+Measured on two lab nodes at c256e67 (2026-12-24): 0.4 to 0.5 seconds for
+one summary (median), at most 0.8. With 8 at once for a minute on each node
+no request was lost; the longest took 1.3 seconds. An open page made no
+measurable difference to the load.
 
 ## Notifications
 
