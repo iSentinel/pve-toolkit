@@ -44,6 +44,20 @@ class RestoreObservation(unittest.TestCase):
         self.assertEqual(preflight.mock_calls + hardware.mock_calls
                          + guests.mock_calls, [])
 
+    def test_short_report_starts_no_second_privilege_check(self):
+        """PVE has checked the user. The other routes keep their own check."""
+        service = app.ApiApplication(jobs=Mock(), confirmations=Mock())
+        base = f'/api/nodes/{service.node}/v1'
+        with (patch.object(app, 'authorize', return_value=False) as check,
+              patch.object(service, '_attention', return_value={})):
+            answer = service.dispatch('GET', base + '/attention', {}, Mock())
+            check.assert_not_called()
+            for method, path in (('GET', '/status'), ('POST', '/attention')):
+                with self.subTest(path=path), self.assertRaises(app.ApiError) as error:
+                    service.dispatch(method, base + path, {}, Mock())
+                self.assertEqual(error.exception.status, 403)
+        self.assertEqual(answer, (200, {'data': {}}))
+
     def test_matching_counts_and_macs(self):
         self.assertEqual(status.runtime_drift([]), [])
         status.runtime.observe_runtime.assert_called_once_with(self.config, 'eth0', 1)

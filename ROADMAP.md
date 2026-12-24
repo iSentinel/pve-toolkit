@@ -696,7 +696,11 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [x] Page of the Datacenter with all UPSes of the cluster and the nodes
   they power. Read-only. Offline tests and a local browser check (ExtJS
   6.2, English and Russian).
-- [ ] Lab run of the Datacenter page on two PVE 9.3.1 nodes. NOT_RUN.
+- [x] Lab run of the Datacenter page on two PVE 9.3.1 nodes with simulated
+  UPS devices (2026-12-24, commit 348b66f; API rights, timing, a stopped
+  driver and expired readings at c256e67 only): browser in both languages,
+  battery and mains, stopped upsmon, missing and older package, a node
+  that was really shut down PASS. A physical UPS is NOT_RUN.
 - [ ] Hourly averages for charts of a month and a year.
 - [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the

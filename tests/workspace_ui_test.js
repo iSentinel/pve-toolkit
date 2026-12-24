@@ -427,6 +427,18 @@ test('an offline node is one problem, also with its storages', () => {
     assert.equal(snapshot.storage, null);
 });
 
+test('a node that the user may not read is missing data, not a problem', () => {
+    const {S} = overviewFixture();
+    const refused = S.failedInventory('b', {status: 200, result: {success: 0, status: 403, message: 'Permission check failed'}});
+    assert.deepEqual([refused.forbidden, refused.error], [true, 'You have no permission to read this node']);
+    const snapshot = S.buildSnapshot([onlineNode, {...onlineNode, node: 'b'}, localStorage], [readyInventory, refused]);
+    assert.deepEqual([snapshot.alerts.length, snapshot.complete, snapshot.state], [0, false, 'Partial']);
+    // Any other failure stays a problem of the node, with its reason.
+    const failed = S.failedInventory('b', {status: 500, statusText: 'no answer'});
+    assert.deepEqual([failed.forbidden, failed.error], [false, 'no answer']);
+    assert.equal(S.buildSnapshot([onlineNode, {...onlineNode, node: 'b'}, localStorage], [readyInventory, failed]).alerts.length, 1);
+});
+
 test('a page is opened on the wanted tab the way PVE does it', () => {
     const {S, Ext} = overviewFixture();
     const calls = [];
@@ -450,7 +462,7 @@ function overviewPage() {
     const view = Object.assign(Object.create(page.Overview), {
         generation: 0, pending: false, sampleAt: null, finishedAt: null, visible: true,
         refreshButton: {setDisabled() {}}, tabs: {setLoading() {}},
-        summaryHtml: 'summary', summary: {update: html => log.push(html)},
+        summaryHtml: 'summary', freshText: 'Fresh snapshot', summary: {update: html => log.push(html)},
         isVisible() {return this.visible;},
         clearPage(message) {this.sampleAt = null; log.push('cleared: ' + message);},
         renderPage() {this.sampleAt = clock.now; log.push('rendered');},
