@@ -299,3 +299,84 @@ test('the view calls its parent class directly, because strict mode breaks callP
     assert.deepEqual(calls, [panel]);
     assert.doesNotMatch(source.replace(/\/\/.*$/gm, ''), /callParent\s*\(/);
 });
+
+const lun = (name, state) => Object.assign({devpath: '/dev/' + name, wwid: name, usage: 'unused', multipath: 'none'},
+    state ? {state: state} : {});
+const controller = (index, state, namespaces = 1, subsysnqn = 'nqn.private') => ({
+    controller: 'nvme' + index, subsysnqn: subsysnqn, transport: 'tcp', portal: 'private', state: state,
+    namespaces: namespaces});
+const session = (state, devices = [{devpath: '/dev/private', lun: 0}]) => ({
+    target: 'iqn.private', portal: 'private', state: state, devices: devices});
+
+test('healthy connections stay quiet and show their state', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], [lun('a', 'optimal'), lun('b')]);
+    respond(requests[1], [controller(1, 'live'), controller(2, 'live')]);
+    respond(requests[3], [session('logged-in'), session('not-connected', [])]);
+    assert.equal(rows.get('luns').value, '2 · OK: 1');
+    assert.equal(rows.get('nvmeof').value, '2 · Connected: 2');
+    assert.equal(rows.get('iscsi').value, '2 · Connected: 1, Not connected: 1');
+    for (const id of ['luns', 'nvmeof', 'iscsi']) {
+        assert.equal(rows.get(id).state, 'Observed');
+        assert.equal(panel.rowClass({get: () => rows.get(id).level}), '');
+    }
+});
+
+test('a lost connection is visible and the worst state wins', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[0], [lun('a', 'failed'), lun('b', 'degraded'), lun('c', 'optimal')]);
+    respond(requests[1], [controller(1, 'live'), controller(2, 'connecting')]);
+    respond(requests[3], [session('failed'), session('recovering')]);
+    assert.equal(rows.get('luns').value, '3 · Failed: 1, Degraded: 1, OK: 1');
+    assert.equal(rows.get('luns').state, 'Failed');
+    assert.equal(rows.get('nvmeof').value, '2 · Connected: 1, Reconnecting: 1');
+    assert.equal(rows.get('nvmeof').state, 'Warning');
+    assert.equal(rows.get('iscsi').state, 'Failed');
+    assert.equal(panel.rowClass({get: () => rows.get('nvmeof').level}), 'proxmox-warning-row');
+    assert.equal(panel.rowClass({get: () => rows.get('iscsi').level}), 'proxmox-invalid-row');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('a connected target without volumes is a warning, a discovery controller is not', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[1], [controller(1, 'live', 0)]);
+    respond(requests[3], [session('logged-in', [])]);
+    assert.equal(rows.get('nvmeof').value, '1 · No volumes: 1');
+    assert.equal(rows.get('nvmeof').state, 'Warning');
+    assert.equal(rows.get('iscsi').state, 'Warning');
+    panel.refreshSan();
+    respond(requests[10], [controller(1, 'live', 0, 'nqn.2014-08.org.nvmexpress.discovery')]);
+    assert.equal(rows.get('nvmeof').value, '1 · Connected: 1');
+    assert.equal(rows.get('nvmeof').state, 'Observed');
+});
+
+test('an unlisted controller state is unknown and never copied', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[1], [controller(1, 'constructor'), controller(2, 'new-private-state')]);
+    assert.equal(rows.get('nvmeof').value, '2 · Unknown: 2');
+    assert.equal(rows.get('nvmeof').state, 'Warning');
+});
+
+test('an enabled storage that is not active is a warning, a disabled one is not', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[8], [{storage: 'down', type: 'iscsi', enabled: 1, active: 0},
+        {storage: 'off', type: 'iscsi', enabled: 0, active: 0}]);
+    assert.equal(rows.get('storage_status:0').state, 'Warning');
+    assert.equal(rows.get('storage_status:1').state, 'Observed');
+});
+
+test('every state word has a Russian translation', () => {
+    const catalog = JSON.parse(fs.readFileSync(path.join(__dirname,
+        '../source/pve9/pve-toolkit-core/usr/share/pve-toolkit/ui/i18n-ru.json'), 'utf8'));
+    const {panel} = fixture();
+    const words = Object.values(panel.connectionStates)
+        .flatMap(states => Object.values(states).map(entry => entry[0]));
+    for (const word of [...words, 'Unknown', 'No volumes', 'Warning']) {
+        assert.ok(catalog[word], word);
+    }
+});

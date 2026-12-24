@@ -1,5 +1,23 @@
 # Stage 96B-G1 — native SAN observation stability (initial review)
 
+## Lab run with real targets, 2026-12-24
+
+First run with a nonempty SAN inventory: two PVE 9.3.1 lab nodes and two target
+VMs, one with the Linux kernel targets (LIO and nvmet), one with SPDK. Each
+offers one volume over iSCSI and one over NVMe/TCP.
+
+| Case | Observed | Verdict |
+| --- | --- | --- |
+| Connect, wrong initiator refused, data written on one node and read on the other | both protocols, both targets, both nodes; all checksums equal | PASS |
+| Restart of the target service and reboot of each target VM | sessions return by themselves in 2 to 24 s | PASS, one exception below |
+| NVMe/TCP volume of the kernel target after a reboot of its VM | the controller was live but had no volume, because the target made new identifiers at every start; fixed in the lab target, then PASS | fault of the lab setup |
+| Native SAN routes, `tools/native_san.py`, storage observation | values match the real sessions, faults are reported | PASS |
+| Storage inventory page | right counts, but a lost connection was not visible; read from the code and the API answers, not in a browser | REVIEW, changed after the run |
+| `pve-toolkit-fault-evidence` | the SAN part is still held | BLOCKED |
+
+Not run: multipath (each target has one address), guest disks and LVM on these
+volumes, RDMA, non-root users.
+
 Reviewed development-only `tools/san_identity_observation.py`,
 `native_device_observation.py` and `native_san.py` after F2C. No PVE GET calls,
 reservation, storage access or runtime changes performed for this stage.
