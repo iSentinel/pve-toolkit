@@ -909,10 +909,11 @@
         501: 'The UPS package is not installed on this node',
     };
 
-    function oneReading(report) {
+    function oneReading(report, node, device) {
         try {
             validate(report);
-            return report.samples.length === 1;
+            return report.samples.length === 1 && report.node === node &&
+                report.samples[0].source === 'nut:' + device;
         } catch {
             return false;
         }
@@ -925,9 +926,10 @@
         const ok = data && data.schema === 'ups-summary-v1' && data.node === node && text(data.service) &&
             Array.isArray(data.devices) && data.devices.length <= MAX_DEVICES &&
             data.devices.every(row => row && name(row.device) && Object.hasOwn(STATES, row.state) &&
-                (row.state === 'ok' ? oneReading(row.report) : row.report === null)) &&
+                (row.state === 'ok' ? oneReading(row.report, node, row.device) : row.report === null)) &&
             Array.isArray(data.powered_by) && data.powered_by.length <= MAX_DEVICES &&
             data.powered_by.every(row => row && name(row.ups) &&
+                (row.port === null || Number.isInteger(row.port) && row.port >= 0 && row.port < 100000) &&
                 (row.node === null ? text(row.host) : text(row.node) && row.host === null));
         return ok ? data : null;
     };
@@ -951,16 +953,24 @@
             time: localTime(latest.time)};
     }
 
-    // One row for each UPS. A UPS is known by its name and by the system it
-    // is connected to, so all nodes that name it lead to the same row.
+    // Where a UPS is connected. The port is only shown if it is unusual.
+    function placeName({node, host, port}) {
+        const place = node || host;
+        return port === null ? place : (place.includes(':') ? '[' + place + ']' : place) + ':' + port;
+    }
+
+    // One row for each UPS. A UPS is known by its name and by the NUT server
+    // it is connected to, so all nodes that name it lead to the same row.
+    // The saved readings always come from the usual port of a node.
     function unitRows(answers, t) {
         const rows = new Map();
         const reports = new Map(answers.map(answer => [answer.node, answer]));
-        function unit(ups, node, host) {
-            const id = JSON.stringify([ups, node, host]);
+        function unit({ups, node, host, port}) {
+            const id = JSON.stringify([ups, node, host, port]);
             const owner = reports.get(node);
+            const place = placeName({node, host, port});
             if (!rows.has(id)) {
-                rows.set(id, {id, ups, place: node || t('Other system') + ': ' + host, powers: [],
+                rows.set(id, {id, ups, place: node ? place : t('Other system') + ': ' + place, powers: [],
                     kind: 'info', state: owner?.problem ? t(owner.problem) : t('No readings are collected'),
                     open: owner?.report ? node : null});
             }
@@ -968,10 +978,10 @@
         }
         for (const {node, report} of answers.filter(answer => answer.report)) {
             for (const device of report.devices) {
-                Object.assign(unit(device.device, node, null), unitReading(device, node, t));
+                Object.assign(unit({ups: device.device, node, host: null, port: null}), unitReading(device, node, t));
             }
-            for (const {ups, node: place, host} of report.powered_by) {
-                unit(ups, place, host).powers.push(node);
+            for (const source of report.powered_by) {
+                unit(source).powers.push(node);
             }
         }
         return [...rows.values()].map(row => ({...row, powers: row.powers.join(', ') || t('No node known')}));
@@ -985,33 +995,44 @@
             id: node, node, open: node,
             kind: {upsmon_running: 'success', upsmon_unknown: 'muted'}[code] || 'warning',
             service: Object.hasOwn(ANSWERS, code) ? t(ANSWERS[code]) : code,
-            powered: report.powered_by.map(row => row.ups + ' (' + (row.node || row.host) + ')').join(', ') ||
+            powered: report.powered_by.map(row => row.ups + ' (' + placeName(row) + ')').join(', ') ||
                 t('No UPS known'),
         };
     }
 
-    // The line above the tables. It is only green if all data is there.
-    function clusterStatus(units, answers, t) {
-        const complete = answers.every(answer => answer.report) && units.every(row => row.kind === 'success');
+    // The line above the tables. It is only green if all data is there, no
+    // UPS has a problem and upsmon runs on every node. A node without a UPS
+    // may be meant to be so, so that alone is not a warning.
+    function clusterStatus(units, nodes, answers, t) {
+        const answered = answers.every(answer => answer.report);
         const problems = units.filter(row => ['warning', 'error'].includes(row.kind));
-        if (problems.length) {
-            return {kind: problems.some(row => row.kind === 'error') ? 'error' : 'warning',
-                text: problems.map(row => row.ups + ' (' + row.place + '): ' + row.state).join('; ')};
+        const texts = problems.map(row => row.ups + ' (' + row.place + '): ' + row.state);
+        const failing = nodes.filter((row, i) => row.kind === 'warning' && answers[i].report.powered_by.length);
+        if (failing.length) {
+            texts.push(t('The shutdown by NUT needs attention on') + ': ' + failing.map(row => row.node).join(', '));
+        }
+        if (texts.length) {
+            return {kind: problems.some(row => row.kind === 'error') ? 'error' : 'warning', text: texts.join('; ')};
         }
         if (!units.length) {
-            return {kind: 'info', text: t(complete ?
+            return {kind: 'info', text: t(answered ?
                 'No UPS is known in this cluster. The README of the pve-toolkit-ups package shows how to add one.' :
                 'No UPS is known, but some nodes gave no answer')};
         }
-        return complete ? {kind: 'success', text: t('Every UPS is on mains power and reports no problem')} :
-            {kind: 'info', text: t('No UPS reports a problem, but some data is missing')};
+        if (!answered || [...units, ...nodes].some(row => ['info', 'muted'].includes(row.kind))) {
+            return {kind: 'info', text: t('No UPS reports a problem, but some data is missing')};
+        }
+        return nodes.every(row => row.kind === 'success') ?
+            {kind: 'success', text: t('Every UPS is on mains power, and upsmon runs on every node')} :
+            {kind: 'info', text: t('No UPS reports a problem, but NUT does not shut down every node')};
     }
 
     // "answers" holds {node, report, problem} for each node of the cluster.
     // Without a report, "problem" says why there is none.
     root.upsClusterRows = function (answers, t) {
         const units = unitRows(answers, t);
-        return {units, nodes: answers.map(answer => nodeRow(answer, t)), status: clusterStatus(units, answers, t)};
+        const nodes = answers.map(answer => nodeRow(answer, t));
+        return {units, nodes, status: clusterStatus(units, nodes, answers, t)};
     };
 
     // Open the UPS page of a node. Its menu has the entry from the start

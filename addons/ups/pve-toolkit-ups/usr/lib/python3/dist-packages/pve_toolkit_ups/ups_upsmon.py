@@ -25,7 +25,7 @@ SERVICE = "nut-monitor.service"
 BOOT = "nut.target"
 # NAME, NAME@HOST or NAME@HOST:PORT. An IPv6 address is in brackets.
 SYSTEM = re.compile(rf"({ups.NAME.pattern})(?:@(\[[0-9A-Fa-f:.]+\]|"
-                    r"[A-Za-z0-9][A-Za-z0-9.-]{0,252})(?::[0-9]{1,5})?)?")
+                    r"[A-Za-z0-9][A-Za-z0-9.-]{0,252})(?::([0-9]{1,5}))?)?")
 NUMBER = re.compile(r"[0-9]{1,10}(?:\.[0-9]{1,9})?")
 # Older versions of NUT say "master" instead of "primary".
 PRIMARY = ("primary", "master")

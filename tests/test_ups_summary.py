@@ -72,6 +72,7 @@ class SummaryTests(unittest.TestCase):
     def sources(self) -> list[tuple]:
         """Return name, node and host of each UPS that powers the node."""
         rows = ups_summary.report("pve1")["powered_by"]
+        self.assertEqual({row["port"] for row in rows}, {None})
         return [(row["ups"], row["node"], row["host"]) for row in rows]
 
     def test_newest_reading(self) -> None:
@@ -110,10 +111,21 @@ class SummaryTests(unittest.TestCase):
             ("nas", None, "198.51.100.9"), ("nas", None, "nas.example.invalid"),
         ])
 
+    def test_ports(self) -> None:
+        """Two NUT servers of one host can use the same UPS name."""
+        self.monitor("lab", "lab@localhost:3493", "lab@localhost:3494",
+                     "rack@pve2:3494", "nas@[2001:db8::9]:3495")
+        rows = ups_summary.report("pve1")["powered_by"]
+        self.assertEqual([tuple(row.values()) for row in rows], [
+            ("lab", "pve1", None, None), ("lab", "pve1", None, 3494),
+            ("rack", "pve2", None, 3494), ("nas", None, "2001:db8::9", 3495)])
+
     def test_without_cluster(self) -> None:
-        """A single node, or no list of nodes, leaves other hosts as is."""
+        """A single node, or no usable list, leaves other hosts as is."""
         self.monitor("lab", "rack@pve2")
-        for text in ('{"nodename": "pve1"}', "", None):
+        for text in ('{"nodename": "pve1"}', "[]", '{"nodelist": ["pve2"]}',
+                     '{"nodelist": {"pve2": 1}}',
+                     '{"nodelist": {"pve2": {"ip": 1}}}', "", None):
             if text is None:
                 self.members.unlink()
             else:

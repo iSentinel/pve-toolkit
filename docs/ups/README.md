@@ -64,7 +64,7 @@ python3 -B -m unittest tests.test_ups_shutdown
 on one page: the state of each UPS, the nodes it powers, and whether upsmon
 runs on each node. Nodes that are offline, lack the package or refuse the
 answer stay in the list with the reason, and the line at the top is green
-only if no data is missing. What the page can and cannot know is in "All
+only if no data is missing and upsmon runs on every node. What the page can and cannot know is in "All
 UPSes of a cluster" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#all-upses-of-a-cluster).
 

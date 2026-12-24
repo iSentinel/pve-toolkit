@@ -34,7 +34,7 @@ function device(node, name, now, changes = {}, reading = {}) {
 
 function summary(node, devices = [], powered = [], service = 'upsmon_running') {
     return {schema: 'ups-summary-v1', node, devices, service, checked_at: '2026-01-01T00:00:00Z',
-        powered_by: powered.map(([ups, place, host = null]) => ({ups, node: place, host}))};
+        powered_by: powered.map(([ups, place, host = null, port = null]) => ({ups, node: place, host, port}))};
 }
 const answer = report => ({node: report.node, report, problem: null});
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -54,6 +54,34 @@ test('nodes that name the same UPS lead to one line', () => {
         ['a', 'rack (a)', 'success'], ['b', 'rack (a), nas (192.0.2.9)', 'success'], ['c', 'No UPS known', 'warning']]);
     // A UPS without readings is not a problem, but the page is not green.
     assert.deepEqual(plain(rows.status), {kind: 'info', text: 'No UPS reports a problem, but some data is missing'});
+});
+
+test('UPSes of the same name on different NUT servers stay apart', () => {
+    const {window, clock} = load();
+    const {units, nodes} = window.upsClusterRows([
+        answer(summary('a', [device('a', 'rack', clock.now)], [['rack', 'a', null, 3494]])),
+        answer(summary('b', [], [['rack', 'a'], ['rack', null, '2001:db8::9', 3494]]))], String);
+    assert.deepEqual(plain(units.map(row => [row.place, row.powers, row.charge ?? null])), [
+        ['a', 'b', 100], ['a:3494', 'a', null], ['Other system: [2001:db8::9]:3494', 'b', null]]);
+    assert.deepEqual(plain(nodes.map(row => row.powered)), ['rack (a:3494)', 'rack (a), rack ([2001:db8::9]:3494)']);
+});
+
+test('the line above the tables is green only if upsmon runs on every node', () => {
+    const {window, clock} = load();
+    const status = (...answers) => plain(window.upsClusterRows(answers, String).status);
+    const good = answer(summary('a', [device('a', 'rack', clock.now)], [['rack', 'a']]));
+    const node = (service, powered = []) => answer(summary('b', [], powered, service));
+    assert.equal(status(good, node('upsmon_running', [['rack', 'a']])).kind, 'success');
+    for (const code of ['upsmon_stopped', 'upsmon_not_at_boot']) {
+        assert.deepEqual(status(good, node(code, [['rack', 'a']])),
+            {kind: 'warning', text: 'The shutdown by NUT needs attention on: b'});
+    }
+    // Nothing says that these nodes should be shut down by a UPS.
+    for (const code of ['no_monitor', 'upsmon_missing', 'upsmon_stopped']) {
+        assert.deepEqual(status(good, node(code)),
+            {kind: 'info', text: 'No UPS reports a problem, but NUT does not shut down every node'});
+    }
+    assert.match(status(good, node('upsmon_unknown')).text, /some data is missing$/);
 });
 
 test('the line above the tables names every problem', () => {
@@ -108,6 +136,11 @@ test('an unexpected summary is never shown', () => {
         data => {data.devices[0].report = null;},
         data => {data.devices[0].report.samples.push({});},
         data => {data.devices[0].state = 'busy';},
+        data => {data.devices[0].report.node = 'b';},
+        data => {data.devices[0].report.samples[0].source = 'nut:desk';},
+        data => {data.powered_by[0].port = '3494';},
+        data => {data.powered_by[0].port = 100000;},
+        data => {delete data.powered_by[0].port;},
         data => {data.powered_by[0].host = 'both';},
         data => {data.powered_by[1].host = null;},
         data => {data.powered_by[0].ups = '../x';},

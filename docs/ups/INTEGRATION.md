@@ -234,7 +234,8 @@ another one. `pve_toolkit_ups.ups_summary` reads only local files and the
 state of `nut-monitor.service` and `nut.target`. The shutdown check is not
 part of it, because that check may wait 2 seconds for a NUT server.
 
-- A UPS is known by its name and the node it is connected to. The host in
+- A UPS is known by its name, the node it is connected to and the port of
+  the NUT server. Saved readings always belong to port 3493. The host in
   a `MONITOR` line is compared with the names and addresses of the nodes
   in `/etc/pve/.members`. Names are not looked up in the DNS.
 - An open page asks again every 30 seconds, but not while the browser tab

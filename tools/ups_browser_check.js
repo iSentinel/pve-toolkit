@@ -242,7 +242,7 @@ function clusterTransport({report, digest}) {
     window.opened = [];
     const single = Proxmox.Utils.API2Request;
     const status = {alpha: 'online', beta: 'online', ['gamma' + 'x'.repeat(40)]: 'offline', delta: 'online'};
-    const powered = (...rows) => rows.map(([ups, node, host]) => ({ups, node, host}));
+    const powered = (...rows) => rows.map(([ups, node, host]) => ({ups, node, host, port: null}));
     function device(node, name, changes) {
         const time = new Date(Date.now() - 1000).toISOString();
         const good = report.samples.find(row => row.snapshot && row.snapshot.mode === 'online');
@@ -276,7 +276,7 @@ function clusterTransport({report, digest}) {
 async function checkCluster(page, report, output) {
     await page.evaluate(clusterTransport, {report, digest: integrity()});
     const panel = page.locator('body');
-    await panel.getByText('rack (alpha): On battery', {exact: true}).waitFor();
+    await panel.getByText('rack (alpha): On battery; The shutdown by NUT needs attention on: beta', {exact: true}).waitFor();
     for (const text of ['alpha, beta', 'Other system: 192.0.2.9', 'No readings are collected', 'Node is offline',
         'The UPS package is not installed on this node', 'rack (alpha), nas (192.0.2.9)']) {
         await panel.getByText(text, {exact: true}).waitFor();
@@ -289,7 +289,7 @@ async function checkCluster(page, report, output) {
     assert.deepEqual(await page.evaluate(() => window.opened), ['node/alpha']);
     await page.evaluate(() => {window.mainsBack = true;});
     await page.clock.runFor(35000);
-    await panel.getByText('No UPS reports a problem, but some data is missing', {exact: true}).waitFor();
+    await panel.getByText('The shutdown by NUT needs attention on: beta', {exact: true}).waitFor();
     // A closed page asks nothing more.
     await page.evaluate(() => window.card.destroy());
     const count = await page.evaluate(() => window.requests.length);
