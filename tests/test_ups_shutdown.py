@@ -302,15 +302,25 @@ class ReportTests(unittest.TestCase):
             self.signed_in = clients
             self.assertIn("not_signed_in", self.report()[1])
 
+    def test_sign_in_of_others(self) -> None:
+        """The sign-in of another system does not count for this node."""
+        self.config.write_text(SETTINGS.replace("localhost", "192.0.2.1"))
+        self.signed_in = b"192.0.2.1\n"
+        result, codes = self.report()
+        self.assertEqual(result, "attention")
+        self.assertIn("sign_in_unclear", codes)
+        self.signed_in = b""
+        self.assertIn("not_signed_in", self.report()[1])
+
     def test_roles(self) -> None:
         """The node of the NUT server must be the primary, no other one."""
         text = SETTINGS.replace("primary", "secondary")
         self.config.write_text(text)
         self.assertIn("should_be_primary", self.report()[1])
-        with patch.object(ups_upsmon, "is_local", return_value=False):
-            self.assertIn("role_secondary", self.report()[1])
-            self.config.write_text(SETTINGS)
-            self.assertIn("should_be_secondary", self.report()[1])
+        self.config.write_text(text.replace("localhost", "192.0.2.1"))
+        self.assertIn("role_secondary", self.report()[1])
+        self.config.write_text(SETTINGS.replace("localhost", "192.0.2.1"))
+        self.assertIn("should_be_secondary", self.report()[1])
 
     def test_changed_display(self) -> None:
         """An override that the driver does not use is no answer."""

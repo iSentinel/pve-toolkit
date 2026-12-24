@@ -59,6 +59,7 @@ CHECKS = {
     "ups_not_watched": "warning",
     "ups_no_answer": "fail",
     "not_signed_in": "fail",
+    "sign_in_unclear": "unknown",
     "role_primary": "ok",
     "role_secondary": "ok",
     "should_be_primary": "warning",
@@ -185,11 +186,12 @@ def role_check(monitor: ups_upsmon.Monitor, signed_in: list[str]) -> dict:
     for the others and switches the UPS off at the end.
     """
     name = monitor.name
-    # Behind an address translation a remote server sees another address,
-    # so there any signed-in program counts.
-    if not (any(map(ups_upsmon.is_local, signed_in))
-            or (signed_in and not monitor.local)):
-        return check("not_signed_in", ups=name)
+    if not any(map(ups_upsmon.is_local, signed_in)):
+        # A remote server may see this node under another address if there
+        # is an address translation. Then it could be one of the others.
+        unclear = signed_in and not monitor.local
+        return check("sign_in_unclear" if unclear else "not_signed_in",
+                     ups=name)
     if monitor.local and monitor.primary:
         return check("role_primary", ups=name, others=len(signed_in) - 1)
     if monitor.local:

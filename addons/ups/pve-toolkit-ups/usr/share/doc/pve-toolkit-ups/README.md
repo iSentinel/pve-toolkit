@@ -263,6 +263,7 @@ pvesh get /nodes/$(hostname)/toolkit/ups --report shutdown --output-format json
 | `ups_not_watched` | warning | The UPS is enrolled here, but upsmon does not watch it. |
 | `ups_no_answer` | fail | The NUT server does not answer for this UPS within 3 seconds. |
 | `not_signed_in` | fail | upsmon is not signed in to the NUT server, usually because of a wrong user or password. |
+| `sign_in_unclear` | unknown | Other systems are signed in to the remote NUT server, but not the address of this node. Usually the user or password is wrong. With address translation (NAT) between them the check cannot tell; then look for `Login on UPS` in `journalctl -u nut-monitor`. |
 | `role_primary`, `role_secondary` | ok | The role fits. `others` counts the other systems that are signed in. |
 | `should_be_primary`, `should_be_secondary` | warning | The system with the NUT server of the UPS must be the primary, all others secondaries. |
 | `battery_enough` | ok | See below. |
