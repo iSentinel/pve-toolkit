@@ -12,6 +12,8 @@
     "PVE::Cluster",
     "PVE::DataCenterConfig",
     "PVE::HA::Config",
+    "PVE::HA::Env::PVE2",
+    "PVE::HA::Resources",
     "PVE::LXC",
     "PVE::ProcFSTools",
     "PVE::QemuServer::Helpers",

@@ -375,6 +375,12 @@ sub get_guest_config_properties { return {
     "HA/Config": """sub vm_is_ha_managed { return $_[0] == 101 }
 sub read_manager_status { return $ENV{PLAIN} ? {}
     : { disarm => { mode => 'ignore' } } }""",
+    # Only this module makes the HA resource types known.
+    "HA/Env/PVE2": """use PVE::HA::Resources;
+PVE::HA::Resources::types('vm') if !$ENV{NO_TYPES};""",
+    "HA/Resources": """my @types;
+sub types { push @types, @_ }
+sub lookup_types { return [@types] }""",
     "INotify": "sub nodename { return 'pve1' }",
     "JSONSchema": """sub pve_parse_startup_order {
     return $_[0] =~ /order=(\\d+),down=(\\d+)/
@@ -417,9 +423,10 @@ class FactsTests(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout), facts())
 
     def test_failure(self) -> None:
-        """An unreachable cluster file system is an error, not empty."""
-        done = self.run_facts(FAIL="1")
-        self.assertEqual((done.returncode, done.stdout), (1, ""))
+        """Files or HA types that cannot be read are an error, not empty."""
+        for name in ("FAIL", "NO_TYPES"):
+            done = self.run_facts(**{name: "1"})
+            self.assertEqual((done.returncode, done.stdout), (1, ""))
 
 
 if __name__ == "__main__":

@@ -19,6 +19,9 @@ use List::Util qw(max min);
 use PVE::Cluster;
 use PVE::DataCenterConfig;
 use PVE::HA::Config;
+# Registers the HA resource types. Without them the HA settings look empty.
+use PVE::HA::Env::PVE2;
+use PVE::HA::Resources;
 use PVE::INotify;
 use PVE::JSONSchema;
 use PVE::LXC;
@@ -64,6 +67,7 @@ sub running_guests {
 my $facts = eval {
     # Fail instead of taking an unreachable cluster file system for empty.
     PVE::Cluster::cfs_update(1);
+    die "HA resource types are missing\n" if !@{ PVE::HA::Resources->lookup_types() };
     my $datacenter = PVE::Cluster::cfs_read_file('datacenter.cfg');
     my $disarm = PVE::HA::Config::read_manager_status()->{disarm} // {};
     my $workers = $datacenter->{max_workers};

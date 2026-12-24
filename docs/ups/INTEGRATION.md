@@ -196,6 +196,7 @@ These facts were read from the sources installed on a PVE 9.3.1 node
 | --- | --- |
 | Guests without an order stop first, then from the highest order down; 180 s without `down`; `max_workers`, else CPUs - 1, at most 8 | `stopall` in PVE/API2/Nodes.pm |
 | Guests of HA are left to HA, except while it is disarmed with `ignore` | PVE/HA/Config.pm, `vm_is_ha_managed` |
+| Only `PVE::HA::Env::PVE2` makes the HA resource types known; without it `resources.cfg` looks empty | PVE/HA/Env/PVE2.pm |
 | HA gives each guest 60 s and ignores `down`; `max_workers`, else 4 | PVE/HA/Resources/PVEVM.pm and PVECT.pm, PVE/HA/Env/PVE2.pm |
 | HA stops its guests after all others | order of pve-guests and pve-ha-lrm |
 | While HA is disarmed the LRM ends without stopping guests | PVE/HA/LRM.pm |
