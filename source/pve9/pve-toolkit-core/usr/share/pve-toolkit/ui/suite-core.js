@@ -1004,8 +1004,9 @@
             var me = this;
             me.generation = 0; me.pending = false; me.sampleAt = null; me.finishedAt = null;
             function text(value, meta) { var escaped = S.escape(value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + escaped + '"'; return escaped; }
-            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, sortable: true, renderer: text}; }
-            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, sortable: true, renderer: function (value, meta, record) {
+            // Long texts go to the next line: a cut name could be another node.
+            function column(label, field, flex) { return {text: pvetkGettext(label), dataIndex: field, flex: flex || 1, minWidth: field === 'node' ? 110 : 95, cellWrap: true, sortable: true, renderer: text}; }
+            function stateColumn(label, field) { return {text: pvetkGettext(label), dataIndex: field, flex: 1, minWidth: 180, sortable: true, renderer: function (value, meta, record) {
                 text(value, meta); return S.stateHtml(record.get('kind') || 'info', value === null || value === undefined ? pvetkGettext('Unknown') : String(value)); }}; }
             // Rows have a fixed "id", so a refresh keeps the selected row.
             function grid(id, title, fields, columns) {
@@ -1015,10 +1016,8 @@
                     listeners: {itemdblclick: function (view, record) { me.showDetails(record); }, selectionchange: function () { me.updateDetails(); },
                         itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
             }
-            // Long texts go to the next line: a cut name could be another node.
-            function wrapped(label, field, flex, minWidth) { return Ext.apply(column(label, field, flex), {cellWrap: true, minWidth: minWidth}); }
             var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'advice', 'open', 'raw'], [
-                Ext.apply(stateColumn('Severity', 'severity'), {minWidth: 165}), wrapped('Node', 'node', 1, 110), wrapped('Object', 'object', 1, 95), wrapped('Problem', 'message', 2), wrapped('What to do', 'advice', 3),
+                stateColumn('Severity', 'severity'), column('Node', 'node'), column('Object', 'object'), column('Problem', 'message', 2), column('What to do', 'advice', 3),
                 {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
                     handler: function (view, row, col, item, event, record) { me.openRecord(record); }}]}]);
             problems.store.sort([{property: 'rank', direction: 'ASC'}, {property: 'node', direction: 'ASC'}]);
@@ -1026,7 +1025,7 @@
             me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, listeners: {tabchange: function () { me.updateDetails(); }}, items: [
                 problems,
                 grid('overviewNodes', 'Nodes', ['id', 'node', 'kind', 'state', 'reason', 'core', 'cpu', 'ram', 'raw'], [column('Node', 'node'), stateColumn('Status', 'state'), column('Core', 'core'), column('CPU', 'cpu'), column('Memory', 'ram'), column('Reason', 'reason', 2)]),
-                grid('overviewModules', 'Capabilities', ['id', 'node', 'kind', 'module', 'state', 'version', 'reason', 'raw'], [column('Node', 'node'), column('Module', 'module'), stateColumn('Status', 'state'), column('Version', 'version'), column('Reason', 'reason', 2)]),
+                grid('overviewModules', 'Capabilities', ['id', 'node', 'kind', 'module', 'state', 'version', 'reason', 'raw'], [column('Node', 'node'), column('Module', 'module', 1.5), stateColumn('Status', 'state'), column('Version', 'version'), column('Reason', 'reason', 2)]),
                 grid('overviewStorage', 'Storage visibility', ['id', 'node', 'kind', 'storage', 'state', 'size', 'reason', 'raw'], [column('Node', 'node'), column('Storage', 'storage'), stateColumn('Status', 'state'), column('Size', 'size'), column('Reason', 'reason', 2)])
             ]});
             me.refreshButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
