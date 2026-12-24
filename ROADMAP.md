@@ -641,6 +641,12 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Check the script comparison between nodes in a real browser.
   NOT_RUN. The node window opens after a real login and shows its
   empty state (2026-12-23).
+- [x] Report power changes through the notification system of PVE:
+  battery operation, low battery, battery replacement, missing readings
+  and the end of each. Own templates and service, no patched PVE file.
+  Offline tests with stand-ins for the PVE modules.
+- [ ] Lab run of the notifications on PVE 9.3 with a simulated UPS:
+  queueing from the restricted service, delivery, filters, removal.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.

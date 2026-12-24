@@ -282,6 +282,17 @@ port selection cannot be verified this way. No result enables maintenance.
 The [NUT lab](LAB.md) verifies that a simulated driver requires review.
 See [browser checks](BROWSER.md) for the ExtJS preview.
 
+## Notifications
+
+Power changes are sent through the notification system of Proxmox VE. The
+[CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#notifications)
+lists the events, the fields for filters and the limits.
+
+```sh
+python3 -B -m tools.ups_runtime.ups_notify --help
+python3 -B -m unittest tests.test_ups_notify
+```
+
 ## Migration notes
 
 Power Management moved from a button and window in the PVE Toolkit

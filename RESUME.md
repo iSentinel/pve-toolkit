@@ -38,6 +38,10 @@ and tokens, Time Sync tasks, service failure and recovery, a real
 `qemu-server` update and the browser UI in both themes PASS. The Storage
 inventory view did not open in a browser and is fixed.
 
+2026-12-24: the optional UPS package sends power changes through the
+notification system of PVE (docs/ups/INTEGRATION.md, "Notifications").
+Offline tests pass; the lab run is recorded in ROADMAP.md.
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at

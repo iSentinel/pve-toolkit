@@ -1,6 +1,9 @@
 [Unit]
 Description=Record a local NUT observation for %i
 After=nut-server.service
+# A missing reading ends as a failure and must be reported too.
+OnSuccess=pve-toolkit-ups-notify@%i.service
+OnFailure=pve-toolkit-ups-notify@%i.service
 
 [Service]
 Type=oneshot

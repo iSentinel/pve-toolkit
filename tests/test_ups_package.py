@@ -78,7 +78,8 @@ class PackageTests(unittest.TestCase):
         units = self.prefix / "usr/lib/systemd/system"
         base = "pve-toolkit-ups-collect@"
         self.assertEqual(sorted(p.name for p in units.iterdir()),
-                         [base + ".service", base + ".timer"])
+                         [base + ".service", base + ".timer",
+                          "pve-toolkit-ups-notify@.service"])
         service = (units / (base + ".service")).read_text()
         timer = (units / (base + ".timer")).read_text()
         # The timer can be enabled for boot, but no instance is preset.
@@ -91,6 +92,14 @@ class PackageTests(unittest.TestCase):
         self.assertIn("ProtectSystem=strict", service)
         self.assertIn("ExecStart=/usr/bin/pve-toolkit-ups collect --ups %i",
                       service)
+        # Good and missing readings both lead to the notifier.
+        for result in ("OnSuccess", "OnFailure"):
+            self.assertIn(result + "=pve-toolkit-ups-notify@%i.service",
+                          service)
+        notifier = (units / "pve-toolkit-ups-notify@.service").read_text()
+        self.assertNotIn("[Install]", notifier)
+        self.assertIn("ExecStart=/usr/bin/pve-toolkit-ups notify --ups %i",
+                      notifier)
         plan = json.loads(self.invoke("collect", "--ups", "lab", "--dry-run"))
         self.assertEqual(plan["command"], ["/usr/bin/upsc", "lab@127.0.0.1"])
         self.invoke("collect", "--ups", "lab@elsewhere", "--dry-run",
@@ -102,7 +111,7 @@ class PackageTests(unittest.TestCase):
         """Expose only observation and reporting commands."""
         self.assertIn("observe", self.invoke("--help"))
         for command in ("observe", "history", "inventory", "collect",
-                        "schedule"):
+                        "notify", "schedule"):
             self.assertIn("--dry-run", self.invoke(command, "--help"))
         self.invoke("shutdown", expected=2)
         self.invoke("calibrate", expected=2)

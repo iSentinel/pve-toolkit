@@ -1,0 +1,20 @@
+UPS {{ups}} on node {{hostname}}: {{message}}.
+
+{{#if reason}}
+Reason:        {{reason}}
+{{/if}}
+{{#if time}}
+Reading from:  {{time}}
+{{/if}}
+{{#if charge}}
+Charge:        {{charge}}
+{{/if}}
+{{#if runtime}}
+Battery lasts: {{runtime}}
+{{/if}}
+{{#if load}}
+Load:          {{load}}
+{{/if}}
+
+PVE Toolkit only reports the state of the UPS. It never switches off
+guests, nodes or the UPS.

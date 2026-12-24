@@ -33,7 +33,9 @@
     "/usr/share/perl5/PVE/API2": "directory",
     "/usr/share/pve-manager": "directory",
     "/usr/share/pve-manager/css": "directory",
-    "/usr/share/pve-manager/js": "directory"
+    "/usr/share/pve-manager/js": "directory",
+    "/usr/share/pve-manager/templates": "directory",
+    "/usr/share/pve-manager/templates/default": "directory"
   },
   "matching_diversions": []
 }

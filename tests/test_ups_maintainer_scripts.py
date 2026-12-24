@@ -148,15 +148,19 @@ class RemoveTests(Sandbox):
 
     STOP_TIMERS = "systemctl stop pve-toolkit-ups-collect@*.timer"
     BUSY = ("systemctl list-units --plain --no-legend "
-            "--state=active,activating pve-toolkit-ups-collect@*.service")
+            "--state=active,activating pve-toolkit-ups-collect@*.service "
+            "pve-toolkit-ups-notify@*.service")
     STOP = ("systemctl stop pve-toolkit-ups-collect@*.timer "
             "pve-toolkit-ups-collect@*.service")
+    STOP_NOTIFIERS = "systemctl stop pve-toolkit-ups-notify@*.service"
     LIST = ("systemctl list-units --plain --no-legend "
             "--state=active,activating pve-toolkit-ups-collect@*.timer "
-            "pve-toolkit-ups-collect@*.service")
+            "pve-toolkit-ups-collect@*.service "
+            "pve-toolkit-ups-notify@*.service")
     RESET = ("systemctl reset-failed pve-toolkit-ups-collect@*.timer "
-             "pve-toolkit-ups-collect@*.service")
-    ORDER = [STOP_TIMERS, BUSY, STOP, LIST, RESET]
+             "pve-toolkit-ups-collect@*.service "
+             "pve-toolkit-ups-notify@*.service")
+    ORDER = [STOP_TIMERS, BUSY, STOP, STOP_NOTIFIERS, LIST, RESET]
     DISABLE = "systemctl disable --quiet pve-toolkit-ups-collect@.timer"
     # The timer instance for a UPS named "lab".
     TIMER = "pve-toolkit-ups-collect@" + "lab" + ".timer"
@@ -189,7 +193,8 @@ class RemoveTests(Sandbox):
         self.answer("systemctl-list-units", 0, self.UNIT)
         self.assertEqual(self.run_script("prerm", "remove")[0], 1)
         self.assertEqual(self.calls().count("sleep 1"), 20)
-        self.assertEqual(self.calls()[-2:], [self.STOP, self.LIST])
+        self.assertEqual(self.calls()[-3:],
+                         [self.STOP, self.STOP_NOTIFIERS, self.LIST])
 
     def test_failed_disable_blocks_removal(self) -> None:
         """No boot link may silently point to a removed timer."""
