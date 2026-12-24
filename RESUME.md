@@ -52,6 +52,10 @@ not seen.
 down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests and
 the run on two lab nodes with a simulated UPS pass.
 
+2026-12-24: the lab nodes connect to two target VMs over iSCSI and NVMe/TCP
+(docs/SAN_OBSERVATION_REVIEW.md). Storage inventory now shows connection
+states; offline tests and the browser run on a lab node pass.
+
 2026-12-24: the overview opens on the tab "Requires attention" with the
 node, the problem, the next step and a jump to the native page, and it
 refreshes itself every 30 seconds (operations/overview-health.md in the
