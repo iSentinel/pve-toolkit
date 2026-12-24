@@ -56,6 +56,13 @@ the run on two lab nodes with a simulated UPS pass.
 (docs/SAN_OBSERVATION_REVIEW.md). Storage inventory now shows connection
 states; offline tests and the browser run on a lab node pass.
 
+2026-12-24: the overview opens on the tab "Requires attention" with the
+node, the problem, the next step and a jump to the native page, and it
+refreshes itself every 30 seconds (operations/overview-health.md in the
+Core package). Offline tests and the browser check on a lab node pass; a
+node that really goes offline is NOT_RUN. States inside the modules (UPS on
+battery, SR-IOV drift, lost time source) are not in this list yet.
+
 ## Native API integration, 2026-12-14
 
 Stage 97 moved all Toolkit API calls to the native node API at

@@ -55,7 +55,7 @@ test('generated Core asset contains exact tested workspace source', () => {
     assert.equal(S.modules.initiator.title, 'Storage inventory');
     assert.equal(typeof classes['PVEToolkit.Overview'].renderPage, 'function');
     assert.match(core, /grid\('overviewModules', 'Capabilities'/);
-    assert.match(core, /grid\('overviewAlerts', 'Observations'/);
+    assert.match(core, /grid\('overviewAlerts', 'Requires attention'/);
 });
 
 test('shared node census retains unknown separately from offline', () => {
@@ -284,4 +284,208 @@ test('a module view that builds is added once and layouts stay untouched', () =>
     Ext.resumeLayouts = () => { throw new Error('unexpected resume'); };
     S.addModuleView({add: config => added.push(config)}, () => ({xtype: 'panel'}), 'SR-IOV');
     assert.deepEqual(added, [{xtype: 'panel'}]);
+});
+
+// Ext helpers that the snapshot and the overview need on top of fixture().
+function overviewFixture() {
+    const page = fixture();
+    const {Ext, S, classes} = page;
+    Object.assign(Ext.Array, {map: (rows, fn) => rows.map(fn), filter: (rows, fn) => rows.filter(fn)});
+    Ext.Object = {each: (object, fn) => Object.keys(object).forEach(key => fn(key, object[key])),
+        getKeys: Object.keys};
+    S.order = ['sriov'];
+    S.modules = {sriov: {id: 'sriov', title: 'SR-IOV'}};
+    page.Overview = classes['PVEToolkit.Overview'];
+    return page;
+}
+const onlineNode = {type: 'node', node: 'a', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10};
+const readyInventory = {node: 'a', api: true, core: '0.1.0',
+    modules: {sriov: {id: 'sriov', ready: true, installed: true, version: '1'}}};
+const localStorage = {type: 'storage', id: 'storage/a/local', storage: 'local', node: 'a',
+    status: 'available', disk: 1, maxdisk: 10};
+
+test('a healthy cluster has no problems', () => {
+    const {S} = overviewFixture();
+    const snapshot = S.buildSnapshot([onlineNode, localStorage], [readyInventory]);
+    assert.equal(snapshot.alerts.length, 0);
+    assert.equal(snapshot.state, 'Healthy');
+    assert.equal(snapshot.complete, true);
+});
+
+test('data without any visible storage is not complete', () => {
+    const {S} = overviewFixture();
+    assert.equal(S.buildSnapshot([onlineNode], [readyInventory]).complete, false);
+});
+
+test('every problem names the node, the next step and the page to open', () => {
+    const {S} = overviewFixture();
+    const shared = {type: 'storage', storage: 'nfs', shared: 1, status: 'available', disk: 1, maxdisk: 10};
+    const {alerts} = S.buildSnapshot([
+        {...onlineNode, cpu: 0.95, mem: 9},
+        {type: 'node', node: 'b', status: 'offline'},
+        {type: 'node', node: 'c', status: 'unknown'},
+        {...onlineNode, node: 'd'}, {...onlineNode, node: 'e'},
+        {...localStorage, disk: 9}, {...localStorage, id: 'storage/d/local', node: 'd', status: 'unknown'},
+        {...shared, id: 'storage/a/nfs', node: 'a'}, {...shared, id: 'storage/d/nfs', node: 'd', status: 'unknown'},
+    ], [
+        {...readyInventory, modules: {sriov: {state: 'error', ready: false, version: '1'}}},
+        {node: 'b', api: false, error: 'Node is offline'},
+        {...readyInventory, node: 'd', core: '0.0.9',
+            modules: {sriov: {...readyInventory.modules.sriov, version: '2'}}},
+        {node: 'e', api: false},
+    ]);
+    const found = alerts.map(row => [row.node || '*', row.message, row.open.select || row.open.overview]);
+    const expected = [
+        ['a', 'Node CPU utilization is high', 'node/a'], ['a', 'Readiness has not been verified', 'node/a'],
+        ['b', 'Node is offline', 'node/b'], ['a', 'Node memory utilization is high', 'node/a'],
+        ['c', 'Node status is unknown', 'node/c'], ['d', 'Core version differs from this UI', 'node/d'],
+        ['e', 'Suite API unavailable', 'node/e'],
+        ['d', 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'overviewStorage'],
+        ['a', 'Storage utilization is high', 'storage/a/local'],
+        ['d', 'Storage is not available on the node', 'storage/d/local'],
+        ['*', 'Mixed module versions detected', 'overviewModules']];
+    assert.deepEqual(JSON.parse(JSON.stringify(found)), expected);
+    assert.ok(alerts.every(row => typeof row.advice === 'string' && row.advice.length > 10));
+    // Critical problems come first.
+    assert.equal(alerts.findLastIndex(row => row.severity === 'critical'), 2);
+});
+
+test('an offline node is one problem, also with its storages', () => {
+    const {S} = overviewFixture();
+    const shared = {type: 'storage', storage: 'nfs', shared: 1, disk: 1, maxdisk: 10};
+    const snapshot = S.buildSnapshot([onlineNode, {type: 'node', node: 'b', status: 'offline'},
+        {...localStorage, id: 'storage/b/local', node: 'b', status: 'unknown'},
+        {...shared, id: 'storage/a/nfs', node: 'a', status: 'available'},
+        {...shared, id: 'storage/b/nfs', node: 'b', status: 'unknown'}],
+    [readyInventory, {node: 'b', api: false, error: 'Node is offline'}]);
+    assert.deepEqual(Array.from(snapshot.alerts, row => row.message), ['Node is offline']);
+    // The totals still say that data is missing.
+    assert.equal(snapshot.complete, false);
+    assert.equal(snapshot.storage, null);
+});
+
+test('a page is opened on the wanted tab the way PVE does it', () => {
+    const {S, Ext} = overviewFixture();
+    const calls = [];
+    const workspace = {selectById: id => calls.push(['select', id])};
+    Ext.ComponentQuery = {query: () => [workspace]};
+    Ext.state = {Manager: {getProvider: () => ({
+        set: (name, state, fire) => calls.push([name, state.value, fire])})}};
+    S.openPage({select: 'node/a', tab: 'services'});
+    S.openPage({select: 'storage/a/local'});
+    assert.deepEqual(calls, [['nodetab', 'services', true], ['select', 'node/a'],
+        ['select', 'storage/a/local']]);
+});
+
+// An overview without ExtJS: only its own state and what it asks for.
+function overviewPage() {
+    const page = overviewFixture();
+    const clock = {now: 0};
+    page.context.performance = {now: () => clock.now};
+    page.context.document = {hidden: false};
+    const log = [];
+    const view = Object.assign(Object.create(page.Overview), {
+        generation: 0, pending: false, sampleAt: null, finishedAt: null, visible: true,
+        refreshButton: {setDisabled() {}}, tabs: {setLoading() {}},
+        summaryHtml: 'summary', summary: {update: html => log.push(html)},
+        isVisible() {return this.visible;},
+        clearPage(message) {this.sampleAt = null; log.push('cleared: ' + message);},
+        renderPage() {this.sampleAt = clock.now; log.push('rendered');},
+    });
+    const requests = [];
+    page.S.loadSnapshot = (ok, fail) => requests.push({ok, fail});
+    return {...page, view, clock, log, requests};
+}
+
+test('the overview refreshes itself and keeps the page until the answer', () => {
+    const {view, clock, log, requests, S} = overviewPage();
+    view.reload();
+    requests[0].ok({});
+    assert.deepEqual(log, ['cleared: Loading', 'rendered']);
+    clock.now = S.overviewRefreshMs - 1;
+    view.tick();
+    assert.equal(requests.length, 1);
+    clock.now += 1;
+    view.tick();
+    view.tick();
+    assert.equal(requests.length, 2);
+    assert.ok(!log.slice(2).some(entry => entry.startsWith('cleared')));
+    requests[1].ok({});
+    assert.equal(log.at(-1), 'rendered');
+});
+
+test('a hidden overview asks nothing until it is shown again', () => {
+    const {view, clock, requests, context, S} = overviewPage();
+    view.reload();
+    requests[0].ok({});
+    clock.now = S.overviewRefreshMs * 10;
+    context.document.hidden = true;
+    view.tick();
+    context.document.hidden = false;
+    view.visible = false;
+    view.tick();
+    assert.equal(requests.length, 1);
+    view.visible = true;
+    view.tick();
+    assert.equal(requests.length, 2);
+    // A closed page ignores the late answer and asks nothing more.
+    view.destroyed = true;
+    requests[1].ok({});
+    clock.now *= 2;
+    view.tick();
+    assert.equal(requests.length, 2);
+});
+
+test('a failed refresh removes old values and is tried again', () => {
+    const {view, clock, log, requests, S} = overviewPage();
+    view.reload();
+    requests[0].ok({});
+    clock.now = S.overviewRefreshMs;
+    view.tick();
+    requests[1].fail({htmlStatus: 'no quorum'});
+    assert.equal(log.at(-1), 'cleared: Unavailable: no quorum');
+    clock.now += S.overviewRefreshMs;
+    view.tick();
+    assert.equal(requests.length, 3);
+});
+
+test('values without an answer become stale and the text is written once', () => {
+    const {view, clock, log, requests, S} = overviewPage();
+    view.reload();
+    requests[0].ok({});
+    view.updateFreshness();
+    view.updateFreshness();
+    assert.equal(log.filter(entry => entry.includes('Fresh snapshot')).length, 1);
+    clock.now = S.overviewStaleMs;
+    view.tick();
+    view.tick();
+    assert.equal(log.filter(entry => entry.includes('Stale snapshot')).length, 1);
+    assert.ok(S.overviewStaleMs > 2 * S.overviewRefreshMs);
+});
+
+test('requests that hang end by their time limit and the refresh goes on', () => {
+    const {view, clock, log, context, window, Ext, S} = overviewPage();
+    const requests = [];
+    // The real loading code of Core, only the transport is replaced.
+    vm.runInNewContext(core, context);
+    context.Proxmox = {Utils: {API2Request: request => requests.push(request)}};
+    Ext.isArray = Array.isArray;
+    Ext.defer = callback => callback();
+    S.loadSnapshot = window.PVEToolkit.loadSnapshot;
+    const timedOut = {status: 0, htmlStatus: 'communication failure (0)'};
+    view.reload();
+    requests[0].success({result: {data: [onlineNode, {...onlineNode, node: 'b'}]}});
+    assert.equal(requests.length, 3);
+    requests[1].failure(timedOut);
+    assert.equal(view.pending, true);
+    requests[2].failure(timedOut);
+    // The page is shown with the nodes that did not answer.
+    assert.equal(log.at(-1), 'rendered');
+    assert.equal(view.pending, false);
+    clock.now += S.overviewRefreshMs;
+    view.tick();
+    assert.equal(requests.length, 4);
+    requests[3].failure(timedOut);
+    assert.equal(view.pending, false);
+    assert.ok(requests.every(request => request.timeout === 30000));
 });
