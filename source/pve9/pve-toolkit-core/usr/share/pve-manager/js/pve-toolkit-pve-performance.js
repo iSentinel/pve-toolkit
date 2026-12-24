@@ -5,7 +5,19 @@
     if (!S) { return; }
     function tr(text) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(text) : gettext(text); }
     function cell(value, meta) { var text = S.escape(value === null || value === undefined ? tr('Unknown') : String(value)); meta.tdAttr = 'data-qtip="' + S.escape(text) + '"'; return text; }
-    function col(title, key, flex) { return {text: tr(title), dataIndex: key, flex: flex || 1, sortable: true, renderer: cell}; }
+    function stateCell(value, meta) { return cell(PVEToolkitI18n.state(value), meta); }
+    // A reason is one message, or several joined with "; ".
+    function reasonText(value) {
+        var text = String(value || ''), whole = PVEToolkitI18n.diagnostic(text);
+        return whole !== text ? whole : PVEToolkitI18n.diagnosticList(text.split('; '));
+    }
+    function reasonCell(value, meta) { return cell(reasonText(value), meta); }
+    // The table scrolls sideways when the columns do not fit; reasons wrap.
+    function col(title, key, flex, minWidth) {
+        var reason = key === 'reason';
+        return {text: tr(title), dataIndex: key, flex: flex || 1, minWidth: minWidth || (reason ? 220 : 90), sortable: true, cellWrap: reason,
+            renderer: reason ? reasonCell : key === 'status' ? stateCell : cell};
+    }
     function grid(title, fields, columns, id) { return Ext.create('Ext.grid.Panel', {title: tr(title), itemId: id, border: false, store: {fields: fields}, columns: columns, viewConfig: {emptyText: tr('No records available.'), deferEmptyText: false}}); }
     function status(panel, message) { if (!S.alive(panel)) { return; } panel.update('<div role="status" aria-live="polite">' + S.escape(message) + '</div>'); }
     function error(response) { return S.apiErrorMessage(response, tr('Unavailable')); }
@@ -101,7 +113,7 @@
     }
     function rawField() { return Ext.create('Ext.form.field.TextArea', {readOnly: true, fieldLabel: tr('Details'), labelAlign: 'top', anchor: '100%', height: 160}); }
     function technical(raw) { return {xtype: 'fieldset', title: tr('Technical details'), collapsible: true, collapsed: true, items: [raw]}; }
-    function details(title, scope, row) { S.showOperationalReport({title: tr(title), scope: scope, summary: row.reason || row.status || '', rows: [{node: row.node || '', object: row.ifname || row.path || row.name || row.storage || '', status: row.status || '', message: row.reason || ''}], details: row.raw || row}); }
+    function details(title, scope, row) { S.showOperationalReport({title: tr(title), scope: scope, summary: reasonText(row.reason) || PVEToolkitI18n.state(row.status), rows: [{node: row.node || '', object: row.ifname || row.path || row.name || row.storage || '', status: PVEToolkitI18n.state(row.status), message: reasonText(row.reason)}], details: row.raw || row}); }
 
     // Shared read-only inventory; concurrent Network/iperf/RDMA tabs reuse one request set.
     S.performanceNetwork = {data: null, at: null, waiters: null, generation: 0};
@@ -140,7 +152,7 @@
             me.historyBox = Ext.create('Proxmox.widget.RRDChart', {height: 260, unit: 'percent', fields: ['cpu', 'mem'], fieldTitles: ['CPU', tr('Memory')], noTool: true, store: {fields: ['time', 'cpu', 'mem']}, axes: [{type: 'numeric', position: 'left', grid: true, minimum: 0, maximum: 100}, {type: 'time', position: 'bottom', fields: ['time']}]});
             me.historyNote = Ext.create('Ext.Component', {padding: 10});
             me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, items: [me.nodesGrid, me.storageGrid, me.vmGrid, {xtype: 'panel', title: tr('RRD history'), layout: 'border', items: [{xtype: 'panel', region: 'north', height: 320, layout: {type: 'vbox', align: 'stretch'}, items: [me.historyNote, me.historyBox]}, Ext.apply(me.historyGrid, {region: 'center'})]}]});
-            Ext.Array.each([me.nodesGrid, me.storageGrid, me.vmGrid], function (g) { g.on('itemdblclick', function (view, record) { details('View details', (me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter')), record.data); }); g.on('itemkeydown', function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { details('View details', me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter'), record.data); } }); });
+            Ext.Array.each([me.nodesGrid, me.storageGrid, me.vmGrid], function (g) { g.on('itemdblclick', function (view, record) { details('Details', (me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter')), record.data); }); g.on('itemkeydown', function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { details('Details', me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter'), record.data); } }); });
             me.refresh = Ext.create('Ext.button.Button', {text: tr('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
             me.tbar = {enableOverflow: true, items: [me.refresh, me.historyNode, me.timeframe]}; me.items = [me.summary, me.tabs];
             me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { if (me.snapshotAt !== null && me.snapshotAt !== undefined && performance.now() - me.snapshotAt >= 15000) { status(me.summary, me.summaryText + ' · ' + tr('Stale snapshot. Refresh to verify current state.')); } }, interval: 1000}); }, beforedestroy: function () { if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } me.request += 1; me.historyRequest = (me.historyRequest || 0) + 1; }}; Ext.panel.Panel.prototype.initComponent.call(me);
@@ -176,8 +188,8 @@
             var me = this; me.request = 0;
             me.note = Ext.create('Ext.Component', {region: 'north', padding: 10});
             me.nodes = grid('Nodes', ['node', 'status', 'reason', 'raw'], [col('Node', 'node'), col('Status', 'status'), col('Reason', 'reason', 3)], 'networkNodes');
-            me.links = grid('Interfaces', ['node', 'ifname', 'address', 'operstate', 'driver', 'mtu', 'rdma_capability', 'default_route', 'reason', 'raw'], [col('Node', 'node'), col('Interface', 'ifname'), col('Address', 'address', 2), col('Link', 'operstate'), col('Driver', 'driver'), col('MTU', 'mtu'), col('RDMA', 'rdma_capability'), col('Default route', 'default_route'), col('Reason', 'reason', 2)], 'networkLinks');
-            me.rdma = grid('RDMA', ['node', 'ifname', 'address', 'rdma_device', 'rdma_port', 'gid_index', 'rdma_state', 'driver', 'mtu', 'raw'], [col('Node', 'node'), col('Interface', 'ifname'), col('Address', 'address', 2), col('RDMA device', 'rdma_device'), col('Port', 'rdma_port'), col('GID', 'gid_index'), col('Status', 'rdma_state'), col('Driver', 'driver'), col('MTU', 'mtu')], 'networkRDMA');
+            me.links = grid('Interfaces', ['node', 'ifname', 'address', 'operstate', 'driver', 'mtu', 'rdma_capability', 'default_route', 'reason', 'raw'], [col('Node', 'node', 1, 130), col('Interface', 'ifname', 1, 100), col('Address', 'address', 2, 140), col('Link', 'operstate'), col('Driver', 'driver', 1, 110), col('MTU', 'mtu', 1, 65), col('RDMA', 'rdma_capability', 1, 135), col('Default route', 'default_route', 1, 175), col('Reason', 'reason', 2)], 'networkLinks');
+            me.rdma = grid('RDMA', ['node', 'ifname', 'address', 'rdma_device', 'rdma_port', 'gid_index', 'rdma_state', 'driver', 'mtu', 'raw'], [col('Node', 'node', 1, 130), col('Interface', 'ifname', 1, 100), col('Address', 'address', 2, 140), col('RDMA device', 'rdma_device', 1, 140), col('Port', 'rdma_port', 1, 65), col('GID', 'gid_index', 1, 65), col('Status', 'rdma_state'), col('Driver', 'driver', 1, 110), col('MTU', 'mtu', 1, 65)], 'networkRDMA');
             var tabs = Ext.create('Ext.tab.Panel', {region: 'center', items: [me.links, me.rdma, me.nodes]});
             var detail = {text: tr('View details'), handler: function () { var row = tabs.getActiveTab().getSelectionModel().getSelection()[0]; if (row) { details('Network diagnostics', tr('Node') + ': ' + row.get('node'), row.data); } }};
             Ext.Array.each([me.links, me.rdma, me.nodes], function (g) { g.on('itemdblclick', function (view, row) { details('Network diagnostics', tr('Node') + ': ' + row.get('node'), row.data); }); g.on('itemkeydown', function (view, row, item, index, e) { if (e.getKey() === e.ENTER) { details('Network diagnostics', tr('Node') + ': ' + row.get('node'), row.data); } }); });
@@ -405,7 +417,7 @@
             var me = this; me.request = 0; me.node = nodeCombo(me.nodename);
             me.path = Ext.create('Ext.form.field.Text', {fieldLabel: tr('Path'), width: 240, value: '/'});
             me.depth = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Depth'), labelWidth: 55, width: 115, value: 2, minValue: 1, maxValue: 5, allowDecimals: false});
-            me.top = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Top'), labelWidth: 35, width: 105, value: 25, minValue: 5, maxValue: 100, allowDecimals: false});
+            me.top = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Top'), labelWidth: 55, width: 125, value: 25, minValue: 5, maxValue: 100, allowDecimals: false});
             me.note = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status'});
             me.fileGrid = grid('Disk usage', ['path', 'bytes', 'category', 'reason', 'raw'], [col('Path', 'path', 3), {text: tr('Size'), dataIndex: 'bytes', flex: 1, renderer: function (v) { return metric(v, S.formatBytes); }}, col('Type', 'category'), col('Reason', 'reason', 2)], 'diskEntries');
             me.raw = rawField();
@@ -415,8 +427,8 @@
             me.tbar = {enableOverflow: true, items: [me.node, me.path, me.depth, me.top, me.runBtn, me.observeBtn, me.cancelBtn]};
             me.items = [me.note, Ext.apply(me.fileGrid, {region: 'center'}), {xtype: 'panel', region: 'south', height: 210, collapsed: true, collapsible: true, title: tr('Technical details'), items: [me.raw]}];
             Ext.Array.each([me.depth, me.top], function (field) { field.on('change', function () { me.invalidate(); me.updateAccessActions(); }); });
-            me.fileGrid.on('itemkeydown', function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { details('View details', tr('Node') + ': ' + me.node.getValue(), record.data); } });
-            me.fileGrid.on('itemdblclick', function (view, record) { details('View details', tr('Node') + ': ' + me.node.getValue(), record.data); });
+            me.fileGrid.on('itemkeydown', function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { details('Details', tr('Node') + ': ' + me.node.getValue(), record.data); } });
+            me.fileGrid.on('itemdblclick', function (view, record) { details('Details', tr('Node') + ': ' + me.node.getValue(), record.data); });
             me.listeners = {afterrender: function () { loadNodes(me.node, me.note); status(me.note, tr('Read-only filesystem analysis. Start a scan explicitly. Closing this view does not cancel a job.')); }, beforedestroy: function () { me.request += 1; S.detachPerformanceJob(me); }};
             Ext.panel.Panel.prototype.initComponent.call(me); installNodeAccess(me);
         },

@@ -21,12 +21,14 @@ PAGES = [
                 "pve-toolkit-storage.js"),
 ]
 # Modules whose server messages are checked against the server code.
-SERVER_MODULES = ("sriov", "timesync", "vnvme")
+SERVER_MODULES = ("core", "sriov", "timesync", "vnvme")
 RUNTIME = re.compile(r"/\* PVE_TOOLKIT I18N GENERATED BEGIN \*/.*?"
                      r"/\* PVE_TOOLKIT I18N GENERATED END \*/", re.S)
 TEXT = r"'((?:[^'\\\n]|\\.)+)'"
 # A call of a translate function with one text, or with "test ? 'A' : 'B'".
-CALL = r"(?:\b(?:pvetkGettext|gettext|tr|fmt)|PVEToolkitI18n\.(?:format|html))\("
+# The helpers col, column, group and page translate their title.
+CALL = (r"(?:\b(?:pvetkGettext|gettext|tr|fmt|col|column|group)\("
+        r"|PVEToolkitI18n\.(?:format|html)\(|\bpage\('\w+',)")
 ONE_TEXT = re.compile(CALL + r"\s*" + TEXT + r"\s*[,)]")
 TWO_TEXTS = re.compile(CALL + r"[^()'\n]*\?\s*" + TEXT + r"\s*:\s*" + TEXT)
 

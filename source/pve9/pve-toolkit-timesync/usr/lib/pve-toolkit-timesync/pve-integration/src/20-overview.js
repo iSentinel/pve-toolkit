@@ -46,7 +46,7 @@
             ['Chrony active', yesNo(data.chrony_active)],
             ['Host synchronized', yesNo(data.ntp_synchronized)],
             ['Reference source', text(data.reference_id)],
-            ['Last offset', text(data.last_offset)],
+            ['Last offset', P.offsetText(text(data.last_offset))],
             ['QEMU VMClock device', yesNo(data.vmclock_supported)],
             ['Host PHC devices', validPhcs(data) ? data.hardware_phc_count : unknown]
         ];

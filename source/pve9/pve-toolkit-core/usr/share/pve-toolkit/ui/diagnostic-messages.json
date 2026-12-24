@@ -580,6 +580,20 @@
     {
       "code": "vnvme.marker-directory",
       "source": "Required cluster directory unavailable"
+    },
+    {
+      "code": "core.no-address",
+      "source": "No usable unicast IP address; configure addressing before a benchmark"
+    },
+    {
+      "code": "core.rdma-inactive",
+      "source": "RDMA port or address interface is not active"
+    },
+    {
+      "code": "core.filesystem-full",
+      "source": "Filesystem is {0}% full",
+      "prefix": "Filesystem is ",
+      "suffix": "% full"
     }
   ]
 }

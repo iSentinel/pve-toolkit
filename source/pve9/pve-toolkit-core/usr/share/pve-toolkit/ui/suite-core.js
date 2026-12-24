@@ -1080,7 +1080,7 @@
         showDetails: function (record) {
             var me = this; if (!record) { return; }
             var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
-            S.showOperationalReport({title: pvetkGettext('View details'), scope: me.scopeText() + ' / ' + (record.get('node') || pvetkGettext('Unknown')),
+            S.showOperationalReport({title: pvetkGettext('Details'), scope: me.scopeText() + ' / ' + (record.get('node') || pvetkGettext('Unknown')),
                 summary: me.sampleAt !== null && performance.now() - me.sampleAt < S.overviewStaleMs ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
                 rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('object') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
         },

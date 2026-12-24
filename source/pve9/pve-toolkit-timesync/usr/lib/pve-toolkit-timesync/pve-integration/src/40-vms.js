@@ -49,7 +49,7 @@
             + '<tr><td><b>' + P.escape(pvetkGettext('Managed PHC details')) + '</b></td><td>' + P.escape(data.chrony_managed_source_details || '') + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Managed PHC device')) + '</b></td><td>' + P.escape(data.managed_phc_device || '') + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Chrony service')) + '</b></td><td>' + P.escape(service) + '</td></tr>'
-            + '<tr><td><b>' + P.escape(pvetkGettext('Last offset')) + '</b></td><td>' + P.escape(data.chrony_last_offset || '') + '</td></tr>'
+            + '<tr><td><b>' + P.escape(pvetkGettext('Last offset')) + '</b></td><td>' + P.escape(P.offsetText(data.chrony_last_offset || '')) + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Leap status')) + '</b></td><td>' + P.escape(data.chrony_leap_status || '') + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('Runtime state')) + '</b></td><td>'
             + P.statusBadge(P.stateKind(runtime, data.sync_healthy, false), pvetkGettext(runtime)) + '</td></tr>'
@@ -192,8 +192,10 @@
                 { text: 'Chrony', dataIndex: 'chrony_active', width: 80,
                     renderer: function (value) { return P.boolState(value, 'warning'); } },
                 { text: pvetkGettext('Source'), dataIndex: 'chrony_selected_source', width: 90, renderer: P.textRenderer },
-                { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 150, renderer: P.textRenderer },
-                { text: 'OS', dataIndex: 'ostype', width: 75, renderer: P.textRenderer },
+                { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 150,
+                    renderer: function (value) { return P.escape(P.offsetText(value || '')); } },
+                { text: 'OS', dataIndex: 'ostype', width: 95,
+                    renderer: function (value) { return P.escape(value === 'unknown' ? pvetkGettext('Unknown') : value); } },
                 { hidden: true, text: pvetkGettext('Kernel'), dataIndex: 'kernel', width: 155, renderer: P.textRenderer }
             ],
             tbar: {enableOverflow: true, items: [
