@@ -146,20 +146,20 @@ class InstallTests(Sandbox):
 class RemoveTests(Sandbox):
     """prerm and postrm, including commands that fail."""
 
-    STOP_TIMERS = "systemctl stop pve-toolkit-ups-collect@*.timer"
+    STOP_TIMERS = "systemctl stop pve-toolkit-ups-*@*.timer"
     BUSY = ("systemctl list-units --plain --no-legend "
             "--state=active,activating,deactivating "
             "pve-toolkit-ups-collect@*.service "
             "pve-toolkit-ups-notify@*.service")
-    STOP = ("systemctl stop pve-toolkit-ups-collect@*.timer "
+    STOP = ("systemctl stop pve-toolkit-ups-*@*.timer "
             "pve-toolkit-ups-collect@*.service")
     STOP_NOTIFIERS = "systemctl stop pve-toolkit-ups-notify@*.service"
     LIST = ("systemctl list-units --plain --no-legend "
             "--state=active,activating,deactivating "
-            "pve-toolkit-ups-collect@*.timer "
+            "pve-toolkit-ups-*@*.timer "
             "pve-toolkit-ups-collect@*.service "
             "pve-toolkit-ups-notify@*.service")
-    RESET = ("systemctl reset-failed pve-toolkit-ups-collect@*.timer "
+    RESET = ("systemctl reset-failed pve-toolkit-ups-*@*.timer "
              "pve-toolkit-ups-collect@*.service "
              "pve-toolkit-ups-notify@*.service")
     ORDER = [STOP_TIMERS, BUSY, STOP, STOP_NOTIFIERS, LIST, RESET]

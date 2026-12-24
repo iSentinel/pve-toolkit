@@ -42,6 +42,12 @@ inventory view did not open in a browser and is fixed.
 notification system of PVE (docs/ups/INTEGRATION.md, "Notifications").
 Offline tests and the lab run on two nodes without a physical UPS pass.
 
+2026-12-24: the UPS is read every 10 seconds while it runs on battery, and
+a log keeps its power cuts for a year (docs/ups/INTEGRATION.md, "Log of
+power cuts"). Offline tests and the lab run on two nodes without a physical
+UPS pass. A power cut between two readings, up to a minute long, is still
+not seen.
+
 2026-12-24: the overview opens on the tab "Requires attention" with the
 node, the problem, the next step and a jump to the native page, and it
 refreshes itself every 30 seconds (operations/overview-health.md in the

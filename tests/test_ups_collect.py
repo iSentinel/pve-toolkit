@@ -28,6 +28,7 @@ class CollectTests(unittest.TestCase):
         self.query = self.enterContext(patch.object(
             ups, "query", return_value=ups.simulate("battery"),
         ))
+        self.enterContext(patch.object(ups_collect, "read_again_soon"))
 
     def seed(self, name: str = "lab") -> None:
         """Enroll a history the way the enroll command does.

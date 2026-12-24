@@ -16,6 +16,7 @@ use Time::HiRes ();
 my $NAME = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';
 my $MAX_DEVICES = 16;
 my $MAX_SAMPLES = 120;
+my $MAX_OUTAGES = 500;
 my $STATES = 'ok|busy|unreadable|not_checked';
 
 # Limits for one helper run: seconds until it is stopped, and the most
@@ -144,10 +145,11 @@ sub _capture {
 }
 
 sub _read {
-    my ($node, $device) = @_;
+    my ($node, $device, $outages) = @_;
     my @cmd = ('/usr/bin/python3', '-IB', '-m', 'pve_toolkit_ups.ups_api',
         '--node', $node);
     push @cmd, ('--device', $device) if defined($device);
+    push @cmd, '--outages' if $outages;
     # The helper prints exactly one JSON line.
     my $data = eval {
         my $out = _capture(\@cmd);
@@ -158,10 +160,16 @@ sub _read {
     # not a server fault: answer 404 instead of a general failure.
     raise("No UPS history with this name\n", code => 404)
         if defined($device) && $@ eq "unknown device\n";
-    my $schema = defined($device) ? 'ups-history-v1' : 'ups-devices-v1';
+    my $schema = $outages ? 'ups-outages-v1'
+        : defined($device) ? 'ups-history-v1' : 'ups-devices-v1';
     die "UPS history unavailable\n" if $@ || ref($data) ne 'HASH'
         || ($data->{node} // '') ne $node || ($data->{schema} // '') ne $schema;
-    if (defined($device)) {
+    if ($outages) {
+        my $rows = $data->{outages};
+        die "Invalid UPS power cuts\n" if ($data->{device} // '') ne $device
+            || ref($rows) ne 'ARRAY' || @$rows > $MAX_OUTAGES
+            || grep { ref($_) ne 'HASH' } @$rows;
+    } elsif (defined($device)) {
         my $rows = $data->{samples};
         die "Invalid UPS history\n" if ref($rows) ne 'ARRAY' || !@$rows
             || @$rows > $MAX_SAMPLES || grep { ref($_) ne 'HASH'
@@ -198,7 +206,7 @@ sub _states_match {
 
 sub _history {
     my ($param) = @_;
-    die "Unexpected parameter\n" if grep { $_ ne 'node' && $_ ne 'device' } keys %$param;
+    die "Unexpected parameter\n" if grep { !/\A(?:node|device|report)\z/ } keys %$param;
     my ($node) = ($param->{node} // '') =~ /\A([A-Za-z0-9][A-Za-z0-9-]{0,62})\z/;
     die "Explicit node required\n" if !$node || $node eq 'localhost';
     my $device;
@@ -206,8 +214,12 @@ sub _history {
         ($device) = ($param->{device} // '') =~ /\A($NAME)\z/;
         die "Invalid UPS name\n" if !defined($device);
     }
+    my $report = $param->{report} // 'history';
+    die "Invalid UPS report\n" if $report !~ /\A(?:history|outages)\z/;
+    my $outages = $report eq 'outages';
+    die "UPS name required\n" if $outages && !defined($device);
     my $caller = _authorize($node);
-    my $result = eval { _read($node, $device) };
+    my $result = eval { _read($node, $device, $outages) };
     my $error = $@;
     # Check the caller again before any answer, also before an error.
     _authorize($node, $caller);
@@ -218,12 +230,15 @@ sub _history {
 PVE::API2::PVEToolkit->register_method({
     name => 'pve_toolkit_ups_history', path => 'ups',
     method => 'GET', protected => 1, proxyto => 'node',
-    description => 'Read local UPS history or list recorded UPS names.',
+    description => 'Read local UPS history or power cuts, or list recorded UPS names.',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
     parameters => { additionalProperties => 0, properties => {
         node => get_standard_option('pve-node'),
         device => { type => 'string', optional => 1, maxLength => 64,
             pattern => "^$NAME\$" },
+        report => { type => 'string', optional => 1, default => 'history',
+            enum => ['history', 'outages'], requires => 'device',
+            description => 'Recent readings, or power cuts of the last year.' },
     } },
     returns => { type => 'object', additionalProperties => 1 },
     code => \&_history,

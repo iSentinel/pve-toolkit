@@ -17,6 +17,7 @@ shared Toolkit namespace. No private HTTP proxy is added.
 | --- | --- |
 | Explicit node, no device | ups-devices-v1 with local names and node |
 | Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
+| The same with report=outages | ups-outages-v1 with the power cuts of the last 365 days, at most 500, and totals |
 
 The device list has three parts. `devices` holds the readable names.
 `unavailable` counts the other histories. `states` names every history
@@ -80,6 +81,13 @@ package itself enables no instance and has no startup hook. Removing the
 package disables the template, which removes the boot links of all its
 instances; an upgrade keeps them. The intended first poll is five seconds after
 activation. Later polls are due 60 seconds after each service completion.
+While the UPS runs on battery the collector itself starts
+pve-toolkit-ups-battery@NAME.timer after each reading. It elapses once,
+after 10 seconds, and starts the same service, so there is still one
+collector per UPS. Nothing starts it again when mains power is back. It
+requires the regular timer to be active and stops together with it, so
+`schedule --disable` and a removal also end the frequent readings. If it
+cannot be started, the next reading follows after 60 seconds as usual.
 The service timeout is 15 seconds. The client timeout is five seconds.
 The sandbox isolates devices, permits loopback IP traffic and makes the
 system tree read-only except for private history and temporary storage.
@@ -115,6 +123,48 @@ Three things stay separate and are checked on their own:
   whether the readings come from the enrolled UPS;
 - control admission (`maintenance_allowed`, `shutdown_allowed`), which
   stays false in this module whatever the other two say.
+
+## Log of power cuts
+
+The collector updates outages/NAME.db right after it has saved a reading,
+under the same lock. It is a file of its own, so the format of the
+histories does not change and existing ones stay in use. One transaction
+adds all saved readings that the log does not contain yet and notes the
+newest of them. An interrupted or failed update is therefore made up for
+by the next run, and a repeated one changes nothing. A failure never
+affects the reading; it is one line in the journal.
+
+Readings are samples, so the log gives limits and no exact length:
+
+- min_seconds adds up the steady clock time between samples in a row that
+  are both readings on battery, of one boot, at most 180 seconds apart and
+  without a clock change of more than 30 seconds. A missing reading is a
+  sample too and breaks the row. This is a sampled estimate and not a
+  guaranteed minimum, because a return of mains power between two such
+  readings is not noticed. The browser says so and calls it "measured"
+  when there is no upper limit.
+- max_seconds is the steady clock time from the last reading on mains
+  power before to the first one after the power cut. Missing readings and
+  changes of the wall clock do not affect it. It is null while the power
+  cut lasts and when one of these readings is missing or is from another
+  boot.
+
+Totals add up both; their upper limit is null if one line has none. Lines
+dated in the future by a wrong clock are listed but not in the totals.
+
+A history refuses a sample that is not newer than its last one, and the
+log takes only samples newer than the last one it contains. So nothing is
+added twice. A new enrollment starts a new series of samples: the log goes
+on under the same name, and earlier lines carry earlier_enrollment. An
+open line stays without an end, which the browser shows as "Not seen". So
+a new enrollment after a wrong clock never gives an end before its start.
+
+The report is limited to one year when it is read. The file is limited by
+number, 10,000 lines, and not by age, so a wrong clock cannot delete the
+log.
+
+The rules for the start and the end of a power cut are the same function
+for the log, the frequent readings and the notifications.
 
 ## Notifications
 

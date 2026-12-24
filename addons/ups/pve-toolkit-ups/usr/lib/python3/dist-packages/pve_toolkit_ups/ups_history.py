@@ -20,6 +20,9 @@ from .ups_report import BREAKS, render
 
 KEEP = 1440
 GAP_SECONDS = 180
+# Readings on battery come every few seconds. Older ones are thinned out
+# until about one a minute is left, see thin().
+THIN_SECONDS = 60
 APP_ID = 0x55505331
 # Largest history file and largest journal file that are opened. A full
 # history of KEEP samples needs well under 2 MiB.
@@ -142,6 +145,16 @@ def acquisition() -> tuple[str, float] | None:
     """Return the current boot id and steady clock, or None."""
     boot = boot_id()
     return (boot, time.monotonic()) if boot else None
+
+
+def private(path: Path, kind: int, mode: int) -> None:
+    """Require private files belonging to the local execution account."""
+    info = path.lstat()
+    if (stat.S_IFMT(info.st_mode) != kind or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != mode):
+        raise PermissionError("unsafe UPS history permissions")
+    if kind == stat.S_IFREG and info.st_nlink != 1:
+        raise PermissionError("unexpected UPS history link")
 
 
 def check_sidecar(path: Path) -> None:
@@ -365,6 +378,29 @@ def append(db: sqlite3.Connection, source: str, stamp: datetime,
         insert(db, source, stamp, reading, reason, acquired)
         if finish:
             db.execute("UPDATE enrollment SET pending = NULL")
+
+
+def thin(db: sqlite3.Connection) -> None:
+    """Drop the second newest sample if its neighbours tell the same.
+
+    The collector calls this while the UPS runs on battery and is read
+    every few seconds. The newest sample always stays, so the current
+    values are fresh, while older ones end up about a minute apart. So a
+    long time on battery does not push the rest of the history out. A
+    sample with a change of mode or flags is never dropped.
+    """
+    rows = history_rows(db, 3)
+    if len(rows) < 3 or not all(row[2] for row in rows):
+        return
+    states = [(reading["mode"], reading["flags"])
+              for reading in (json.loads(row[2]) for row in rows)]
+    newest, oldest = (datetime.fromisoformat(rows[i][0]) for i in (0, 2))
+    if (states[0] != states[1] or states[1] != states[2]
+            or (newest - oldest).total_seconds() > THIN_SECONDS):
+        return
+    limit_time(db, QUERY_SECONDS)
+    with db:
+        db.execute("DELETE FROM samples WHERE stamp = ?", (rows[1][0],))
 
 
 def enroll(db: sqlite3.Connection, device: str, fingerprint: str,
@@ -760,8 +796,10 @@ def locked(path: Path, create: bool = False) -> Iterator[None]:
 
 
 def record(db: sqlite3.Connection, args: argparse.Namespace,
-           expected: str | None = None) -> bool:
+           expected: str | None = None) -> dict | None:
     """Record failures explicitly so old values cannot appear current.
+
+    Returns the saved reading, or None if the UPS could not be read.
 
     expected is the enrolled fingerprint. When it is given, a reading
     from a different UPS raises DeviceChanged and nothing is saved, and
@@ -784,7 +822,7 @@ def record(db: sqlite3.Connection, args: argparse.Namespace,
         logger.error("UPS unavailable ({})", ups.failure_reason(exc))
     append(db, source, datetime.now(timezone.utc), reading, reason,
            acquisition(), finish=expected is not None)
-    return reading is not None
+    return reading
 
 
 def write(args: argparse.Namespace) -> tuple[bool, list[dict]]:
@@ -797,8 +835,8 @@ def write(args: argparse.Namespace) -> tuple[bool, list[dict]]:
             if db.execute("SELECT 1 FROM enrollment").fetchone():
                 raise ValueError("enrolled UPS history is written by the "
                                  "collector only")
-            success = record(db, args)
-            return success, timeline(db, 2)
+            reading = record(db, args)
+            return reading is not None, timeline(db, 2)
 
 
 def main() -> int:

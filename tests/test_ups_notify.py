@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_ups_enroll import SECOND, FolderTest, answer, run
-from tools.ups_runtime import ups_history, ups_notify
+from tools.ups_runtime import ups_collect, ups_history, ups_notify
 from tools.ups_runtime import ups_observation as ups
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +45,7 @@ class NotifyTest(FolderTest):
         self.messages = []
         self.enterContext(patch.object(ups_notify, "send",
                                        self.messages.append))
+        self.enterContext(patch.object(ups_collect, "read_again_soon"))
 
     def reading(self, scenario: str = "online", flags: str = "") -> None:
         """Collect one reading from a simulated scenario."""

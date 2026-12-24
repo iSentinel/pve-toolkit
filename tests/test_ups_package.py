@@ -78,7 +78,8 @@ class PackageTests(unittest.TestCase):
         units = self.prefix / "usr/lib/systemd/system"
         base = "pve-toolkit-ups-collect@"
         self.assertEqual(sorted(p.name for p in units.iterdir()),
-                         [base + ".service", base + ".timer",
+                         ["pve-toolkit-ups-battery@.timer",
+                          base + ".service", base + ".timer",
                           "pve-toolkit-ups-notify@.service"])
         service = (units / (base + ".service")).read_text()
         timer = (units / (base + ".timer")).read_text()
@@ -88,6 +89,13 @@ class PackageTests(unittest.TestCase):
         self.assertNotIn("DefaultInstance", timer)
         self.assertIn("OnUnitInactiveSec=60s", timer)
         self.assertIn("Unit=" + base + "%i.service", timer)
+        # The timer for battery power only runs next to the regular one.
+        battery = (units / "pve-toolkit-ups-battery@.timer").read_text()
+        self.assertNotIn("[Install]", battery)
+        for line in (f"Requisite={base}%i.timer", f"After={base}%i.timer",
+                     f"PartOf={base}%i.timer", f"Unit={base}%i.service",
+                     "OnActiveSec=10s"):
+            self.assertIn(line + "\n", battery)
         self.assertIn("PrivateDevices=yes", service)
         self.assertIn("ProtectSystem=strict", service)
         self.assertIn("ExecStart=/usr/bin/pve-toolkit-ups collect --ups %i",

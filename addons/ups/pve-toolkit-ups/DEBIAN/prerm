@@ -5,7 +5,8 @@ set -e
 # Collectors keep running over an upgrade and use the new files.
 case "${1:-}" in remove|deconfigure) ;; *) exit 0 ;; esac
 [ -d /run/systemd/system ] || exit 0
-TIMERS='pve-toolkit-ups-collect@*.timer'
+# Both timers of a UPS: the regular one and the one for battery power.
+TIMERS='pve-toolkit-ups-*@*.timer'
 SERVICES='pve-toolkit-ups-collect@*.service'
 # A finished collector starts this one, so it is stopped last.
 NOTIFIERS='pve-toolkit-ups-notify@*.service'
