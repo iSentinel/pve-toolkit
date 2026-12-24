@@ -65,8 +65,8 @@ battery, SR-IOV drift, lost time source) are not in this list yet.
 
 2026-12-24: the optional UPS package has a page in the Datacenter with all
 UPSes of the cluster and the nodes they power (docs/ups/INTEGRATION.md,
-"Page of the Datacenter"). Offline tests and a local browser check pass;
-the lab run is NOT_RUN.
+"Page of the Datacenter"). Offline tests and the run on two lab nodes
+with simulated UPS devices pass.
 
 ## Native API integration, 2026-12-14
 
