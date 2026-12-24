@@ -186,7 +186,8 @@ the package explains every answer. It reads from three places:
   may lack the right to see its guests.
 
 The sign-in is proved by the server: `upsc -c` lists the addresses of the
-clients that have logged in, which needs the right password.
+clients that have logged in, which needs the right password. The address of
+this node has to be among them.
 
 These facts were read from the sources installed on a PVE 9.3.1 node
 (2026-12-24) and have to be checked again for a new release:

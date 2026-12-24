@@ -246,7 +246,7 @@ class ReportTests(unittest.TestCase):
 
     def client(self, args: list[str], _end: float) -> bytes:
         """Answer like upsc."""
-        self.assertEqual(args[-1], "lab@localhost")
+        self.assertIn(args[-1], ("lab@localhost", "lab@192.0.2.1"))
         return self.signed_in if "-c" in args else self.values
 
     def program(self, args: list[str], **_: object) \

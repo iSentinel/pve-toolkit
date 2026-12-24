@@ -59,7 +59,7 @@ CHECKS = {
     "ups_not_watched": "warning",
     "ups_no_answer": "fail",
     "not_signed_in": "fail",
-    "sign_in_unclear": "unknown",
+    "sign_in_unclear": "warning",
     "role_primary": "ok",
     "role_secondary": "ok",
     "should_be_primary": "warning",
