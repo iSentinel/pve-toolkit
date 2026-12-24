@@ -17,6 +17,10 @@ from ..host_time import configure_sources, inspect_host
 from ..pve_auth import AuthUser, authorize, authorize_vm
 from ..system import CommandError, run
 
+# The overview asks for this report every 30 seconds. The native API has just
+# checked the same privileges (access level "node-read"), and a second check
+# starts pvesh, which costs about two seconds of CPU time on the node.
+CHECKED_BY_NATIVE_API = {("GET", "/host")}
 
 
 class ApiError(Exception):
@@ -64,7 +68,8 @@ class ApiApplication:
         """Share current authorization checks without sharing external admission."""
         if route_node != self.node:
             raise ApiError(409, f"Request belongs to node {route_node}.")
-        if not authorize(user, route_node, self._write_required(method, route)):
+        if ((method, route) not in CHECKED_BY_NATIVE_API
+                and not authorize(user, route_node, self._write_required(method, route))):
             raise ApiError(403, "Insufficient Proxmox node privileges.")
         try:
             return self._dispatch_local(method, route, body, query, user)

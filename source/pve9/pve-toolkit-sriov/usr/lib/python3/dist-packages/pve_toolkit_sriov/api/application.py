@@ -43,6 +43,11 @@ from ..vm_assignment import (
 )
 from .. import __version__
 
+# The overview asks for this report every 30 seconds. The native API has just
+# checked the same privileges (access level "node-read"), and a second check
+# starts pvesh, which costs about two seconds of CPU time on the node.
+CHECKED_BY_NATIVE_API = {("GET", "/attention")}
+
 
 class ApiError(Exception):
     """Expected HTTP-facing error with status code."""
@@ -94,7 +99,7 @@ class ApiApplication:
                 409,
                 f"Remote node '{node}' must be forwarded by the transport.",
             )
-        if not authorize(user, node, write):
+        if (method, route) not in CHECKED_BY_NATIVE_API and not authorize(user, node, write):
             raise ApiError(403, "Insufficient Proxmox node privileges.")
         vmid = _vm_route_vmid(route)
         if vmid is not None and not authorize_vm(user, vmid, write):

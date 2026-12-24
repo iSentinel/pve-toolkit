@@ -85,7 +85,10 @@ browser or API token
   The old peer proxies, peer certificate pinning and cross-node HTTP code
   are gone.
 * The services keep their own fine-grained checks (`authorize`,
-  `authorize_vm`) as a second line of defence.
+  `authorize_vm`) as a second line of defence. Two short read-only reports,
+  `sriov/attention` and `timesync/host`, rely on the native check alone: the
+  overview asks for them every 30 seconds, and the second check starts
+  `pvesh`, which costs about two seconds of CPU time.
 
 ### Socket protocol
 

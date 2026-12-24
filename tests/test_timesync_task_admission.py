@@ -40,6 +40,16 @@ class TaskAdmission(unittest.TestCase):
                 self.app.dispatch('GET', self.base + path, {}, USER)
             self.assertEqual(dispatch.call_count, 4)
 
+    def test_host_report_starts_no_second_privilege_check(self):
+        """PVE has checked the user. The other routes keep their own check."""
+        with patch('pve_toolkit_timesync.api.application.authorize', return_value=False) as check, \
+                patch.object(self.app, '_dispatch_local', return_value=(200, {})):
+            self.assertEqual(self.app.dispatch('GET', self.base + '/host', {}, USER), (200, {}))
+            check.assert_not_called()
+            with self.assertRaises(ERROR) as exc:
+                self.app.dispatch('GET', self.base + '/status', {}, USER)
+            self.assertEqual(exc.exception.status, 403)
+
     def test_worker_fixed_action_rechecks_acl(self):
         """Worker uses only fixed actions and current authorization."""
         with patch('pve_toolkit_timesync.api.application.authorize', return_value=False), \
