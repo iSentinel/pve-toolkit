@@ -217,16 +217,19 @@ class RemoveTests(Sandbox):
                                         *["sleep 1"] * 3])
 
     def test_wait_for_queue_is_limited(self) -> None:
-        """An undelivered message delays the removal but never stops it."""
+        """With a stopped PVE service, removal goes on and says so."""
         self.queue("1", '{"template-name":"pve-toolkit-ups"}')
-        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        status, errors = self.run_script("prerm", "remove")
+        self.assertEqual(status, 0)
+        self.assertIn("They are lost now", errors)
+        self.assertIn("pve-notify-worker", errors)
         self.assertEqual(self.calls().count("sleep 1"), 15)
 
     def test_other_queue_files_do_not_matter(self) -> None:
         """Messages of PVE and broken files cause no wait."""
         self.queue("1", '{"template-name":"vzdump"}')
         self.queue("2.broken", '{"template-name":"pve-toolkit-ups"}')
-        self.assertEqual(self.run_script("prerm", "remove")[0], 0)
+        self.assertEqual(self.run_script("prerm", "remove"), (0, ""))
         self.assertNotIn("sleep 1", self.calls())
 
     def test_failed_disable_blocks_removal(self) -> None:

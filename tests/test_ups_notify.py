@@ -192,6 +192,23 @@ class CommandTests(NotifyTest):
         self.assertEqual((status, result["error"]), (1, "refused"))
         self.assertEqual(self.notify(), ["low-battery"])
 
+    def test_two_runs_at_once(self) -> None:
+        """A second run during the first sends nothing and says why."""
+        second = []
+
+        def send(content: dict) -> None:
+            """Start another run while this message is being sent."""
+            self.messages.append(content)
+            second.append(run(ups_notify.main, "--ups", "lab"))
+
+        with patch.object(ups_notify, "send", send):
+            self.assertEqual(self.notify(), ["on-battery"])
+        self.assertEqual(second, [(1, {
+            "result": "FAIL",
+            "error": "another run for this UPS is active"})])
+        self.assertEqual(self.notify(), [])
+        self.assertEqual(len(self.messages), 1)
+
     def test_state_file(self) -> None:
         """The state is private; a damaged one repeats the message."""
         self.notify()

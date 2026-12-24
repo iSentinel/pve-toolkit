@@ -26,7 +26,9 @@ Installing and removing reload the PVE API and page loader through
 Core, so the "Power Management" tab in the node menu appears or
 disappears. Removal stops all collectors and turns their schedule off.
 A reading that is being taken gets up to 20 seconds to finish first, and
-a message that waits in the queue of Proxmox VE up to 15 seconds.
+a message that waits in the queue of Proxmox VE up to 15 seconds. If a
+message is still waiting then, for example because `pve-notify-worker` is
+stopped, removal goes on, says so, and that message is lost.
 An upgrade leaves them running and keeps the schedule.
 
 Removal does not hide a failed step:
@@ -94,7 +96,7 @@ A recent poll does not prove a fresh reading from the physical UPS.
 ## Notifications
 
 After every scheduled reading the package compares the history with what
-it reported before. It sends one message for each change and nothing
+it reported before. It sends a message for each difference and nothing
 while the state stays the same:
 
 | Event | Sent when | Severity |
@@ -141,13 +143,15 @@ reason. Problems with the delivery itself are in
 
 Keep these limits in mind:
 
-- A power cut that starts and ends between two readings is not noticed.
+- Changes that start and end between two readings are not noticed.
 - If power is back before a refused message could be repeated, that power
   cut is not reported.
 - Nothing is sent while collection is turned off or its timer is stopped,
   because the check runs after a reading.
 - If the node stops right after Proxmox VE accepted a message, the same
   message can be sent once more.
+- Only one run for each UPS works at a time. A second one, for example a
+  command typed during a scheduled run, exits with FAIL and sends nothing.
 - During a power cut the network or the mail server may be down too.
   Proxmox VE does not repeat a delivery that a target refused.
 

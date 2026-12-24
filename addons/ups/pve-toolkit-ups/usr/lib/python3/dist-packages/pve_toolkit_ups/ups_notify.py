@@ -1,10 +1,11 @@
 """Send a Proxmox VE notification when the power state of a UPS changes.
 
 The collector starts this command after every reading. It compares the
-saved history with what was reported before and sends one message for
-each change: running on battery, battery low, battery needs replacement,
+saved history with what was reported before and sends a message for each
+difference: running on battery, battery low, battery needs replacement,
 no readings, and the end of each of these. While nothing changes it
-sends nothing.
+sends nothing. A change between two readings is not seen, and a message
+is repeated if the node stops before the program notes that it was sent.
 
 Proxmox VE delivers the messages. Targets and filters are set in the web
 interface under Datacenter, Notifications. Filters can use the fields
@@ -188,8 +189,6 @@ def load_state(path: Path) -> dict[str, bool]:
 
 def save_state(path: Path, state: dict[str, bool]) -> None:
     """Replace the saved state in one step, so it is never half written."""
-    path.parent.mkdir(mode=0o700, exist_ok=True)
-    ups_api.private(path.parent, stat.S_IFDIR, 0o700)
     draft = path.with_suffix(".new")
     draft.unlink(missing_ok=True)
     fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -198,18 +197,23 @@ def save_state(path: Path, state: dict[str, bool]) -> None:
     os.replace(draft, path)
 
 
-def read_report(name: str) -> dict:
-    """Read the saved history of one enrolled UPS."""
+def history_file(name: str) -> Path:
+    """Return the history of one enrolled UPS or refuse the name."""
     if not ups.NAME.fullmatch(name):
         raise ValueError("invalid local UPS name")
     path = ups_api.inventory(ups_api.DIRECTORY).get(name)
     if path is None:
         raise ValueError("UPS is not enrolled")
+    return path
+
+
+def read_report(name: str) -> dict:
+    """Read the saved history of one enrolled UPS."""
     node = socket.gethostname().split(".", 1)[0]
-    return ups_reader.read_window(path, node, name)
+    return ups_reader.read_window(history_file(name), node, name)
 
 
-def notify(name: str, dry_run: bool) -> list[str]:
+def report_changes(name: str, dry_run: bool) -> list[str]:
     """Send a message for each change and return the names of the events."""
     report = read_report(name)
     if "owner_check_running" in report["diagnostics"]["findings"]:
@@ -233,6 +237,31 @@ def notify(name: str, dry_run: bool) -> list[str]:
     return sent
 
 
+def notify(name: str, dry_run: bool) -> list[str]:
+    """Report the changes of one UPS, never in two runs at once.
+
+    Two runs would both see the same change and send it twice. So the
+    second one fails at once; the next reading starts a new run.
+    """
+    history_file(name)
+    if dry_run:
+        return report_changes(name, True)
+    folder = ups_api.DIRECTORY / STATE_FOLDER
+    folder.mkdir(mode=0o700, exist_ok=True)
+    ups_api.private(folder, stat.S_IFDIR, 0o700)
+    with ups_history.locked(folder / f"{name}.lock", create=True):
+        return report_changes(name, False)
+
+
+def failure(error: Exception) -> str:
+    """Give the operator a short reason."""
+    if isinstance(error, BlockingIOError):
+        return "another run for this UPS is active"
+    if type(error) is ValueError:
+        return str(error)
+    return f"internal error ({type(error).__name__})"
+
+
 def main() -> int:
     """Print one JSON line with the events that were sent."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
@@ -253,8 +282,7 @@ def main() -> int:
             sent = notify(args.ups, args.dry_run)
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error,
             subprocess.TimeoutExpired) as exc:
-        reason = (str(exc) if type(exc) is ValueError
-                  else f"internal error ({type(exc).__name__})")
+        reason = failure(exc)
         logger.error("UPS notification failed ({})", reason)
         print(json.dumps({"result": "FAIL", "error": reason}))
         return 1

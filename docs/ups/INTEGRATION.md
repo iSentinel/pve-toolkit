@@ -124,8 +124,11 @@ notifier reads the history through the same bounded reader as the
 GET route, compares it with /var/lib/pve-toolkit-ups/alerts/NAME.json and
 hands each change to a small Perl program that calls
 `PVE::Notify::notify`. It never asks NUT and never writes a history. The
-state is saved after each accepted message, so a message is sent at least
-once and can be repeated only if the node stops in between.
+state is saved after each accepted message. This is not exactly one
+message per change: if the node or the program stops between the two
+steps, the message is repeated, and a change that is over before the next
+reading, or before a refused message is tried again, is never sent. A lock
+file per UPS keeps two runs from sending the same change.
 
 Reviewed on the installed libpve-notify-perl 9.1.18 and pve-notify-worker
 1.2.1 of a PVE 9.3.1 lab node (2026-12-24):
@@ -151,7 +154,9 @@ Reviewed on the installed libpve-notify-perl 9.1.18 and pve-notify-worker
 Removal waits for a running notifier like for a running reading, and
 stops it after the collectors because their end starts it. The templates
 are read at delivery, not when a message is queued, so removal also waits
-up to 15 seconds while the queue holds a message of this package.
+up to 15 seconds while the queue holds a message of this package. After
+that it goes on and reports on standard error that the message is lost: a
+stopped PVE service must not block a removal.
 
 ## Node overview
 
