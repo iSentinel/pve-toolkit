@@ -137,12 +137,12 @@ def settings() -> Settings:
 def service() -> tuple[bool, bool, bool]:
     """Return whether upsmon runs, starts with the node and is up to date.
 
-    upsmon reads its settings when it starts and when systemd reloads it.
-    If the file is newer than that, it still works with the older settings.
+    upsmon has to be restarted for a new SHUTDOWNCMD. After a reload it
+    keeps the older one, so only the time of the last start counts.
     """
     done = subprocess.run(
         ["/usr/bin/systemctl", "show", "--timestamp=unix",
-         "--property=ActiveState,UnitFileState,StateChangeTimestamp",
+         "--property=ActiveState,UnitFileState,ActiveEnterTimestamp",
          SERVICE, BOOT], stdin=subprocess.DEVNULL, capture_output=True,
         text=True, timeout=SYSTEMCTL_TIMEOUT)
     units = [dict(line.split("=", 1) for line in block.splitlines())
@@ -150,10 +150,10 @@ def service() -> tuple[bool, bool, bool]:
     if done.returncode or len(units) != 2:
         raise ValueError("systemd did not report the state of upsmon")
     # The time is given in whole seconds, as in "@1766570000".
-    read_at = int(units[0].get("StateChangeTimestamp", "").lstrip("@") or 0)
+    started = int(units[0].get("ActiveEnterTimestamp", "").lstrip("@") or 0)
     return (units[0].get("ActiveState") == "active",
             units[1].get("UnitFileState") == "enabled",
-            int(CONFIG.stat().st_mtime) <= read_at)
+            int(CONFIG.stat().st_mtime) <= started)
 
 
 def values(system: str, end: float) -> dict[str, float]:

@@ -257,7 +257,7 @@ pvesh get /nodes/$(hostname)/toolkit/ups --report shutdown --output-format json
 | `upsmon_stopped` | fail | Set `MODE` in `/etc/nut/nut.conf`, then run `systemctl enable --now nut.target nut-monitor`. With `MODE=none` the service ends at once without an error. |
 | `upsmon_not_at_boot` | warning | Run `systemctl enable nut.target nut-monitor`. |
 | `upsmon_unknown` | unknown | The settings or the state of the service cannot be read. |
-| `settings_not_read` | warning | `upsmon.conf` is newer than the last start or reload of `nut-monitor`, so upsmon still uses the older settings. Run `systemctl restart nut-monitor`. |
+| `settings_changed` | warning | `upsmon.conf` is newer than the last start of `nut-monitor`. Run `systemctl restart nut-monitor`. A reload is not enough: upsmon then keeps the old `SHUTDOWNCMD`. |
 | `no_shutdown_command` | fail | Set `SHUTDOWNCMD`. |
 | `command_missing` | fail | The program in `SHUTDOWNCMD` does not exist or cannot be started. |
 | `command_unverified` | warning | `SHUTDOWNCMD` is an own script or not one of the usual commands, so the check cannot tell what it does. Try it when the node may go down. |

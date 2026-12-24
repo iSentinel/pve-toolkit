@@ -192,8 +192,9 @@ needs a right password. The address of this node has to be among them. This
 is strong evidence but no proof for the settings that were read: the list
 has no users or roles, so another program on this node looks the same.
 upsmon keeps the settings it has read. The check compares the time of the
-file with the last start or reload of the service in systemd and warns if
-the file is newer. After `upsmon -c reload` without systemd it warns too.
+file with the last start of the service and warns if the file is newer. It
+also warns after a reload, because upsmon 2.8.1 then keeps the old
+`SHUTDOWNCMD`.
 
 These facts were read from the sources installed on a PVE 9.3.1 node
 (2026-12-24) and have to be checked again for a new release:

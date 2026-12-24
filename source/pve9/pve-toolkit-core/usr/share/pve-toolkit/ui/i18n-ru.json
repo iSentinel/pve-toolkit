@@ -1500,7 +1500,7 @@
   "upsmon does not run, so a power cut never shuts this node down": "Служба upsmon не работает, поэтому при отключении питания узел не выключится",
   "upsmon has no shutdown command": "В настройках upsmon нет команды выключения",
   "upsmon is not set up, so a power cut never shuts this node down": "Служба upsmon не настроена, поэтому при отключении питания узел не выключится",
-  "upsmon.conf was changed after upsmon has read it, so upsmon still uses the older settings": "Файл upsmon.conf изменён после того, как upsmon его прочитал, поэтому upsmon работает со старыми настройками",
+  "upsmon.conf was changed after upsmon had started, so upsmon may still use the older settings": "Файл upsmon.conf изменён после запуска upsmon, поэтому upsmon может работать со старыми настройками",
   "upsmon is not signed in to the NUT server of this UPS": "Служба upsmon не вошла на сервер NUT этого ИБП",
   "upsmon runs and starts with the node": "Служба upsmon работает и запускается вместе с узлом",
   "upsmon runs now but does not start with the node": "Служба upsmon сейчас работает, но не запускается вместе с узлом",

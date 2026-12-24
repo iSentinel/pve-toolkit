@@ -64,7 +64,7 @@ CHECKS = {
     "upsmon_stopped": "fail",
     "upsmon_not_at_boot": "warning",
     "upsmon_unknown": "unknown",
-    "settings_not_read": "warning",
+    "settings_changed": "warning",
     "no_shutdown_command": "fail",
     "command_missing": "fail",
     "command_unverified": "warning",
@@ -200,7 +200,7 @@ def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
         code = "upsmon_running" if at_boot else "upsmon_not_at_boot"
         checks = [check(code if running else "upsmon_stopped")]
         if running and not current:
-            checks.append(check("settings_not_read"))
+            checks.append(check("settings_changed"))
     checks.append(command_check(settings.command))
     if settings.minimum_supplies == 0:
         checks.append(check("never_shuts_down"))
