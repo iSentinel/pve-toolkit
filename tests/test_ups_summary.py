@@ -44,7 +44,7 @@ class SummaryTests(unittest.TestCase):
         for target, name, value in (
                 (ups_api, "DIRECTORY", self.folder),
                 (ups_upsmon, "CONFIG", self.config),
-                (ups_summary, "MEMBERS", self.members)):
+                (ups_upsmon, "MEMBERS", self.members)):
             self.enterContext(patch.object(target, name, value))
         self.enterContext(patch.object(socket, "gethostname",
                                        return_value="pve1"))
@@ -117,8 +117,9 @@ class SummaryTests(unittest.TestCase):
                      "rack@pve2:3494", "nas@[2001:db8::9]:3495")
         rows = ups_summary.report("pve1")["powered_by"]
         self.assertEqual([tuple(row.values()) for row in rows], [
-            ("lab", "pve1", None, None), ("lab", "pve1", None, 3494),
-            ("rack", "pve2", None, 3494), ("nas", None, "2001:db8::9", 3495)])
+            ("lab", "pve1", None, None, 2), ("lab", "pve1", None, 3494, 1),
+            ("rack", "pve2", None, 3494, 1),
+            ("nas", None, "2001:db8::9", 3495, 1)])
 
     def test_without_cluster(self) -> None:
         """A single node, or no usable list, leaves other hosts as is."""
@@ -160,18 +161,26 @@ class SummaryTests(unittest.TestCase):
         self.state.return_value = (False, True, False)
         self.assertEqual(ups_summary.service("pve1")["service"],
                          "upsmon_stopped")
+        # Such settings are the reason why upsmon does not run.
+        with self.config.open("a") as stream:
+            stream.write("MINSUPPLIES 2\n")
+        self.assertEqual(ups_summary.service("pve1")["service"],
+                         "supplies_too_few")
 
     def test_nothing_watched(self) -> None:
         """Settings without a UPS, broken and missing ones differ."""
         self.monitor()
         self.assertEqual(ups_summary.service("pve1"),
-                         {"service": "no_monitor", "powered_by": []})
+                         {"service": "no_monitor", "minimum_supplies": 1,
+                          "powered_by": []})
         self.config.write_bytes(b"#" * (ups.LIMIT + 1))
         self.assertEqual(ups_summary.service("pve1"),
-                         {"service": "upsmon_unknown", "powered_by": []})
+                         {"service": "upsmon_unknown", "minimum_supplies": None,
+                          "powered_by": []})
         self.config.unlink()
         self.assertEqual(ups_summary.service("pve1"),
-                         {"service": "upsmon_missing", "powered_by": []})
+                         {"service": "upsmon_missing", "minimum_supplies": None,
+                          "powered_by": []})
 
     def run_main(self, *args: str) -> tuple[int, dict]:
         """Run the command and return its exit code and its answer."""

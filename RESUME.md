@@ -31,8 +31,7 @@ Next, in this order (details: ROADMAP.md, "Product development review"):
    (DEV-02).
 2. Virtual NVMe: version check and recovery after a failure (DEV-03).
 3. Code structure, load and package versions (DEV-05 to DEV-08).
-4. UPS: short power cuts, shutdown readiness, charts of a month and a
-   year, notification rules (UPS-03 to UPS-07).
+4. UPS: collection after a sudden stop, accessible pages (UPS-07).
 5. Layout checks in a browser (DEV-09), then the release audits.
 
 Waits for hardware: a physical UPS, an SR-IOV adapter, a SAN with several
@@ -58,8 +57,7 @@ Offline tests and the lab run on two nodes without a physical UPS pass.
 2026-12-24: the UPS is read every 10 seconds while it runs on battery, and
 a log keeps its power cuts for a year (docs/ups/INTEGRATION.md, "Log of
 power cuts"). Offline tests and the lab run on two nodes without a physical
-UPS pass. A power cut between two readings, up to a minute long, is still
-not seen.
+UPS pass. Power cuts between two readings came later (UPS-03).
 
 2026-12-24: a read-only shutdown check says whether NUT can shut the node
 down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests and

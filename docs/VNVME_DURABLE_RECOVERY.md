@@ -153,3 +153,62 @@ provisioning, revocation, challenge freshness and single-use storage, review
 independence and semantic truth of observations remain unqualified. No key
 material for a real lab was supplied. Tests generate ephemeral synthetic keys.
 No mutation, publication, recovery release or live qualification is granted.
+
+## Durable record and release (DEV-03, 2026-12-26)
+
+`PVE::VirtualNVMe::Recovery` implements steps 3 and 5 of the protocol above.
+Writes stay switched off: `assert_mutation_admitted` in `Activation.pm` still
+refuses every change, also `begin_operation`, `finish_operation` and
+`release`. Usage: operations/nvme-diagnostics-recovery.md in the Core package.
+
+- The record is created with `O_EXCL` in pmxcfs and read back before the
+  change. It names the operation, the task and the digest of the VM
+  configuration.
+- The worker passes the operation ID to its child processes in
+  `PVE_TOOLKIT_VNVME_OPERATION`. The guards in Perl and Python let only this
+  operation continue. The same variable finds child processes that left the
+  process group. PVE tasks hide their environment, so they are looked up in
+  the task list of PVE. If a process cannot be inspected, the record stays;
+  only ended processes and kernel threads are skipped.
+- One check reads one record. If the record changes meanwhile, the outcome is
+  `blocked`.
+- The state of the VM decides about the release, not the end of the task.
+- There is no expiry time. A slow worker keeps its record.
+
+Migration compares a protocol number (`pve-toolkit-vnvme --protocol`), not the
+package version. The number is raised only when nodes with the old and the new
+number cannot work together.
+
+### Check with real PVE packages
+
+Executed on 2026-12-26 in a development container, not on a lab node: three
+nodes in Linux namespaces with corosync 3.2.0-pve1, pve-cluster 9.1.18,
+qemu-server 9.2.26 and pve-manager 9.3.1 from the signed Proxmox repository.
+Only in this copy writes were switched on. One stopped VM with a raw disk on
+directory storage was used.
+
+| Case | Result |
+| --- | --- |
+| Create with attach, change of a parameter | PASS, record removed |
+| Three nodes create the same 60 records at once | PASS, each record has one winner |
+| Worker killed, its child process still runs | PASS, `blocked`; `consistent` after the child ended |
+| Worker and its processes killed before the write | PASS, `unchanged`, released |
+| Task stopped with SIGTERM | PASS, record kept, then `unchanged` |
+| Another PVE task of the VM is active | PASS, `blocked` |
+| Quorum lost during the change | PASS, no change, release refused until quorum is back |
+| All processes of the node killed after the write | PASS, record visible on another node; `consistent` after restart |
+| Release with a wrong digest, from another node, start of the marked VM | PASS, refused |
+
+### Still open before writes can be switched on
+
+- Real power loss. pmxcfs uses SQLite with `synchronous=NORMAL`, so a node
+  without other cluster members can lose its last writes.
+- The same cases on lab nodes, with block storage (LVM, SAN) and with a
+  running `pvedaemon`; revoked permissions and a changed volume.
+- Inspection of all processes of a lab node by `pvedaemon`: a process that
+  refuses it keeps the record.
+- Move and migration: the result must also be checked for ordinary disks and
+  on the target node. Commands are limited to 60 seconds, which is too short
+  for copying large disks.
+- Buttons for the check and the release in the web page.
+- Backup of Virtual NVMe disks.

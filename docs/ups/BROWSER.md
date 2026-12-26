@@ -53,7 +53,10 @@ keeps the chosen table, that a closed tab asks nothing more and that only
 the exact node-local GET route was requested. The node menu of PVE itself
 is not part of this test; tests/workspace_ui_test.js covers it with a
 stand-in. It also opens the tabs with the power cuts and the shutdown check
-and saves them as power-cuts.png and shutdown.png. The additional node-preview.png uses synthetic samples with
+and saves them as power-cuts.png and shutdown.png. It opens the charts of
+30 and 365 days with made-up values that contain a gap, checks the values
+under the mouse and the space left for the table, and saves them as
+30-days.png and 365-days.png. The additional node-preview.png uses synthetic samples with
 times shifted to the test clock. No live PVE data is shown.
 
 ## Page of the Datacenter

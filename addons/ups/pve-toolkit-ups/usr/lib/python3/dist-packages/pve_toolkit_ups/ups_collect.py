@@ -1,8 +1,9 @@
 """Poll one explicitly selected local UPS with an existing private history.
 
-Each reading also updates the log of power cuts. While the UPS runs on
-battery, systemd is asked for the next reading in 10 seconds instead of
-60. This only works while regular collection is turned on.
+Each reading also updates the log of power cuts and the hourly values.
+While the UPS runs on battery, systemd is asked for the next reading in 10
+seconds instead of 60. This only works while regular collection is turned
+on.
 """
 
 import argparse
@@ -15,6 +16,7 @@ from datetime import datetime, timezone
 from loguru import logger
 
 from . import ups_api, ups_history, ups_observation, ups_outages
+from . import ups_trends
 
 # This timer starts the collector once, 10 seconds after it was started.
 BATTERY_TIMER = "pve-toolkit-ups-battery@{}.timer"
@@ -51,18 +53,27 @@ def verify_stream(db: sqlite3.Connection, name: str) -> str:
 
 def after_reading(db: sqlite3.Connection, name: str,
                   reading: dict | None) -> None:
-    """Update the log of power cuts and thin out frequent readings.
+    """Update what is kept for a year and thin out frequent readings.
 
-    The reading is saved already, so a failure here only leads to a log
-    line. The next run adds what is missing in the log.
+    The reading is saved already, so a failure here only leads to a line in
+    the journal. The next run adds what is missing. Frequent readings are
+    dropped only after both files have taken them over.
     """
-    try:
-        ups_outages.update(ups_api.DIRECTORY, name, db)
-        if reading and ups_outages.on_battery(False, reading):
+    complete = True
+    for title, update in (("Log of power cuts", ups_outages.update),
+                          ("Hourly values", ups_trends.update)):
+        try:
+            update(ups_api.DIRECTORY, name, db)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            complete = False
+            logger.error("{} of {} not updated ({})", title, name,
+                         type(exc).__name__)
+    if complete and reading and ups_outages.on_battery(False, reading):
+        try:
             ups_history.thin(db)
-    except (OSError, ValueError, sqlite3.Error) as exc:
-        logger.error("Log of power cuts of {} not updated ({})", name,
-                     type(exc).__name__)
+        except sqlite3.Error as exc:
+            logger.error("Frequent readings of {} not thinned out ({})",
+                         name, type(exc).__name__)
 
 
 def read_again_soon(name: str) -> None:

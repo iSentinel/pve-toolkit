@@ -3,22 +3,24 @@
 The history of readings covers about a day. This log keeps one line for
 each power cut, so the last year stays visible. The collector updates it
 from the saved readings after every run. Nothing is asked from the UPS.
+Power cuts between two readings come from the messages of upsmon, the
+NUT service for the shutdown, if it watches the UPS on this node.
 
 A UPS also uses its battery when mains voltage is too low or too high,
 so not every entry is a complete loss of mains power. A battery test
-does not count. A power cut between two readings is not seen, because
-NUT does not remember it.
+does not count. A power cut between two readings that upsmon does not
+report either is not seen, because NUT does not remember it.
 """
 
-import json
 import sqlite3
-import stat
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from . import ups_history
+from . import ups_history, ups_journal
+from .ups_store import Format, Sample, connect, enrollment, saved_samples
+from .ups_store import seconds_between
 
 SCHEMA = "ups-outages-v1"
 # Subfolder of the history folder with one file for each UPS.
@@ -32,36 +34,32 @@ WINDOW = 500
 # The totals are given for these numbers of days.
 PERIODS = (30, SHOWN_DAYS)
 
-APP_ID = 0x5550534F
-VERSION = 1
 # How long the UPS ran on battery is only known within limits:
 # "min_seconds" adds up the time between consecutive readings on battery.
 # It is sampled: a return of mains power between two is not noticed.
+# For a power cut between two readings it is the time between the messages
+# of upsmon instead.
 # "max_seconds" is the time between the last reading on mains power before
 # and the first one after. It is empty while the power cut lasts, and when
 # one of these two readings is missing or belongs to another boot.
 # "enrolled" tells from which enrollment of the UPS name a line comes.
 # "progress" has one row, see Progress.
-TABLES = (
+KIND = Format(0x5550534F, 1, (
     "CREATE TABLE outages (id INTEGER PRIMARY KEY, enrolled TEXT NOT NULL, "
     "started TEXT NOT NULL, ended TEXT, min_seconds REAL NOT NULL, "
     "max_seconds REAL, lowest_charge REAL)",
     "CREATE TABLE progress (since TEXT NOT NULL, enrolled TEXT NOT NULL, "
     "stamp TEXT NOT NULL, battery INTEGER NOT NULL, boot TEXT, "
     "monotonic REAL, mains_boot TEXT, mains_monotonic REAL)",
-)
+))
+
+# upsmon and the collector ask the UPS independently. So a message of the
+# last second before a reading may describe what came after it, and it is
+# compared with the next reading instead.
+SETTLE = timedelta(seconds=1)
 
 # The line of the power cut that lasts now, if there is one.
 OPEN = "ended IS NULL AND enrolled = ?"
-
-
-class Sample(NamedTuple):
-    """One saved reading, or a missing one, with its two clocks."""
-
-    stamp: str
-    reading: dict | None
-    boot: str | None
-    monotonic: float | None
 
 
 class Progress(NamedTuple):
@@ -98,21 +96,10 @@ def on_battery(before: bool, reading: dict) -> bool:
 def battery_seconds(last: Progress, now: Sample) -> float:
     """Return the time on battery between two samples in a row.
 
-    It is 0 unless both are readings on battery of the same boot, at most
-    GAP_SECONDS apart, and the wall clock was not moved in between. So
-    time with a missing or refused reading is not counted.
+    It is 0 unless both are readings on battery. So time with a missing or
+    refused reading is not counted.
     """
-    if not last.battery:
-        return 0
-    before, after = (last.boot, last.monotonic), (now.boot, now.monotonic)
-    wall = datetime.fromisoformat(now.stamp) - datetime.fromisoformat(
-        last.stamp)
-    events = ups_history.clock_events(before, after, wall.total_seconds(),
-                                      True)
-    seconds = ups_history.steady_seconds(before, after, events)
-    if seconds is None or seconds > ups_history.GAP_SECONDS:
-        return 0
-    return seconds
+    return seconds_between(last, now) if last.battery else 0
 
 
 def mains_seconds(last: Progress, now: Sample) -> float | None:
@@ -125,51 +112,103 @@ def mains_seconds(last: Progress, now: Sample) -> float | None:
     return round(now.monotonic - last.mains_monotonic, 6)
 
 
-def check(db: sqlite3.Connection) -> None:
-    """Accept only a log with the exact format of this version."""
-    found = {sql for sql, in db.execute(
-        "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL LIMIT 8")}
-    if (db.execute("PRAGMA application_id").fetchone()[0] != APP_ID
-            or db.execute("PRAGMA user_version").fetchone()[0] != VERSION
-            or found != set(TABLES)):
-        raise ValueError("unrecognized log of power cuts")
+def settled(sample: Sample) -> str:
+    """Return the time up to which messages belong before a reading."""
+    return ups_history.utc_text(
+        datetime.fromisoformat(sample.stamp) - SETTLE)
 
 
-def connect(path: Path, writable: bool) -> sqlite3.Connection:
-    """Open the private log of one UPS. A writer creates a missing one."""
-    if writable:
-        path.parent.mkdir(mode=0o700, exist_ok=True)
-        path.touch(mode=0o600)
-    ups_history.private(path.parent, stat.S_IFDIR, 0o700)
-    ups_history.private(path, stat.S_IFREG, 0o600)
-    ups_history.check_file(path)
-    uri = f"{path.absolute().as_uri()}?mode={'rw' if writable else 'ro'}"
-    db = sqlite3.connect(uri, uri=True, timeout=2.0)
-    try:
-        db.execute("PRAGMA trusted_schema = OFF")
-        ups_history.limit_time(db, ups_history.QUERY_SECONDS)
-        if writable and not path.stat().st_size:
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                for table in TABLES:
-                    db.execute(table)
-                db.execute(f"PRAGMA application_id = {APP_ID}")
-                db.execute(f"PRAGMA user_version = {VERSION}")
-        check(db)
-        return db
-    except Exception:
-        db.close()
-        raise
+def between(events: list[ups_journal.Event], before: Sample,
+            now: Sample) -> list[ups_journal.Event]:
+    """Return the messages that belong between two readings.
 
-
-def new_samples(samples: sqlite3.Connection, stamp: str) -> list[Sample]:
-    """Return what was saved after the given time, oldest first.
-
-    The history itself refuses a sample that is not newer than the last.
+    The spans of two pairs of readings never overlap, so no message is
+    counted twice.
     """
-    return [Sample(row[0], json.loads(row[2]) if row[2] else None, *row[4:])
-            for row in reversed(ups_history.history_rows(
-                samples, ups_history.KEEP)) if row[0] > stamp]
+    first, last = settled(before), settled(now)
+    return [event for event in events if first <= event.stamp < last]
+
+
+def steady(before: Sample | ups_journal.Event,
+           after: Sample | ups_journal.Event) -> float | None:
+    """Return the steady clock time between two moments of one boot."""
+    if None in (before.boot, after.boot):
+        return None
+    if before.boot.replace("-", "") != after.boot.replace("-", ""):
+        return None
+    return max(0, round(after.monotonic - before.monotonic, 6))
+
+
+def short_cut(begun: ups_journal.Event, known: ups_journal.Event | None,
+              mains: Sample | ups_journal.Event,
+              end: ups_journal.Event) -> tuple:
+    """Return (start, end, shortest, longest time) of one power cut.
+
+    known is the message since which upsmon has watched without a gap. If
+    there is none, or if the end is not from the same run of upsmon, the
+    shortest time is 0: mains power may have returned in between.
+    """
+    # Without the run in the journal a restart cannot be ruled out.
+    same = known is not None and known.run and known.run == end.run
+    least = steady(known, end) or 0 if same else 0
+    most = steady(mains, end)
+    return (begun.stamp, end.stamp, least,
+            None if most is None else max(least, most))
+
+
+def short_cuts(events: list[ups_journal.Event], before: Sample,
+               now: Sample) -> list[tuple]:
+    """Find the power cuts between two readings on mains power.
+
+    A power cut cannot have been longer than the time since mains power
+    was last seen before it. If upsmon did not report its end, the second
+    reading is the end. A battery test looks like a power cut until upsmon
+    reports the test.
+    """
+    cuts, begun, known = [], None, None
+    # What a reading says may be a little older than its time.
+    mains = before if before.monotonic is None else before._replace(
+        monotonic=before.monotonic - SETTLE.total_seconds())
+    reading = ups_journal.Event(now.stamp, "ONLINE", now.boot, now.monotonic,
+                                run="reading")
+    for event in [*between(events, before, now), reading]:
+        if event.kind in ("COMMBAD", "NOCOMM"):
+            known = None
+        elif event.kind == "ONBATT":
+            begun = begun or event
+            # After a restart upsmon reports the battery once more.
+            if known is None or known.run != event.run:
+                known = event
+        elif event.kind == "CAL":
+            begun = known = None
+        else:
+            if begun:
+                cuts.append(short_cut(begun, known, mains, event))
+            begun, known, mains = None, None, event
+    return cuts
+
+
+def on_mains(sample: Sample) -> bool:
+    """Tell whether a sample is a reading on mains power."""
+    return sample.reading is not None and sample.reading["mode"] == "online"
+
+
+def mains_pairs(history: list[Sample], stamp: str) -> dict[str, Sample]:
+    """Find readings on mains power that follow each other.
+
+    The key is the time of the second one, which is later than stamp, the
+    value is the first one. With a reading on battery in between there is
+    no pair, because that reading already tells about the power cut.
+    """
+    mains, pairs = None, {}
+    for sample in history:
+        if on_mains(sample):
+            if mains and sample.stamp > stamp:
+                pairs[sample.stamp] = mains
+            mains = sample
+        elif sample.reading and on_battery(False, sample.reading):
+            mains = None
+    return pairs
 
 
 def add(db: sqlite3.Connection, last: Progress, now: Sample) -> Progress:
@@ -200,6 +239,14 @@ def add(db: sqlite3.Connection, last: Progress, now: Sample) -> Progress:
     return last._replace(mains_boot=now.boot, mains_monotonic=now.monotonic)
 
 
+def add_short_cuts(db: sqlite3.Connection, enrolled: str,
+                   cuts: list[tuple]) -> None:
+    """Add a line for each power cut that only upsmon has seen."""
+    db.executemany("INSERT INTO outages (enrolled, started, ended, "
+                   "min_seconds, max_seconds) VALUES (?, ?, ?, ?, ?)",
+                   [(enrolled, *cut) for cut in cuts])
+
+
 def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
     """Bring the log of one UPS up to date with its saved readings.
 
@@ -209,19 +256,31 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
     enrollment under the same name the log goes on, but an open line of
     the old one stays without an end, because nobody saw it.
     """
-    enrolled = samples.execute("SELECT enrolled FROM enrollment").fetchone()[0]
-    with closing(connect(folder / FOLDER / f"{name}.db", True)) as db, db:
+    enrolled = enrollment(samples)
+    with closing(connect(folder / FOLDER / f"{name}.db", KIND,
+                         True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT * FROM progress").fetchone()
         last = Progress(*row) if row else None
         same = last is not None and last.enrolled == enrolled
-        found = new_samples(samples, last.stamp if same else "")
+        history = saved_samples(samples)
+        stamp = last.stamp if same else ""
+        # The history refuses a sample that is not newer than the last.
+        found = [sample for sample in history if sample.stamp > stamp]
         if not found:
             return
         if not same:
             last = Progress(last.since if last else found[0].stamp, enrolled)
+        pairs = mains_pairs(history, stamp)
+        events = ups_journal.read(name, settled(next(iter(pairs.values()))),
+                                 found[-1].stamp) if pairs else []
+        # The journal may need more time than one database operation may.
+        ups_history.limit_time(db, ups_history.QUERY_SECONDS)
         for sample in found:
             last = add(db, last, sample)
+            if sample.stamp in pairs:
+                add_short_cuts(db, enrolled, short_cuts(
+                    events, pairs[sample.stamp], sample))
         db.execute("DELETE FROM progress")
         db.execute("INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    last)
@@ -255,7 +314,8 @@ def report(folder: Path, name: str, now: datetime) -> dict:
     first = ups_history.utc_text(now - timedelta(days=SHOWN_DAYS))
     since, found = None, []
     try:
-        with closing(connect(folder / FOLDER / f"{name}.db", False)) as db:
+        with closing(connect(folder / FOLDER / f"{name}.db", KIND,
+                             False)) as db:
             db.execute("BEGIN")
             row = db.execute("SELECT since FROM progress").fetchone()
             since = row[0] if row else None
@@ -273,5 +333,6 @@ def report(folder: Path, name: str, now: datetime) -> dict:
              "earlier_enrollment": bool(earlier)}
             for started, ended, least, most, charge, earlier in found]
     return {"schema": SCHEMA, "device": name, "since": since,
+            "short_cuts_seen": ups_journal.watched(name),
             "reported_at": now.isoformat(), "outages": rows[:WINDOW],
             "totals": [totals(rows, now, days) for days in PERIODS]}
