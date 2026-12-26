@@ -59,7 +59,7 @@ UPS_JS = UPS_PACKAGE / "share/pve-manager/js/pve-toolkit-ups.js"
 
 # Raise this number whenever the translation catalog changes. The browser
 # keeps the copy with the highest number when several files carry one.
-I18N_REVISION = 1000161
+I18N_REVISION = 1000162
 
 I18N_BLOCK = re.compile(
     r"/\* PVE_TOOLKIT I18N GENERATED BEGIN \*/.*?"
@@ -97,7 +97,14 @@ TIMESYNC_FILES = (
     "40-vms.js",
     "50-logs.js",
 )
-VNVME_FILES = ("00-core.js", "10-vm-tab.js", "90-register.js")
+VNVME_FILES = (
+    "00-core.js",
+    "10-requests.js",
+    "20-disk-windows.js",
+    "30-move-windows.js",
+    "40-vm-tab.js",
+    "90-register.js",
+)
 VNVME_BEGIN = "/* PVE_TOOLKIT GENERATED VIRTUAL NVME BEGIN */\n"
 VNVME_END = "/* PVE_TOOLKIT GENERATED VIRTUAL NVME END */\n"
 TIMESYNC_HEADER = (

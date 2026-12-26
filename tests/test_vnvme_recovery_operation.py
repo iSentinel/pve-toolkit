@@ -255,8 +255,8 @@ class RecordedWorkerTests(PerlCase):
     def run_change(self, change):
         """Run one change and report its error and whether the record stayed."""
         return self.perl(r'''
-*PVE::API2::VirtualNVMe::_verify_vm = \&verify;
-eval { PVE::API2::VirtualNVMe::_run_recorded(101, upid(), 'set-params', sub {''' + change + r'''}) };
+*PVE::VirtualNVMe::Worker::_verify_vm = \&verify;
+eval { PVE::VirtualNVMe::Worker::_run_recorded(101, upid(), 'set-params', sub {''' + change + r'''}) };
 print encode_json({error => "$@", record => record_exists()});
 ''')
 
@@ -282,8 +282,8 @@ print encode_json({error => "$@", record => record_exists()});
 
     def test_unknown_result_keeps_the_record(self):
         """An uncertain command keeps the record even if its error was caught."""
-        for change in ("PVE::API2::VirtualNVMe::_unknown_mutation('timeout');",
-                       "eval { PVE::API2::VirtualNVMe::_unknown_mutation('timeout') };"):
+        for change in ("PVE::VirtualNVMe::Helper::_unknown_mutation('timeout');",
+                       "eval { PVE::VirtualNVMe::Helper::_unknown_mutation('timeout') };"):
             with self.subTest(change=change):
                 result = self.run_change(change)
                 self.assertIn('outcome unknown', result['error'])
@@ -306,12 +306,12 @@ class ProtocolTests(unittest.TestCase):
         """Check a target node that answers with the given output."""
         code = r'''
 no warnings 'redefine'; my ($status, $stdout) = @ARGV[1, 2];
-local $PVE::API2::VirtualNVMe::BUSY_CONTEXT = {};
-*PVE::API2::VirtualNVMe::_remote_command = sub { [@_] };
-*PVE::API2::VirtualNVMe::capture_command = sub { {status => $status, stdout => $stdout, stderr => ''} };
+local $PVE::VirtualNVMe::Helper::BUSY_CONTEXT = {};
+*PVE::VirtualNVMe::Move::_remote_command = sub { [@_] };
+*PVE::VirtualNVMe::Helper::capture_command = sub { {status => $status, stdout => $stdout, stderr => ''} };
 my $number = eval { PVE::API2::VirtualNVMe::_remote_plugin_preflight('node2') };
 print encode_json({number => $number, error => "$@",
-    unknown => $PVE::API2::VirtualNVMe::BUSY_CONTEXT->{native_unknown} // 0});
+    unknown => $PVE::VirtualNVMe::Helper::BUSY_CONTEXT->{native_unknown} // 0});
 '''
         result = subprocess.run(['perl', '-I', str(PERL), '-e', STUBS + code, '/fixture',
                                  str(status), stdout],

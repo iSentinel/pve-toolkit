@@ -80,5 +80,5 @@ class NamespacePayloadTests(unittest.TestCase):
             self.assertEqual(versions, ['0.1.0'])
 
     def test_virtual_nvme_identity_prefix_preserved(self):
-        path = next((ROOT / 'source').rglob('pve_toolkit_vnvme/engine.py'))
+        path = next((ROOT / 'source').rglob('pve_toolkit_vnvme/devices.py'))
         self.assertIn('f"pve-virtual-nvme:{vmid}:{index}:{volid}"', path.read_text())
