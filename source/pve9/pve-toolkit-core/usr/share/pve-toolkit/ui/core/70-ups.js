@@ -23,6 +23,21 @@
         }, fail, integrity);
     };
 
+    // The node that serves the web interface, or '' where it is unknown.
+    S.webNode = function () {
+        return typeof Proxmox !== 'undefined' && Proxmox.NodeName ? String(Proxmox.NodeName) : '';
+    };
+    // Why the page script does not fit the package of a node. The script
+    // comes from the web node, so two different nodes are both named.
+    S.upsMismatchText = function (node) {
+        var web = S.webNode();
+        if (!node || !web || node === web) {
+            return pvetkGettext('Cannot load the matching UPS interface. Check the web node and selected node packages, then reload this page.');
+        }
+        return pvetkGettext('The UPS page of node {0} differs from the one that web node {1} serves. Install the same pve-toolkit-ups version on both nodes, then reload this page.')
+            .replace('{0}', node).replace('{1}', web);
+    };
+
     // The node tab, or with "clusterScope" the page of the Datacenter; then
     // "nodename" is the node that serves the web interface. The package is
     // checked again each time the page is opened, because the menu entry may
@@ -44,7 +59,10 @@
             var me = this;
             S.loadInventory(me.nodename, function (map) {
                 if (!S.alive(me)) { return; }
-                if (!S.upsReady(map.ups)) { me.showError('The UPS package is not ready on this node.'); return; }
+                if (!S.upsReady(map.ups)) {
+                    me.showError(pvetkGettext('The UPS package is not ready on node {0}. Install pve-toolkit-ups there.').replace('{0}', me.nodename));
+                    return;
+                }
                 S.loadUPS(map.ups, function (ui) {
                     if (!S.alive(me)) { return; }
                     me.removeAll(true);
@@ -53,7 +71,7 @@
                     },
                         pvetkGettext('Power Management'));
                 }, function () {
-                    me.showError('Cannot load the matching UPS interface. Check the web node and selected node packages, then reload this page.');
+                    me.showError(S.upsMismatchText(me.nodename));
                 });
             }, function () { me.showError('Suite API unavailable'); });
         }
@@ -69,10 +87,18 @@
     // "known" means that the menu has the entry already. The question is
     // still asked, so that the entry is gone next time if the package is.
     S.addUPSMenu = function (panel, node, known, clusterScope) {
-        S.loadInventory(node, function (map) {
-            if (!known && S.alive(panel) && S.upsReady(map.ups) && typeof panel.insertNodes === 'function') {
+        function add() {
+            if (!known && S.alive(panel) && typeof panel.insertNodes === 'function') {
                 panel.insertNodes([S.upsMenuItem(node, clusterScope)]);
             }
+        }
+        S.loadInventory(node, function (map) {
+            var web = S.webNode();
+            if (S.upsReady(map.ups)) { add(); return; }
+            if (clusterScope || !web || web === node) { return; }
+            // The web node has the package, so the cluster uses it. The
+            // entry stays, and its page says that this node lacks it.
+            S.loadInventory(web, function (other) { if (S.upsReady(other.ups)) { add(); } });
         });
     };
 }());
