@@ -18,6 +18,27 @@ The first tab lists the problems, critical ones first. Every line names the node
 
 An offline node is one line. Its storages and modules are not listed again.
 
+### Lost paths to SAN volumes
+
+The overview shows what Proxmox VE itself reports about the paths to iSCSI volumes with multipath and to NVMe over Fabrics volumes. Volumes of one storage with the same problem are one line with the names of the nodes. The numbers are the working paths and all paths of the volume that has the fewest working paths.
+
+| Problem | Severity | Opens |
+| --- | --- | --- |
+| Some paths to the volume do not work. Guests continue on the other paths. | Warning | SAN |
+| No path to the volume works | Critical | SAN |
+| The volume is missing on a node that should have it | Critical | SAN |
+| The paths are not known, for example because multipathd does not run | Warning | SAN |
+| Proxmox VE does not answer within 10 seconds | Warning | SAN |
+
+The arrow opens the page SAN of the node, or the page SAN of the Datacenter if several nodes have the problem.
+
+- A lost path does not appear at once. In the lab Proxmox VE reported one lost path after 8 to 28 seconds and the loss of all paths after 23 to 33 seconds. The next refresh of the overview adds up to 30 seconds.
+- A single iSCSI connection without multipath is not in this list. The page Storage inventory of the node shows it.
+- Reading this list needs `Sys.Audit` on `/` or `Datastore.Allocate` on `/storage`. Without it, or on a release of Proxmox VE without this list, the overview says that some data is missing.
+- Proxmox VE also sends its own notification of the type `multipath` about lost and restored paths. PVE Toolkit does not send another one.
+
+A storage of the type iSCSI or NVMe over Fabrics only connects the node to its volumes and has no size of its own. It counts as available, shows "—" as its size and is not part of the capacity.
+
 ### Problems inside the modules
 
 A module is asked only if it is installed and ready on the node.
@@ -37,11 +58,11 @@ A UPS is listed for the node that reads it, not for every node that it powers.
 
 The UPS lines need the optional package pve-toolkit-ups also on the node that serves the web interface. Without it, or with an older one, a line of the lowest severity says that the UPS state is not checked.
 
-These checks read only what a node can answer quickly. Firmware, guests that use the same virtual function, the detailed shutdown check of the UPS package and the connections of Storage inventory are not part of them. Look at the pages of the modules for these.
+These checks read only what a node can answer quickly. Firmware, guests that use the same virtual function, the detailed shutdown check of the UPS package and the single connections of Storage inventory are not part of them. Look at the pages of the modules for these.
 
 A needed restart is listed only after a change made by PVE Toolkit. The page SR-IOV also asks for one if the node was never prepared for SR-IOV.
 
-"No problems found" covers only these two tables. If you have no permission to read a node or a module, this is not listed as a problem. The state above the list is then "Partial" if there is no other problem, or if a whole node cannot be read, and the text below it says that some data is missing. With a critical problem in the list the state is always red, also when data is missing.
+"No problems found" covers only these three tables. If you have no permission to read a node or a module, this is not listed as a problem. The state above the list is then "Partial" if there is no other problem, or if a whole node cannot be read, and the text below it says that some data is missing. With a critical problem in the list the state is always red, also when data is missing.
 
 ## Automatic refresh
 

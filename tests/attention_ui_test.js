@@ -14,8 +14,9 @@ const ready = id => ({id, ready: true, installed: true, version: '1'});
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Load Core with stand-ins for ExtJS. "answers" gives the answer of a node
-// for one path, or a number for an HTTP error.
-function load(answers = () => 595) {
+// for one path, or a number for an HTTP error. "san" is the answer about the
+// SAN paths of the cluster.
+function load(answers = () => 595, san = {nodes: {}, luns: []}) {
     const asked = [];
     const window = {setTimeout() {}, clearTimeout() {}};
     const Ext = {define() {}, isArray: Array.isArray, String: {htmlEncode: String},
@@ -23,6 +24,11 @@ function load(answers = () => 595) {
         Object: {each: (object, fn) => Object.keys(object).forEach(key => fn(key, object[key])), getKeys: Object.keys}};
     const Proxmox = {NodeName: 'web', Utils: {API2Request(request) {
         asked.push(request);
+        if (request.url === '/cluster/san/status') {
+            if (typeof san === 'number') {request.failure({status: san, htmlStatus: 'error ' + san});}
+            else {request.success({result: {data: san}});}
+            return;
+        }
         const [, node, name] = request.url.match(/^\/nodes\/([^/]+)\/toolkit\/(.+)$/);
         const found = answers(node, name);
         if (typeof found === 'number') {request.failure({status: found, htmlStatus: 'error ' + found});}
@@ -179,6 +185,74 @@ test('a node without a list of modules loses its earlier UPS answer', () => {
     window.PVEToolkitUPS = {forgetNode: node => forgotten.push(node)};
     S.loadModuleProblems(rows, null, () => {});
     assert.deepEqual(forgotten, ['b']);
+});
+
+// The form of the rows is from two PVE 9.3.1 nodes, names and numbers are made up.
+const paths = (state, active) => ({state, 'paths-active': active, 'paths-total': 2, 'paths-expected': 2, size: 16106127360});
+const lun = (storage, nodes, more = {}) => ({wwid: 'wwid-' + storage, explicit: 1, state: 'optimal', 'used-by-storage': storage, nodes, ...more});
+
+test('lost SAN paths are listed once for each storage and state', () => {
+    const {S} = load();
+    const san = {luns: [
+        lun('good', {a: paths('optimal', 2), b: paths('optimal', 2)}),
+        lun('half', {a: paths('degraded', 1), b: paths('degraded', 1)}),
+        lun('half', {a: paths('degraded', 1)}, {wwid: 'second'}),
+        lun('gone', {a: paths('failed', 0), b: paths('optimal', 2)}),
+        lun('absent', {b: {state: 'missing'}}),
+        {wwid: 'only-wwid', nodes: {a: {state: 'unknown'}}},
+        lun('new', {b: {state: 'word-of-a-later-release'}})]};
+    const lines = nodes => plain(S.sanProblems(san, nodes)).map(row =>
+        [row.severity, row.resource, row.node, row.value, row.open.tab ? row.open.select : row.open.dctab]);
+    assert.deepEqual(lines(['a', 'b']), [
+        ['warning', 'half', 'a, b', '1 / 2', 'san'], ['critical', 'gone', 'a', '0 / 2', 'node/a'],
+        ['critical', 'absent', 'b', '', 'node/b'], ['warning', 'only-wwid', 'a', '', 'node/a'],
+        ['warning', 'new', 'b', '', 'node/b']]);
+    // The page of one node, or an offline node: only the nodes that are left.
+    assert.deepEqual(lines(['b']).map(row => row[1]), ['half', 'absent', 'new']);
+    assert.deepEqual(lines([]), []);
+});
+
+test('the overview asks for the SAN paths once and joins them with the modules', () => {
+    const node = {type: 'node', node: 'a', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10};
+    const storage = {type: 'storage', id: 'storage/a/local', storage: 'local', node: 'a', status: 'available', disk: 1, maxdisk: 10};
+    function snapshot(san) {
+        const {S, asked} = load(() => clock(), san);
+        S.order = [];
+        const rows = [inventory('a', {timesync: ready('timesync')})];
+        const answers = [];
+        S.loadProblems(rows, null, answer => answers.push(answer));
+        assert.equal(answers.length, 1);
+        const wanted = asked.filter(request => request.url === '/cluster/san/status');
+        assert.deepEqual([wanted.length, wanted[0].method, wanted[0].timeout], [1, 'GET', 10000]);
+        const result = S.buildSnapshot([node, storage], rows, answers[0]);
+        assert.equal(S.scopeSnapshot(result, 'a').alerts.length, result.alerts.length);
+        return [result.state, result.complete, ...result.alerts.map(row => row.message)];
+    }
+    assert.deepEqual(snapshot({nodes: {}, luns: []}), ['Healthy', true]);
+    assert.deepEqual(snapshot({luns: [lun('x', {a: paths('failed', 0)})]}),
+        ['Degraded', true, 'No path to this SAN volume works']);
+    // No permission or an older PVE is missing data, not a problem.
+    assert.deepEqual(snapshot(403), ['Partial', false]);
+    assert.deepEqual(snapshot(501), ['Partial', false]);
+    for (const broken of [500, null, {}, {luns: [null]}, {luns: [{wwid: 'x'}]}, {luns: [lun('x', {a: {}})]}]) {
+        assert.deepEqual(snapshot(broken), ['Action required', true, 'The state of the SAN paths cannot be read']);
+    }
+});
+
+test('a storage that only connects a SAN needs no size', () => {
+    const {S} = load();
+    S.order = [];
+    const nodes = ['a', 'b'].map(node => ({type: 'node', node, status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10}));
+    const rows = (name, plugintype, size, status = 'available') => ['a', 'b'].map(node => ({type: 'storage',
+        id: `storage/${node}/${name}`, node, storage: name, status, shared: 1, disk: size / 2, maxdisk: size, plugintype}));
+    const inventories = [inventory('a', {}), inventory('b', {})];
+    const build = (...storages) => S.buildSnapshot([...nodes, ...storages.flat()], inventories);
+    const healthy = build(rows('lun', 'iscsi', 0), rows('nvme', 'nvmeof', 0), rows('lvm', 'lvm', 100));
+    assert.deepEqual([healthy.alerts.length, healthy.state, healthy.storage], [0, 'Healthy', 50]);
+    // Other storages still need a size, and a lost connection is a problem.
+    assert.equal(build(rows('nfs', 'nfs', 0)).alerts.length, 1);
+    const lost = build(rows('lun', 'iscsi', 0, 'unknown'), rows('lvm', 'lvm', 100));
+    assert.deepEqual([lost.alerts.length, lost.storage], [1, null]);
 });
 
 test('every text of the module checks is translated', () => {

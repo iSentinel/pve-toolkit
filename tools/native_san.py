@@ -27,6 +27,7 @@ STATUS_KEYS = {
     'nvme_status': ('host-id', 'host-nqn', 'error'),
     'iscsi_status': ('initiator-name', 'initiator-alias'),
 }
+CONSUMER_KEYS = ('used-by-storage', 'used-by-guest', 'used-by-process')
 OBSERVATION_BUDGET = 45
 REQUEST_BUDGET = 15
 MAX_INTEGER = (1 << 64) - 1
@@ -107,6 +108,9 @@ def project_lun(row: dict) -> dict:
         result['state'] = project_enum(row['state'], 'lun-state')
     if 'transport' in row:
         result['transport'] = project_enum(row['transport'], 'transport', strict=False)
+    # PVE names the storage, guest or process that uses the volume. "usage" can
+    # still say "unused", for example for a volume that is the disk of a guest.
+    result['use-reported'] = any(row.get(key) not in (None, '') for key in CONSUMER_KEYS)
     if 'path-list' in row:
         result['path-count'] = validate_members(row['path-list'], ('device', 'state'))
     if ('paths-active' in result and 'paths-total' in result and

@@ -350,9 +350,9 @@
             }
         });
     };
-    S.clusterApi = function (path, ok, fail) {
+    S.clusterApi = function (path, ok, fail, timeout) {
         Proxmox.Utils.API2Request({
-            url: path, method: 'GET', timeout: 30000,
+            url: path, method: 'GET', timeout: timeout || 30000,
             success: function (r) { if (ok) { ok((r.result && r.result.data) || []); } },
             failure: function (r) { if (fail) { fail(r); } }
         });
@@ -690,7 +690,8 @@
     };
     // One problem. "next" adds what the overview shows with it: "node" (one
     // name or several), "advice" (what to do) and "open", the place to go to:
-    // {select: id in the PVE resource tree, tab: tab of a node page} or
+    // {select: id in the PVE resource tree, tab: tab of a node page},
+    // {select: 'root', dctab: tab of the Datacenter} or
     // {overview: itemId of a tab of the overview itself}.
     S.alert = function (severity, source, resource, message, value, next) {
         return Object.assign({severity:severity, status:'active', source:source, resource:resource, message:message, value:value || ''}, next);
@@ -700,12 +701,14 @@
         return {node: node, advice: advice, open: {select: 'node/' + node, tab: tab}};
     };
     // Open a page of the PVE web interface the way PVE does it: a node page
-    // takes its tab from the state "nodetab". The third argument reports the
+    // takes its tab from the state "nodetab", the Datacenter from "dctab".
+    // The third argument reports the
     // change, which is needed when the page of this node is open already.
     S.openPage = function (target) {
         var workspace = Ext.ComponentQuery.query('pveStdWorkspace')[0];
         if (!workspace) { return; }
         if (target.tab) { Ext.state.Manager.getProvider().set('nodetab', {value: target.tab}, true); }
+        if (target.dctab) { Ext.state.Manager.getProvider().set('dctab', {value: target.dctab}, true); }
         workspace.selectById(target.select);
     };
     S.moduleAdvice = {
@@ -726,7 +729,13 @@
             mod.state === 'unknown' || mod.ready === undefined ? 'Unknown' : 'Degraded';
         return {state: state, reason: mod.readiness_reason || pvetkGettext('Readiness has not been verified')};
     };
-    S.buildSnapshot = function (resources, inventories) {
+    // These storages only connect the node to volumes. PVE reports the size 0
+    // for them, so they count as available but not in the capacity.
+    S.isConnectionStorage = function (row) {
+        return row.plugintype === 'iscsi' || row.plugintype === 'iscsidirect' || row.plugintype === 'nvmeof';
+    };
+    // "san" is the optional answer of S.loadSanStatus.
+    S.buildSnapshot = function (resources, inventories, san) {
         var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
             maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
             down = {}, statesComplete = true, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
@@ -772,6 +781,10 @@
             if (inv.unchecked) { statesComplete = false; }
             if (nodeReady) { readyNodes += 1; }
         });
+        if (san) {
+            alerts = alerts.concat(S.sanProblems(san, Ext.Array.map(Ext.Array.filter(nodes, function (node) { return !down[node.node]; }), function (node) { return node.node; })));
+            if (san.unchecked) { statesComplete = false; }
+        }
         // Keep all per-node observations. Deduplicate only the capacity total.
         var storages = [], shared = {};
         Ext.Array.each(observations, function (storage) {
@@ -780,11 +793,11 @@
             (shared[key] = shared[key] || []).push(storage);
         });
         Ext.Object.each(shared, function (key, rows) {
-            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0;
+            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0, connection = S.isConnectionStorage(first);
             Ext.Array.each(rows, function (row) {
                 var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
-                if (!row.node || seen[row.node] || row.status !== 'available' || u===null || !(n>0)) { complete=false; if (!down[row.node]) { missing.push(row.node); } }
-                else { used.push(u); sizes.push(n); }
+                if (!row.node || seen[row.node] || row.status !== 'available' || !connection && (u===null || !(n>0))) { complete=false; if (!down[row.node]) { missing.push(row.node); } }
+                else if (!connection) { used.push(u); sizes.push(n); }
                 seen[row.node]=true;
             });
             if(sizes.length){
@@ -806,6 +819,7 @@
                 alerts.push(S.alert('warning', 'Storage', storage.storage || storage.id, 'Storage is not available on the node', 'Unavailable',
                     {node: storage.node, advice: 'Check the disk or the connection of this storage on the node', open: {select: storage.id}}));
             }
+            if (storage.status === 'available' && S.isConnectionStorage(storage)) { return; }
             if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
             maxDisk += size; usedDisk += used;
             var pct = S.pct(used, size);
@@ -823,7 +837,7 @@
             counts.critical ? 'Degraded' : !observedNodes ? 'Unknown' :
             observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.warning ? 'Action required' : statesComplete ? 'Healthy' : 'Partial';
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
-            inventories: inventories || [], inventory: inventory, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
+            inventories: inventories || [], inventory: inventory, san: san, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
             ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
             storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
@@ -832,9 +846,10 @@
     };
     S.scopeSnapshot = function (snapshot, node) {
         return S.buildSnapshot(Ext.Array.filter(snapshot.resources || [], function (row) { return row.node === node; }),
-            Ext.Array.filter(snapshot.inventories || [], function (row) { return row.node === node; }));
+            Ext.Array.filter(snapshot.inventories || [], function (row) { return row.node === node; }), snapshot.san);
     };
-    // "extend" may add more data to the inventories before they are used.
+    // "extend" may add more data to the inventories before they are used, and
+    // gives the state of the SAN paths to the function that it calls at the end.
     S.loadSnapshot = function (cb, fail, extend) {
         S.clusterApi('/cluster/resources', function (resources) {
             if (!Ext.isArray(resources)) { if (fail) { fail({result: {message: 'Invalid cluster resource response'}}); } return; }
@@ -845,7 +860,7 @@
             }
             Ext.Array.each(S.clusterNodeRows, function (row) { nodeNames.push(row.node); });
             S.loadClusterInventories(nodeNames, function (inventories) {
-                function finish() { cb(S.buildSnapshot(resources, inventories)); }
+                function finish(san) { cb(S.buildSnapshot(resources, inventories, san)); }
                 if (extend) { extend(inventories, finish); } else { finish(); }
             });
         }, fail);
@@ -1194,7 +1209,7 @@
             Ext.Array.each(snapshot.storageObservations, function (row) {
                 var inv = snapshot.inventory[row.node], available = row.status === 'available' && inv && inv.api;
                 visibility.push({id: row.id, node: row.node, kind: available ? 'success' : row.status === 'unavailable' ? 'critical' : 'muted', storage: row.storage || row.id, state: pvetkGettext(available ? 'Available' : row.status === 'unavailable' ? 'Unavailable' : 'Unknown'),
-                    size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
+                    size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : S.isConnectionStorage(row) ? '—' : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
             });
             me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
             me.down('#overviewStorage').store.loadData(visibility);
@@ -1230,7 +1245,7 @@
             S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
                 if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable'))); }
             }, function (inventories, done) {
-                S.loadModuleProblems(inventories, me.clusterScope ? null : me.nodename, done);
+                S.loadProblems(inventories, me.clusterScope ? null : me.nodename, done);
             });
         }
     });

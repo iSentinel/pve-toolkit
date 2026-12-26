@@ -1,5 +1,6 @@
-/* Problems inside the modules for the tab "Requires attention" of the
- * overview: UPS, SR-IOV and Time Sync.
+/* Problems for the tab "Requires attention" of the overview that are not in
+ * the list of nodes: inside the modules UPS, SR-IOV and Time Sync, and lost
+ * paths to SAN volumes.
  *
  * The overview asks again every 30 seconds, so a check must use a short
  * answer of the node. It must not start slow programs there. The nodes only
@@ -28,6 +29,12 @@
         'recovery-held': ['critical', 'An interrupted change of virtual functions must be checked by hand', 'Look at the page SR-IOV of the node before you change the adapter', SRIOV],
         unknown: ['warning', 'The virtual functions cannot be compared with the saved settings', 'Look at the page SR-IOV of the node', SRIOV],
         ups_page: ['info', 'The UPS state is not checked here', 'The node that serves this page needs the current UPS package, and you need permission to read that node. Then reload the page', UPS],
+        // PVE's own words for the state of a volume on one node.
+        degraded: ['warning', 'Some paths to this SAN volume do not work', 'Check the network and the port of the storage system for the lost path', 'san'],
+        failed: ['critical', 'No path to this SAN volume works', 'Check the storage system and the network to it', 'san'],
+        missing: ['critical', 'This SAN volume is missing on the node', 'Check on the storage system that the node may use the volume', 'san'],
+        paths_unknown: ['warning', 'The paths to this SAN volume are not known', 'Check the services multipathd and pvestatd on the node', 'san'],
+        san_no_answer: ['warning', 'The state of the SAN paths cannot be read', 'Open the page SAN of the Datacenter and read the error there', 'san'],
         no_answer: ['warning', 'The state of this module cannot be read', 'Check that the service of the module runs and that all nodes have the same PVE Toolkit packages', 'summary']
     };
 
@@ -145,6 +152,69 @@
         row.problems = [];
         next();
     }
+
+    // Ask PVE for the paths to the SAN volumes of all nodes. PVE collects them
+    // on every node, usually every 10 seconds, so nothing is scanned here.
+    S.loadSanStatus = function (done) {
+        S.clusterApi('/cluster/san/status', function (data) {
+            var valid = Array.isArray(data.luns) && data.luns.every(function (lun) {
+                return lun && typeof lun.wwid === 'string' && lun.nodes && Object.values(lun.nodes).every(function (report) {
+                    return report && typeof report.state === 'string';
+                });
+            });
+            done(valid ? {luns: data.luns} : {failed: S.apiErrorMessage({result: {message: 'Invalid server response'}}, 'No answer')});
+        }, function (response) {
+            // No permission, or a PVE release without this list: data is
+            // missing, but there is nothing to repair.
+            var status = S.apiStatus(response);
+            done(status === 403 || status === 501 ? {unchecked: true} : {failed: S.apiErrorMessage(response, 'No answer')});
+        }, CHECK_TIMEOUT_MS);
+    };
+
+    // One line for the volumes of one storage that have the same problem.
+    // "rows" are the reports of the nodes about these volumes.
+    function sanLine(code, object, rows) {
+        var rule = RULES[code];
+        var nodes = rows.map(function (row) { return row.node; });
+        var names = nodes.filter(function (node, index) { return nodes.indexOf(node) === index; }).sort();
+        // Show the volume with the fewest working paths.
+        var counted = rows.map(function (row) { return row.report; }).filter(function (report) {
+            return Number.isInteger(report['paths-active']) && Number.isInteger(report['paths-total']);
+        }).sort(function (a, b) { return a['paths-active'] - b['paths-active']; })[0];
+        return S.alert(rule[0], 'SAN', object, rule[1],
+            counted ? counted['paths-active'] + ' / ' + Math.max(counted['paths-total'], counted['paths-expected'] || 0) : '',
+            {node: names.join(', '), advice: rule[2],
+                open: names.length === 1 ? {select: 'node/' + names[0], tab: rule[3]} : {select: 'root', dctab: rule[3]}});
+    }
+
+    // The lines for the answer of S.loadSanStatus. Only the given nodes count:
+    // a node that is offline is a problem of its own.
+    S.sanProblems = function (san, nodes) {
+        var groups = {}, rule = RULES.san_no_answer;
+        if (san.failed) {
+            return [S.alert(rule[0], 'SAN', 'SAN', rule[1], '', {advice: rule[2], reason: san.failed, open: {select: 'root', dctab: rule[3]}})];
+        }
+        (san.luns || []).forEach(function (lun) {
+            var object = lun['used-by-storage'] || lun['multipath-storage'] || lun.name || lun.wwid;
+            nodes.forEach(function (node) {
+                var report = lun.nodes[node];
+                if (!report || report.state === 'optimal') { return; }
+                var code = ['degraded', 'failed', 'missing'].includes(report.state) ? report.state : 'paths_unknown';
+                var group = groups[code + '|' + object] = groups[code + '|' + object] || {code: code, object: object, rows: []};
+                group.rows.push({node: node, report: report});
+            });
+        });
+        return Object.values(groups).map(function (group) { return sanLine(group.code, group.object, group.rows); });
+    };
+
+    // Ask the modules and the SAN at the same time, then call
+    // done(answer of S.loadSanStatus).
+    S.loadProblems = function (inventories, onlyNode, done) {
+        var waiting = 2, san;
+        function ready() { waiting -= 1; if (!waiting) { done(san); } }
+        S.loadSanStatus(function (answer) { san = answer; ready(); });
+        S.loadModuleProblems(inventories, onlyNode, ready);
+    };
 
     // Add the problems of the modules to the inventories of the nodes. With
     // "onlyNode" the other nodes are not asked.

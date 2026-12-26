@@ -576,13 +576,16 @@ test('requests that hang end by their time limit and the refresh goes on', () =>
     requests[1].failure(timedOut);
     assert.equal(view.pending, true);
     requests[2].failure(timedOut);
+    // Then the paths to the SAN volumes are read, with a shorter limit.
+    assert.deepEqual([requests.length, requests[3].url, requests[3].timeout], [4, '/cluster/san/status', 10000]);
+    requests[3].failure(timedOut);
     // The page is shown with the nodes that did not answer.
     assert.equal(log.at(-1), 'rendered');
     assert.equal(view.pending, false);
     clock.now += S.overviewRefreshMs;
     view.tick();
-    assert.equal(requests.length, 4);
-    requests[3].failure(timedOut);
+    assert.equal(requests.length, 5);
+    requests[4].failure(timedOut);
     assert.equal(view.pending, false);
-    assert.ok(requests.every(request => request.timeout === 30000));
+    assert.ok(requests.every((request, index) => index === 3 || request.timeout === 30000));
 });

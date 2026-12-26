@@ -110,8 +110,23 @@ class NativeSanTests(unittest.TestCase):
         result = read_section('pve', 'luns')
         self.assertEqual(result['data'], [{'size': 4096, 'paths-total': 2,
                          'paths-active': 1, 'usage': 'unused', 'multipath': 'native',
-                         'state': 'optimal', 'path-count': 1}])
+                         'state': 'optimal', 'use-reported': False,
+                         'path-count': 1}])
         self.assertNotIn('secret', json.dumps(result))
+
+    @patch('tools.native_san.capture_json')
+    def test_used_volume_is_not_shown_as_free(self, run):
+        """PVE can call the disk of a guest "unused" and still name the guest."""
+        base = {'devpath': '/dev/nvme2n1', 'wwid': 'private', 'usage': 'unused',
+                'multipath': 'native'}
+        for extra, used in (({}, False), ({'used-by-guest': 9902}, True),
+                            ({'used-by-process': '1 (secret)'}, True),
+                            ({'used-by-storage': 'secret'}, True)):
+            with self.subTest(extra=extra):
+                run.return_value = [base | extra]
+                row = read_section('pve', 'luns')['data'][0]
+                self.assertIs(row['use-reported'], used)
+                self.assertNotIn('secret', json.dumps(row))
 
     @patch('tools.native_san.capture_json')
     def test_malformed_lun(self, run):

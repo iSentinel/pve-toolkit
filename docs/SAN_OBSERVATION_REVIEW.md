@@ -1,5 +1,37 @@
 # Stage 96B-G1 — native SAN observation stability (initial review)
 
+## Lab run with two paths, 2026-12-26
+
+Two PVE 9.3.1 lab nodes, the same two target VMs, and every volume offered over
+two separate networks. PVE itself managed the paths: iSCSI storages with
+`managed-multipath`, NVMe-oF storages with two portals. Toolkit packages were
+built from e6cda01 or a later commit of `stage96bb3`. A path was cut with a
+firewall rule on the node, once also by switching its network link off.
+
+| Case | Observed | Verdict |
+| --- | --- | --- |
+| Both paths up, all four volumes, both nodes | data written on one node reads the same on the other; PVE says optimal, 2 of 2 | PASS |
+| One path lost | no I/O error. If the used path is cut, I/O waits 9 to 15 s; if the other one is cut, not at all | PASS |
+| Both paths lost for 30 s | kernel iSCSI target and both NVMe volumes: I/O waits 32 to 41 s, no error | PASS |
+| The same, SPDK iSCSI target | I/O errors after 15.5 s, because multipath does not queue for this volume by default; it recovers by itself | REVIEW, a setting of multipath |
+| Reboot of each target VM | both paths return by themselves. The SPDK iSCSI volume has I/O errors during the reboot, as above | PASS |
+| NVMe path set to non-optimized, then inaccessible (kernel target) | optimal 2 of 2, then degraded 1 of 2 | PASS |
+| Running test VM with its disk on LVM over multipath (kernel iSCSI target) | no I/O error in any case | PASS |
+| Non-root users and a token with fewer rights | no extra access; the guest that uses a volume is hidden without `VM.Audit` | PASS |
+| Storage inventory page, `tools/native_san.py`, other SAN tools | match `multipath` and `nvme` in every state, "No answer" is marked | PASS |
+| `tools/native_san.py`: volume used by a running VM | said `usage: unused`, as PVE does, and left out that PVE names the VM | fixed: new field `use-reported` |
+| Overview, "Requires attention" | lost paths were not listed; healthy iSCSI and NVMe-oF storages gave a warning, because PVE reports the size 0 for them | FAIL, fixed, repeat NOT_RUN |
+| `pve-toolkit-doctor` | says OK with lost paths: it has no such check. PVE sends its own notification | not changed |
+| `pve-toolkit-storage-observe` with both paths lost, two of the storages | stopped after 45 s, its own limit | NOT_RUN |
+
+PVE reports one lost path after 8 to 28 s and both after 23 to 33 s; until then
+it says optimal. After one path returns it says optimal again after 15 to 20 s,
+after the loss of both up to 49 s. `use-reported: false` only means that PVE
+named no user. It is not proof that a volume is free.
+
+Not proved by this lab: speed, controllers and failover of a real storage
+system, unequal iSCSI paths (ALUA), Fibre Channel and RDMA.
+
 ## Lab run with real targets, 2026-12-24
 
 First run with a nonempty SAN inventory: two PVE 9.3.1 lab nodes and two target
@@ -15,8 +47,8 @@ offers one volume over iSCSI and one over NVMe/TCP.
 | Storage inventory page | right counts, but a lost connection was not visible; read from the code and the API answers, not in a browser | REVIEW, changed, see below |
 | `pve-toolkit-fault-evidence` | the SAN part is still held | BLOCKED |
 
-Not run: multipath (each target has one address), guest disks and LVM on these
-volumes, RDMA.
+Not run on this day: multipath, guest disks and LVM on these volumes (see the
+run with two paths above), RDMA.
 
 ### Storage inventory with connection states, in a browser
 
