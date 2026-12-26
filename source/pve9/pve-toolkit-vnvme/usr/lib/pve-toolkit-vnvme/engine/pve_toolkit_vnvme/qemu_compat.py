@@ -58,7 +58,7 @@ def capabilities() -> dict[str, Any]:
 
 def validate_options(options: dict[str, str]) -> list[str]:
     """Return unsupported properties, refusing incomplete runtime probes."""
-    from .engine import _validate_drive_options
+    from .options import _validate_drive_options
     _validate_drive_options(options)
     caps = capabilities()
     if not caps.get("available"):

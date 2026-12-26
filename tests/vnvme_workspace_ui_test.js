@@ -6,7 +6,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const i18n = require('./i18n_runtime');
-const source = fs.readFileSync(path.join(__dirname, '../source/pve9/pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src/10-vm-tab.js'), 'utf8');
+const folder = path.join(__dirname, '../source/pve9/pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src');
+const source = ['10-requests.js', '20-disk-windows.js', '30-move-windows.js', '40-vm-tab.js']
+    .map(name => fs.readFileSync(path.join(folder, name), 'utf8')).join('');
 function fixture() {
     const definitions = {}, requests = [], alerts = [], components = {};
     const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
