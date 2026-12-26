@@ -76,7 +76,7 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Storage inventory shows connection states, so a lost connection, a target without volumes and a node that does not answer are visible. Offline tests and the browser run on a lab node with broken connections pass.
 - [ ] Validate native SAN device schemas, non-root ACL, device identity, actual active paths, RDMA and advanced transport gaps. Native PVE owns native storage operations; Toolkit provisioning is advisory only.
 - [ ] Stage 96B-H1: review held Core integration rollback; validate exact path allowlist, original and candidate byte identities, stable file observations and reject foreign changes. Initial source review only; see docs/INTEGRATION_ROLLBACK_REVIEW.md.
-  - [x] Rollback of the installed code (2026-12-26, offline tests): the snapshot digest describes the saved copy; restore accepts only plain files, the patched PVE files and numbered copies without repeats, checks every copy against its digest, stages all files and checks them again before it changes anything, and replaces each file in one step. Lab run NOT_RUN.
+  - [x] Rollback of the installed code (2026-12-26, offline tests): the snapshot digest describes the saved copy; restore accepts only plain files, the patched PVE files and numbered copies without repeats, checks every copy against its digest, stages all files and checks them again before it changes anything, and replaces each file in one step. Lab run on one PVE 9.3.1 node (2026-12-26, 55f4ea6): repeated install keeps the bytes, rollback leaves no temporary file and restores the stock files after a fresh install, a damaged copy is refused and changes nothing, removal gives the stock files: PASS. The rollback does not restart the PVE services; it now prints the command (offline test).
   - [ ] Still open: proof of ownership beyond the markers, a writer that changes a PVE file during a refresh, a crash between the replacements of two files, and a rollback to bytes of an older PVE package.
 - [x] Stage 96B-H1A (offline slice): exact four-anchor bounded canonical rollback manifest, pinned digest and supplied backup/candidate byte checks, repeated file identity claims, held classifications only.
 - [x] Stage 96B-H1B (offline slice): restricted exact UI insertion review, unique bootstrap reference and ordered marker pair; reject drift without granting ownership or mutation.
@@ -676,9 +676,18 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   tokens get 200, 403, 404 and 401 as expected, also through the other
   node. A cluster where only some nodes have the package is not
   supported; see [the integration review](docs/ups/INTEGRATION.md).
-- [ ] Check the script comparison between nodes in a real browser.
-  NOT_RUN. The node window opens after a real login and shows its
-  empty state (2026-12-23).
+- [x] Check the script comparison between nodes in a real browser (lab,
+  2026-12-26, e705e6b, English and Russian, through both web nodes). The
+  pages compare the UPS page script of the selected node with the one of
+  the web node. Same script: PASS. No raw error and no cut-off text: PASS.
+- [x] Found in that run: with a different script on the other node the
+  page was blocked with "Cannot load the matching UPS interface" and named
+  no node; with no script on the other node its menu entry disappeared
+  without an explanation. Now the message names the node and the web
+  node, and a node without the package keeps its entry when the web node
+  has the package; the page says what to install. Offline browser tests;
+  the repeat on the lab is NOT_RUN. The Datacenter entry still needs the
+  package on the web node.
 - [x] Report power changes through the notification system of PVE:
   battery operation, low battery, battery replacement, missing readings
   and the end of each. Own templates and service, no patched PVE file.
@@ -745,9 +754,20 @@ remaining safety gates before adding new management functions.
   split into files with one task each. The pages behave as before: the UPS
   browser file is byte for byte the same, in the Core file only the wrapper
   lines of the parts are new. Open: the other large modules, first
-  performance.py and Virtual NVMe.
+  Virtual NVMe.
+- [x] DEV-05, second part: performance.py keeps the command line; its 178
+  definitions moved without a change into 11 files perf_*.py, one for each
+  task (state files, processes, network, RDMA, listeners, jobs and others).
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
+  Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only
+  preflight ran on both nodes and does not allow fault tests (two nodes and
+  a quorum device, not three nodes); reads work on a disposable VM; writes
+  stay off, 19 of 19 attempts by command line and API refused with nothing
+  changed: PASS. The seven fault cases (competing writers, expired lock,
+  quorum loss, worker crash, authority drift, corrupt record, descendant
+  containment) are NOT_RUN: they need three voting nodes and admitted
+  writes.
 - [x] DEV-04: RESUME.md describes the state after PR 44 and
   docs/FRESH_STATE_REVIEW.md no longer says that installation is held.
 - [x] DEV-06, first part: one status format for the overview, Diagnostics,
@@ -810,7 +830,10 @@ remaining safety gates before adding new management functions.
   as local, and a remote address not: PASS.
 - [x] The shortest time of a power cut that only upsmon saw was too long by
   up to `POLLFREQALERT`: 8 s were recorded as at least 10 s (lab,
-  2026-12-26). Fixed with offline tests; the repeat on the lab is NOT_RUN.
+  2026-12-26). Fixed with offline tests; repeat on the lab PASS
+  (2026-12-26, e705e6b, two nodes, six cuts of 5, 8 and 11 s: the shortest
+  time was never above the real cut). The value is safe but loose: a 5 s
+  cut is recorded as at least 0.001 s.
 - [ ] A collector that was killed during a reading (SIGKILL) saves nothing
   more until `enroll --resume`. This is by design, but a sudden loss of
   power may do the same. Decide whether it may continue by itself.

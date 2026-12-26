@@ -73,7 +73,12 @@ class WordTests(unittest.TestCase):
         self.assertGreater(len(texts), 70)
         core = "".join(path.read_text() for path in CORE.glob("*.js"))
         texts |= {text for text in (
-            "Power Management", "The UPS package is not ready on this node.",
+            "Power Management",
+            "The UPS package is not ready on node {0}. Install "
+            "pve-toolkit-ups there.",
+            "The UPS page of node {0} differs from the one that web node "
+            "{1} serves. Install the same pve-toolkit-ups version on both "
+            "nodes, then reload this page.",
             "Cannot load the matching UPS interface. Check the web node and "
             "selected node packages, then reload this page.") if text in core}
         missing = {text for text in texts

@@ -1,7 +1,7 @@
 # PVE Toolkit 0.1.0 — checkpoint, 2026-12-26
 
-State of `stage96bb3` after pull requests 1 to 45 (28 was closed without
-merging).
+State of `stage96bb3` after pull requests 1 to 52 (28 was closed without
+merging, 50 is open).
 
 - The five standard packages and the optional UPS package may be installed
   on lab nodes. Publication, the optional QA package and QA campaign
@@ -49,8 +49,8 @@ review"):
    DEV-06).
 2. The unused-code scan of the SR-IOV package and of the QA add-on, and
    the code that only tests call.
-3. Repeat on the lab: the corrected time of short power cuts, Virtual NVMe
-   recovery, the UPS script comparison between nodes.
+3. Repeat on the lab: the UPS page messages for a node whose page script
+   differs or whose package is missing.
 4. The release audits of source and packages.
 
 Hardware (owner, 2026-12-26): the physical UPS, an APC Smart-UPS 1400INET,

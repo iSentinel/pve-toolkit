@@ -892,6 +892,10 @@ def main() -> int:
     if action == "install":
         record_integration_status(True)
     logger.info("PVE Toolkit integration {}: OK", action)
+    if action == "rollback":
+        # The running PVE services still hold the files from before.
+        logger.info("Now load the restored files: "
+                    "systemctl reload-or-restart pvedaemon pveproxy")
     return 0
 
 
