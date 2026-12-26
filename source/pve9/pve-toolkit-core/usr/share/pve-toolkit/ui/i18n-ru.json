@@ -1411,6 +1411,7 @@
   "Save": "Сохранить",
   "Save draft": "Сохранить черновик",
   "Save multipath config": "Сохранить конфигурацию multipath",
+  "PCI mapping {0} has no device on this node, but a VM uses it. The owners of the VFs are unknown until the mapping or the VM is corrected.": "Сопоставление PCI {0} не содержит устройства на этом узле, но его использует ВМ. Владельцы VF неизвестны, пока сопоставление или ВМ не исправлены.",
   "Saved adapter {0} is not available on this node. Bring it back, or remove its saved settings in the node shell with pve-toolkit-sriovctl forget.": "Сохранённый адаптер {0} на этом узле не найден. Верните его или удалите его настройки в консоли узла командой pve-toolkit-sriovctl forget.",
   "Saved campaign matrix differs. Use New campaign to archive it explicitly; evidence is retained.": "Матрица сохранённой кампании отличается. Создайте новую кампанию, явно архивировав прежнюю; свидетельства сохраняются.",
   "Saved discovery portals are scanned automatically.": "Сохранённые порталы обнаружения сканируются автоматически.",

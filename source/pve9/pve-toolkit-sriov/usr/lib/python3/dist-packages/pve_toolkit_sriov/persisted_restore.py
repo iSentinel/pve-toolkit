@@ -54,15 +54,15 @@ def _mapping_paths(node):
     return result
 
 
-def _devices(value, mappings, observation=False):
+def _devices(value, mappings):
     """Return the PCI addresses named by one hostpci value."""
     parts = str(value).split(",")
     mapping = next((p[8:] for p in parts if p.startswith("mapping=")), None)
     if mapping is not None:
-        if observation and not mappings.get(mapping):
-            return []
         if not mappings.get(mapping):
-            raise RestoreDrift("A VM PCI mapping cannot be resolved on this node")
+            raise RestoreDrift(
+                f"PCI mapping {mapping} has no device on this node, but a VM uses it. "
+                "The owners of the VFs are unknown until the mapping or the VM is corrected.")
         return [_pci(p) for p in mappings[mapping]]
     head = parts[0].removeprefix("host=")
     devices = []
@@ -108,6 +108,8 @@ def owners_snapshot(node, *, observation=False):
 
     ``observation`` is for display only. It also reports the owners named by
     a resource mapping of a running VM, which cannot be proved for a change.
+    A mapping without a device on this node is an error in both cases,
+    because a VF of that VM would look free.
     """
     data = native_snapshot(node)
     for row in data["rows"]:
@@ -122,7 +124,7 @@ def owners_snapshot(node, *, observation=False):
     owners = OwnerSnapshot(data["vmids"])
     for row in data["rows"]:
         for key, value in sorted(row["hostpci"].items()):
-            for pci in _devices(value, mappings, observation):
+            for pci in _devices(value, mappings):
                 owners.setdefault(pci, []).append({"vmid": row["vmid"], "name": row["name"],
                     "status": row["status"], "lock": row["lock"], "hostpci": key})
     return owners

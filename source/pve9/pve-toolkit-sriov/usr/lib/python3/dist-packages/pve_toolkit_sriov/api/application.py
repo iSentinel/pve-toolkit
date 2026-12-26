@@ -30,7 +30,8 @@ from ..preflight_core import (
     install_missing_packages,
 )
 from ..pve_auth import AuthUser, authorize, authorize_vm
-from ..persisted_restore import restore_plan as persisted_plan, execute_restore
+from ..persisted_restore import (RestoreDrift, execute_restore,
+                                 restore_plan as persisted_plan)
 from ..restore_status import restore_attention
 from ..reboot_state import reboot_state, manual_recovery_state
 from ..vf_cache import vf_cache
@@ -175,7 +176,7 @@ class ApiApplication:
             "/boot": lambda: inspect_boot_config(detect_cpu_vendor()).to_dict(),
             "/adapters": hardware_cache.adapters,
             "/cards": hardware_cache.cards,
-            "/vf-usage": lambda: observed_vf_usage(self.node),
+            "/vf-usage": self._vf_usage,
             "/firmware/tool": firmware_tool_info,
             "/jobs": lambda: self._list_jobs(user),
         }
@@ -186,6 +187,13 @@ class ApiApplication:
             data = health_report(preflight, hardware_cache.adapters(), self.node, vf_cache.snapshot(self.node))
             return 200, {"data": data}
         return self._route_get_dynamic(route, user)
+
+    def _vf_usage(self) -> list[dict]:
+        """Return the owners of all VFs, or say why they are not known."""
+        try:
+            return observed_vf_usage(self.node)
+        except RestoreDrift as exc:
+            raise ApiError(409, str(exc)) from exc
 
     def _route_get_dynamic(self, route: str, user: AuthUser) -> tuple[int, dict] | None:
         """Handle read routes that contain a resource identifier."""

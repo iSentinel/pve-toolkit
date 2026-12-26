@@ -6,11 +6,13 @@ import tempfile
 import unittest
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_sriov_root_local_admission import DisposableNode
 from pve_toolkit_sriov import (ctl, intent_review, native_fence, persisted_restore,
                                planner, runtime, runtime_recovery, state, writer_lock)
+from pve_toolkit_sriov.api.application import ApiApplication, ApiError
 from pve_toolkit_sriov.models import AdapterRequest
 from pve_toolkit_sriov.state import PersistedAdapterConfig
 
@@ -132,7 +134,7 @@ class Refusals(unittest.TestCase):
 
     def test_running_vm_with_mapping_is_shown_but_blocks_a_change(self):
         row = {'vmid': 101, 'name': 'a', 'status': 'running', 'lock': '',
-               'hostpci': {'hostpci0': 'mapping=net', 'hostpci1': 'mapping=elsewhere'}}
+               'hostpci': {'hostpci0': 'mapping=net'}}
         data = {'vmids': [101], 'rows': [row]}
         with patch.object(persisted_restore, 'native_snapshot', return_value=data), \
              patch.object(persisted_restore, '_mapping_paths',
@@ -141,6 +143,19 @@ class Refusals(unittest.TestCase):
             self.assertEqual(owners['01:10.0'][0]['vmid'], 101)
             with self.assertRaisesRegex(RuntimeError, 'resource mapping'):
                 persisted_restore.owners_snapshot('a')
+
+    def test_unresolved_mapping_is_never_shown_as_free(self):
+        row = {'vmid': 101, 'name': 'a', 'status': 'running', 'lock': '',
+               'hostpci': {'hostpci0': 'mapping=net', 'hostpci1': 'mapping=elsewhere'}}
+        data = {'vmids': [101], 'rows': [row]}
+        for paths in ({'net': ['01:10.0']}, {'net': ['01:10.0'], 'elsewhere': []}):
+            with self.subTest(paths=paths), \
+                 patch.object(persisted_restore, 'native_snapshot', return_value=data), \
+                 patch.object(persisted_restore, '_mapping_paths', return_value=paths), \
+                 self.assertRaises(ApiError) as caught:
+                ApiApplication._vf_usage(SimpleNamespace(node='a'))
+            self.assertEqual(caught.exception.status, 409)
+            self.assertIn('PCI mapping elsewhere has no device', str(caught.exception))
 
 
 @unittest.skipUnless(shutil.which('perl'), 'Perl is required')
