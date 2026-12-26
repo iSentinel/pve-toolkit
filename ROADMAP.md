@@ -783,8 +783,9 @@ remaining safety gates before adding new management functions.
   docs/FRESH_STATE_REVIEW.md no longer says that installation is held.
 - [x] DEV-06, first part: one status format for the overview, Diagnostics,
   Time Sync, Storage inventory and the UPS pages (docs/PRODUCT_DESIGN.md,
-  "Status format"). Offline evidence only, no lab run. Open: SR-IOV, the
-  performance pages and Virtual NVMe.
+  "Status format"). Offline evidence only, no lab run.
+- [x] DEV-06, second part: Performance, Network / RDMA and Virtual NVMe use
+  the same format. Offline evidence only, no lab run. Open: SR-IOV.
 - [ ] DEV-05/06: smaller source modules, common
   severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers

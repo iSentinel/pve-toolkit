@@ -21,8 +21,20 @@
     function grid(title, fields, columns, id) { return Ext.create('Ext.grid.Panel', {title: tr(title), itemId: id, border: false, store: {fields: fields}, columns: columns, viewConfig: {emptyText: tr('No records available.'), deferEmptyText: false}}); }
     // A note above a table. Being a panel, it gets the background of the PVE theme.
     function topNote(config) { return Ext.create('Ext.panel.Panel', Ext.apply({region: 'north', border: false, bodyPadding: 10}, config)); }
-    function status(panel, message) { if (!S.alive(panel)) { return; } panel.update('<div role="status" aria-live="polite">' + S.escape(message) + '</div>'); }
+    // "kind" adds a colour: info, warning or error.
+    function status(panel, message, kind) { if (!S.alive(panel)) { return; } panel.update('<div role="status" aria-live="polite">' + (kind ? S.statusHtml(kind, message) : S.escape(message)) + '</div>'); }
+    // Why a job was not started: the message of the API.
     function error(response) { return S.apiErrorMessage(response, tr('Unavailable')); }
+    // Why data could not be read, in the common status format.
+    function readError(response) { return S.failure(response, tr('Unavailable')).text; }
+    function readFailed(panel, response) { var failure = S.failure(response, tr('Unavailable')); status(panel, failure.text, failure.kind); }
+    // How much of the inventory could be read from the nodes in "rows".
+    function inventoryState(rows) {
+        var known = Ext.Array.filter(rows, function (row) { return row.status === 'Available' || row.status === 'Partial'; });
+        if (!rows.length) { return 'Unknown'; }
+        if (!known.length) { return 'Unavailable'; }
+        return Ext.Array.some(rows, function (row) { return row.status !== 'Available'; }) ? 'Partial' : 'Available';
+    }
     function metric(value, formatter) { return S.rrdNumber(value) === null ? tr('Unknown') : formatter(value); }
     function nodeCombo(node) { return Ext.create('Ext.form.field.ComboBox', {fieldLabel: tr('Node'), width: 250, labelWidth: 60, editable: false, queryMode: 'local', valueField: 'node', displayField: 'node', value: node, store: {fields: ['node', 'status'], data: node ? [{node: node}] : []}}); }
     // Per-view, selected-node observations. Never infer execution from GuiCap of
@@ -50,7 +62,7 @@
                 && data.execution_rechecks_permissions === true && data.read_only === true
                 && data.actions && data.privileges && data.privileges['Sys.Audit'] === true;
             panel.permissionRows[node] = valid ? {status: 'Available', actions: data.actions}
-                : {status: 'Unavailable', actions: {}, reason: response ? error(response) : tr('Invalid permission observation')};
+                : {status: 'Unavailable', actions: {}, reason: response ? readError(response) : tr('Invalid permission observation')};
             remaining -= 1;
             if (!remaining) { panel.permissionPending = false; panel.permissionAt = performance.now(); if (done) { done(); } }
         }
@@ -111,7 +123,7 @@
     };
     function lockContext(panel, busy) { panel.running = busy; Ext.Array.each([panel.node, panel.path, panel.depth, panel.top], function (field) { if (field) { field.setDisabled(busy); } }); if (panel.updateAccessActions) { panel.updateAccessActions(); } }
     function loadNodes(combo, note) {
-        S.loadClusterNodeStates(function (states, rows) { if (!S.alive(combo)) { return; } combo.store.loadData(rows); if (combo.getValue() && !states[combo.getValue()]) { combo.setValue(null); } }, function (r) { if (S.alive(combo)) { combo.store.removeAll(); combo.setValue(null); status(note, error(r)); } }, true);
+        S.loadClusterNodeStates(function (states, rows) { if (!S.alive(combo)) { return; } combo.store.loadData(rows); if (combo.getValue() && !states[combo.getValue()]) { combo.setValue(null); } }, function (r) { if (S.alive(combo)) { combo.store.removeAll(); combo.setValue(null); readFailed(note, r); } }, true);
     }
     function rawField() { return Ext.create('Ext.form.field.TextArea', {readOnly: true, fieldLabel: tr('Details'), labelAlign: 'top', anchor: '100%', height: 160}); }
     function technical(raw) { return {xtype: 'fieldset', title: tr('Technical details'), collapsible: true, collapsed: true, items: [raw]}; }
@@ -135,7 +147,7 @@
                 S.api(node.node, 'performance-network-inventory', 'GET', {}, function (data) {
                     if (!data || data.ok !== true || !Ext.isArray(data.interfaces) || !Ext.isArray(data.links) || !Ext.isArray(data.rdma_interfaces) || Ext.Array.some([data.interfaces, data.links, data.rdma_interfaces], function (rows) { return rows.length > 4096 || Ext.Array.some(rows, function (row) { return !row || !Ext.isObject(row) || typeof row.ifname !== 'string' || typeof row.address !== 'string'; }); }) || (data.checks && (!Ext.isArray(data.checks) || Ext.Array.some(data.checks, function (check) { return !check || typeof check.message !== 'string'; })))) { done({node: node.node, status: 'Unknown', reason: tr('Invalid network inventory'), links: [], interfaces: [], rdma_interfaces: []}); return; }
                     done(Ext.apply(Ext.apply({}, data), {node: node.node, status: data.routes_ok && data.rdma_ok ? 'Available' : 'Partial', reason: Ext.Array.map(data.checks || [], function (c) { return c.message; }).join('; ')}));
-                }, function (r) { done({node: node.node, status: 'Unavailable', reason: error(r), links: [], interfaces: [], rdma_interfaces: []}); }, 55000);
+                }, function (r) { done({node: node.node, status: 'Unavailable', reason: readError(r), links: [], interfaces: [], rdma_interfaces: []}); }, 55000);
             }, function (rows) { finish(rows); });
         }, function (r) { finish(null, r); }, true);
     };
@@ -157,7 +169,7 @@
             Ext.Array.each([me.nodesGrid, me.storageGrid, me.vmGrid], function (g) { g.on('itemdblclick', function (view, record) { details('Details', (me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter')), record.data); }); g.on('itemkeydown', function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { details('Details', me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter'), record.data); } }); });
             me.refresh = Ext.create('Ext.button.Button', {text: tr('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
             me.tbar = {enableOverflow: true, items: [me.refresh, me.historyNode, me.timeframe]}; me.items = [me.summary, me.tabs];
-            me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { if (me.snapshotAt !== null && me.snapshotAt !== undefined && performance.now() - me.snapshotAt >= 15000) { status(me.summary, me.summaryText + ' · ' + tr('Stale snapshot. Refresh to verify current state.')); } }, interval: 1000}); }, beforedestroy: function () { if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } me.request += 1; me.historyRequest = (me.historyRequest || 0) + 1; }}; Ext.panel.Panel.prototype.initComponent.call(me);
+            me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { if (me.snapshot && !S.isFresh(me.snapshotAt, 15000)) { status(me.summary, me.summaryText + ' · ' + S.staleText(), 'warning'); } }, interval: 1000}); }, beforedestroy: function () { if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } me.request += 1; me.historyRequest = (me.historyRequest || 0) + 1; }}; Ext.panel.Panel.prototype.initComponent.call(me);
         },
         renderPage: function (snapshot) {
             var me = this; me.snapshot = snapshot;
@@ -174,13 +186,13 @@
             me.historyGrid.store.removeAll(); status(me.historyNote, tr('Loading')); me.historyBox.getStore().removeAll();
             function ready(points, errors) { if (!S.alive(me) || request !== me.historyRequest) { return; } status(me.historyNote, (scope === 'cluster' ? tr('Datacenter') : tr('Node') + ': ' + scope) + ' · ' + (errors && errors.length ? tr('Partial') + ': ' + errors.join('; ') : tr('RRD measurements; missing samples remain gaps'))); me.historyBox.getStore().loadData(Ext.Array.map(points, function (p) { return {time: new Date(p.time * 1000), cpu: p.cpu, mem: p.mem}; })); me.historyGrid.store.loadData(Ext.Array.map(points, function (p) { return {time: p.time, cpu: metric(p.cpu, S.formatPct), memory: metric(p.mem, S.formatPct)}; })); }
             if (scope === 'cluster') { S.aggregateRrd(Ext.Array.map(me.snapshot.nodes, function (n) { return n.node; }), tf, ready); }
-            else { S.loadNodeRrd(scope, tf, function (rows) { ready(S.rrdPoints(rows), []); }, function (r) { ready([], [error(r)]); }); }
+            else { S.loadNodeRrd(scope, tf, function (rows) { ready(S.rrdPoints(rows), []); }, function (r) { ready([], [readError(r)]); }); }
         },
         reload: function () {
             var me = this; if (me.pending) { return; } me.pending = true; var request = ++me.request; me.snapshot = null; me.snapshotAt = null; me.historyRequest = (me.historyRequest || 0) + 1;
             Ext.Array.each([me.nodesGrid, me.storageGrid, me.vmGrid, me.historyGrid], function (g) { g.store.removeAll(); }); me.historyBox.getStore().removeAll(); me.refresh.setDisabled(true); me.tabs.setLoading(true); status(me.summary, tr('Loading'));
             function finish() { if (!S.alive(me) || request !== me.request) { return false; } me.pending = false; me.refresh.setDisabled(false); me.tabs.setLoading(false); return true; }
-            S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(me.nodename ? S.scopeSnapshot(snapshot, me.nodename) : snapshot); } }, function (r) { if (finish()) { status(me.summary, error(r)); } });
+            S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(me.nodename ? S.scopeSnapshot(snapshot, me.nodename) : snapshot); } }, function (r) { if (finish()) { readFailed(me.summary, r); } });
         }
     });
 
@@ -198,11 +210,11 @@
             me.tbar = {enableOverflow: true, items: [{text: tr('Refresh'), handler: function () { me.reload(true); }}, detail]}; me.items = [me.note, tabs]; me.listeners = {afterrender: function () { me.reload(false); }}; Ext.panel.Panel.prototype.initComponent.call(me);
         },
         reload: function (force) {
-            var me = this, request = ++me.request; Ext.Array.each([me.nodes, me.links, me.rdma], function (g) { g.store.removeAll(); }); me.setLoading(true); status(me.note, tr('Loading'));
+            var me = this, request = ++me.request; Ext.Array.each([me.nodes, me.links, me.rdma], function (g) { g.store.removeAll(); }); me.setLoading(true); me.shown = me.shown || S.staleTimer(me, function () { status(me.note, S.staleText(), 'warning'); }); me.shown(false); status(me.note, tr('Loading'));
             S.loadPerformanceNetwork(function (rows) { if (!S.alive(me) || request !== me.request) { return; } me.setLoading(false); var selected = me.nodename ? Ext.Array.filter(rows, function (r) { return r.node === me.nodename; }) : rows, links = [], rdma = [];
                 Ext.Array.each(selected, function (r) { Ext.Array.each(r.links, function (i) { links.push(Ext.apply(Ext.apply({}, i), {node: r.node, driver: i.driver || tr('Unknown'), rdma_capability: tr(i.rdma_capability || 'Unknown'), default_route: tr(i.default_route === null ? 'Unknown' : i.default_route ? 'Yes' : 'No'), raw: i})); }); Ext.Array.each(r.rdma_interfaces, function (i) { rdma.push(Ext.apply(Ext.apply({}, i), {node: r.node, raw: i})); }); });
-                me.nodes.store.loadData(selected); me.links.store.loadData(links); me.rdma.store.loadData(rdma); status(me.note, (me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter')) + ' · ' + tr('Read-only network inventory; default route does not prove management role') + ' · ' + (Ext.Array.some(selected, function (r) { return r.status !== 'Available'; }) ? tr('Partial') : selected.length ? tr('Available') : tr('Unknown')));
-            }, function (r) { if (S.alive(me) && request === me.request) { me.setLoading(false); status(me.note, error(r)); } }, force);
+                me.nodes.store.loadData(selected); me.links.store.loadData(links); me.rdma.store.loadData(rdma); status(me.note, (me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter')) + ' · ' + tr('Read-only network inventory; default route does not prove management role') + ' · ' + tr(inventoryState(selected))); me.shown(true);
+            }, function (r) { if (S.alive(me) && request === me.request) { me.setLoading(false); readFailed(me.note, r); } }, force);
         }
     });
 
@@ -343,20 +355,20 @@
         selected: function (combo, store) { var record = store.findRecord('id', combo.getValue(), 0, false, true, true); return record ? record.data : null; },
         loadInterfaces: function (force) { var me = this; if (me.running) { return; } var generation = ++me.endpointGeneration; S.clearPerformancePermissions(me); clearMeasurements(me); me.inventoryAt = null; me.serverStore.removeAll(); me.clientStore.removeAll(); me.allEndpoints = []; me.server.setValue(null); me.client.setValue(null); me.updateTestState(); status(me.note, tr('Datacenter') + ' · ' + tr('Loading'));
             S.loadPerformanceNetwork(function (nodes) { if (!S.alive(me) || generation !== me.endpointGeneration) { return; } me.nodeResults.store.loadData(nodes); me.allEndpoints = []; Ext.Array.each(nodes, function (node) { Ext.Array.each(me.rdmaMode ? node.rdma_interfaces : node.interfaces, function (row) { var ep = Ext.apply({}, row); ep.node = node.node; ep.id = [node.node, row.ifname, row.address, row.rdma_device || '', row.rdma_port || ''].join('|'); ep.tool_available = me.rdmaMode ? node.perftest || {} : !!(node.iperf3 && node.iperf3.available); ep.iperf3_version = node.iperf3 && node.iperf3.version || ''; ep.display = node.node + ' / ' + row.ifname + ' / ' + row.address + '/' + row.prefix + ' · ' + tr('Driver') + ': ' + (row.driver || tr('Unknown')) + ' · MTU ' + row.mtu + ' · ' + row.operstate + (me.rdmaMode ? ' · ' + row.rdma_device + ':' + row.rdma_port + ' · ' + row.rdma_state : ' · RDMA ' + row.rdma_capability); me.allEndpoints.push(ep); }); }); me.inventoryAt = S.performanceNetwork.at; me.populateEndpoints();
-                var old = Ext.Array.filter(nodes, function (n) { return n.iperf3 && n.iperf3.version && !n.iperf3.multithread_streams; }); status(me.note, tr('Datacenter') + ' · ' + (Ext.Array.some(nodes, function (n) { return n.status !== 'Available'; }) ? tr('Partial') : tr('Available')) + ' · ' + tr('Run test generates high-rate traffic between the selected endpoints; use a maintenance window. Unknown or down links are excluded.') + (!me.rdmaMode && old.length ? ' · ' + tr('iperf3 below 3.16 has limited multithread support') + ': ' + Ext.Array.map(old, function (n) { return n.node + ' ' + n.iperf3.version; }).join(', ') : ''));
-            }, function (r) { if (S.alive(me) && generation === me.endpointGeneration) { status(me.note, error(r)); } }, force); },
+                var old = Ext.Array.filter(nodes, function (n) { return n.iperf3 && n.iperf3.version && !n.iperf3.multithread_streams; }); status(me.note, tr('Datacenter') + ' · ' + tr(inventoryState(nodes)) + ' · ' + tr('Run test generates high-rate traffic between the selected endpoints; use a maintenance window. Unknown or down links are excluded.') + (!me.rdmaMode && old.length ? ' · ' + tr('iperf3 below 3.16 has limited multithread support') + ': ' + Ext.Array.map(old, function (n) { return n.node + ' ' + n.iperf3.version; }).join(', ') : ''));
+            }, function (r) { if (S.alive(me) && generation === me.endpointGeneration) { readFailed(me.note, r); } }, force); },
         populateEndpoints: function () { var me = this; me.server.setValue(null); me.client.setValue(null); var rows = Ext.Array.filter(me.allEndpoints, function (ep) { return ep.link_ready === true && /^[a-f0-9]{64}$/.test(ep.fingerprint || '') && ((ep.default_route === false && !ep.management_hint) || me.allowRoute.getValue()); }); me.serverStore.loadData(rows); me.clientStore.removeAll(); me.updateTestState(); },
         filterClients: function () { var me = this, server = me.selected(me.server, me.serverStore); me.client.setValue(null); me.clientStore.loadData(server ? Ext.Array.filter(me.serverStore.getRange(), function (record) { var ep = record.data; return ep.node !== server.node && ep.network === server.network && ep.family === server.family && ep.prefix === server.prefix && ep.address !== server.address; }).map(function (r) { return r.data; }) : []); me.updateTestState(); },
         updateDirection: function () { var both = !!this.bidi.getValue(); this.reverse.setDisabled(both); if (both) { this.reverse.setValue(false); } },
         updateMode: function () { if (!this.qps) { return; } var bw = String(this.test.getValue()).indexOf('_bw') > 0; this.qps.setDisabled(!bw); this.bidi.setDisabled(!bw); if (!bw) { this.qps.setValue(1); this.bidi.setValue(false); } this.updateDirection(); this.updateTestState(); },
         observeAccess: function () { var me = this, server = me.selected(me.server, me.serverStore), client = me.selected(me.client, me.clientStore); if (me.running) { return; } S.observePerformancePermissions(me, server && client ? [server.node, client.node] : [], function () { me.updateTestState(); }); me.updateTestState(); },
-        updateTestState: function () { if (!this.testBtn) { return; } this.testBtn.setDisabled(true); var me = this, server = me.selected(me.server, me.serverStore), client = me.selected(me.client, me.clientStore), nodes = server && client ? [server.node, client.node] : [], key = JSON.stringify(Ext.Array.unique(nodes).slice().sort()), fresh = me.inventoryAt !== null && performance.now() - me.inventoryAt < 15000;
+        updateTestState: function () { if (!this.testBtn) { return; } this.testBtn.setDisabled(true); var me = this, server = me.selected(me.server, me.serverStore), client = me.selected(me.client, me.clientStore), nodes = server && client ? [server.node, client.node] : [], key = JSON.stringify(Ext.Array.unique(nodes).slice().sort()), fresh = S.isFresh(me.inventoryAt, 15000);
             var context = [server && server.id, client && client.id].join('|');
             if (!me.running && context !== me.endpointContext) { me.endpointContext = context; clearMeasurements(me); }
             if (!me.running && key !== (me.permissionScope || '')) { me.observeAccess(); return; }
             status(me.permissionNote, tr('Paired measurements are unavailable pending listener lifecycle qualification. Inventory is read-only.'));
             me.accessBtn.setDisabled(me.running || !server || !client || me.permissionPending);
-            if (!fresh && me.inventoryAt !== null && !me.running) { status(me.note, tr('Stale snapshot. Refresh to verify current state.')); } },
+            if (!fresh && me.inventoryAt !== null && !me.running) { status(me.note, S.staleText(), 'warning'); } },
         // Do not submit either half of the paired workflow until both qualify.
         runTest: function () {
             this.testBtn.setDisabled(true);
