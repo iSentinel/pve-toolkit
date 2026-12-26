@@ -709,3 +709,24 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
+
+## Product development review, 2026-12-26
+
+See [the product and engineering review](docs/reviews/PRODUCT_DEVELOPMENT_2026-12-26.md).
+Prioritize native-first operations, exact-candidate functional CI and the
+remaining safety gates before adding new management functions.
+
+- [ ] DEV-01: functional CI for Python, JS, Perl routes, generated assets
+  and reproducible packages; distinguish privacy, offline and lab evidence.
+- [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
+  negotiation; retain mutation HOLD until durable recovery qualification.
+- [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
+  common severity/coverage/freshness contract.
+- [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
+  responsive native browser regression.
+- [ ] UPS-01: summary integrity and local shutdown status. Implementation
+  and 57 local JS tests completed; Python runtime CI and exact candidate
+  review pending. No live operations.
+- [ ] UPS-02–08: extend functional CI, event-based short outages, shutdown
+  readiness and power dependencies, bounded history roll-ups, notification
+  qualification, accessible UI and dedicated physical UPS acceptance.

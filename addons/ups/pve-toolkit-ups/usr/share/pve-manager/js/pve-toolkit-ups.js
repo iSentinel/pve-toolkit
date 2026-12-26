@@ -933,7 +933,14 @@
             data.powered_by.every(row => row && name(row.ups) &&
                 (row.port === null || Number.isInteger(row.port) && row.port >= 0 && row.port < 100000) &&
                 (row.node === null ? text(row.host) : text(row.node) && row.host === null));
-        return ok ? data : null;
+        if (!ok) {return null;}
+        // Duplicate rows must not overwrite a critical reading or duplicate
+        // the power dependency of a node in the cluster tables.
+        const devices = new Set(data.devices.map(row => row.device));
+        const sources = new Set(data.powered_by.map(row =>
+            JSON.stringify([row.ups, row.node, row.host, row.port])));
+        return devices.size === data.devices.length &&
+            sources.size === data.powered_by.length ? data : null;
     };
 
     // The state of one enrolled UPS in one line and its current values.
@@ -1102,15 +1109,22 @@
     // Ask for the summary of a node for the overview. A new page has no
     // earlier reading, so it waits once for the check of the collector.
     async function overviewReport(suite, node, again = true) {
-        const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
-        if (!answer) {throw new Error('Invalid server response');}
-        const report = keepReadings(answer, overviewAnswers.get(node));
-        if (again && report.devices.some(checkRunning)) {
-            await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
-            return overviewReport(suite, node, false);
+        try {
+            const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+            if (!answer) {throw new Error('Invalid server response');}
+            const report = keepReadings(answer, overviewAnswers.get(node));
+            if (again && report.devices.some(checkRunning)) {
+                await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
+                return await overviewReport(suite, node, false);
+            }
+            overviewAnswers.set(node, report);
+            return report;
+        } catch (error) {
+            // A refused or invalid answer breaks continuity, including
+            // when the first subsequent collector check is still busy.
+            overviewAnswers.delete(node);
+            throw error;
         }
-        overviewAnswers.set(node, report);
-        return report;
     }
 
     // What the overview of the Toolkit lists about the UPSes of one node:
@@ -1125,7 +1139,7 @@
         }));
         // Without a UPS that powers the node, upsmon may be off on purpose.
         const {kind, service} = nodeRow(answer, t);
-        if (report.powered_by.length && kind === 'warning') {
+        if (report.powered_by.length && ['warning', 'muted'].includes(kind)) {
             const remedy = REMEDIES[report.service];
             rows.push({severity: 'warning', object: null, message: service, advice: remedy ? t(remedy) : look});
         }

@@ -131,6 +131,8 @@ test('an unexpected summary is never shown', () => {
         data => {data.node = 'b';},
         data => {data.service = 1;},
         data => {data.devices = Array(17).fill(data.devices[0]);},
+        data => {data.devices.push(device('a', 'rack', clock.now, {}, {mode: 'battery', flags: ['OB', 'LB']}));},
+        data => {data.powered_by.push({...data.powered_by[0]});},
         data => {data.devices[0].device = '<b>';},
         data => {data.devices[0].state = 'good';},
         data => {data.devices[0].report = null;},
@@ -309,4 +311,39 @@ test('the overview gets the problems of one node, and nothing for a healthy one'
     assert.deepEqual([old.message, old.advice], ['Collection has stopped', 'Look at the page Power Management of the node']);
     await assert.rejects(ask(403), {status: 403});
     await assert.rejects(ask({schema: 'other'}), /Invalid server response/);
+});
+
+test('summary warnings identify unsafe shutdown settings without live NUT calls', async () => {
+    const {window, clock} = load();
+    const get = code => summary('a', [device('a', 'rack', clock.now)], [['rack', 'a']], code);
+    for (const code of ['settings_changed', 'never_shuts_down', 'supplies_too_few', 'upsmon_unknown']) {
+        const report = get(code);
+        const suite = {api: (node, route, method, params, ok) => ok(report)};
+        const rows = await window.PVEToolkitUPS.nodeProblems(suite, 'a', String);
+        assert.equal(rows.length, 1, code);
+        assert.equal(rows[0].severity, 'warning', code);
+        assert.notEqual(window.upsClusterRows([answer(report)], String).status.kind, 'success', code);
+    }
+});
+
+test('overview does not reuse a cached reading after a refused or invalid summary', async () => {
+    const {window, clock} = load();
+    window.setTimeout = (run, ms) => setTimeout(run, ms === 1500 ? 0 : ms);
+    const valid = summary('a', [device('a', 'rack', clock.now, {}, {mode: 'battery', flags: ['OB', 'LB']})]);
+    const waiting = summary('a', [{device: 'rack', state: 'busy', report: null}]);
+    let result = valid;
+    const suite = {api(node, route, method, params, ok, fail) {
+        if (typeof result === 'number') {fail({status: result});} else {ok(result);}
+    }};
+    const ask = () => window.PVEToolkitUPS.nodeProblems(suite, 'a', String);
+    for (const response of [403, 503, {schema: 'other'}]) {
+        result = valid;
+        assert.match((await ask())[0].message, /Battery low/);
+        result = response;
+        await assert.rejects(ask);
+        result = waiting;
+        const [row] = await ask();
+        assert.equal(row.severity, 'warning');
+        assert.match(row.message, /saved readings cannot be read/);
+    }
 });

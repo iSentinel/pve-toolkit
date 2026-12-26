@@ -81,6 +81,24 @@ def power_sources(node: str, monitors: list[ups_upsmon.Monitor]
     return sources
 
 
+def summary_service(settings: ups_upsmon.Settings) -> str:
+    """Select a short local shutdown finding without querying the UPS."""
+    codes = ups_shutdown.service_codes()
+    code = codes[0]
+    if code in ("upsmon_stopped", "upsmon_unknown"):
+        return code
+    if "settings_changed" in codes:
+        return "settings_changed"
+    if not settings.monitors:
+        return "no_monitor"
+    if settings.minimum_supplies == 0:
+        return "never_shuts_down"
+    total = sum(item.power for item in settings.monitors)
+    if settings.minimum_supplies > total:
+        return "supplies_too_few"
+    return code
+
+
 def service(node: str) -> dict:
     """Describe upsmon and the UPSes it watches for this node."""
     try:
@@ -91,10 +109,7 @@ def service(node: str) -> dict:
         logger.warning("Settings of upsmon unreadable ({})",
                        type(exc).__name__)
         return {"service": "upsmon_unknown", "powered_by": []}
-    code = ups_shutdown.service_codes()[0]
-    if not settings.monitors and code != "upsmon_stopped":
-        code = "no_monitor"
-    return {"service": code,
+    return {"service": summary_service(settings),
             "powered_by": power_sources(node, settings.monitors)}
 
 

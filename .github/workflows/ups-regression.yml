@@ -1,0 +1,38 @@
+# Offline functional regression; never installs PVE or contacts a real UPS.
+name: UPS regression
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ups-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install pinned test dependencies
+        run: python -m pip install --disable-pip-version-check loguru==0.7.3 pytest==8.4.2
+      - name: Test UPS summary and observations
+        run: |
+          PYTHONPATH=.:tools python -m pytest -p no:cacheprovider -q \
+            tests/test_ups_summary.py tests/test_ups_observation.py \
+            tests/test_ups_history.py tests/test_ups_contract.py \
+            tests/test_ups_translation.py
+      - name: Test UPS browser contracts
+        run: |
+          node --version
+          node --test tests/ups_cluster_ui_test.js tests/ups_view_ui_test.js \
+            tests/ups_contract_ui_test.js

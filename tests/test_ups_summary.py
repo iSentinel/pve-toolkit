@@ -135,7 +135,8 @@ class SummaryTests(unittest.TestCase):
 
     def test_service(self) -> None:
         """The answer about upsmon has the codes of the shutdown check."""
-        for state, code in (((True, True, False), "upsmon_running"),
+        for state, code in (((True, True, True), "upsmon_running"),
+                            ((True, True, False), "settings_changed"),
                             ((True, False, True), "upsmon_not_at_boot"),
                             ((False, True, True), "upsmon_stopped")):
             self.state.return_value = state
@@ -143,6 +144,22 @@ class SummaryTests(unittest.TestCase):
         self.state.side_effect = subprocess.TimeoutExpired("systemctl", 1)
         self.assertEqual(ups_summary.service("pve1")["service"],
                          "upsmon_unknown")
+
+    def test_unsafe_supply_settings(self) -> None:
+        """A live service cannot establish shutdown readiness by itself."""
+        for minimum, code in ((0, "never_shuts_down"),
+                              (2, "supplies_too_few"),
+                              (1, "upsmon_running")):
+            with self.subTest(minimum=minimum):
+                self.monitor("lab")
+                with self.config.open("a") as stream:
+                    stream.write(f"MINSUPPLIES {minimum}\n")
+                found = ups_summary.service("pve1")
+                self.assertEqual(found["service"], code)
+                self.assertEqual(len(found["powered_by"]), 1)
+        self.state.return_value = (False, True, False)
+        self.assertEqual(ups_summary.service("pve1")["service"],
+                         "upsmon_stopped")
 
     def test_nothing_watched(self) -> None:
         """Settings without a UPS, broken and missing ones differ."""
