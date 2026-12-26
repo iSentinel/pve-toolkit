@@ -1,0 +1,5 @@
+# Python packages for the offline tests. GitHub Actions uses the same file.
+cryptography==50.0.1
+loguru==0.7.3
+pytest==8.4.2
+rich==15.0.0

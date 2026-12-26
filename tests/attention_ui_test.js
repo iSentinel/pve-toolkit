@@ -171,6 +171,16 @@ test('the UPS package gives its own lines, or the overview says why it cannot', 
     assert.equal((await ask())[0].message, 'The state of this module cannot be read');
 });
 
+test('a node without a list of modules loses its earlier UPS answer', () => {
+    const {S, window} = load();
+    const forgotten = [];
+    const rows = [inventory('a', {}), inventory('b', {}, {api: false, forbidden: true})];
+    S.loadModuleProblems(rows, null, () => {});
+    window.PVEToolkitUPS = {forgetNode: node => forgotten.push(node)};
+    S.loadModuleProblems(rows, null, () => {});
+    assert.deepEqual(forgotten, ['b']);
+});
+
 test('every text of the module checks is translated', () => {
     const texts = [...read('suite-attention.js').matchAll(/\['(?:critical|warning|info)', '([^']+)', '([^']+)', /g)]
         .flatMap(match => [match[1], match[2]]);

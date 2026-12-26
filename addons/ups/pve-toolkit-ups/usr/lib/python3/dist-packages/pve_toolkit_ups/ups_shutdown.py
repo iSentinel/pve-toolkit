@@ -71,6 +71,8 @@ CHECKS = {
     "command_usual": "ok",
     "never_shuts_down": "fail",
     "supplies_too_few": "fail",
+    "supplies_spare": "ok",
+    "supplies_all_needed": "ok",
     "no_monitor": "fail",
     "ups_not_watched": "warning",
     "ups_no_answer": "fail",
@@ -202,18 +204,29 @@ def service_codes() -> list[str]:
     return [code] if current else [code, "settings_changed"]
 
 
-def service_checks(settings: ups_upsmon.Settings) -> list[dict]:
+def supplies_check(sources: list[dict], minimum: int) -> dict:
+    """Tell whether the node runs on if one of its several UPSes fails."""
+    spare = ups_upsmon.spare_supplies(sources, minimum)
+    count = len(sources)
+    if spare:
+        return check("supplies_spare", supplies=count, spare=spare)
+    return check("supplies_all_needed", supplies=count)
+
+
+def service_checks(node: str, settings: ups_upsmon.Settings) -> list[dict]:
     """Check that upsmon runs and is able to shut this node down."""
+    sources = ups_upsmon.power_sources(node, settings.monitors)
     checks = [check(code) for code in service_codes()]
     checks.append(command_check(settings.command))
     if settings.minimum_supplies == 0:
         checks.append(check("never_shuts_down"))
     if not settings.monitors:
         checks.append(check("no_monitor"))
-    elif settings.minimum_supplies > sum(monitor.power for monitor
-                                         in settings.monitors):
+    elif settings.minimum_supplies > settings.total_power():
         # upsmon ends with an error when it reads such settings.
         checks.append(check("supplies_too_few"))
+    elif settings.minimum_supplies and len(sources) > 1:
+        checks.append(supplies_check(sources, settings.minimum_supplies))
     return checks
 
 
@@ -247,7 +260,9 @@ def battery_check(name: str, values: dict[str, float], needed: int) -> dict:
 
     upsmon waits until the UPS reports a low battery. So what counts is
     the time that is left then, and not the time left now. If the UPS
-    does not name it, it is estimated from the charge.
+    does not name it, it is estimated from the charge. With several UPSes
+    any of them can be the last one that gets low and still powers the node,
+    so each one has to last for the whole shutdown.
     """
     now = values.get("battery.runtime")
     left = values.get("battery.runtime.low")
@@ -281,7 +296,8 @@ def ups_checks(monitor: ups_upsmon.Monitor, needed: int | None,
     return checks
 
 
-def upsmon_checks(enrolled: Iterable[str], facts: dict | None) -> list[dict]:
+def upsmon_checks(node: str, enrolled: Iterable[str],
+                  facts: dict | None) -> list[dict]:
     """Check upsmon, each UPS it watches and the enrolled ones it does not."""
     try:
         settings = ups_upsmon.settings()
@@ -291,7 +307,7 @@ def upsmon_checks(enrolled: Iterable[str], facts: dict | None) -> list[dict]:
         logger.warning("Settings of upsmon unreadable ({})",
                        type(exc).__name__)
         return [check("upsmon_unknown")]
-    checks = service_checks(settings)
+    checks = service_checks(node, settings)
     needed = None
     if facts:
         needed = (settings.notice_seconds + guest_seconds(facts)
@@ -310,7 +326,7 @@ def upsmon_checks(enrolled: Iterable[str], facts: dict | None) -> list[dict]:
 
 def report(node: str, enrolled: Iterable[str], facts: dict | None) -> dict:
     """Run all checks and sum them up in one word."""
-    checks = upsmon_checks(enrolled, facts)
+    checks = upsmon_checks(node, enrolled, facts)
     checks += guest_checks(facts) if facts else [check("guests_unknown")]
     states = {row["state"] for row in checks}
     result = "not_ready" if "fail" in states else "attention"

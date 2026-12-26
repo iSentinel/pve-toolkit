@@ -64,6 +64,23 @@ never make a PVE file grow.
 copies of the three files: repeated install, install after a simulated
 package update, removal, legacy cleanup, growth limits and trigger coverage.
 
+### Update matrix
+
+The GitHub check "PVE update matrix" runs every day and for changes of Core.
+It uses the signed packages of the public Proxmox repository, `pve-test`
+included, so a PVE version that breaks a patch shows up early.
+
+| Job | What it does | Result on 2026-12-26 |
+| --- | --- | --- |
+| `files` | unpacks the patched files of every version and walks from the oldest to the newest: placement, repeated install, removal | 60 steps PASS: pve-manager 9.2.x to 9.3.1, qemu-server 9.2.0 to 9.2.26 |
+| `dpkg` | installs PVE and Core in a container and updates PVE with APT: dpkg trigger, Perl check with the real PVE modules, removal | 6 steps PASS: pve-manager 9.3.1, qemu-server 9.2.23 to 9.2.26 |
+
+Limits: Core supports pve-manager 9.3 and newer; the 9.2 versions only show
+how the files change. The repository has a single 9.3 version so far, so an
+update between two 9.3 versions of pve-manager is NOT_RUN; the `dpkg` job
+replaces its files with the same version instead. No service or VM runs in
+the container. The tools are described in `tools/README.md`.
+
 `pve-toolkit-pve-refresh` applies the patches (`integration.py install`)
 and then queues the reload of `pvedaemon` and `pveproxy`. `--no-restart`
 only applies the patches, `--dry-run` checks them (`integration.py verify`)

@@ -30,11 +30,15 @@
     "pve_toolkit_ups.ups_reader",
     "pve_toolkit_ups.ups_collect",
     "pve_toolkit_ups.ups_enroll",
+    "pve_toolkit_ups.ups_events",
+    "pve_toolkit_ups.ups_journal",
     "pve_toolkit_ups.ups_notify",
     "pve_toolkit_ups.ups_outages",
     "pve_toolkit_ups.ups_schedule",
     "pve_toolkit_ups.ups_shutdown",
+    "pve_toolkit_ups.ups_store",
     "pve_toolkit_ups.ups_summary",
+    "pve_toolkit_ups.ups_trends",
     "pve_toolkit_ups.ups_upsmon",
     "pve_toolkit_ups.ups_api"
   ]

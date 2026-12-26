@@ -1,37 +1,49 @@
-# PVE Toolkit 0.1.0 — checkpoint, 2026-12-23
+# PVE Toolkit 0.1.0 — checkpoint, 2026-12-26
 
-State of `stage96bb3` after pull requests 1 to 11. No pull request or
-issue is open. The privacy check on GitHub is green on `a9b6128`.
+State of `stage96bb3` at `be18b0c`, after pull requests 1 to 27.
+
+- The five standard packages and the optional UPS package may be installed
+  on lab nodes. Publication, the optional QA package and QA campaign
+  admission stay on hold. Writes of Virtual NVMe stay switched off.
+- All code belongs to the owner and was written by AI tools under the
+  owner's direction. The licence is AGPL-3.0-or-later (decided 2026-12-23).
+- GitHub runs two sets of checks for every push and pull request: private
+  data (docs/PRIVACY_AUDIT.md) and offline tests of the whole product
+  (tests/README.md). They do not replace checks on a lab node.
 
 Merged since 2026-12-15:
 
-- Install hold lifted for the five standard packages (PR 6) and for the
-  optional UPS package (PR 11), lab nodes only.
-- Package lifecycle fixes from the lab, and the SR-IOV state folder at
-  boot (PR 4, PR 7).
-- Core preinst host checks and the installer receipt with staged
-  packages (PR 10); run on the lab on 2026-12-17.
-- SR-IOV restore ordered before guest start with a 600 s limit (PR 9);
-  order, failure, timeout, HA guest start and the kept intent PASS on one
-  lab node. The final SIGKILL path for stuck hardware I/O is NOT_RUN.
-- Optional read-only UPS monitoring with a node history (PR 3, 5, 8, 11);
-  lifecycle and permissions PASS on two lab nodes without a physical UPS.
+- Install hold lifted, package lifecycle fixes from the lab, host checks
+  before installation and an installer that resumes an interrupted run
+  (PR 4, 6, 7, 10, 11).
+- SR-IOV restore ordered before guest start with a 600 s limit (PR 9). The
+  final SIGKILL path for stuck hardware I/O is NOT_RUN.
+- Licence and `copyright` files (PR 13, 14).
+- Lab run of 2026-12-23 and its follow-up (PR 15, 16).
+- Connection states in Storage inventory (PR 21), the overview tab
+  "Requires attention" (PR 22, 24, 26) and the Russian translation (PR 25).
+- Optional read-only UPS monitoring: history, notifications, log of power
+  cuts, shutdown check and Datacenter page (PR 3, 5, 8, 17 to 20, 23, 27).
 
-Decisions of the owner on 2026-12-23: all code belongs to the owner and
-was written by AI tools under the owner's direction; the licence is
-AGPL-3.0-or-later. `LICENSE` and a `copyright` file in every package
-state it (PRV-4, PRV-6). Publication stays on hold.
+Next, in this order (details: ROADMAP.md, "Product development review"):
 
-Next:
+1. Check the patches of PVE files against several PVE package versions
+   (DEV-02).
+2. Virtual NVMe: version check and recovery after a failure (DEV-03).
+3. Code structure, load and package versions (DEV-05 to DEV-08).
+4. UPS: collection after a sudden stop, accessible pages (UPS-07).
+5. Layout checks in a browser (DEV-09), then the release audits.
 
-1. Unplug and reconnect a physical UPS (waits for hardware).
-2. Decide the REVIEW items of the lab run of 2026-12-23
-   (docs/LAB_QUALIFICATION_2026-12-23.md): installer and same-version
-   rebuilds, SR-IOV write buttons for read-only users, status 500 for
-   refusals, small layout and translation findings.
-3. Qualification that needs hardware or a disruptive lab: Virtual NVMe
-   durable recovery, SR-IOV with a real adapter, SAN, quorum and power
-   loss. See ROADMAP.md.
+Waits for hardware: a physical UPS, an SR-IOV adapter, a SAN with several
+paths, and a lab where nodes and power may be cut.
+
+Waits for a decision of the owner: the Virtual NVMe version check before
+migration, how recipients get the source code (PRV-8), and the open REVIEW
+items of the lab run of 2026-12-23. Of these, `--reinstall`, status 400 for
+VM ID mistakes and the SR-IOV button hint are done (PR 16). The rest is
+listed in docs/LAB_QUALIFICATION_2026-12-23.md.
+
+## Results by date
 
 Lab run of 2026-12-23: permissions of all 101 routes for non-root users
 and tokens, Time Sync tasks, service failure and recovery, a real
@@ -45,8 +57,7 @@ Offline tests and the lab run on two nodes without a physical UPS pass.
 2026-12-24: the UPS is read every 10 seconds while it runs on battery, and
 a log keeps its power cuts for a year (docs/ups/INTEGRATION.md, "Log of
 power cuts"). Offline tests and the lab run on two nodes without a physical
-UPS pass. A power cut between two readings, up to a minute long, is still
-not seen.
+UPS pass. Power cuts between two readings came later (UPS-03).
 
 2026-12-24: a read-only shutdown check says whether NUT can shut the node
 down safely (docs/ups/INTEGRATION.md, "Shutdown check"). Offline tests and

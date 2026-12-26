@@ -11,6 +11,8 @@
     const MAX_OUTAGES = 500;
     // The totals of the power cut log are given for these numbers of days.
     const PERIODS = {30: 'Last 30 days', 365: 'Last 365 days'};
+    // How many points the charts of these periods have.
+    const TREND_POINTS = {month: 720, year: 365};
     // Events after which the chart line must not be joined.
     const BREAKS = ['sampling_gap', 'reboot', 'clock_jump', 'clock_unknown'];
     // A reading of this age (in milliseconds) is no longer current. The
@@ -298,7 +300,7 @@
     }
 
     // Texts need more room than numbers.
-    const WIDTHS = {time: 1.7, details: 1.7, runtime: 1.3, events: 4, answer: 4, remedy: 4};
+    const WIDTHS = {time: 1.7, charge: 1.2, input: 1.2, output: 1.2, details: 1.7, runtime: 1.3, events: 4, answer: 4, remedy: 4};
     const MIN_WIDTHS = {time: 172, runtime: 150, started: 172, ended: 172};
 
     // "formats" may name a function that writes the values of a column.
@@ -412,7 +414,9 @@
                 outageTime(row.min_seconds, row.max_seconds, t) + ' · ' + t('Longest') + ': ' +
                 outageTime(row.longest_min_seconds, row.longest_max_seconds, t) : t('no power cuts recorded')));
         lines.push(t('Recorded since') + ': ' + localTime(log.since));
-        lines.push(t('A power cut between two readings, up to a minute long, is not recorded.'));
+        lines.push(log.short_cuts_seen ?
+            t('A power cut between two readings is recorded from the messages of upsmon, if it lasts longer than a few seconds.') :
+            t('A power cut between two readings, up to a minute long, is not recorded, because the messages of upsmon about this UPS cannot be used on this node.'));
         lines.push(t('The time on battery is estimated from readings. A short return of mains power between them is not noticed. "Measured" means that the upper limit is not known.'));
         return lines.map(encode).join('<br>');
     }
@@ -434,6 +438,151 @@
             padding: 12, html: outageSummary(log, t, encode)}]};
     }
 
+    // The tabs with the charts of a month and a year.
+    const TREND_TITLES = {month: '30 days', year: '365 days'};
+    // The measurements in the order of the page. "full" is the smallest top
+    // of a chart that starts at zero. Without it the chart shows only the
+    // span of the values, because changes of the voltage are small.
+    const TREND_METRICS = {
+        charge_percent: {title: 'Battery charge', column: 'charge', full: 100},
+        load_percent: {title: 'Load', column: 'load', full: 100},
+        runtime_seconds: {title: 'Battery time left', column: 'runtime', full: 60},
+        input_volts: {title: 'Input voltage', column: 'input'},
+        output_volts: {title: 'Output voltage', column: 'output'},
+    };
+
+    // Check the values for the charts. Anything unexpected gives null.
+    root.upsTrendReport = function (data, node, device, period) {
+        const points = TREND_POINTS[period];
+        const step = {month: 3600, year: 86400}[period];
+        const list = value => Array.isArray(value) && value.length === points;
+        const amount = value => Number.isFinite(value) && value >= 0;
+        const metric = value => value && ['low', 'mean', 'high'].every(key => list(value[key])) &&
+            value.mean.every((mean, i) => mean === null ? value.low[i] === null && value.high[i] === null :
+                amount(value.low[i]) && value.low[i] <= mean && mean <= value.high[i] && amount(value.high[i]));
+        const ok = data && data.schema === 'ups-trend-v1' && data.node === node && data.device === device &&
+            data.period === period && data.step_seconds === step && Number.isFinite(Date.parse(data.start)) &&
+            list(data.coverage_percent) && data.coverage_percent.every(value => amount(value) && value <= 100) &&
+            data.metrics && Object.keys(TREND_METRICS).every(name => metric(data.metrics[name]));
+        return ok ? data : null;
+    };
+
+    function metricFormat(name, t) {
+        if (name === 'runtime_seconds') {return value => duration(value, t);}
+        return name.endsWith('_volts') ? value => value + ' ' + t('V') : percent;
+    }
+
+    // The values of one point: the mean, then the lowest and the highest.
+    function trendValue(data, name, index, t) {
+        const {low, mean, high} = data.metrics[name];
+        if (mean[index] === null) {return null;}
+        const format = metricFormat(name, t);
+        const limits = [...new Set([format(low[index]), format(high[index])])].join(' – ');
+        return format(mean[index]) + ' (' + limits + ')';
+    }
+
+    function trendTime(data, index) {
+        return localTime(Date.parse(data.start) + index * data.step_seconds * 1000).slice(0, 16);
+    }
+
+    // The bottom and the top of one chart.
+    function trendRange(low, high, full) {
+        const [least, most] = [low, high].map((values, i) =>
+            values.reduce((a, b) => b === null ? a : i ? Math.max(a, b) : Math.min(a, b), i ? 0 : Infinity));
+        return full ? [0, Math.max(full, most)] : [Math.max(0, Math.floor(least - 5)), Math.ceil(most + 5)];
+    }
+
+    // Draw one chart: a band from the lowest to the highest value and a line
+    // for the mean. Points without readings leave a gap in both.
+    function trendChart(data, name, t, encode) {
+        const {low, mean, high} = data.metrics[name];
+        const {full} = TREND_METRICS[name];
+        if (mean.every(value => value === null)) {return '<div>—</div>';}
+        const [bottom, top] = trendRange(low, high, full);
+        const x = i => (1000 * i / mean.length).toFixed(1);
+        const y = value => (100 - 100 * (value - bottom) / (top - bottom)).toFixed(1);
+        const line = [];
+        const band = [];
+        for (let i = 0; i < mean.length; i++) {
+            if (mean[i] === null) {continue;}
+            const first = i;
+            while (i + 1 < mean.length && mean[i + 1] !== null) {i++;}
+            const run = Array.from({length: i - first + 1}, (_, k) => first + k);
+            // Each point is as wide as its time span, also a single one.
+            const edge = values => run.map(k => x(k) + ',' + y(values[k]) + ' ' + x(k + 1) + ',' + y(values[k]));
+            line.push('M' + edge(mean).join(' L'));
+            band.push('M' + edge(high).join(' L') + ' L' + run.reverse().map(k =>
+                x(k + 1) + ',' + y(low[k]) + ' ' + x(k) + ',' + y(low[k])).join(' L') + 'Z');
+        }
+        const colour = 'var(--pvetk-token-info-icon, Highlight)';
+        const format = metricFormat(name, t);
+        const row = 'display:flex;justify-content:space-between;opacity:.75;font-size:11px';
+        return '<div style="' + row + '"><span>' + encode(format(top)) + '</span></div>' +
+            '<svg data-metric="' + name + '" width="100%" height="90" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">' +
+            '<path d="M0 0H1000 M0 50H1000 M0 100H1000" stroke="currentColor" opacity=".14" vector-effect="non-scaling-stroke"/>' +
+            '<path d="' + band.join(' ') + '" style="fill:' + colour + '" opacity=".25"/>' +
+            '<path fill="none" stroke-width="2" style="stroke:' + colour + '" vector-effect="non-scaling-stroke" d="' +
+            line.join(' ') + '"/><path data-cursor="1" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/></svg>' +
+            '<div style="' + row + '"><span>' + encode(format(bottom)) + '</span></div>' +
+            '<div style="' + row + '"><span>' + encode(trendTime(data, 0)) + '</span><span>' +
+            encode(trendTime(data, mean.length)) + '</span></div>';
+    }
+
+    // Show the values under the mouse in the line below the title.
+    function trendHover(dom, read, t) {
+        const reset = () => dom.querySelectorAll('[data-cursor]').forEach(path => {
+            path.removeAttribute('d');
+            path.closest('.pvetk-suite-module-card').querySelector('[data-value]').textContent = '\u00a0';
+        });
+        dom.addEventListener('mouseleave', reset);
+        dom.addEventListener('mousemove', event => {
+            const data = read();
+            const chart = event.target.closest?.('svg[data-metric]');
+            reset();
+            if (!data || !chart) {return;}
+            const box = chart.getBoundingClientRect();
+            const count = data.coverage_percent.length;
+            const index = Math.min(count - 1, Math.max(0, Math.floor(count * (event.clientX - box.left) / box.width)));
+            chart.querySelector('[data-cursor]').setAttribute('d', 'M' + 1000 * (index + 0.5) / count + ' 0V100');
+            chart.closest('.pvetk-suite-module-card').querySelector('[data-value]').textContent =
+                trendTime(data, index) + ': ' + (trendValue(data, chart.dataset.metric, index, t) || t('No readings'));
+        });
+    }
+
+    function trendSummary(data, period, t, encode) {
+        if (data === undefined) {return encode(t('Loading'));}
+        if (!data) {return encode(t('The values for the charts cannot be read on this node.'));}
+        if (!data.since) {return encode(t('The values start with the next reading.'));}
+        const cards = Object.entries(TREND_METRICS).map(([name, {title}]) =>
+            '<div class="pvetk-suite-module-card" style="min-width:0;max-width:none">' + encode(t(title)) +
+            '<div data-value="1" style="font-size:12px;line-height:15px;min-height:30px">\u00a0</div>' + trendChart(data, name, t, encode) + '</div>').join('');
+        return encode(t('Recorded since') + ': ' + localTime(data.since)) + '<br>' +
+            encode(t(period === 'month' ? 'Each point covers one hour.' : 'Each point covers 24 hours.') + ' ' +
+                t('The line is the mean, the band goes from the lowest to the highest value. A gap means that there are no readings.')) +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;margin-top:10px">' +
+            cards + '</div>';
+    }
+
+    // The tab with the charts of a month or a year and their values as a
+    // table. read() returns the newest values: undefined while they are
+    // loading, null if the node gave no usable answer.
+    root.upsTrendTab = function (period, read, t, encode) {
+        const data = read();
+        const rows = [];
+        for (let i = data ? data.coverage_percent.length - 1 : -1; i >= 0; i--) {
+            const row = {time: trendTime(data, i), coverage: data.coverage_percent[i]};
+            for (const [name, {column}] of Object.entries(TREND_METRICS)) {row[column] = trendValue(data, name, i, t);}
+            if (Object.values(TREND_METRICS).some(({column}) => row[column] !== null)) {rows.push(row);}
+        }
+        const names = Object.fromEntries(Object.values(TREND_METRICS).map(({title, column}) => [column, t(title)]));
+        const tab = grid(t(TREND_TITLES[period]), {time: t('From'), coverage: t('Time with readings'), ...names},
+            rows, encode, {coverage: percent});
+        return {...tab, itemId: 'upsTrend-' + period, dockedItems: [{xtype: 'component',
+            itemId: 'upsTrendCharts-' + period, dock: 'top', padding: 12, maxHeight: 360, scrollable: 'y',
+            html: trendSummary(data, period, t, encode),
+            listeners: {afterrender: view => trendHover(view.getEl().dom, read, t)}}]};
+    };
+
     // Plain words for every answer of the shutdown check, and what to do
     // about it. tests/test_ups_limits.py checks that no code is missing.
     const ANSWERS = {
@@ -449,6 +598,8 @@
         command_usual: 'SHUTDOWNCMD is a usual shutdown command. It was not run',
         never_shuts_down: 'MINSUPPLIES is 0, so upsmon never shuts this node down',
         supplies_too_few: 'MINSUPPLIES is higher than the sum of all power values, so upsmon ends with an error',
+        supplies_spare: 'This node has more UPSes than it needs and shuts down only when too few are left',
+        supplies_all_needed: 'Not every UPS of this node may fail: the node shuts down when one that it needs has a low battery',
         no_monitor: 'upsmon watches no UPS that powers this node',
         ups_not_watched: 'Readings are collected, but upsmon does not watch this UPS',
         ups_no_answer: 'The NUT server does not answer for this UPS',
@@ -508,7 +659,7 @@
 
     // Check the answers of the node. Anything unexpected gives null.
     root.upsShutdownReport = function (data, node) {
-        const amounts = ['seconds', 'needed_seconds', 'available_seconds', 'guests', 'others'];
+        const amounts = ['seconds', 'needed_seconds', 'available_seconds', 'guests', 'others', 'supplies', 'spare'];
         const ok = data && data.schema === 'ups-shutdown-v1' && data.node === node &&
             Object.hasOwn(VERDICTS, data.result) && Number.isFinite(Date.parse(data.checked_at)) &&
             Array.isArray(data.checks) && data.checks.length && data.checks.length <= MAX_CHECKS &&
@@ -524,7 +675,8 @@
         const time = value => value + '\u00a0' + t('s');
         const numbers = [['seconds', 'Time', time], ['available_seconds', 'Time left at low battery', time],
             ['needed_seconds', 'Time needed', time], ['guests', 'Guests', String],
-            ['others', 'Other systems signed in', String],
+            ['others', 'Other systems signed in', String], ['supplies', 'UPSes', String],
+            ['spare', 'May fail at the same time', String],
         ].filter(([key]) => row[key] !== undefined).map(([key, label, format]) => t(label) + ': ' + format(row[key]));
         const known = Object.hasOwn(ANSWERS, row.code);
         return {
@@ -769,10 +921,14 @@
         let empty = null;
         let checked = 0;
         let answers;
+        // The values for the charts of one device, by period.
+        let trends = {device: null, asked: 0};
         const checkTab = () => root.upsShutdownTab(answers, t, Ext.String.htmlEncode);
+        const trendTab = period => root.upsTrendTab(period, () => trends[period], t, Ext.String.htmlEncode);
+        const moreTabs = () => [...Object.keys(TREND_POINTS).map(trendTab), checkTab()];
         function display(config, message = 'No data to show for this UPS', kind = 'info') {
             if (!suite.alive(body)) {return;}
-            const full = config && {...config, items: [...config.items, checkTab()]};
+            const full = config && {...config, items: [...config.items, ...moreTabs()]};
             if (config && view) {
                 repaint(view, full);
                 return;
@@ -807,6 +963,23 @@
             const tab = suite.alive(body) && body.down('#upsShutdown');
             if (tab) {paint(tab, checkTab());}
         }
+        // Read the values for the charts on their own, too. They change once
+        // an hour, so they are read as rarely as the shutdown check.
+        function readTrends(device) {
+            if (device === trends.device && Date.now() - trends.asked < CHECK_MS) {return;}
+            const mine = {...(device === trends.device ? trends : {}), device, asked: Date.now()};
+            trends = mine;
+            for (const period of Object.keys(TREND_POINTS)) {
+                request(suite, node, {device, report: period})
+                    .then(data => root.upsTrendReport(data, node, device, period), () => null)
+                    .then(found => {
+                        if (trends !== mine) {return;}
+                        trends[period] = found;
+                        const tab = suite.alive(body) && body.down('#upsTrend-' + period);
+                        if (tab) {paint(tab, trendTab(period));}
+                    });
+            }
+        }
         const controller = root.upsHistoryController(
             (host, name) => readDevice(suite, host, name), display, t, Ext.String.htmlEncode);
         function blank(message, kind) {
@@ -831,12 +1004,14 @@
                 return;
             }
             picker.setValue(preferred);
+            readTrends(preferred);
             await controller.refresh(node, preferred, keep);
         }
         async function load(name, keep = false) {
             const ticket = ++generation;
             if (name) {preferred = name;}
             busy = true;
+            if (!keep) {trends.asked = 0;}
             if (!keep || Date.now() - checked >= CHECK_MS) {check();}
             if (!keep) {
                 controller.clear();
@@ -930,12 +1105,15 @@
     root.upsSummaryReport = function (data, node) {
         const text = value => typeof value === 'string' && value.length > 0 && value.length < 256;
         const name = value => text(value) && NAME.test(value);
+        // Older nodes do not send how much each UPS counts for upsmon.
+        const optional = (value, least) => value == null || Number.isInteger(value) && value >= least;
         const ok = data && data.schema === 'ups-summary-v1' && data.node === node && text(data.service) &&
             Array.isArray(data.devices) && data.devices.length <= MAX_DEVICES &&
             data.devices.every(row => row && name(row.device) && Object.hasOwn(STATES, row.state) &&
                 (row.state === 'ok' ? oneReading(row.report, node, row.device) : row.report === null)) &&
             Array.isArray(data.powered_by) && data.powered_by.length <= MAX_DEVICES &&
-            data.powered_by.every(row => row && name(row.ups) &&
+            optional(data.minimum_supplies, 0) &&
+            data.powered_by.every(row => row && name(row.ups) && optional(row.power, 1) &&
                 (row.port === null || Number.isInteger(row.port) && row.port >= 0 && row.port < 100000) &&
                 (row.node === null ? text(row.host) : text(row.node) && row.host === null));
         if (!ok) {return null;}
@@ -972,6 +1150,22 @@
         return port === null ? place : (place.includes(':') ? '[' + place + ']' : place) + ':' + port;
     }
 
+    // Tell whether upsmon keeps the node running if this UPS fails, because
+    // its other UPSes are enough. null means that this is not known.
+    function runsWithout(report, source) {
+        if (!report.minimum_supplies || report.powered_by.some(row => row.power == null)) {return null;}
+        const total = report.powered_by.reduce((sum, row) => sum + row.power, 0);
+        return total - source.power >= report.minimum_supplies;
+    }
+
+    // Name the nodes that a UPS powers. The list may be incomplete while
+    // some nodes do not answer.
+    function poweredNodes(powers, answers, t) {
+        const names = powers.map(({node, spare}) => spare ? node + ' (' + t('runs on without it') + ')' : node);
+        const text = names.join(', ') || t('No node known');
+        return answers.every(answer => answer.report) ? text : text + '; ' + t('not all nodes answered');
+    }
+
     // One row for each UPS. A UPS is known by its name and by the NUT server
     // it is connected to, so all nodes that name it lead to the same row.
     // The saved readings always come from the usual port of a node.
@@ -994,21 +1188,25 @@
                 Object.assign(unit({ups: device.device, node, host: null, port: null}), unitReading(device, node, t));
             }
             for (const source of report.powered_by) {
-                unit(source).powers.push(node);
+                unit(source).powers.push({node, spare: runsWithout(report, source)});
             }
         }
-        return [...rows.values()].map(row => ({...row, powers: row.powers.join(', ') || t('No node known')}));
+        return [...rows.values()].map(row => ({...row, powers: poweredNodes(row.powers, answers, t)}));
     }
 
     // One row for each node: its UPSes, and whether upsmon runs there.
     function nodeRow({node, report, problem}, t) {
         if (!report) {return {id: node, node, kind: 'muted', service: t(problem), open: null};}
         const code = report.service;
+        const sources = report.powered_by;
+        const spare = sources.map(row => runsWithout(report, row));
+        const hint = sources.length < 2 || spare.includes(null) ? '' :
+            ': ' + t(spare.every(Boolean) ? 'any one of them may fail' : 'not every one of them may fail');
         return {
             id: node, node, open: node,
             kind: {upsmon_running: 'success', upsmon_unknown: 'muted'}[code] || 'warning',
             service: Object.hasOwn(ANSWERS, code) ? t(ANSWERS[code]) : code,
-            powered: report.powered_by.map(row => row.ups + ' (' + placeName(row) + ')').join(', ') ||
+            powered: sources.map(row => row.ups + ' (' + placeName(row) + ')').join(', ') + hint ||
                 t('No UPS known'),
         };
     }
@@ -1132,6 +1330,11 @@
         }
     }
 
+    // The overview calls this for a node that it could not ask.
+    function forgetNode(node) {
+        overviewAnswers.delete(node);
+    }
+
     // What the overview of the Toolkit lists about the UPSes of one node:
     // {severity, object, message, advice}. A refused request is passed on.
     async function nodeProblems(suite, node, t) {
@@ -1230,5 +1433,5 @@
     }
 
     // Core checks that the executing script came from its verified load.
-    root.PVEToolkitUPS = {create, createCluster, nodeProblems, integrity: root.document?.currentScript?.integrity};
+    root.PVEToolkitUPS = {create, createCluster, nodeProblems, forgetNode, integrity: root.document?.currentScript?.integrity};
 }(window));

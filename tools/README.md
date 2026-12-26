@@ -3,6 +3,7 @@
 Scripts in this folder run on a development machine. None of them installs,
 removes or changes anything on a Proxmox VE host. The only exception is
 `lab_acl_matrix.py`, which runs on a lab node (see below).
+`pve_dpkg_update_check.py` installs packages, but only inside a container.
 
 ## build_ui_assets.py
 
@@ -109,3 +110,42 @@ package versions. It never holds passwords, tickets or token secrets.
 
 Needs root on a PVE 9.3 node, Python 3.11 or newer and `python3-loguru`.
 Offline tests: `tests/test_lab_acl_matrix.py`.
+
+## PVE update matrix
+
+Three scripts check that the Toolkit patches fit different versions of the
+PVE packages. The GitHub check "PVE update matrix" runs them every day.
+
+```
+python3 -B tools/pve_package_source.py /tmp/pve-debs
+python3 -B tools/pve_update_matrix.py /tmp/pve-debs --output files.json
+```
+
+`pve_package_source.py` downloads the packages. It accepts the package list
+only with the signature of the Proxmox release key, and every package only
+with the checksum from that list. About 60 files are saved.
+
+`pve_update_matrix.py` unpacks the patched files into a temporary folder and
+runs the Core integration code on every version, from the oldest to the
+newest. It checks the place of each patch, that repeated installs give the
+same bytes, and that removal gives back the shipped files.
+
+`pve_dpkg_update_check.py` goes further: it installs PVE and Core in a
+throw-away Debian 13 container and updates PVE with APT, so dpkg itself has
+to put the patches back. It refuses to run outside a container. It takes
+about three minutes. `private_build_check.py` builds the Core package:
+
+```
+mkdir /tmp/debs
+python3 -B tools/private_build_check.py --root . --output /tmp/debs
+docker run --rm -v "$PWD:/src:ro" -v /tmp/debs:/debs:ro debian:13 sh -c '
+  apt-get update && apt-get install -y ca-certificates python3-loguru &&
+  python3 -B /src/tools/pve_dpkg_update_check.py /debs/pve-toolkit-core_*.deb'
+```
+
+Exit codes: 0 no step failed, 1 a step failed, 2 the tool could not run
+(for `pve_package_source.py` only 0 and 2). A step is `NOT_RUN` when APT
+says that the versions do not fit together.
+
+Needs Python 3.11 or newer, `loguru`, `dpkg` and `gpgv`; the last script also
+needs Docker. Offline tests: `tests/test_pve_update_matrix.py`.

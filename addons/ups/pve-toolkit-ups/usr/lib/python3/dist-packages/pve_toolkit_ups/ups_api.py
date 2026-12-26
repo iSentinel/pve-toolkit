@@ -12,7 +12,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from . import ups_outages
+from . import ups_outages, ups_trends
 from .ups_history import private
 from .ups_inventory import MAX_DEVICES
 from .ups_observation import NAME
@@ -32,6 +32,8 @@ STATES = ("ok", "busy", "unreadable", "not_checked")
 # Exit code when the named UPS has no history here. The native route
 # turns it into "404 Not Found"; every other failure is exit 1.
 UNKNOWN_DEVICE = 4
+# What can be read about one UPS besides its recent readings.
+REPORTS = ("history", "outages", *ups_trends.PERIODS)
 UNREADABLE = (ValueError, sqlite3.Error, KeyError, TypeError,
               OverflowError, RecursionError)
 
@@ -69,8 +71,8 @@ def require_local(node: str) -> None:
         raise ValueError("explicit local node required")
 
 
-def response(node: str, device: str | None, outages: bool = False) -> dict:
-    """Return the device names, or the history or power cuts of one device."""
+def response(node: str, device: str | None, report: str = "history") -> dict:
+    """Return the device names, or one of the REPORTS about one device."""
     require_local(node)
     if device is not None and not NAME.fullmatch(device):
         raise ValueError("invalid UPS name")
@@ -78,10 +80,13 @@ def response(node: str, device: str | None, outages: bool = False) -> dict:
     if device is not None:
         if device not in files:
             raise UnknownDevice("unknown local UPS")
-        if outages:
-            log = ups_outages.report(DIRECTORY, device,
-                                     datetime.now(timezone.utc))
-            return {**log, "node": node}
+        now = datetime.now(timezone.utc)
+        if report == "outages":
+            return {**ups_outages.report(DIRECTORY, device, now),
+                    "node": node}
+        if report in ups_trends.PERIODS:
+            return {**ups_trends.report(DIRECTORY, device, report, now),
+                    "node": node}
         return read_window(files[device], node, device)
     return device_list(node, files)
 
@@ -156,18 +161,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--node", required=True, help="Explicit local node")
     parser.add_argument("--device", help="NUT name, omit to list devices")
-    parser.add_argument("--outages", action="store_true",
-                        help="Read the log of power cuts of the device")
+    parser.add_argument("--report", choices=REPORTS, default="history",
+                        help="Recent readings, the log of power cuts, or "
+                        "values for charts of a month or a year")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show the operation without reading history")
     args = parser.parse_args()
-    if args.outages and not args.device:
-        parser.error("--outages needs --device")
+    if args.report != "history" and not args.device:
+        parser.error("--report needs --device")
     if args.dry_run:
         print(json.dumps({"operation": "history" if args.device else "list"}))
         return 0
     try:
-        data = response(args.node, args.device, args.outages)
+        data = response(args.node, args.device, args.report)
         print(json.dumps(data, allow_nan=False))
         return 0
     except UnknownDevice:

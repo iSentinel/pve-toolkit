@@ -103,7 +103,7 @@ sub capture {
         $found{devices} = [map { {} } 0 .. 16] if $failure eq 'summary-size';
         return JSON::PP::encode_json(\%found) . "\n";
     }
-    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab(?: --outages)?)?\z};
+    die "bad command" unless "@$cmd" =~ m{\A/usr/bin/python3 -IB -m pve_toolkit_ups.ups_api --node pve1(?: --device lab(?: --report (?:outages|month|year))?)?\z};
     no warnings 'once';
     local $PVEToolkitUPSHistory::HELPER_TIMEOUT = 1
         if $failure eq 'timeout' || $failure eq 'linger';
@@ -137,7 +137,15 @@ PY
     $log{device} = 'other' if $failure eq 'log-device';
     $log{outages} = 'none' if $failure eq 'log-type';
     $log{outages} = [map { {} } 0 .. 500] if $failure eq 'log-size';
-    my $result = $cmd->[-1] eq '--outages' ? \%log : @$cmd == 6
+    my $period = $cmd->[-1];
+    my %points = (month => 720, year => 365);
+    my %trend = (schema => 'ups-trend-v1', node => 'pve1', device => 'lab', period => $period,
+        metrics => {}, coverage_percent => [(0) x ($points{$period} // 0)]);
+    $trend{device} = 'other' if $failure eq 'trend-device';
+    $trend{period} = 'other' if $failure eq 'trend-period';
+    $trend{metrics} = [] if $failure eq 'trend-type';
+    push @{$trend{coverage_percent}}, 0 if $failure eq 'trend-size';
+    my $result = $period eq 'outages' ? \%log : $points{$period} ? \%trend : @$cmd == 6
         ? { schema => 'ups-devices-v1', node => 'pve1', devices => ['lab'],
             unavailable => $skipped, states => \@states }
         : { schema => 'ups-history-v1', node => 'pve1', samples => [{source => 'nut:lab'}] };
@@ -194,7 +202,7 @@ ok(!eval { request({node => 'pve1'}); 1 }, 'permission denied');
 $PVE::RPCEnvironment::allowed = 1;
 for my $params ({node => 'localhost'}, {node => 'other'}, {node => 'pve1', path => '/tmp'},
                 {node => 'pve1', device => '../bad'}, {node => 'pve1', device => 'lab@other'},
-                {node => 'pve1', report => 'outages'}, {node => 'pve1', report => 'history'},
+                {node => 'pve1', report => 'outages'}, {node => 'pve1', report => 'month'}, {node => 'pve1', report => 'history'},
                 {node => 'pve1', device => 'lab', report => 'shutdown'},
                 {node => 'pve1', device => 'lab', report => 'summary'},
                 {node => 'pve1', device => 'lab', report => 'other'}) {
@@ -222,6 +230,16 @@ unless ($native) {
     for my $bad (qw(log-device log-type log-size)) {
         $Fake::failure = $bad;
         ok(!eval { request({%cuts}); 1 }, "reject $bad");
+    }
+    $Fake::failure = '';
+}
+for my $period (qw(month year)) {
+    my %chart = (node => 'pve1', device => 'lab', report => $period);
+    is(request({%chart})->{period}, $period, "read chart values of a $period");
+    next if $native;
+    for my $bad (qw(trend-device trend-period trend-type trend-size)) {
+        $Fake::failure = $bad;
+        ok(!eval { request({%chart}); 1 }, "reject $bad");
     }
     $Fake::failure = '';
 }

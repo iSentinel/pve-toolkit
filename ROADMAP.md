@@ -614,7 +614,10 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Tooltips in Diagnostics, the overview and the detail windows show their text as plain text. Before, HTML inside a log line could run in the browser.
 - [x] Browser check on two PVE 9.3.1 lab nodes (2026-12-24, commit ec3e8fb, ExtJS 7.0): all pages in Russian at 1280 and 1600 px and in the dark theme, and in English at 1280 px. No JavaScript or HTTP errors, no English texts apart from names and raw log lines; HTML in a log line stays text in the tooltip. A few narrow SR-IOV columns and "VM" in Russian window titles were fixed after this run and checked in a local browser only.
 - [ ] Dialogs of Virtual NVMe that are switched off, SR-IOV with a real adapter and the UPS pages with a physical UPS. NOT_RUN.
-- [ ] Virtual NVMe migration asks for version 2.4 of the module on the target node, but the package has version 0.1.0. Decide on the check before migration is enabled.
+- [x] Virtual NVMe migration asked for version 2.4 of the module on the target node, but the package has version 0.1.0. Nodes now compare a protocol number (`pve-toolkit-vnvme --protocol`), chosen by the owner on 2026-12-26.
+- [ ] The migration dialog, which is switched off, still names version 2.4.
+- [x] Virtual NVMe writes a durable record before a change, checks the VM after a failure and releases the record only after this check. Writes stay switched off. Offline tests and a run on three nodes in containers with real PVE packages; see docs/VNVME_DURABLE_RECOVERY.md.
+- [ ] Virtual NVMe recovery on lab nodes: block storage, real power loss, move and migration. NOT_RUN.
 - [ ] Not translated yet: the firmware check line with two numbers, raw systemd states and the names of SR-IOV operations.
 
 ## Privacy and release readiness (PRV), 2026-12-15
@@ -682,9 +685,6 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   node, missing readings, clock set back, removal during a reading,
   upgrade, permissions on both nodes and the tab after a real sign-in PASS.
   A physical UPS is NOT_RUN.
-- [ ] Notice power cuts shorter than the time between two readings (up to
-  a minute). NUT does not remember them; this needs events of its driver
-  or of upsmon.
 - [x] Check whether NUT can shut the node down in a power cut: upsmon, its
   sign-in and role, battery time against the slowest shutdown, and HA.
   Read-only command, API report and tab. Offline tests and a run with
@@ -704,8 +704,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   driver and expired readings at c256e67 only): browser in both languages,
   battery and mains, stopped upsmon, missing and older package, a node
   that was really shut down PASS. A physical UPS is NOT_RUN.
-- [ ] Hourly averages for charts of a month and a year.
-- [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
+- Short power cuts, charts of a month and a year, and notification rules
+  are listed once, as UPS-03, UPS-05 and UPS-06 below.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
@@ -716,12 +716,20 @@ See [the product and engineering review](docs/reviews/PRODUCT_DEVELOPMENT_2026-1
 Prioritize native-first operations, exact-candidate functional CI and the
 remaining safety gates before adding new management functions.
 
-- [ ] DEV-01: functional CI for Python, JS, Perl routes, generated assets
-  and reproducible packages; distinguish privacy, offline and lab evidence.
-- [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
-  negotiation; retain mutation HOLD until durable recovery qualification.
+- [x] DEV-01: functional CI for Python, JS, Perl routes, generated assets
+  and reproducible packages, separate from the privacy audit; see
+  tests/README.md. On 2232802, 1877 Python and 225 browser tests passed and
+  seven packages were reproducible. Two native UPS tests are skipped
+  (UPS-02). Offline evidence only, no lab run.
+- [x] DEV-02: native PVE update matrix in its own daily GitHub check
+  (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
+  pve-manager 9.3 version so far; later ones are picked up by the check.
+- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
+  until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
-  common severity/coverage/freshness contract.
+  common severity/coverage/freshness contract. RESUME.md describes the
+  state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
+  text.
 - [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
   responsive native browser regression.
 - [x] UPS-01: summary integrity and local shutdown status. Offline
@@ -729,11 +737,30 @@ remaining safety gates before adding new management functions.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
   298 Python and 57 browser tests passed. Native ACL and registration
   still require trusted extracted PVE libraries. Recheck each candidate.
-- [x] UPS-03a: bounded offline replay of upsmon journal transitions.
-  Synthetic tests cover reorder, duplicates, clock jumps, boot and
-  service boundaries, gaps and calibration. No automatic ingestion.
-- [ ] UPS-03b: correlate with enrolled samples without double counting,
-  qualify actual journal fields and message formats with dummy-ups.
-- [ ] UPS-04–08: shutdown readiness and power
-  dependencies, bounded history roll-ups, notification qualification,
-  accessible UI and dedicated physical UPS acceptance.
+- [x] UPS-03: power cuts shorter than the time between two readings, from
+  the messages of upsmon in the journal. Offline tests; the messages were
+  checked with a simulated UPS on PVE 9.3.1.
+- [x] UPS-03a: offline replay of bounded upsmon journal exports. The
+  events command reports candidates only. Never sum them with the
+  collector's outage log, which already accounts for journal messages.
+- [x] UPS-04: tell whether a node with several UPSes can do without one, and
+  when not all nodes answered. Offline tests.
+- [x] UPS-05: hourly values for charts of 30 and 365 days. Offline tests and
+  a local browser check (ExtJS 6.2).
+- [x] UPS-06: notification rules in the web dialog after a real sign-in, on
+  two PVE 9.3.1 nodes with a simulated UPS (2026-12-26, commit be18b0c):
+  regex, inverted and severity rules, rules for `ups` and `event` made with
+  `pvesh`, one message for each change, dry run PASS. The same run checked
+  the changes of PR 27: PASS except for an old UPS line in Overview after
+  the permission for a node was taken away and given back. Fixed.
+- [x] Lab run of UPS-03 to UPS-05 on two PVE 9.3.1 nodes with simulated UPS
+  devices (2026-12-26, commit a5f5e7b; that fix, MINSUPPLIES and a rule for
+  `event` at d35b22f): short and normal power cuts, calibration, restart of
+  a node, two UPSes, charts in both languages and themes (year of values
+  SIMULATED), rights, damaged files, upgrade and removal PASS. If upsmon
+  stopped during a power cut, the shortest time was too long; fixed, the
+  repeat on the lab is NOT_RUN.
+- [ ] A collector that was killed during a reading (SIGKILL) saves nothing
+  more until `enroll --resume`. This is by design, but a sudden loss of
+  power may do the same. Decide whether it may continue by itself.
+- [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance.

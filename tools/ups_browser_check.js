@@ -10,7 +10,7 @@ const {parseArgs} = require('node:util');
 
 const core = path.resolve(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
 const files = {
-    '/core.js': path.join(core, 'pve-toolkit/ui/suite-core.js'),
+    '/core.js': path.join(core, 'pve-manager/js/pve-toolkit.js'),
     '/pve2/css/pve-toolkit.css': path.join(core, 'pve-manager/css/pve-toolkit.css'),
     '/view.js': path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
 };
@@ -107,6 +107,27 @@ function transport({report, digest}) {
                     lowest_charge_percent: 9, earlier_enrollment: true},
             ]};
     }
+    // Values for the charts: a daily rhythm, a power cut and a gap.
+    function trend(device, period) {
+        const [points, step] = {month: [720, 3600], year: [365, 86400]}[period];
+        const start = Math.floor(Date.now() / 1000 / step + 1) * step - points * step;
+        const covered = i => i > points / 4 && (i < points / 2 || i > points * 0.55);
+        const list = value => Array.from({length: points}, (_, i) => covered(i) ? value(i) : null);
+        const cut = i => i === Math.floor(points * 0.8);
+        const wave = i => Math.sin(i * 2 * Math.PI / 24);
+        const metric = (mean, less, more) => ({low: list(i => mean(i) - less(i)), mean: list(mean),
+            high: list(i => mean(i) + more(i))});
+        const small = () => 2;
+        return {schema: 'ups-trend-v1', node, device, period, since: new Date((start + points / 4 * step) * 1000)
+            .toISOString(), start: new Date(start * 1000).toISOString(), step_seconds: step,
+        coverage_percent: Array.from({length: points}, (_, i) => covered(i) ? 99.5 : 0), metrics: {
+            charge_percent: metric(i => cut(i) ? 80 : 100, i => cut(i) ? 40 : 0, i => cut(i) ? 20 : 0),
+            load_percent: metric(i => Math.round(35 + 10 * wave(i)), small, () => 12),
+            runtime_seconds: metric(i => Math.round(2400 - 400 * wave(i)), () => 120, () => 120),
+            input_volts: metric(i => Math.round(230 + 4 * wave(i)), i => cut(i) ? 60 : 2, small),
+            output_volts: metric(() => 230, () => 1, () => 1),
+        }};
+    }
     window.Proxmox = {Utils: {API2Request(req) {
         if (req.url.endsWith('/modules')) {req.success({result: {data: modules()}}); return;}
         window.requests.push([req.method, req.url, req.params.report || req.params.device || 'list']);
@@ -118,6 +139,10 @@ function transport({report, digest}) {
         }
         if (req.params.report === 'outages') {
             req.success({result: {data: powerCuts(req.params.device)}});
+            return;
+        }
+        if (['month', 'year'].includes(req.params.report)) {
+            req.success({result: {data: trend(req.params.device, req.params.report)}});
             return;
         }
         const data = {schema: 'ups-devices-v1', node, devices: window.names || ['lab-a', 'lab-b'],
@@ -163,7 +188,7 @@ async function checkOutage(page, panel, output) {
     await automaticRefresh(page);
     await panel.locator('[role=status]').getByText('UPS driver disconnected').waitFor();
     await panel.getByText('Histories that cannot be read: 2', {exact: true}).waitFor();
-    const cards = panel.locator('.pvetk-suite-module-card');
+    const cards = panel.locator('.pvetk-suite-module-card:visible');
     assert.equal(await cards.count(), 5);
     for (const card of await cards.all()) {
         assert.equal(await card.locator('div').first().innerText(), '—');
@@ -188,6 +213,24 @@ async function checkPowerCuts(page, panel, output) {
     await panel.getByRole('tab', {name: 'Overview'}).click();
 }
 
+// Check the charts of a month and a year, the values under the mouse and
+// that the table below the charts keeps some space.
+async function checkCharts(page, panel, output) {
+    for (const [name, text] of [['30 days', 'one hour'], ['365 days', '24 hours']]) {
+        await panel.getByRole('tab', {name}).click();
+        await panel.getByText(`Each point covers ${text}.`).waitFor();
+        const chart = panel.locator('svg[data-metric=load_percent]:visible');
+        const box = await chart.boundingBox();
+        await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2);
+        await panel.getByText(/^\d{4}-\d\d-\d\d \d\d:\d\d: \d+ % \(\d+ % – \d+ %\)$/).waitFor();
+        assert.equal(await panel.locator('svg[data-metric]:visible').count(), 5);
+        const table = await panel.locator('.x-grid-view:visible').boundingBox();
+        assert.ok(table.height >= 80, 'the table with the values is too low: ' + table.height);
+        if (output) {await page.screenshot({path: path.join(output, name.replace(' ', '-') + '.png')});}
+    }
+    await panel.getByRole('tab', {name: 'Overview'}).click();
+}
+
 async function checkShutdown(page, panel, output) {
     await panel.getByRole('tab', {name: 'Shutdown'}).click();
     await panel.getByText(/^This node is not ready to be shut down/).waitFor();
@@ -206,6 +249,7 @@ async function checkNode(page, report, output) {
     await panel.getByText('nut:lab-b', {exact: true}).waitFor();
     if (output) {await page.screenshot({path: path.join(output, 'node-preview.png')});}
     await checkPowerCuts(page, panel, output);
+    await checkCharts(page, panel, output);
     await checkShutdown(page, panel, output);
     await checkOutage(page, panel, output);
     await page.evaluate(() => {window.names = ['lab-a']; window.skipped = 1;});
@@ -219,7 +263,10 @@ async function checkNode(page, report, output) {
     assert.equal(await panel.getByText('Histories that cannot be read: 1').count(), 0);
     const requests = await page.evaluate(() => window.requests);
     assert.ok(requests.some(r => r[2] === 'shutdown'));
-    assert.deepEqual(requests.map(r => r[2]).filter(name => name !== 'shutdown'), ['list', 'lab-a', 'outages',
+    // The charts change slowly: one request for each selected UPS is enough.
+    assert.equal(requests.filter(r => r[2] === 'month').length, 2);
+    assert.equal(requests.filter(r => r[2] === 'year').length, 2);
+    assert.deepEqual(requests.map(r => r[2]).filter(name => !['shutdown', 'month', 'year'].includes(name)), ['list', 'lab-a', 'outages',
         ...Array(3).fill(['list', 'lab-b', 'outages']).flat(), 'list', 'list']);
     for (const [method, url] of requests) {
         assert.equal(method, 'GET');
@@ -242,7 +289,7 @@ function clusterTransport({report, digest}) {
     window.opened = [];
     const single = Proxmox.Utils.API2Request;
     const status = {alpha: 'online', beta: 'online', ['gamma' + 'x'.repeat(40)]: 'offline', delta: 'online'};
-    const powered = (...rows) => rows.map(([ups, node, host]) => ({ups, node, host, port: null}));
+    const powered = (...rows) => rows.map(([ups, node, host]) => ({ups, node, host, port: null, power: 1}));
     function device(node, name, changes) {
         const time = new Date(Date.now() - 1000).toISOString();
         const good = report.samples.find(row => row.snapshot && row.snapshot.mode === 'online');
@@ -250,9 +297,9 @@ function clusterTransport({report, digest}) {
             samples: [{...good, time, source: 'nut:' + name, events: [], snapshot: {...good.snapshot, ...changes}}]}};
     }
     const summaries = {
-        alpha: () => ({service: 'upsmon_running', powered_by: powered(['rack', 'alpha', null]), devices: [
+        alpha: () => ({service: 'upsmon_running', minimum_supplies: 1, powered_by: powered(['rack', 'alpha', null]), devices: [
             device('alpha', 'desk', {}), device('alpha', 'rack', window.mainsBack ? {} : {mode: 'battery', flags: ['OB', 'DISCHRG']})]}),
-        beta: () => ({service: 'upsmon_not_at_boot', devices: [],
+        beta: () => ({service: 'upsmon_not_at_boot', minimum_supplies: 1, devices: [],
             powered_by: powered(['rack', 'alpha', null], ['nas', null, '192.0.2.9'])}),
     };
     Proxmox.NodeName = 'alpha';
@@ -281,8 +328,9 @@ async function checkCluster(page, report, output) {
     await page.evaluate(clusterTransport, {report, digest: integrity()});
     const panel = page.locator('body');
     await panel.getByText('rack (alpha): On battery; The shutdown by NUT needs attention on: beta', {exact: true}).waitFor();
-    for (const text of ['alpha, beta', 'Other system: 192.0.2.9', 'No readings are collected', 'Node is offline',
-        'The UPS package is not installed on this node', 'rack (alpha), nas (192.0.2.9)']) {
+    const powers = 'alpha, beta (runs on without it); not all nodes answered';
+    for (const text of [powers, 'Other system: 192.0.2.9', 'No readings are collected', 'Node is offline',
+        'The UPS package is not installed on this node', 'rack (alpha), nas (192.0.2.9): any one of them may fail']) {
         await panel.getByText(text, {exact: true}).waitFor();
     }
     const cut = await page.locator('.x-grid-cell-inner').evaluateAll(cells =>
@@ -297,7 +345,7 @@ async function checkCluster(page, report, output) {
         views.map(view => view.scrollWidth - view.clientWidth));
     assert.deepEqual(overflow, [0, 0]);
     await page.setViewportSize(size);
-    await panel.getByText('alpha, beta', {exact: true}).dblclick();
+    await panel.getByText(powers, {exact: true}).dblclick();
     assert.deepEqual(await page.evaluate(() => window.opened), ['node/alpha']);
     await page.evaluate(() => {window.mainsBack = true;});
     await page.clock.runFor(35000);
@@ -366,7 +414,7 @@ async function main() {
             serviceWorkers: 'block'});
         page.setDefaultTimeout(6000);
         await check(page, values, report);
-        console.log(JSON.stringify({result: 'PASS', tabs: 5, mixedBuild: true, outage: true, cluster: true, installed: false}));
+        console.log(JSON.stringify({result: 'PASS', tabs: 7, mixedBuild: true, outage: true, cluster: true, installed: false}));
     } finally {
         await browser.close();
     }

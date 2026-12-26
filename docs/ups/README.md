@@ -38,9 +38,21 @@ display. No history is fetched from a different node as a fallback.
 
 The tab "Power cuts" lists the times on battery of the last 365 days with
 totals for 30 and 365 days. A power cut of less than a minute that falls
-between two readings is not recorded. See "Power cuts" in the
+between two readings is taken from the messages of upsmon in the journal,
+if upsmon watches the UPS on this node. See "Power cuts" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
 for the accuracy and the file.
+
+## Charts
+
+The tabs "30 days" and "365 days" show the lowest, the mean and the
+highest value of every hour or of every 24 hours, with gaps where readings
+are missing. See "Charts of a month and a year" in the
+[CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#charts-of-a-month-and-a-year).
+
+```sh
+python3 -B -m unittest tests.test_ups_trends tests.test_ups_outages
+```
 
 ## Shutdown
 
