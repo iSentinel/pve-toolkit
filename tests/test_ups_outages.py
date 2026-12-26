@@ -281,11 +281,19 @@ class ShortCutTests(LogTest):
         for _ in range(2):
             ups_outages.update(self.folder, "lab", self.db)
         self.reading(120, "online")
-        self.assertEqual(self.lines(), [(5, 17, True, None),
-                                        (8, 29, True, None)])
+        self.assertEqual(self.lines(), [(0, 17, True, None),
+                                        (3, 29, True, None)])
         self.assertEqual(self.report()["outages"][1]["started"],
                          "2026-01-01T00:00:20.000000+00:00")
         self.assertTrue(self.report()["short_cuts_seen"])
+
+    def test_slow_upsmon(self) -> None:
+        """Mains power may be back long before upsmon asks again."""
+        self.config.write_text(self.config.read_text() + "POLLFREQALERT 20\n")
+        self.reading(0, "online")
+        self.cut(10, 40)
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [(10, 41, True, None)])
 
     def test_seen_by_a_reading(self) -> None:
         """A power cut that a reading saw is not counted a second time."""
@@ -327,7 +335,7 @@ class ShortCutTests(LogTest):
         self.reading(60, "online")
         self.assertEqual(self.lines(), [])
         self.reading(120, "online")
-        self.assertEqual(self.lines(), [(8.1, 9, True, None)])
+        self.assertEqual(self.lines(), [(3.1, 9, True, None)])
 
     def test_upsmon_started_again(self) -> None:
         """Only the time that one run of upsmon has watched counts."""
@@ -340,7 +348,7 @@ class ShortCutTests(LogTest):
         self.say(90, "UPS lab@localhost on line power", run="3")
         self.reading(120, "online")
         self.assertEqual(self.lines(), [(0, 31, True, None),
-                                        (10, 41, True, None)])
+                                        (5, 41, True, None)])
 
     def test_unknown_run_of_upsmon(self) -> None:
         """A journal without the run does not rule out a restart."""
@@ -368,7 +376,7 @@ class ShortCutTests(LogTest):
         self.cut(70, 170)
         self.reading(180, None)
         self.reading(240, "online")
-        self.assertEqual(self.lines(), [(100, 171, True, None)])
+        self.assertEqual(self.lines(), [(95, 171, True, None)])
 
     def test_battery_test_between(self) -> None:
         """A calibration starts with the same message as a power cut."""
@@ -394,7 +402,7 @@ class ShortCutTests(LogTest):
         self.cut(25, 30)
         self.say(31, "UPS lab@localhost on line power")
         self.reading(60, "online")
-        self.assertEqual(self.lines(), [(10, 25, True, None)])
+        self.assertEqual(self.lines(), [(5, 25, True, None)])
 
     def test_other_messages(self) -> None:
         """Other UPSes, other texts and unreadable text are left out."""

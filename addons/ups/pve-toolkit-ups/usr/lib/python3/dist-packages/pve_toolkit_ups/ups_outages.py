@@ -38,7 +38,7 @@ PERIODS = (30, SHOWN_DAYS)
 # "min_seconds" adds up the time between consecutive readings on battery.
 # It is sampled: a return of mains power between two is not noticed.
 # For a power cut between two readings it is the time between the messages
-# of upsmon instead.
+# of upsmon instead, less the time by which the second one may be late.
 # "max_seconds" is the time between the last reading on mains power before
 # and the first one after. It is empty while the power cut lasts, and when
 # one of these two readings is missing or belongs to another boot.
@@ -150,10 +150,11 @@ def short_cut(begun: ups_journal.Event, known: ups_journal.Event | None,
     """
     # Without the run in the journal a restart cannot be ruled out.
     same = known is not None and known.run and known.run == end.run
-    least = steady(known, end) or 0 if same else 0
+    seen = steady(known, end) if same else None
+    least = max(0, round((seen or 0) - end.late, 6))
     most = steady(mains, end)
     return (begun.stamp, end.stamp, least,
-            None if most is None else max(least, most))
+            None if most is None else max(seen or 0, most))
 
 
 def short_cuts(events: list[ups_journal.Event], before: Sample,

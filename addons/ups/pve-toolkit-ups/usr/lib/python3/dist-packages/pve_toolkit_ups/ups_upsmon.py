@@ -68,6 +68,8 @@ class Settings(NamedTuple):
     command: str
     # Longest time from a low battery to the start of the shutdown.
     notice_seconds: int
+    # Time between two questions of upsmon while a UPS runs on battery.
+    alert_seconds: int = DEFAULTS["POLLFREQALERT"]
 
     def total_power(self) -> int:
         """Return the sum of the power values of all UPSes."""
@@ -152,7 +154,7 @@ def parse(text: str) -> Settings:
     notice = sum(value for name, value in numbers.items()
                  if name != "MINSUPPLIES")
     return Settings(list(monitors.values()), numbers["MINSUPPLIES"],
-                    command.strip(), notice)
+                    command.strip(), notice, numbers["POLLFREQALERT"])
 
 
 def config_text() -> str:

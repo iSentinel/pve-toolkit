@@ -736,7 +736,9 @@ remaining safety gates before adding new management functions.
   server in a container and offline browser tests. Lab run on 2026-12-26 at
   2640a97: nothing lost, but the older build lost nothing in that run
   either. The Virtual NVMe routes have the same limit, and all open views
-  share one queue for each node (lab run at 5811805).
+  share one queue for each node (lab run at 5811805). An answer that is not
+  JSON ends the loading (lab run at f0b6df9 PASS); Performance then says
+  "Unavailable", the other pages say "Invalid server response".
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
@@ -775,9 +777,16 @@ remaining safety gates before adding new management functions.
   `event` at d35b22f): short and normal power cuts, calibration, restart of
   a node, two UPSes, charts in both languages and themes (year of values
   SIMULATED), rights, damaged files, upgrade and removal PASS. If upsmon
-  stopped during a power cut, the shortest time was too long; fixed, the
-  repeat on the lab is NOT_RUN.
+  stopped during a power cut, the shortest time was too long; fixed, repeat
+  on the lab PASS (2026-12-26, f0b6df9). upsmon seen on 127.0.0.1 and [::1]
+  as local, and a remote address not: PASS.
+- [x] The shortest time of a power cut that only upsmon saw was too long by
+  up to `POLLFREQALERT`: 8 s were recorded as at least 10 s (lab,
+  2026-12-26). Fixed with offline tests; the repeat on the lab is NOT_RUN.
 - [ ] A collector that was killed during a reading (SIGKILL) saves nothing
   more until `enroll --resume`. This is by design, but a sudden loss of
   power may do the same. Decide whether it may continue by itself.
-- [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance.
+- [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance. Charts
+  of 30 and 365 days work with the keyboard in both languages (lab,
+  2026-12-26, f0b6df9, year of values SIMULATED). Screen reader and
+  physical UPS: NOT_RUN.
