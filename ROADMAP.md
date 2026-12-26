@@ -682,9 +682,6 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   node, missing readings, clock set back, removal during a reading,
   upgrade, permissions on both nodes and the tab after a real sign-in PASS.
   A physical UPS is NOT_RUN.
-- [ ] Notice power cuts shorter than the time between two readings (up to
-  a minute). NUT does not remember them; this needs events of its driver
-  or of upsmon.
 - [x] Check whether NUT can shut the node down in a power cut: upsmon, its
   sign-in and role, battery time against the slowest shutdown, and HA.
   Read-only command, API report and tab. Offline tests and a run with
@@ -704,8 +701,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   driver and expired readings at c256e67 only): browser in both languages,
   battery and mains, stopped upsmon, missing and older package, a node
   that was really shut down PASS. A physical UPS is NOT_RUN.
-- [ ] Hourly averages for charts of a month and a year.
-- [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
+- Open work on short power cuts, charts of a month and a year, and
+  notification rules is listed once, as UPS-03, UPS-05 and UPS-06 below.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
@@ -716,15 +713,20 @@ See [the product and engineering review](docs/reviews/PRODUCT_DEVELOPMENT_2026-1
 Prioritize native-first operations, exact-candidate functional CI and the
 remaining safety gates before adding new management functions.
 
-- [ ] DEV-01: functional CI for Python, JS, Perl routes, generated assets
-  and reproducible packages; distinguish privacy, offline and lab evidence.
+- [x] DEV-01: functional CI for Python, JS, Perl routes, generated assets
+  and reproducible packages, separate from the privacy audit; see
+  tests/README.md. On 2232802, 1877 Python and 225 browser tests passed and
+  seven packages were reproducible. Two native UPS tests are skipped
+  (UPS-02). Offline evidence only, no lab run.
 - [x] DEV-02: native PVE update matrix in its own daily GitHub check
   (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
   pve-manager 9.3 version so far; later ones are picked up by the check.
 - [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
   until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
-  common severity/coverage/freshness contract.
+  common severity/coverage/freshness contract. RESUME.md describes the
+  state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
+  text.
 - [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
   responsive native browser regression.
 - [x] UPS-01: summary integrity and local shutdown status. Offline
