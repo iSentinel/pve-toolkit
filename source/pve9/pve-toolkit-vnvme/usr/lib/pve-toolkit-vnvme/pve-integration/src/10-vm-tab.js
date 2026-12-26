@@ -606,7 +606,7 @@
                     value: pvetkGettext('Offline only. Native PVE migrates the whole VM. If target storage is selected, PVE applies it to all local VM disks. Virtual NVMe volumes are then activated and relinked on the destination.')
                 }, {
                     xtype: 'displayfield', fieldLabel: pvetkGettext('Requirement'),
-                    value: pvetkGettext('PVE Virtual NVMe Manager 2.4+ must be installed on the destination node.')
+                    value: pvetkGettext('Both nodes need compatible versions of the Virtual NVMe module. This is checked before migration.')
                 }]
             }];
             me.buttons = [{
