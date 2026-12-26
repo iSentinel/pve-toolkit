@@ -604,6 +604,14 @@
       "source": "RDMA port or address interface is not active"
     },
     {
+      "code": "core.link-inactive",
+      "source": "Link state is down or has not been verified"
+    },
+    {
+      "code": "core.management-interface",
+      "source": "Possible out-of-band management interface; excluded from benchmark selection by default"
+    },
+    {
       "code": "core.filesystem-full",
       "source": "Filesystem is {0}% full",
       "prefix": "Filesystem is ",

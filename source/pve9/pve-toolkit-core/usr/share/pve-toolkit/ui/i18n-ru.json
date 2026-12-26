@@ -1184,6 +1184,8 @@
   "RDMA capability is not verified on this interface": "Возможность RDMA не подтверждена на этом интерфейсе",
   "RDMA device": "Устройство RDMA",
   "RDMA port or address interface is not active": "Порт RDMA или интерфейс с адресом не активен",
+  "Link state is down or has not been verified": "Соединение не активно или его состояние не проверено",
+  "Possible out-of-band management interface; excluded from benchmark selection by default": "Возможно, это интерфейс удалённого управления сервером. По умолчанию он не участвует в измерениях",
   "RDMA throughput and latency": "Скорость и задержка RDMA",
   "RRD history": "История RRD",
   "RRD measurements; missing samples remain gaps": "Измерения RRD; отсутствующие значения показаны пропусками",
