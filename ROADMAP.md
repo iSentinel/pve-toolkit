@@ -743,7 +743,10 @@ remaining safety gates before adding new management functions.
   split into files with one task each. The pages behave as before: the UPS
   browser file is byte for byte the same, in the Core file only the wrapper
   lines of the parts are new. Open: the other large modules, first
-  performance.py and Virtual NVMe.
+  Virtual NVMe.
+- [x] DEV-05, second part: performance.py keeps the command line; its 178
+  definitions moved without a change into 11 files perf_*.py, one for each
+  task (state files, processes, network, RDMA, listeners, jobs and others).
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
 - [x] DEV-04: RESUME.md describes the state after PR 44 and

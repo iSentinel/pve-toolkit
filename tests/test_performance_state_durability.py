@@ -1,12 +1,14 @@
 """Qualify ordered state persistence and failure admission in local fixtures."""
 import os
 import stat
+import subprocess
 import unittest
 from unittest.mock import patch
 
 import test_performance_listener_contract as fixture
-
-PERF = fixture.PERF
+import perf_inventory
+import perf_listener
+import perf_state
 
 
 class StateDurabilityTests(unittest.TestCase):
@@ -34,14 +36,14 @@ class StateDurabilityTests(unittest.TestCase):
             calls.append('link')
             real_link(*args, **kwargs)
 
-        with patch.object(PERF.os, 'fsync', side_effect=sync), \
-                patch.object(PERF.os, 'link', side_effect=link):
+        with patch.object(os, 'fsync', side_effect=sync), \
+                patch.object(os, 'link', side_effect=link):
             self.reserve()
         self.assertEqual(calls, ['parent', 'parent', 'file', 'link', 'directory'])
 
     def test_parent_failure_refuses_reservation(self):
         """An uncertain root creation cannot admit a new reservation."""
-        with patch.object(PERF.os, 'fsync', side_effect=OSError('parent sync')):
+        with patch.object(os, 'fsync', side_effect=OSError('parent sync')):
             with self.assertRaisesRegex(OSError, 'parent sync'):
                 self.reserve()
         self.assertEqual(list(self.root.iterdir()), [])
@@ -50,11 +52,11 @@ class StateDurabilityTests(unittest.TestCase):
     def test_file_failure_preserves_previous_record(self):
         """A pre-rename failure preserves the previous state and no temp file."""
         state = self.reserve()
-        with patch.object(PERF.os, 'fsync', side_effect=OSError('file sync')):
+        with patch.object(os, 'fsync', side_effect=OSError('file sync')):
             with self.assertRaisesRegex(OSError, 'file sync'):
                 self.claim(state)
-        self.assertEqual(PERF.load_listener_reservation(state['job'], self.owner), state)
-        self.assertEqual(list(self.root.iterdir()), [PERF.state_file(state['job'])])
+        self.assertEqual(perf_listener.load_listener_reservation(state['job'], self.owner), state)
+        self.assertEqual(list(self.root.iterdir()), [perf_state.state_file(state['job'])])
 
     def test_post_rename_failure_retains_claim_without_spawn(self):
         """Never spawn or replay when the durable claim acknowledgement fails."""
@@ -66,15 +68,15 @@ class StateDurabilityTests(unittest.TestCase):
                 raise OSError('directory sync')
             real_sync(fd)
 
-        with patch.object(PERF.os, 'fsync', side_effect=sync), \
-                patch.object(PERF, 'validate_endpoint_guard'), \
-                patch.object(PERF.subprocess, 'Popen') as spawn:
-            with self.assertRaises(PERF.StateDurabilityUncertain):
-                with PERF.owned_listener_child(state['job'], self.owner, ['unused']):
+        with patch.object(os, 'fsync', side_effect=sync), \
+                patch.object(perf_inventory, 'validate_endpoint_guard'), \
+                patch.object(subprocess, 'Popen') as spawn:
+            with self.assertRaises(perf_state.StateDurabilityUncertain):
+                with perf_listener.owned_listener_child(state['job'], self.owner, ['unused']):
                     self.fail('Undurable claim admitted')
             spawn.assert_not_called()
-        saved = PERF.load_listener_reservation(state['job'], self.owner)
+        saved = perf_listener.load_listener_reservation(state['job'], self.owner)
         self.assertEqual(saved['status'], 'claimed')
         with self.assertRaisesRegex(ValueError, 'already claimed'):
             self.claim(state)
-        self.assertEqual(PERF.load_listener_reservation(state['job'], self.owner), saved)
+        self.assertEqual(perf_listener.load_listener_reservation(state['job'], self.owner), saved)

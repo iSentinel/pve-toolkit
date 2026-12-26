@@ -4,8 +4,8 @@ import unittest
 from unittest.mock import patch
 
 import test_performance_listener_contract as fixture
-
-PERF = fixture.PERF
+import perf_listener
+import perf_sockets
 
 
 class ExternalConflictTests(unittest.TestCase):
@@ -52,13 +52,13 @@ class ExternalConflictTests(unittest.TestCase):
             listener.listen()
             with self.assertRaisesRegex(ValueError, 'External TCP port conflict'):
                 self.claim(state)
-        self.assertEqual(PERF.load_listener_reservation(state['job'], self.owner), state)
+        self.assertEqual(perf_listener.load_listener_reservation(state['job'], self.owner), state)
 
     def test_missing_or_malformed_family_fails_closed(self):
         """An unreadable family or malformed endpoint is not an empty table."""
         header = b'local_address inode\n'
         for response in (OSError('unavailable'), header + b'0: broken 0:0 0A 0 0 0 0 0 123\n'):
-            with patch.object(PERF, '_read_tcp_table', side_effect=[header, response]):
+            with patch.object(perf_sockets, '_read_tcp_table', side_effect=[header, response]):
                 with self.assertRaisesRegex(ValueError, 'observation unavailable'):
                     self.reserve()
         self.assertEqual(list(self.root.glob('*.json')), [])
@@ -70,7 +70,7 @@ class ExternalConflictTests(unittest.TestCase):
                  b'1: 00000000000000000000000001000000:2694 0:0 0A 0 0 0 0 0 12\n'
                  b'2: 00000000000000000000000001000000:2694 0:0 01 0 0 0 0 0 13\n'
                  b'3: 00000000000000000000000001000000:2695 0:0 0A 0 0 0 0 0 14\n')
-        self.assertEqual(PERF._tcp_port_listeners(table, 9876, 32), {'11', '12'})
-        with patch.object(PERF, 'MAX_SOCKET_TABLE_BYTES', 8):
+        self.assertEqual(perf_sockets._tcp_port_listeners(table, 9876, 32), {'11', '12'})
+        with patch.object(perf_sockets, 'MAX_SOCKET_TABLE_BYTES', 8):
             with self.assertRaises(ValueError):
-                PERF._tcp_port_listeners(table, 9876, 32)
+                perf_sockets._tcp_port_listeners(table, 9876, 32)
