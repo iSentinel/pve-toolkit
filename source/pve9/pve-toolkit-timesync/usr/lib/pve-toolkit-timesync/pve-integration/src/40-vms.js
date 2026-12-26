@@ -165,6 +165,9 @@
         win.show();
     }
 
+    // The server offers no change of a VM time source, not even to root.
+    function switchedOff() { return pvetkGettext('Changing the time source of a VM is switched off in this version.'); }
+
     function factory(node) {
         var store = makeStore();
         var state = {generation: 0, busy: false, loaded: false, sampled: null, note: ''};
@@ -173,6 +176,7 @@
             store: store,
             flex: 1,
             border: false,
+            viewConfig: {emptyText: pvetkGettext('No records available.'), deferEmptyText: false},
             columns: [
                 { text: 'VMID', dataIndex: 'vmid', width: 80, renderer: P.textRenderer },
                 { text: pvetkGettext('Name'), dataIndex: 'name', flex: 1, minWidth: 140, cellWrap: true, renderer: P.textRenderer },
@@ -223,7 +227,7 @@
             configureButton.setDisabled(true);
             disableButton.setDisabled(true);
             summary.update(P.escape(pvetkGettext('Node') + ': ' + node + ' · ' + (state.loaded && !fresh()
-                ? pvetkGettext('VM observation is stale. Refresh before changing configuration.') : state.note)));
+                ? pvetkGettext('VM observation is stale. Refresh before changing configuration.') : state.note) + ' ' + switchedOff()));
         }
         function busy(value, message) {
             state.busy = value;
@@ -269,7 +273,7 @@
                     || !data.vm || data.vm.vmid !== data.vmid
                     || ['linux', 'agent_configured', 'vmclock_configured', 'vmclock_host_supported'].some(function (key) { return typeof data.vm[key] !== 'boolean'; })
                     || ['running', 'stopped', 'paused'].indexOf(data.vm.status) < 0) { throw new Error(pvetkGettext('Invalid server response')); }
-                if (data.actions[action] !== true) { throw new Error(pvetkGettext('The required node or VM privileges are unavailable.')); }
+                if (data.actions[action] !== true) { throw new Error(action === 'inspect' ? pvetkGettext('The required node or VM privileges are unavailable.') : switchedOff()); }
                 if (!data.qga || ['ready', 'unavailable', 'not-running', 'not-configured', 'not-checked'].indexOf(data.qga.state) < 0
                     || typeof data.qga.ready !== 'boolean' || typeof data.qga.checked !== 'boolean' || typeof data.qga.reason !== 'string'
                     || data.qga.ready !== (data.qga.state === 'ready') || data.qga.checked !== (['ready', 'unavailable'].indexOf(data.qga.state) >= 0)) {

@@ -304,7 +304,7 @@
     const MIN_WIDTHS = {time: 172, runtime: 150, started: 172, ended: 172};
 
     // "formats" may name a function that writes the values of a column.
-    function grid(title, fields, data, encode, formats = {}) {
+    function grid(title, fields, data, encode, t, formats = {}) {
         const columns = Object.entries(fields).map(([name, text]) => ({
             text, dataIndex: name, flex: WIDTHS[name] || 1, cls: 'pvetk-wrapped-title',
             minWidth: MIN_WIDTHS[name] || 108, cellWrap: true,
@@ -313,6 +313,7 @@
         return {
             xtype: 'grid', title, columns,
             store: {fields: Object.keys(fields), data},
+            viewConfig: {deferEmptyText: false, emptyText: encode(t('No records available.'))},
         };
     }
 
@@ -434,7 +435,7 @@
         return {...grid(t('Power cuts'), {
             started: t('On battery since'), ended: t('Back on mains power'),
             duration: t('Time on battery'), lowest: t('Lowest charge, %'),
-        }, rows, encode), dockedItems: [{xtype: 'component', itemId: 'upsOutages', dock: 'top',
+        }, rows, encode, t), dockedItems: [{xtype: 'component', itemId: 'upsOutages', dock: 'top',
             padding: 12, html: outageSummary(log, t, encode)}]};
     }
 
@@ -612,7 +613,7 @@
         }
         const names = Object.fromEntries(Object.values(TREND_METRICS).map(({title, column}) => [column, t(title)]));
         const tab = grid(t(TREND_TITLES[period]), {time: t('From'), coverage: t('Time with readings'), ...names},
-            rows, encode, {coverage: percent});
+            rows, encode, t, {coverage: percent});
         return {...tab, itemId: 'upsTrend-' + period, dockedItems: [{xtype: 'component',
             itemId: 'upsTrendCharts-' + period, dock: 'top', padding: 12, maxHeight: 320, scrollable: 'y',
             html: trendSummary(data, period, t, encode),
@@ -732,7 +733,7 @@
             t('This is a check of settings and worst case times. Nothing is changed. Try a real shutdown before you rely on it.')] : [];
         return {...grid(t('Shutdown'), {
             state: t('State'), about: t('Concerns'), answer: t('Result'), remedy: t('What to do'),
-        }, (report ? report.checks : []).map(row => shutdownRow(row, t)), encode),
+        }, (report ? report.checks : []).map(row => shutdownRow(row, t)), encode, t),
         itemId: 'upsShutdown', dockedItems: [{xtype: 'component', itemId: 'upsShutdownSummary', dock: 'top',
             padding: 12, html: '<div role="status" class="pvetk-suite-status pvetk-suite-status-' + kind +
                 '"><b style="font-weight:600">' + encode(t(text)) + '</b></div>' +
@@ -749,15 +750,15 @@
         const rows = report.samples.map(row => historyRow(row, t)).reverse();
         const overview = overviewRows(report, historyOnly, t);
         return {xtype: 'tabpanel', activeTab: 0, items: [
-            {...grid(t('Overview'), {name: t('Field'), value: t('Value')}, overview, encode),
+            {...grid(t('Overview'), {name: t('Field'), value: t('Value')}, overview, encode, t),
                 dockedItems: [summary(report, historyOnly, t, encode)]},
             grid(t('History'), {
                 time: t('Time'), mode: t('Power state'), details: t('Details'),
                 charge: t('Charge, %'), load: t('Load, %'), runtime: t('Battery time left'),
                 input: t('Input, V'), output: t('Output, V'),
-            }, rows, encode, {runtime: value => duration(value, t)}),
+            }, rows, encode, t, {runtime: value => duration(value, t)}),
             grid(t('Events'), {time: t('Time'), events: t('Event')},
-                rows.filter(row => row.events), encode),
+                rows.filter(row => row.events), encode, t),
             ...(report.outages === undefined ? [] : [outageTab(report.outages, t, encode)]),
         ]};
     };
@@ -1294,7 +1295,7 @@
     // A table of this page. The column "marked" gets the icon of the row.
     function clusterGrid(id, title, fields, marked, suite, t, formats) {
         const encode = Ext.String.htmlEncode;
-        const config = grid(title, fields, [], encode, formats);
+        const config = grid(title, fields, [], encode, t, formats);
         for (const column of config.columns) {
             column.flex = column.minWidth = CLUSTER_WIDTHS[column.dataIndex];
             const write = column.renderer;

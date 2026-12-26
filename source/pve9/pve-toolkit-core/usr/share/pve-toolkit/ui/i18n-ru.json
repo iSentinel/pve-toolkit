@@ -194,6 +194,7 @@
   "Change secondary to primary in the MONITOR line and in upsd.users": "Замените secondary на primary в строке MONITOR и в upsd.users",
   "Changing": "Изменение",
   "Changing VMClock attachment requires node Sys.Modify. Auto preserves the current attachment.": "Изменение подключения VMClock требует Sys.Modify на узле. Auto сохраняет текущее подключение.",
+  "Changing the time source of a VM is switched off in this version.": "Изменение источника времени ВМ в этой версии отключено.",
   "Charge, %": "Заряд, %",
   "Chart period": "Период графиков",
   "Check": "Проверить",

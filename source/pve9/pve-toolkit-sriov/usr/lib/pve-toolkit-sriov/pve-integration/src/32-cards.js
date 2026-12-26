@@ -76,6 +76,7 @@
         var store = makeStore();
         var grid = Ext.create('Ext.grid.Panel', {
             store: store, border: false,
+            viewConfig: {emptyText: pvetkGettext('No records available.'), deferEmptyText: false},
             columns: [
                 { text: pvetkGettext('Card'), dataIndex: 'card_id', width: 90 },
                 { text: pvetkGettext('Firmware PCI'), dataIndex: 'firmware_pci', width: 125 },

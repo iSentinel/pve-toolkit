@@ -666,6 +666,7 @@
                 ],
                 data: []
             });
+            me.viewConfig = {emptyText: pvetkGettext('No records available.'), deferEmptyText: false};
             me.columns = me.gridColumns();
             me.tbar = { enableOverflow: true, items: me.toolbarItems() };
             me.dockedItems = [{

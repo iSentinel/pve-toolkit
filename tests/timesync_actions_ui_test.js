@@ -11,9 +11,9 @@ const asset = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-ma
 const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture(name) {
-    const requests = [], permissions = [], confirms = [];
+    const requests = [], permissions = [], confirms = [], errors = [];
     const escape = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const P = {views: {}, escape, errorMessage() {}, api: {
+    const P = {views: {}, escape, errorMessage(title, error) {errors.push(error.message);}, api: {
         get: (node, route) => new Promise(resolve => requests.push({node, route, resolve})),
         post: (node, route, body) => new Promise(resolve => requests.push({node, route, body, resolve}))
     }};
@@ -36,7 +36,7 @@ function fixture(name) {
     const Ext = {create, TaskManager:{start(){return {};},stop(){}}, Msg:{confirm:(title,text,fn)=>confirms.push({title,text,fn})}};
     const suite = {api:(node,route,method,params,resolve)=>permissions.push({node,route,resolve})};
     vm.runInNewContext(read(name), {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},Ext,gettext:v=>v,performance:{now:()=>100}});
-    return {panel:P.views[name === '30-host.js' ? 'host' : 'vms'].factory('node'),requests,permissions,confirms};
+    return {panel:P.views[name === '30-host.js' ? 'host' : 'vms'].factory('node'),requests,permissions,confirms,errors};
 }
 const rights = {node:'node',schema:1,scope:'selected-node',read_only:true,execution_rechecks_permissions:true,privileges:{'Sys.Audit':true,'Sys.Modify':true}};
 test('host observation requires the selected node and explicit preference', async () => {
@@ -69,6 +69,19 @@ test('VM render and refresh are passive; guest inspection is explicit', async ()
     requests[1].resolve({data:[{vmid:100,status:'running',chrony_active:true}]}); await flush();
     assert.equal(grid.store.data[0].chrony_active,true);
     panel.vmTimeSync.reload(); assert.equal(requests[2].route,'/vms');
+});
+test('a refused VM action names the real reason', async () => {
+    const vmState = {vmid:100,status:'running',linux:true,agent_configured:true,vmclock_configured:false,vmclock_host_supported:false};
+    for (const [action, reason] of [['configure',/switched off in this version/],['disable',/switched off in this version/],['inspect',/privileges/]]) {
+        const {panel,requests,errors} = fixture('40-vms.js');
+        panel.afterrender(); requests[0].resolve({data:[vmState]}); await flush();
+        const {grid} = panel.vmTimeSync, record = {get: key => vmState[key], set() {}};
+        grid.getSelectionModel = () => ({getSelection: () => [record]}); grid.store.indexOf = () => 0;
+        panel.vmTimeSync[action]();
+        requests[1].resolve({data:{schema:1,node:'node',vmid:100,read_only:true,execution_rechecks_permissions:true,vm:vmState,
+            actions:{inspect:false,configure:false,disable:false,host_config:false}}}); await flush();
+        assert.match(errors[0],reason);
+    }
 });
 test('host and VM fragments match generated asset', () => {
     assert.ok(asset.includes(read('30-host.js'))); assert.ok(asset.includes(read('40-vms.js')));
