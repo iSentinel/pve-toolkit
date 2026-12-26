@@ -120,13 +120,15 @@ class _Handler(socketserver.StreamRequestHandler):
     allowed_uid: int = 0
 
     def handle(self) -> None:
-        """Check the caller, read one line, answer with one line."""
+        """Read one line, check the caller, answer with one line."""
         self.connection.settimeout(READ_TIMEOUT_SECONDS)
+        # Read before a refusal too: a caller that is still sending when the
+        # connection closes gets "Broken pipe" instead of the answer.
+        line = self.rfile.readline(MAX_REQUEST_BYTES + 1)
         if peer_uid(self.connection) != self.allowed_uid:
             # Only root (pvedaemon) may use the channel.
             self._reply(403, {"error": {"message": "Caller is not root."}})
             return
-        line = self.rfile.readline(MAX_REQUEST_BYTES + 1)
         if len(line) > MAX_REQUEST_BYTES or not line.endswith(b"\n"):
             self._reply(413, {"error": {"message": "Request is too large."}})
             return
