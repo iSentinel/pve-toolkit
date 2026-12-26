@@ -718,8 +718,11 @@ remaining safety gates before adding new management functions.
   tests/README.md. On 2232802, 1877 Python and 225 browser tests passed and
   seven packages were reproducible. Two native UPS tests are skipped
   (UPS-02). Offline evidence only, no lab run.
-- [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
-  negotiation; retain mutation HOLD until durable recovery qualification.
+- [x] DEV-02: native PVE update matrix in its own daily GitHub check
+  (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
+  pve-manager 9.3 version so far; later ones are picked up by the check.
+- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
+  until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
   common severity/coverage/freshness contract. RESUME.md describes the
   state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
