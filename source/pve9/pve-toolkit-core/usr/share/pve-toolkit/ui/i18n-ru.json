@@ -1424,6 +1424,7 @@
   "SR-IOV runtime state and persisted configuration removed.": "SR-IOV отключён, сохранённые настройки удалены.",
   "SR-IOV writer is busy; retry after the current task": "SR-IOV занят другим изменением. Повторите после его завершения.",
   "SR-IOV/native writer is busy; no mutation was started": "SR-IOV или конфигурация ВМ заняты другим изменением. Ничего не изменено.",
+  "Running VM {0} uses a PCI device through a resource mapping. The device cannot be confirmed while the VM runs, so nothing was changed. Stop this VM before the restore.": "Работающая ВМ {0} использует устройство PCI через сопоставление ресурсов. Пока она работает, устройство нельзя подтвердить, поэтому ничего не изменено. Перед восстановлением остановите эту ВМ.",
   "Saved adapter {0} is not available on this node. Bring it back, or remove its saved settings in the node shell with pve-toolkit-sriovctl forget.": "Сохранённый адаптер {0} на этом узле не найден. Верните его или удалите его настройки в консоли узла командой pve-toolkit-sriovctl forget.",
   "Saved campaign matrix differs. Use New campaign to archive it explicitly; evidence is retained.": "Матрица сохранённой кампании отличается. Создайте новую кампанию, явно архивировав прежнюю; свидетельства сохраняются.",
   "Saved discovery portals are scanned automatically.": "Сохранённые порталы обнаружения сканируются автоматически.",

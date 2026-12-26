@@ -73,6 +73,12 @@ settings are removed too. The command refuses when the adapter is present:
 pve-toolkit-sriovctl forget 02:00.0 --confirm
 ```
 
+Changes made with the command are recorded in the journal:
+
+```sh
+journalctl -t pve-toolkit-sriovctl
+```
+
 ## State folder
 
 Jobs, backups and recovery markers are kept in `/var/lib/pve-toolkit-sriov`.

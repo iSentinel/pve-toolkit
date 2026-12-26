@@ -117,8 +117,9 @@ def owners_snapshot(node, *, observation=False):
             part.startswith("mapping=") for value in row["hostpci"].values() for part in value.split(",")
         ):
             raise RestoreDrift(
-                f"Runtime PCI ownership is unverified for running VM {row['vmid']} on {node} (resource mapping). "
-                "Current mapping is not runtime attestation. VF restore requires coordinated maintenance with this VM stopped."
+                f"Running VM {row['vmid']} uses a PCI device through a resource mapping. "
+                "The device cannot be confirmed while the VM runs, so nothing was changed. "
+                "Stop this VM before the restore."
             )
     mappings = _mapping_paths(node)
     owners = OwnerSnapshot(data["vmids"])

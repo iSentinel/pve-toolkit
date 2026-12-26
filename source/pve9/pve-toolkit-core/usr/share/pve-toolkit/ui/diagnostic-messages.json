@@ -552,6 +552,12 @@
       "source": "SR-IOV/native writer is busy; no mutation was started"
     },
     {
+      "code": "sriov.running-mapping",
+      "prefix": "Running VM ",
+      "source": "Running VM {0} uses a PCI device through a resource mapping. The device cannot be confirmed while the VM runs, so nothing was changed. Stop this VM before the restore.",
+      "suffix": " uses a PCI device through a resource mapping. The device cannot be confirmed while the VM runs, so nothing was changed. Stop this VM before the restore."
+    },
+    {
       "code": "sriov.resize-needs-reset",
       "source": "Linux changes the number of active VFs only after a reset to 0. Allow the VF reset or keep the current number."
     },

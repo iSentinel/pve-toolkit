@@ -12,7 +12,7 @@ Private development only. Lab installation and removal of the five standard pack
   - [x] Unreachable code outside SR-IOV and QA is removed (2026-12-26, about 900 lines): the Core modules `fencing.py`, `remote_block.py` and `inventory_cache.py`, which nothing imported; the command `pve-toolkit-fencing-fence-agent-proof`, whose only consumer was `fencing.py`, with its `Suggests: fence-agents`; functions without any caller in `performance.py` (start and stop of measurement servers), Time Sync `guest_time.py` and `task_runner.py`, the Virtual NVMe engine, and the second node-level route `register_into_nodes()` of `VirtualNVMe.pm`. No reachable behavior changed; offline tests only.
   - [ ] Still to decide: code that only tests call (the Performance listener functions, the support bundle jobs of `suite_support.py`, the Time Sync `logs_support.py`). It belongs to features on HOLD and is kept until they are qualified or dropped.
   - [x] SR-IOV: the package is written for one adapter family (module `mellanox.py`, dependency `mstflint`, vendor names in texts). The owner keeps it as an explicit exception to the rule "no vendor-specific integration" (2026-12-26, ENGINEERING_RULES.md).
-  - [ ] SR-IOV: the unused-code scan of this package (56 candidates) waits until the emulation work on it ends.
+  - [ ] SR-IOV: the unused-code scan of this package (56 candidates). The emulation work on it has ended.
   - [ ] QA add-on: 219 candidates, not reviewed; the add-on is not installed or published.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution. Owner statement, licence choice and package `copyright` files are recorded under PRV-4; the final review before distribution is still open.
 - [x] Install hold lifted for the five standard packages on lab nodes (2026-12-15). Publication, the optional QA package and QA campaign admission stay on hold.
@@ -42,7 +42,9 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Stage 96B-D4A: strict boot oneshot observation, offline guest impact model including retained VF identity, no start authority; grouped regression and private DEB checks.
 - [x] Stage 96B-D4B (offline slice): union resolved current/effective pending PCI claims; reject conflicting PF/VF identity; review current/pending hook identity against pinned candidate bytes without granting authority.
 - [x] Stage 96B-D4C (partial read-only slice): inspect installed native PCI parser/selection and pending contracts; probe direct BDF and conflicting host/mapping rejection. Project all native alternatives and incomplete/foreign-node claims without reservation or authority.
-- [ ] Stage 96B-D4C: verify native PCI mapping/pending/migration resolution, explicit hook ownership and manual/startall/HA/migration/reboot evidence on an authorized isolated lab; see docs/SRIOV_RESTORE_REVIEW.md.
+- [x] Stage 96B-D4 and D4C on emulated adapters (2026-12-26, one node): VF changes, count and MAC drift, restore from the page and at boot, a missing adapter, an interrupted restore, VMs with a VF directly and through a mapping at manual start and at boot. PASS after repairs; firmware SIMULATED. Results and limits: docs/SRIOV_RESTORE_REVIEW.md, "Run on emulated adapters".
+- [x] RDMA inventory and pages on Soft-RoCE over an emulated adapter (2026-12-26): PASS; see docs/RDMA_INVENTORY.md. Real RDMA hardware, InfiniBand and RDMA between two nodes NOT_RUN.
+- [ ] Stage 96B-D4C: verify native PCI mapping/pending/migration resolution, explicit hook ownership and HA/migration evidence on an authorized isolated lab (manual start, start at boot and reboot PASS on emulated adapters); see docs/SRIOV_RESTORE_REVIEW.md.
 - [x] Stage 96B-D4D: restore oneshot ordered before `pve-guests` and `pve-ha-lrm` with a 600 s bounded wait; order only. Lab probe on one virtual test node: success, failure and timeout PASS; HA guest start and retained intent after a real failed or timed-out restore PASS; uninterruptible-I/O SIGKILL path NOT_RUN.
 - [ ] Stage 96B-D4: qualify systemd boot/guest startup ordering and failure policy, per-PF durable recovery, competing writers and real adapter/reboot behavior. `Before=pve-guests.service` alone is not a failure gate.
 - [ ] Validate SR-IOV recovery/restore transaction completion, native hardware ownership, reboot behavior, backup identity and external writers. Do not release unqualified barriers.
@@ -616,6 +618,7 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [ ] A node that really goes offline while the page is open. NOT_RUN; PASS with a changed answer in the browser.
 - [x] Problems inside the modules in the list: UPS, SR-IOV drift and failed restore, chrony and the time sources. Short reports only, one module of a node at a time. Offline tests.
 - [x] Lab run of the module problems on two PVE 9.3.1 nodes (2026-12-24): chrony and the time sources, a simulated UPS, stopped services, rights and repeated installation at a8b352e; times, rights and load again at 8f97898; layout in both languages and themes at 8c9df43. PASS. The defects found were fixed. SR-IOV drift and the short wait for the UPS collector: SIMULATED.
+- [x] SR-IOV drift of an emulated adapter in the list (2026-12-26). PASS.
 - [ ] SR-IOV drift with a real adapter in the list. NOT_RUN.
 
 ## Russian translation and cut-off text, 2026-12-24
@@ -625,6 +628,7 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Columns, toolbars and notes that cut their text at 1280 px are fixed, also in the 670 px that PVE leaves for a page. Local browser check of 24 views, 670 to 1600 px wide, with sample data (ExtJS 6.2, Russian).
 - [x] Tooltips in Diagnostics, the overview and the detail windows show their text as plain text. Before, HTML inside a log line could run in the browser.
 - [x] Browser check on two PVE 9.3.1 lab nodes (2026-12-24, commit ec3e8fb, ExtJS 7.0): all pages in Russian at 1280 and 1600 px and in the dark theme, and in English at 1280 px. No JavaScript or HTTP errors, no English texts apart from names and raw log lines; HTML in a log line stays text in the tooltip. A few narrow SR-IOV columns and "VM" in Russian window titles were fixed after this run and checked in a local browser only.
+- [x] SR-IOV tables and dialogs with an emulated adapter, in English and Russian (2026-12-26). PASS after repairs.
 - [ ] Dialogs of Virtual NVMe that are switched off, SR-IOV with a real adapter and the UPS pages with a physical UPS. NOT_RUN.
 - [x] Virtual NVMe migration asked for version 2.4 of the module on the target node, but the package has version 0.1.0. Nodes now compare a protocol number (`pve-toolkit-vnvme --protocol`), chosen by the owner on 2026-12-26.
 - [x] The migration dialog, which is switched off, no longer names version 2.4.
@@ -798,8 +802,8 @@ remaining safety gates before adding new management functions.
   (tools/README.md, "ui_layout_check.js"). The mistakes that it found are
   repaired. Lab run on 2026-12-26 at 2640a97: 76 views in four looks on
   node A and in one look on node B, no text cut off, covered or unreadable,
-  no script errors. NOT_RUN: SR-IOV and RDMA tables with data and the
-  firmware window (no adapter), the Virtual NVMe table with data and its
+  no script errors. SR-IOV and RDMA tables with data PASS on an emulated
+  adapter (2026-12-26). NOT_RUN: the online firmware window, the Virtual NVMe table with data and its
   Parameters and Detach windows (attach is refused), the Time Sync Configure
   window (the server does not allow it), the details of "Requires attention"
   (nothing to show).

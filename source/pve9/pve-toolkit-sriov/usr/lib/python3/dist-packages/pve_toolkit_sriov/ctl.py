@@ -4,6 +4,9 @@ import argparse
 import json
 import os
 import time
+from logging.handlers import SysLogHandler
+
+from loguru import logger
 
 from .audit import write_event
 from .executor import apply_plan
@@ -77,11 +80,26 @@ def _add_request_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--no-reset", action="store_true")
 
 
+def _log_to_journal(address: str = "/dev/log") -> int | None:
+    """Send the audit events of a command started by hand to the journal.
+
+    The output of a systemd unit already goes there. Return the number of
+    the loguru sink, or None when nothing was added.
+    """
+    if "JOURNAL_STREAM" in os.environ or not os.path.exists(address):
+        return None
+    handler = SysLogHandler(address=address)
+    handler.ident = "pve-toolkit-sriovctl: "
+    return logger.add(handler, format="{message}", level="INFO",
+                      filter="pve_toolkit_sriov.audit")
+
+
 def main() -> None:
     """Run requested headless administration command."""
     args = build_parser().parse_args()
     if _needs_root(args) and os.geteuid() != 0:
         raise SystemExit("This command must run as root.")
+    _log_to_journal()
     try:
         output = _dispatch(args)
     except (RuntimeError, OSError, ValueError) as exc:

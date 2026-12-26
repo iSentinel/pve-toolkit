@@ -61,7 +61,7 @@
                 {text:tr('Current VFs'),dataIndex:'current_vfs',width:95},
                 {text:tr('Desired VFs'),dataIndex:'desired_vfs',width:130},
                 {text:tr('VM impact'),dataIndex:'owners',flex:1,minWidth:150,renderer:function(v,m,r){return enc(impact(r.data));}},
-                {text:tr('Status'),dataIndex:'outcome',width:130,renderer:enc}
+                {text:tr('Status'),dataIndex:'outcome',width:130,cellWrap:true,renderer:enc}
             ]});
         var win=Ext.create('Ext.window.Window',{title:tr('Restore persisted VFs'),modal:true,
             width:Math.min(1000,window.innerWidth-40),height:Math.min(560,window.innerHeight-50),resizable:true,

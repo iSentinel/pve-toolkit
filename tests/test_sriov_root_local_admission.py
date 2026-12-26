@@ -129,6 +129,7 @@ class RootLocalAdmission(DisposableNode):
         self.manager.marker.touch()
         with patch.object(sys, 'argv', ['sriovctl', 'restore']), \
              patch.object(ctl.os, 'geteuid', return_value=0), \
+             patch.object(ctl, '_log_to_journal'), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             with self.assertRaises(SystemExit) as exc:
                 ctl.main()
