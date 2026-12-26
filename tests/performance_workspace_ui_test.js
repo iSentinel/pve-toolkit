@@ -6,14 +6,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const i18n = require('./i18n_runtime');
+const status = require('./status_runtime');
 const asset = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit-pve-performance.js');
 const source = fs.readFileSync(asset, 'utf8');
-function fixture() {
+function fixture(core = {}) {
     const classes = {};
     const requests = [];
-    const S = {escape: text => text, api: (...args) => requests.push(args)};
+    const S = {...core, escape: text => text, api: (...args) => requests.push(args)};
     vm.runInNewContext(i18n + source, {window: {PVEToolkit: S}, gettext: x => x,
-        Ext: {define: (name, config) => { classes[name] = config; }}});
+        Ext: {define: (name, config) => { classes[name] = config; }, apply: Object.assign,
+            Array: {each: (rows, run) => rows.forEach(run), filter: (rows, run) => rows.filter(run), some: (rows, run) => rows.some(run)}}});
     return {S, classes, requests};
 }
 test('passive observations and explicit measurements have separate sections', () => {
@@ -26,6 +28,36 @@ test('passive observations and explicit measurements have separate sections', ()
     assert.ok(groups.every(g => g.deferredRender && g.items.every(p => p.nodename === 'pve01')));
     assert.match(groups[1].dockedItems[0].html, /explicit initiation/);
     assert.equal(requests.length, 0);
+});
+// The Network page with a list of answers instead of the nodes.
+function networkPage() {
+    const core = status(), {S, classes} = fixture(core), answers = [], tables = {};
+    S.loadPerformanceNetwork = (ok, fail) => answers.push({ok, fail});
+    const table = name => ({store: {removeAll() { tables[name] = []; }, loadData(rows) { tables[name] = rows; }}});
+    const page = Object.assign({}, classes['PVEToolkit.Network'], {request: 0, setLoading() {}, note: {update(html) { this.html = html; }},
+        nodes: table('nodes'), links: table('links'), rdma: table('rdma')});
+    page.reload(false);
+    return {page, core, answers, tables, note: () => page.note.html};
+}
+const netRow = (node, state) => ({node, status: state, reason: '', links: [], rdma_interfaces: []});
+test('the network page tells partial data from no data at all', () => {
+    for (const [states, word] of [[['Available', 'Available'], 'Available'], [['Available', 'Unavailable'], 'Partial'],
+        [['Partial'], 'Partial'], [['Unavailable', 'Unknown'], 'Unavailable'], [[], 'Unknown']]) {
+        const {answers, note} = networkPage();
+        answers[0].ok(states.map((state, i) => netRow('pve0' + i, state)));
+        assert.match(note(), new RegExp('· ' + word + '</div>$'));
+    }
+});
+test('the network page names the reason of a failure and marks old data', () => {
+    const {page, core, answers, note} = networkPage();
+    answers[0].fail({status: 403});
+    assert.match(note(), /pvetk-suite-status-info">You have no permission/);
+    page.reload(true); answers[1].ok([netRow('pve01', 'Available')]);
+    assert.equal(core.timers.size, 1);
+    [...core.timers.values()][0]();
+    assert.match(note(), /pvetk-suite-status-warning">Stale snapshot/);
+    page.reload(true); assert.match(note(), /Loading/);
+    assert.equal(core.timers.size, 0);
 });
 test('filesystem analysis does not offer inherited deletion operations', () => {
     const {classes} = fixture();

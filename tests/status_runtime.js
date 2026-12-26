@@ -13,6 +13,6 @@ module.exports = () => {
     const context = {window, performance, gettext: String,
         Ext: {define() {}, isArray: Array.isArray, String: {htmlEncode: String}, Array: {each: (rows, run) => rows.forEach(run)}}};
     vm.runInNewContext(i18n + core, context);
-    const {apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, alive} = window.PVEToolkit;
-    return {timers, apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, alive};
+    const {apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, statusHtml, alive} = window.PVEToolkit;
+    return {timers, apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, statusHtml, alive};
 };

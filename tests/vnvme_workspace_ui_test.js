@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const i18n = require('./i18n_runtime');
+const status = require('./status_runtime');
 const folder = path.join(__dirname, '../source/pve9/pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src');
 const source = ['10-requests.js', '20-disk-windows.js', '30-move-windows.js', '40-vm-tab.js']
     .map(name => fs.readFileSync(path.join(folder, name), 'utf8')).join('');
@@ -14,10 +15,10 @@ function fixture() {
     const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const V = {request: config => requests.push(config), apiBase: () => 'virtual-nvme', apiUrl: (node, route) => route, escape, isPluginMissing: () => false};
     const Ext = {define: (name, config) => {definitions[name] = config;}, Msg: {alert: (...args) => alerts.push(args)}};
-    vm.runInNewContext(i18n + source, {window:{PVEToolkitVirtualNVMe:V,performance:{now:()=>100}}, Ext, gettext:v=>v});
+    vm.runInNewContext(i18n + source, {window:{PVEToolkitVirtualNVMe:V,PVEToolkit:status(),performance:{now:()=>100}}, Ext, gettext:v=>v});
     const view = Object.assign({}, definitions['PVE.virtualnvme.View'], {node:'pve01', vmid:101, rendered:true,
         store:{data:[],removeAll(){this.data=[];},loadData(rows){this.data=rows;},getCount(){return this.data.length;}},
-        setLoading(value){this.loading=value;}, down(id){return components[id] ||= {setDisabled(v){this.disabled=v;},setTooltip(){},update(v){this.html=v;},addCls(){},removeCls(){}};}});
+        setLoading(value){this.loading=value;}, down(id){return components[id] ||= {setDisabled(v){this.disabled=v;},setTooltip(){},update(v){this.html=v;},addCls(v){this.cls=v;},removeCls(){}};}});
     return {view, requests, alerts, components};
 }
 const row = index => ({index, linked:true, path_exists:true, volid:'local-lvm:vm-101-disk-0'});
@@ -45,6 +46,20 @@ test('an invalid or wrong-VM layout is not a valid empty layout', () => {
     view.reloadData(); requests[2].success(layout([]));
     assert.equal(view.layoutReady,true);
     assert.match(components['#vmStateInfo'].html,/Namespaces reported<\/span><strong>0/);
+});
+test('a failed read shows its reason on the page until the next refresh', () => {
+    const {view, requests, components} = fixture(), info = () => components['#vmStateInfo'];
+    view.reloadData(); requests[0].failure({status:403,htmlStatus:'Permission check failed'});
+    assert.match(info().html,/You have no permission to read this VM/);
+    assert.equal(info().cls,'vnvme-status-info');
+    view.refreshOperationState(); requests[1].success(recovery());
+    assert.match(info().html,/You have no permission to read this VM/);
+    view.reloadData(); assert.doesNotMatch(info().html,/no permission/);
+    requests[2].success(layout([])); requests[3].failure({status:596});
+    assert.match(info().html,/The node did not answer in time/);
+    assert.equal(info().cls,'vnvme-status-warning');
+    view.refreshOperationState(); requests[4].success(recovery());
+    assert.doesNotMatch(info().html,/did not answer/);
 });
 test('wrong-VM or stale recovery cannot enable mutations after refresh', () => {
     const {view, requests, components} = fixture();

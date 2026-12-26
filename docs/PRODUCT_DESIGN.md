@@ -160,9 +160,10 @@ three separate parts:
 | `failed` | all others | error with the message of the API |
 
 Used by the overview, Diagnostics (alerts, doctor, logs), Time Sync overview,
-Storage inventory and the UPS pages. Storage inventory and the UPS pages keep
-their own colours. SR-IOV, the performance pages and Virtual NVMe do not use
-it yet.
+Storage inventory, the UPS pages, Performance, Network / RDMA and Virtual
+NVMe. Storage inventory and the UPS pages keep their own colours. Performance
+and Virtual NVMe data, which decides if an action is offered, is old after 15
+seconds. SR-IOV does not use the format yet.
 
 ## Diagnostics visible log observations
 
