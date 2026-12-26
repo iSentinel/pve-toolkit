@@ -3742,7 +3742,7 @@
             columns: [
                 { text: pvetkGettext('State'), dataIndex: 'state', width: 110,
                     renderer: function (value) { return encode(PVEToolkitI18n.state(value)); } },
-                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 270,
+                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 180, cellWrap: true,
                     renderer: function (value) { return encode(S.operationName(value)); } },
                 { text: pvetkGettext('User'), dataIndex: 'actor', width: 110, renderer: encode },
                 { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 160, renderer: time },
