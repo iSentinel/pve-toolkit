@@ -84,13 +84,13 @@ function installRules() {
             if (!text || element.closest('script, style, option') || !visible(element)) { continue; }
             range.selectNodeContents(walker.currentNode);
             const full = range.getBoundingClientRect();
-            if (full.width && full.height) { found.push({text, element, full, all: walker.currentNode.data,
+            if (full.width && full.height) { found.push({text, element, full, lines: [...range.getClientRects()], all: walker.currentNode.data,
                 place: place(element), ...clip(element, full)}); }
         }
         for (const element of root.querySelectorAll('input, textarea')) {
             const full = element.getBoundingClientRect();
             if (full.width && full.height && visible(element)) {
-                found.push({text: 'field ' + (element.value || element.placeholder || element.name), element, full, all: '',
+                found.push({text: 'field ' + (element.value || element.placeholder || element.name), element, full, lines: [full], all: '',
                     place: place(element), ...clip(element.parentElement, full)});
             }
         }
@@ -104,12 +104,19 @@ function installRules() {
                 detail: `needs ${Math.ceil(piece.full.width)}x${Math.ceil(piece.full.height)} px`}));
     }
 
+    // Compare line by line: a text that begins in the middle of a line and goes
+    // on below leaves room that another text may use.
+    function linesTouch(a, b) {
+        return a.lines.some(one => b.lines.some(other => {
+            const both = overlapOf(overlapOf(one, a.box), overlapOf(other, b.box));
+            return both.right - both.left > TOLERANCE && both.bottom - both.top > TOLERANCE + 1;
+        }));
+    }
+
     function overlaps(list) {
         const problems = [], shown = list.filter(piece => !isEmpty(piece.box));
         shown.forEach((a, i) => shown.slice(i + 1).forEach(b => {
-            const both = overlapOf(a.box, b.box);
-            if (both.right - both.left > TOLERANCE && both.bottom - both.top > TOLERANCE + 1 &&
-                !a.element.contains(b.element) && !b.element.contains(a.element)) {
+            if (linesTouch(a, b) && !a.element.contains(b.element) && !b.element.contains(a.element)) {
                 problems.push({rule: 'overlap', place: a.place, text: a.text, detail: 'covers: ' + b.text});
             }
         }));
@@ -192,7 +199,7 @@ function installRules() {
     // Formatting signs such as "<b>" or "&lt;" belong into the page source.
     // A placeholder such as "<count>" is meant to be read.
     function rawMarkup(list) {
-        return list.filter(piece => /<\/[a-z]+>|<br|<[a-z]+ [^<>]*=|&(?:lt|gt|amp|quot|nbsp);/i.test(piece.all))
+        return list.filter(piece => /<\/[a-z]+>|<(?:b|i|br|p|div|span|code|small|strong|em)\s*\/?>|<[a-z]+\s[^<>]*=[^<>]*>|&(?:lt|gt|amp|quot|nbsp);/i.test(piece.all))
             .map(piece => ({rule: 'raw-markup', place: piece.place, text: piece.text, detail: ''}));
     }
 
