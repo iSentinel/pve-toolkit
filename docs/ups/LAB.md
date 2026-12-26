@@ -42,6 +42,45 @@ successful reading after resuming the driver was OL. The observation
 does not establish a physical outage, runtime or actual device freshness.
 The intended 1400INET hardware remains untested.
 
+## Serial APC driver, observed on 2026-12-26
+
+The planned UPS is an APC Smart-UPS 1400INET on a USB to serial cable
+(CP2102 chip, APC wiring 940-0024C). Linux shows such a cable as
+`/dev/ttyUSB0`, and NUT reads the UPS with the driver `apcsmart`, not
+with the USB driver. The driver expects the wiring 940-0024C by default,
+so no `cable` setting is needed.
+
+The driver `apcsmart` of NUT 2.8.1 was started on a pseudo terminal that
+answered like a third generation Smart-UPS 1400. Its `upsc` output was
+given to the UPS module. The output is kept, with a made-up serial
+number, in `tests/test_ups_serial_driver.py`.
+
+| Checked | Result |
+| --- | --- |
+| Charge, runtime, load, input and output voltage | Read. Runtime arrives in seconds, load with a leading zero. |
+| Mains, battery, low battery, replace battery, boost, calibration, overload | Mode and flags are right. The driver sends `OB` without `DISCHRG`. |
+| Maker, model and serial number | All three present, the same under the `device.` and `ups.` names. Enrollment works without `--allow-unverified`. |
+| Silent serial line | The server answers "Data stale" and the module records `driver_stale`. |
+| Port under `/dev/serial/by-id` | Accepted by the port check. |
+
+The driver also reports battery voltage, temperature and mains
+frequency. The module does not store them.
+
+Not established: whether the real unit gives a serial number (very old
+firmware does not; such a unit needs `--allow-unverified`), and how the
+real cable behaves. Many CP2102 cables carry the same serial number
+`0001`, so two such cables on one node get the same name under
+`/dev/serial/by-id`; use `/dev/serial/by-path` then.
+
+The module does not configure NUT. A minimal `ups.conf` entry for this
+UPS, to adapt by hand:
+
+```ini
+[apc1400]
+    driver = apcsmart
+    port = /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0
+```
+
 ## Virtual serial link
 
 Run from the same repository and extracted NUT prefix as the dummy test.

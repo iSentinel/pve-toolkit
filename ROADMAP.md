@@ -16,7 +16,7 @@ Private development only. Lab installation and removal of the five standard pack
 
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
-- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty.
+- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty. In the code all three helpers use the bounded capture (60 s, 2 MiB; 5 s for the version) and report an unknown outcome; the qualification on a lab node is what remains.
 - [x] Stage 96B-B1: match native worker SIGQUIT cancellation; verify fresh read-only cgroup observation (read-only mount, containment not verified). Complete grouped regression.
 - [x] Native task first slice: verify installed PVE 9.3.1 source contracts; bind Virtual NVMe callback UPID to process, owner and VM; refresh ACL and placement, recheck backing access; validate task status owner in UI. See docs/NATIVE_TASK_REVIEW.md.
 - [x] Stage 96B-B2: bind Core directed SSH worker to native UPID, process, caller and fresh node/peer ACL; reconcile current and historical worker types in deferred refresh. Offline tests passed.
@@ -618,7 +618,7 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] The migration dialog, which is switched off, no longer names version 2.4.
 - [x] Virtual NVMe writes a durable record before a change, checks the VM after a failure and releases the record only after this check. Writes stay switched off. Offline tests and a run on three nodes in containers with real PVE packages; see docs/VNVME_DURABLE_RECOVERY.md.
 - [ ] Virtual NVMe recovery on lab nodes: block storage, real power loss, move and migration. NOT_RUN.
-- [ ] Not translated yet: the firmware check line with two numbers, raw systemd states and the names of SR-IOV operations.
+- [x] Translated: the firmware check line with two versions, the systemd state and result of chrony in the VM details, and the names of SR-IOV operations in the job list. Offline tests; the pages were not opened in a browser.
 
 ## Privacy and release readiness (PRV), 2026-12-15
 
@@ -709,6 +709,12 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
+- [x] UPS-08 preparation: the planned UPS (APC Smart-UPS 1400INET on a
+  USB to serial cable) is read by the NUT driver `apcsmart`. The driver
+  was run against a pretend UPS (SIMULATED, 2026-12-26): values, states,
+  serial number, enrollment, a silent line and the port check PASS
+  without code changes (docs/ups/LAB.md). The real unit and cable are
+  NOT_RUN.
 
 ## Product development review, 2026-12-26
 
@@ -724,12 +730,12 @@ remaining safety gates before adding new management functions.
 - [x] DEV-02: native PVE update matrix in its own daily GitHub check
   (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
   pve-manager 9.3 version so far; later ones are picked up by the check.
-- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
-  until durable recovery qualification.
-- [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
-  common severity/coverage/freshness contract. RESUME.md describes the
-  state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
-  text.
+- [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
+  mutation stays on HOLD until durable recovery is qualified on lab nodes.
+- [x] DEV-04: RESUME.md describes the state after PR 44 and
+  docs/FRESH_STATE_REVIEW.md no longer says that installation is held.
+- [ ] DEV-05/06: smaller source modules, common
+  severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web
@@ -756,9 +762,11 @@ remaining safety gates before adding new management functions.
   (nothing to show).
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
-- [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
-  298 Python and 57 browser tests passed. Native ACL and registration
-  still require trusted extracted PVE libraries. Recheck each candidate.
+- [x] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
+  298 Python and 57 browser tests passed. The native permission and
+  registration tests run in the job "UPS with PVE modules" with signed PVE
+  packages that are only unpacked. Both tests had gone stale while they
+  were skipped and are repaired. Recheck each candidate.
 - [x] UPS-03: power cuts shorter than the time between two readings, from
   the messages of upsmon in the journal. Offline tests; the messages were
   checked with a simulated UPS on PVE 9.3.1.
