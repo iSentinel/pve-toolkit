@@ -18,5 +18,8 @@ pve-toolkit-ups (0.1.0-1+pve9) unstable; urgency=medium
   * Check whether NUT can shut the node down safely in a power cut.
   * Show the UPSes of all nodes and which nodes they power on one page
     of the Datacenter.
+  * Add short power cuts between two readings from the messages of upsmon.
+  * Tell whether a node with several UPSes can do without one of them.
+  * Show charts of the last 30 and 365 days from hourly values.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Tue, 15 Dec 2026 00:00:00 +0000

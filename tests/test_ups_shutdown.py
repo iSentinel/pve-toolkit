@@ -249,7 +249,8 @@ class ReportTests(unittest.TestCase):
 
     def client(self, args: list[str], _end: float) -> bytes:
         """Answer like upsc."""
-        self.assertIn(args[-1], ("lab@localhost", "lab@192.0.2.1"))
+        self.assertRegex(args[-1], r"^lab@(localhost|127\.0\.0\.1|"
+                         r"(192\.0\.2|203\.0\.113)\.\d)$")
         return self.signed_in if "-c" in args else self.values
 
     def program(self, args: list[str], **_: object) \
@@ -325,6 +326,39 @@ class ReportTests(unittest.TestCase):
             self.assertEqual("supplies_too_few" not in codes, enough, text)
             self.assertEqual(result == "not_ready", not enough, text)
 
+    def test_spare_supplies(self) -> None:
+        """With several UPSes the node says how many of them may fail."""
+        for minimum, powers, spare in (
+                (1, (1, 1), 1), (2, (1, 1), 0), (1, (1, 1, 1), 2),
+                (2, (2, 1), 0), (2, (2, 1, 1), 1), (1, (3, 1), 1)):
+            with self.subTest(minimum=minimum, powers=powers):
+                self.config.write_text(SETTINGS.replace(
+                    "SUPPLIES 1", f"SUPPLIES {minimum}").replace(
+                    "MONITOR lab@localhost 1",
+                    f"MONITOR lab@localhost {powers[0]}") + "".join(
+                    f"MONITOR lab@203.0.113.{number} {power} u p secondary\n"
+                    for number, power in enumerate(powers[1:], 1)))
+                rows = [row for row in ups_shutdown.report(
+                    "pve1", [], facts())["checks"]
+                    if row["code"].startswith("supplies")]
+                expected = {"code": "supplies_spare", "state": "ok",
+                            "supplies": len(powers), "spare": spare}
+                if not spare:
+                    expected["code"] = "supplies_all_needed"
+                    del expected["spare"]
+                self.assertEqual(rows, [expected])
+
+    def test_one_ups_with_two_names(self) -> None:
+        """Two names of the same NUT server are not two UPSes."""
+        self.config.write_text(
+            SETTINGS + "MONITOR lab@127.0.0.1 1 u p primary\n")
+        codes = [row["code"] for row in ups_shutdown.report(
+            "pve1", [], facts())["checks"]]
+        self.assertEqual([code for code in codes
+                          if code.startswith("supplies")], [])
+        self.assertEqual(len(ups_upsmon.power_sources(
+            "pve1", ups_upsmon.settings().monitors)), 1)
+
     def test_commands(self) -> None:
         """Only a usual shutdown command that exists counts as one."""
         with tempfile.TemporaryDirectory() as folder, \
@@ -363,7 +397,7 @@ class ReportTests(unittest.TestCase):
         with patch.object(ups, "run_client", client), \
                 patch.object(ups_shutdown, "NUT_SECONDS", 0.2):
             codes = self.report()[1]
-        self.assertEqual(codes[2:5],
+        self.assertEqual(codes[3:6],
                          ["ups_no_answer", "role_secondary", "battery_enough"])
 
     def test_sign_in(self) -> None:

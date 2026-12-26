@@ -27,7 +27,7 @@
         'mac-drift': ['warning', 'MAC addresses of virtual functions differ from the saved settings', 'Compare the adapter with its saved settings on the page SR-IOV of the node', SRIOV],
         'recovery-held': ['critical', 'An interrupted change of virtual functions must be checked by hand', 'Look at the page SR-IOV of the node before you change the adapter', SRIOV],
         unknown: ['warning', 'The virtual functions cannot be compared with the saved settings', 'Look at the page SR-IOV of the node', SRIOV],
-        ups_page: ['info', 'The UPS state is not checked here', 'Install the current UPS package on the node that serves this page, then reload the page', UPS],
+        ups_page: ['info', 'The UPS state is not checked here', 'The node that serves this page needs the current UPS package, and you need permission to read that node. Then reload the page', UPS],
         no_answer: ['warning', 'The state of this module cannot be read', 'Check that the service of the module runs and that all nodes have the same PVE Toolkit packages', 'summary']
     };
 
@@ -149,6 +149,12 @@
     // Add the problems of the modules to the inventories of the nodes. With
     // "onlyNode" the other nodes are not asked.
     S.loadModuleProblems = function (inventories, onlyNode, done) {
+        // The UPS view keeps the newest answer of each node. After a refused
+        // or failed list of modules that answer must not come back later.
+        var ups = window.PVEToolkitUPS;
+        inventories.forEach(function (row) {
+            if (!row.api && ups && typeof ups.forgetNode === 'function') { ups.forgetNode(row.node); }
+        });
         var rows = inventories.filter(function (row) { return row.api && (!onlyNode || row.node === onlyNode); });
         S.mapLimit(rows, checkNode, function () { done(inventories); });
     };

@@ -704,8 +704,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   driver and expired readings at c256e67 only): browser in both languages,
   battery and mains, stopped upsmon, missing and older package, a node
   that was really shut down PASS. A physical UPS is NOT_RUN.
-- Open work on short power cuts, charts of a month and a year, and
-  notification rules is listed once, as UPS-03, UPS-05 and UPS-06 below.
+- Short power cuts, charts of a month and a year, and notification rules
+  are listed once, as UPS-03, UPS-05 and UPS-06 below.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
@@ -737,6 +737,27 @@ remaining safety gates before adding new management functions.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
   298 Python and 57 browser tests passed. Native ACL and registration
   still require trusted extracted PVE libraries. Recheck each candidate.
-- [ ] UPS-03–08: event-based short outages, shutdown readiness and power
-  dependencies, bounded history roll-ups, notification qualification,
-  accessible UI and dedicated physical UPS acceptance.
+- [x] UPS-03: power cuts shorter than the time between two readings, from
+  the messages of upsmon in the journal. Offline tests; the messages were
+  checked with a simulated UPS on PVE 9.3.1.
+- [x] UPS-04: tell whether a node with several UPSes can do without one, and
+  when not all nodes answered. Offline tests.
+- [x] UPS-05: hourly values for charts of 30 and 365 days. Offline tests and
+  a local browser check (ExtJS 6.2).
+- [x] UPS-06: notification rules in the web dialog after a real sign-in, on
+  two PVE 9.3.1 nodes with a simulated UPS (2026-12-26, commit be18b0c):
+  regex, inverted and severity rules, rules for `ups` and `event` made with
+  `pvesh`, one message for each change, dry run PASS. The same run checked
+  the changes of PR 27: PASS except for an old UPS line in Overview after
+  the permission for a node was taken away and given back. Fixed.
+- [x] Lab run of UPS-03 to UPS-05 on two PVE 9.3.1 nodes with simulated UPS
+  devices (2026-12-26, commit a5f5e7b; that fix, MINSUPPLIES and a rule for
+  `event` at d35b22f): short and normal power cuts, calibration, restart of
+  a node, two UPSes, charts in both languages and themes (year of values
+  SIMULATED), rights, damaged files, upgrade and removal PASS. If upsmon
+  stopped during a power cut, the shortest time was too long; fixed, the
+  repeat on the lab is NOT_RUN.
+- [ ] A collector that was killed during a reading (SIGKILL) saves nothing
+  more until `enroll --resume`. This is by design, but a sudden loss of
+  power may do the same. Decide whether it may continue by itself.
+- [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance.

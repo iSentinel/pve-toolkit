@@ -574,7 +574,10 @@ test('power cuts have their own tab with totals', () => {
     assert.match(text, /Last 30 days: 2 · Time on battery: measured 12 min · Longest: measured 12 min/);
     assert.match(text, /Last 365 days: 2/);
     assert.match(text, /Recorded since: 2026-01-01 03:00:00/);
-    assert.match(text, /between two readings/);
+    assert.match(text, /not recorded, because the messages of upsmon/);
+    const watched = {...powerCuts(), short_cuts_seen: true};
+    assert.match(view({...fixture(), outages: watched}).items[3].dockedItems[0].html,
+        /recorded from the messages of upsmon/);
     assert.match(text, /estimated from readings/);
     const unseen = powerCuts();
     unseen.outages[0].earlier_enrollment = true;
@@ -606,6 +609,59 @@ test('the time on battery is shown with its limits', () => {
     assert.equal(shown(120, 120), '2 min');
     assert.equal(shown(3500, 3601), '58 min – 1 h 1 min');
     assert.equal(shown(3500, null), 'measured 58 min');
+});
+
+// Values for the charts with one gap. The last point is the newest one.
+function trend(period = 'month') {
+    const [points, step] = {month: [720, 3600], year: [365, 86400]}[period];
+    const list = value => Array.from({length: points}, (_, i) => i < points - 4 || i === points - 2 ? null : value);
+    const metric = (low, mean, high) => ({low: list(low), mean: list(mean), high: list(high)});
+    return {schema: 'ups-trend-v1', node: 'a', device: 'lab', period, since: '2026-01-01T00:00:00+00:00',
+        start: '2026-01-01T00:00:00+00:00', step_seconds: step, coverage_percent: list(98).map(value => value || 0),
+        metrics: {charge_percent: metric(90, 99.5, 100), load_percent: metric(0, 20, 130),
+            runtime_seconds: metric(600, 1200, 1800), input_volts: metric(207, 231, 241),
+            output_volts: {low: list(null), mean: list(null), high: list(null)}}};
+}
+
+test('the charts of a month show gaps, limits and a table', () => {
+    const data = window.upsTrendReport(trend(), 'a', 'lab', 'month');
+    const tab = window.upsTrendTab('month', () => data, String, String);
+    assert.deepEqual([tab.title, tab.itemId], ['30 days', 'upsTrend-month']);
+    assert.equal(tab.store.data.length, 3);
+    assert.deepEqual({...tab.store.data[0]}, {time: '2026-01-31 02:00', coverage: 98, charge: '99.5 % (90 % – 100 %)',
+        load: '20 % (0 % – 130 %)', runtime: '20 min (10 min – 30 min)', input: '231 V (207 V – 241 V)', output: null});
+    const html = tab.dockedItems[0].html;
+    const charts = html.split('<svg ').slice(1);
+    assert.equal(charts.length, 4);
+    // Two parts of the line: two points in a row, and one after the gap.
+    const line = charts[0].match(/non-scaling-stroke" d="([^"]+)"/)[1];
+    assert.equal(line, 'M994.4,0.5 995.8,0.5 L995.8,0.5 997.2,0.5 M998.6,0.5 1000.0,0.5');
+    assert.match(html, /<span>130 %<\/span>/);
+    // The voltage chart does not start at zero.
+    assert.match(html, /<span>202 V<\/span>/);
+    assert.match(html, /<span>246 V<\/span>/);
+    assert.doesNotMatch(html, /NaN|Infinity|undefined/);
+});
+
+test('missing or unexpected values for the charts are never drawn', () => {
+    const text = data => window.upsTrendTab('year', () => data, String, String).dockedItems[0].html;
+    assert.equal(text(undefined), 'Loading');
+    assert.match(text(null), /cannot be read/);
+    assert.match(text({...trend('year'), since: null}), /start with the next reading/);
+    assert.ok(window.upsTrendReport(trend('year'), 'a', 'lab', 'year'));
+    for (const change of [
+        data => {data.schema = 'ups-trend-v2';}, data => {data.node = 'b';}, data => {data.device = 'desk';},
+        data => {data.period = 'month';}, data => {data.start = 'x';}, data => {data.step_seconds = 3600;},
+        data => {data.coverage_percent.pop();}, data => {data.coverage_percent[0] = 101;},
+        data => {delete data.metrics.load_percent;}, data => {data.metrics.load_percent.low.pop();},
+        data => {data.metrics.load_percent.low[364] = 21;}, data => {data.metrics.load_percent.high[364] = '9';},
+        data => {data.metrics.load_percent.high[363] = 5;},
+    ]) {
+        const data = trend('year');
+        change(data);
+        assert.equal(window.upsTrendReport(data, 'a', 'lab', 'year'), null, change.toString());
+    }
+    assert.equal(window.upsTrendReport(null, 'a', 'lab', 'year'), null);
 });
 
 test('an unexpected log of power cuts is never shown', () => {
@@ -661,11 +717,13 @@ function fakeExt() {
             clearValue() {item.value = null;}, removeAll() {item.children = [];},
             add(child) {
                 const docked = {'#upsSummary': component({}), '#upsOutages': component({}),
-                    '#upsShutdownSummary': component({})};
+                    '#upsShutdownSummary': component({}), '#upsTrendCharts-month': component({}),
+                    '#upsTrendCharts-year': component({})};
                 const tabs = (child.items || []).map(tab => ({...tab, down: id => docked[id], getStore: () => ({
                     loadData(rows) {tab.store.data = rows;}})}));
                 const shown = {...child, items: {items: tabs}, summary: docked['#upsSummary'],
-                    log: docked['#upsOutages'], check: docked['#upsShutdownSummary']};
+                    log: docked['#upsOutages'], check: docked['#upsShutdownSummary'],
+                    month: docked['#upsTrendCharts-month']};
                 item.children.push(shown);
                 return shown;
             },
@@ -713,7 +771,7 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     const [view] = tab.body.children;
     assert.equal(view.xtype, 'tabpanel');
     assert.equal(tab.picker.value, 'lab');
-    assert.deepEqual(tab.requests.map(row => row[3]), ['shutdown', 'list', 'lab', 'outages']);
+    assert.deepEqual(tab.requests.map(row => row[3]), ['shutdown', 'list', 'month', 'year', 'lab', 'outages']);
     const tick = tab.timers.get(1);
     tick();
     await settle();
@@ -721,12 +779,12 @@ test('the node tab refreshes itself in place and stops when it is closed', async
     assert.equal(tab.body.children[0], view);
     assert.match(view.summary.html, /On battery/);
     assert.equal(tab.picker.getStore().data.loads, 1);
-    assert.equal(tab.requests.length, 7);
+    assert.equal(tab.requests.length, 9);
     assert.match(view.log.html, /Last 30 days: 2 /);
     // Nothing is asked while the browser tab is hidden.
     tab.context.document.hidden = true;
     tick();
-    assert.equal(tab.requests.length, 7);
+    assert.equal(tab.requests.length, 9);
     tab.context.document.hidden = false;
     // Readings stay when only the log of power cuts is refused.
     log = null;
@@ -750,6 +808,35 @@ test('the node tab refreshes itself in place and stops when it is closed', async
         node === 'a' && route === 'ups' && method === 'GET'));
     tab.panel.listeners.beforedestroy();
     assert.equal(tab.timers.size, 0);
+});
+
+test('the charts are filled later and read less often than the readings', async () => {
+    const list = {schema: 'ups-devices-v1', node: 'a', devices: ['desk', 'lab'], unavailable: 0};
+    let now = Date.now();
+    const tab = openTab((device, report) => {
+        if (report === 'month' || report === 'year') {return device === 'lab' && trend(report);}
+        const data = live('a');
+        data.samples.forEach(row => {row.source = 'nut:' + device;});
+        return report ? null : device ? data : list;
+    }, {now: () => now});
+    const count = () => tab.requests.filter(row => row[3] === 'month').length;
+    tab.panel.listeners.afterrender();
+    await settle();
+    const month = () => tab.body.children[0].items.items[4];
+    assert.match(tab.body.children[0].month.html || month().dockedItems[0].html, /cannot be read/);
+    tab.picker.value = 'lab';
+    tab.picker.select();
+    await settle();
+    assert.equal(month().store.data.length, 3);
+    assert.equal(count(), 2);
+    tab.timers.get(1)();
+    await settle();
+    assert.equal(count(), 2);
+    now += 300000;
+    tab.timers.get(1)();
+    await settle();
+    assert.equal(count(), 3);
+    tab.panel.listeners.beforedestroy();
 });
 
 test('a slow node is not asked again before it has answered', async () => {
@@ -822,8 +909,8 @@ test('the shutdown check fills its tab and is repeated less often', async () => 
     tab.panel.listeners.afterrender();
     await settle();
     const [view] = tab.body.children;
-    assert.equal(view.items.items[4].title, 'Shutdown');
-    assert.equal(view.items.items[4].store.data.length, 4);
+    assert.equal(view.items.items[6].title, 'Shutdown');
+    assert.equal(view.items.items[6].store.data.length, 4);
     const tick = tab.timers.get(1);
     now += 280000;
     tick();
