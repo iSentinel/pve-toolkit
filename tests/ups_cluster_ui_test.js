@@ -194,12 +194,17 @@ function openPage(nodes, answers) {
                 getStore: () => ({loadData(rows) {part.rows = rows; part.loads++;}})};
             return ['#' + item.itemId, part];
         }));
-        return {...config, parts, down: id => parts[id]};
+        const download = config.tbar.find(item => item.itemId === 'upsClusterDownload');
+        download.setDisabled = value => {download.disabled = value;};
+        parts['#upsClusterDownload'] = download;
+        return {...config, parts, download, down: id => parts[id]};
     }};
     const page = load(Ext);
     const asked = [];
     const opened = [];
-    const suite = {alive: () => true, statusHtml: (kind, text) => kind + ': ' + text, apiStatus: response => response.status,
+    const saved = [];
+    const suite = {alive: panel => !panel.destroyed, statusHtml: (kind, text) => kind + ': ' + text, apiStatus: response => response.status,
+        downloadText: (name, text) => saved.push({name, text}),
         loadClusterNodeStates(ok, fail) {if (nodes.length) {ok(Object.fromEntries(nodes.map(row => [row.node, row])));} else {fail({});}},
         mapLimit(rows, worker, finish) {
             const results = [];
@@ -215,9 +220,95 @@ function openPage(nodes, answers) {
         }};
     const panel = page.window.PVEToolkitUPS.createCluster(suite, String);
     const [status, units, table] = ['Status', 'Units', 'Nodes'].map(id => panel.parts['#upsCluster' + id]);
-    return {...page, panel, status, units, table, asked, opened, tick: () => page.timers.get(1)()};
+    return {...page, panel, status, units, table, asked, opened, saved, tick: () => page.timers.get(1)()};
 }
 const settle = () => new Promise(done => {setTimeout(done, 5);});
+
+test('the JSON download counts shared sources once and includes no fields supplied by a node', async () => {
+    const nodes = ['first-private', 'second-private', 'denied-private'].map(node => ({node, status: 'online'}));
+    const page = openPage(nodes, (node, now) => {
+        if (node === 'denied-private') {return 403;}
+        const shared = ['rack-private', 'first-private'];
+        if (node === 'second-private') {
+            return summary(node, [], [shared, ['desk-private', null, '192.0.2.7', 3494]], 'private-service');
+        }
+        return summary(node, [device(node, 'rack-private', now, {serial: 'private-serial'},
+            {mode: 'battery', flags: ['OB', 'LB']}), device(node, 'local-private', now)], [shared]);
+    });
+    const {download} = page.panel;
+    assert.equal(download.disabled, true);
+    page.panel.listeners.afterrender();
+    await download.handler();
+    assert.equal(page.saved.length, 0);
+    await settle();
+    assert.equal(download.disabled, false);
+    const refreshed = new Date(page.clock.now).toISOString();
+    page.clock.now += 1000;
+    await download.handler();
+    assert.equal(page.asked.length, 3);
+    assert.equal(page.saved.length, 1);
+    assert.equal(page.saved[0].name, 'ups-cluster-summary.json');
+    assert.deepEqual(JSON.parse(page.saved[0].text), {
+        schema: 'ups-cluster-counts-v1', refreshed_at: refreshed,
+        nodes: {total: 3, answered: 2, upsmon_running: 1},
+        sources: {total: 3, online: 1, battery: 1, bypass: 0, off: 0, unknown: 0,
+            unavailable: 1, warning: 0, critical: 1},
+    });
+});
+
+test('a download rechecks age, withheld readings and unknown mode names without exposing them', async () => {
+    const page = openPage([{node: 'lab', status: 'online'}], (node, now) => summary(node, [
+        device(node, 'old', now - 178000), device(node, 'other', now, {}, {mode: 'private-mode'}),
+        device(node, 'changed', now, {owner_state: 'changed', owner_ready: false,
+            current_reading_withheld: true, recent_sample: false}),
+    ]));
+    page.panel.listeners.afterrender();
+    await settle();
+    page.clock.now += 1000;
+    await page.panel.download.handler();
+    assert.deepEqual(JSON.parse(page.saved[0].text).sources, {
+        total: 3, online: 0, battery: 0, bypass: 0, off: 0, unknown: 0,
+        unavailable: 3, warning: 3, critical: 0,
+    });
+});
+
+test('a due refresh replaces the old data before download and never reuses it after a refusal', async () => {
+    const nodes = [{node: 'lab', status: 'online'}];
+    let denied = false;
+    const page = openPage(nodes, (node, now) => denied ? 403 : summary(node, [device(node, 'rack', now)]));
+    page.panel.listeners.afterrender();
+    await settle();
+    const {download} = page.panel;
+    page.clock.now += 30000;
+    denied = true;
+    const pending = download.handler();
+    assert.equal(download.disabled, true);
+    await Promise.all([pending, download.handler()]);
+    assert.equal(download.disabled, true);
+    assert.equal(page.asked.length, 2);
+    assert.equal(page.saved.length, 0);
+    denied = false;
+    await page.panel.tbar[0].handler();
+    assert.equal(download.disabled, false);
+    page.clock.now -= 1000;
+    nodes.pop();
+    await download.handler();
+    assert.equal(download.disabled, true);
+    assert.equal(page.saved.length, 0);
+});
+
+test('a delayed download stops if the page closes or becomes hidden', async () => {
+    for (const close of [false, true]) {
+        const page = openPage([{node: 'lab', status: 'online'}], node => summary(node));
+        page.panel.listeners.afterrender();
+        await settle();
+        page.clock.now += 31000;
+        const pending = page.panel.download.handler();
+        if (close) {page.panel.destroyed = true;} else {page.window.document.hidden = true;}
+        await pending;
+        assert.equal(page.saved.length, 0);
+    }
+});
 
 test('the page asks online nodes only and says why others are missing', async () => {
     const nodes = [['f', 'unknown'], ['e', 'offline'], ['d', 'online'], ['c', 'online'], ['b', 'online'], ['a', 'online']]

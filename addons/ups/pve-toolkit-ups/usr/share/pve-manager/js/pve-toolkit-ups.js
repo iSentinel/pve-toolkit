@@ -1404,24 +1404,61 @@
         });
     }
 
-    // Read all nodes and show them in "panel". load() asks the nodes now,
-    // tick() only when it is time, and updates readings that became too old.
-    function clusterSession(suite, t, panel) {
-        let answers = [];
+    // Build a new object from counts only. Even status text can contain
+    // names and addresses. Count shared sources once, as in the table.
+    function clusterCounts(answers, finished) {
+        const units = unitRows(answers, String);
+        const modes = ['online', 'battery', 'bypass', 'off', 'unknown'];
+        const answered = answers.filter(row => row.report);
+        const count = match => units.filter(match).length;
+        return {
+            schema: 'ups-cluster-counts-v1',
+            refreshed_at: new Date(finished).toISOString(),
+            nodes: {
+                total: answers.length,
+                answered: answered.length,
+                upsmon_running: answered.filter(row => row.report.service === 'upsmon_running').length,
+            },
+            sources: {
+                total: units.length,
+                ...Object.fromEntries(modes.map(mode => [mode, count(row => row.mode === mode)])),
+                unavailable: count(row => !modes.includes(row.mode)),
+                warning: count(row => row.kind === 'warning'),
+                critical: count(row => row.kind === 'error'),
+            },
+        };
+    }
+
+    // Keep table selection and scroll position when nothing has changed.
+    function clusterRenderer(suite, panel) {
         let shown = '';
-        let busy = false;
-        let finished = 0;
-        function show(rows) {
+        return rows => {
             const text = JSON.stringify(rows);
             if (text === shown || !suite.alive(panel)) {return;}
             shown = text;
             panel.down('#upsClusterStatus').update(suite.statusHtml(rows.status.kind, rows.status.text));
             panel.down('#upsClusterUnits').getStore().loadData(rows.units);
             panel.down('#upsClusterNodes').getStore().loadData(rows.nodes);
-        }
+        };
+    }
+
+    // Read all nodes and show them in "panel". load() asks the nodes now,
+    // tick() only when it is time, and updates readings that became too old.
+    function clusterSession(suite, t, panel) {
+        let answers = [];
+        let busy = false;
+        let finished = 0;
+        const show = clusterRenderer(suite, panel);
+        const ready = () => !busy && answers.some(row => row.report);
+        const due = () => Date.now() < finished || Date.now() - finished >= CLUSTER_REFRESH_MS;
+        const canSave = () => ready() && suite.alive(panel) && !root.document?.hidden;
+        const updateButton = () => {
+            if (suite.alive(panel)) {panel.down('#upsClusterDownload').setDisabled(!ready());}
+        };
         async function load() {
             if (busy) {return;}
             busy = true;
+            updateButton();
             try {
                 answers = await askCluster(suite, answers);
                 show(root.upsClusterRows(answers, t));
@@ -1431,13 +1468,20 @@
             }
             busy = false;
             finished = Date.now();
+            updateButton();
         }
         function tick() {
             if (busy || root.document?.hidden) {return;}
             if (answers.length) {show(root.upsClusterRows(answers, t));}
-            if (Date.now() - finished >= CLUSTER_REFRESH_MS) {load();}
+            if (due()) {load();}
         }
-        return {load, tick};
+        async function download() {
+            if (!canSave()) {return;}
+            if (due()) {await load();}
+            if (!canSave()) {return;}
+            suite.downloadText('ups-cluster-summary.json', JSON.stringify(clusterCounts(answers, finished), null, 2));
+        }
+        return {load, tick, download};
     }
 
     // Build the page of the Datacenter.
@@ -1456,7 +1500,9 @@
                     scrollable: 'y', html: suite.statusHtml('info', 'Loading')},
                 {xtype: 'component', margin: 12, html: encode(t('This page only reads. The page "Power Management" of a node shows its history and checks the shutdown settings in detail.'))},
                 units, nodes],
-            tbar: [{text: t('Refresh'), iconCls: 'fa fa-refresh', handler: () => ui.load()}, '->',
+            tbar: [{text: t('Refresh'), iconCls: 'fa fa-refresh', handler: () => ui.load()},
+                {itemId: 'upsClusterDownload', text: t('Export observation report'), iconCls: 'fa fa-download',
+                    tooltip: t('Download JSON'), disabled: true, handler: () => ui.download()}, '->',
                 {xtype: 'tbtext', text: encode(t('Updates automatically'))}],
             listeners: {
                 afterrender() {

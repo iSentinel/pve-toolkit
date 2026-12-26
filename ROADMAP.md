@@ -788,6 +788,10 @@ remaining safety gates before adding new management functions.
 - [ ] A collector that was killed during a reading (SIGKILL) saves nothing
   more until `enroll --resume`. This is by design, but a sudden loss of
   power may do the same. Decide whether it may continue by itself.
+- [x] UPS-07: export counts of nodes and power sources from the Datacenter
+  without names, addresses or individual readings. Offline tests cover
+  partial access, shared sources, expired readings and access withdrawal.
+  See [the cluster summary](docs/ups/README.md#save-a-cluster-summary).
 - [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance. Charts
   of 30 and 365 days work with the keyboard in both languages (lab,
   2026-12-26, f0b6df9, year of values SIMULATED). Screen reader and

@@ -813,9 +813,8 @@ def record(db: sqlite3.Connection, args: argparse.Namespace,
     try:
         raw = (ups.simulate(args.simulate) if args.simulate
                else ups.query(args.ups))
-        if expected is not None:
-            ups.check_identity(raw, expected)
-        reading = ups.snapshot(raw)
+        reading = (ups.snapshot(raw) if expected is None
+                   else ups.enrolled_snapshot(raw, expected))
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         if isinstance(exc, ups.DriverUnavailable):
             reason = exc.reason
