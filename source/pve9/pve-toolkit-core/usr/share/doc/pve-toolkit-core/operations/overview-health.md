@@ -33,6 +33,7 @@ The overview shows what Proxmox VE itself reports about the paths to iSCSI volum
 The arrow opens the page SAN of the node, or the page SAN of the Datacenter if several nodes have the problem.
 
 - A lost path does not appear at once. In the lab Proxmox VE reported one lost path after 8 to 28 seconds and the loss of all paths after 23 to 33 seconds. The next refresh of the overview adds up to 30 seconds.
+- Some minutes after the last path is lost, Proxmox VE no longer reports the storages on that volume as available. They are not listed again, but the storage use in the header is then unknown.
 - A single iSCSI connection without multipath is not in this list. The page Storage inventory of the node shows it.
 - Reading this list needs `Sys.Audit` on `/` or `Datastore.Allocate` on `/storage`. Without it, or on a release of Proxmox VE without this list, the overview says that some data is missing.
 - Proxmox VE also sends its own notification of the type `multipath` about lost and restored paths. PVE Toolkit does not send another one.

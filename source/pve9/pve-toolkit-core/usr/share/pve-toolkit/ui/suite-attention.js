@@ -207,6 +207,22 @@
         return Object.values(groups).map(function (group) { return sanLine(group.code, group.object, group.rows); });
     };
 
+    // The storages that cannot work on a node, because a volume of them has no
+    // path or is missing there: {"node|storage": true}. An iSCSI storage and
+    // the LVM storage on top of its volume are both named.
+    S.lostSanStorages = function (san) {
+        var lost = {};
+        (san.luns || []).forEach(function (lun) {
+            Object.keys(lun.nodes).forEach(function (node) {
+                if (lun.nodes[node].state !== 'failed' && lun.nodes[node].state !== 'missing') { return; }
+                [lun['used-by-storage'], lun['multipath-storage']].forEach(function (storage) {
+                    if (storage) { lost[node + '|' + storage] = true; }
+                });
+            });
+        });
+        return lost;
+    };
+
     // Ask the modules and the SAN at the same time, then call
     // done(answer of S.loadSanStatus).
     S.loadProblems = function (inventories, onlyNode, done) {

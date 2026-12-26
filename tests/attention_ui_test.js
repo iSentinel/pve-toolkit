@@ -256,6 +256,26 @@ test('a storage that only connects a SAN needs no size', () => {
     assert.deepEqual([lost.alerts.length, lost.storage], [1, null]);
 });
 
+test('a storage without paths is listed once, also after PVE gives it up', () => {
+    const {S} = load();
+    S.order = [];
+    const nodes = ['a', 'b'].map(node => ({type: 'node', node, status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10}));
+    const row = (node, storage, changes) => ({type: 'storage', id: `storage/${node}/${storage}`, node, storage, status: 'available',
+        shared: 1, disk: 1, maxdisk: 10, plugintype: 'lvm', ...changes});
+    const build = (state, ...storages) => S.buildSnapshot([...nodes, ...storages], [inventory('a', {}), inventory('b', {})],
+        {luns: [lun('lvm', {a: paths(state, 0), b: paths('optimal', 2)}, {'multipath-storage': 'iscsi'})]});
+    const gone = [row('a', 'lvm', {status: 'unknown'}), row('b', 'lvm'), row('b', 'iscsi', {plugintype: 'iscsi', disk: 0, maxdisk: 0}),
+        row('a', 'iscsi', {status: 'unknown', plugintype: 'iscsi'}), row('a', 'own', {status: 'unknown', shared: 0})];
+    const messages = snapshot => Array.from(snapshot.alerts, alert => [alert.resource, alert.node]);
+    const failed = build('failed', ...gone);
+    assert.deepEqual(messages(failed), [['lvm', 'a'], ['own', 'a']]);
+    assert.equal(failed.storage, null);
+    assert.deepEqual(messages(build('missing', ...gone)), [['lvm', 'a'], ['own', 'a']]);
+    // Paths that work do not explain a lost storage, nor does another node.
+    assert.equal(build('degraded', ...gone).alerts.length, 4);
+    assert.deepEqual(messages(build('failed', row('a', 'lvm'), row('b', 'lvm', {status: 'unknown'}))), [['lvm', 'a'], ['lvm', 'b']]);
+});
+
 test('every text of the module checks is translated', () => {
     const texts = [...read('suite-attention.js').matchAll(/\['(?:critical|warning|info)', '([^']+)', '([^']+)', /g)]
         .flatMap(match => [match[1], match[2]]);

@@ -96,6 +96,9 @@
             if (inv.unchecked) { statesComplete = false; }
             if (nodeReady) { readyNodes += 1; }
         });
+        // PVE also gives up a storage some minutes after its last path is lost.
+        // The line about the paths already names it, so it is not listed twice.
+        var lost = san ? S.lostSanStorages(san) : {};
         if (san) {
             alerts = alerts.concat(S.sanProblems(san, Ext.Array.map(Ext.Array.filter(nodes, function (node) { return !down[node.node]; }), function (node) { return node.node; })));
             if (san.unchecked) { statesComplete = false; }
@@ -111,7 +114,7 @@
             var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0, connection = S.isConnectionStorage(first);
             Ext.Array.each(rows, function (row) {
                 var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
-                if (!row.node || seen[row.node] || row.status !== 'available' || !connection && (u===null || !(n>0))) { complete=false; if (!down[row.node]) { missing.push(row.node); } }
+                if (!row.node || seen[row.node] || row.status !== 'available' || !connection && (u===null || !(n>0))) { complete=false; if (!down[row.node] && !lost[row.node + '|' + key]) { missing.push(row.node); } }
                 else if (!connection) { used.push(u); sizes.push(n); }
                 seen[row.node]=true;
             });
@@ -130,7 +133,7 @@
         });
         Ext.Array.each(storages, function (storage) {
             var used = S.rrdNumber(storage.disk), size = S.rrdNumber(storage.maxdisk);
-            if (!storage.shared && storage.status !== 'available' && !down[storage.node]) {
+            if (!storage.shared && storage.status !== 'available' && !down[storage.node] && !lost[storage.node + '|' + storage.storage]) {
                 alerts.push(S.alert('warning', 'Storage', storage.storage || storage.id, 'Storage is not available on the node', 'Unavailable',
                     {node: storage.node, advice: 'Check the disk or the connection of this storage on the node', open: {select: storage.id}}));
             }
