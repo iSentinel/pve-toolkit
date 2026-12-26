@@ -172,7 +172,8 @@ update adds nothing twice. A pair with a reading on battery in between is
 left out, because that reading already made a line. The messages are
 ordered by time. A repeated ONBATT starts nothing new, an ONLINE without a
 start is ignored, and CAL takes the start back. min_seconds is the steady
-time between the two messages. max_seconds is the steady time from the last
+time between the two messages, or 0 if upsmon did not report the end.
+max_seconds is the steady time from the last
 sign of mains power to the end, or null after a restart of the node in
 between. If the journal cannot be read, only the readings count and the
 journal has one warning. The report field `short_cuts_seen` says whether

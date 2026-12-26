@@ -242,7 +242,8 @@ What to keep in mind:
   second one the time since mains power was last seen before it. The charge
   is not known.
 - If the end is not in the journal, for example because upsmon was
-  restarted, the next reading on mains power is the end.
+  restarted, the next reading on mains power is the end and the first
+  value is 0.
 - Messages of a battery test are not counted if the UPS reports the test
   as calibration.
 - Messages that the journal no longer has cannot be read. Power cuts from
@@ -308,7 +309,7 @@ The values belong to the name of the UPS and stay when another UPS is
 enrolled under the same name. A damaged file is never replaced by itself:
 the tab says that the values cannot be read, the journal names the UPS and
 readings are saved as before. Move the file away to start again. The next
-reading fills it from the saved history.
+reading fills it from the saved history. An empty file counts as a new one.
 
 ## Shutdown check
 

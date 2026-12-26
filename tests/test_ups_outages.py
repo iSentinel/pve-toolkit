@@ -289,12 +289,15 @@ class ShortCutTests(LogTest):
         self.assertEqual(self.lines(), [(0, 70, True, 65)])
 
     def test_end_from_the_reading(self) -> None:
-        """A reading on mains power ends what upsmon has not ended yet."""
+        """A reading on mains power ends what upsmon has not ended yet.
+
+        How long the power cut lasted at least is not known then.
+        """
         self.reading(0, "online")
         self.cut(55, 62)
         self.reading(60, "online")
         self.reading(120, "online")
-        self.assertEqual(self.lines(), [(5, 60, True, None)])
+        self.assertEqual(self.lines(), [(0, 60, True, None)])
 
     def test_message_right_before_a_reading(self) -> None:
         """It counts with the next reading, so no line is made too early."""

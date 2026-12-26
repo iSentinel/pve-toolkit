@@ -31,7 +31,7 @@ Next, in this order (details: ROADMAP.md, "Product development review"):
    (DEV-02).
 2. Virtual NVMe: version check and recovery after a failure (DEV-03).
 3. Code structure, load and package versions (DEV-05 to DEV-08).
-4. UPS: lab run of UPS-03 to UPS-05, accessible pages (UPS-07).
+4. UPS: collection after a sudden stop, accessible pages (UPS-07).
 5. Layout checks in a browser (DEV-09), then the release audits.
 
 Waits for hardware: a physical UPS, an SR-IOV adapter, a SAN with several

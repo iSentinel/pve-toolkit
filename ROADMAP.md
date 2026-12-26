@@ -744,5 +744,14 @@ remaining safety gates before adding new management functions.
   `pvesh`, one message for each change, dry run PASS. The same run checked
   the changes of PR 27: PASS except for an old UPS line in Overview after
   the permission for a node was taken away and given back. Fixed.
-- [ ] Lab run of UPS-03 to UPS-05 and of that fix. NOT_RUN.
+- [x] Lab run of UPS-03 to UPS-05 on two PVE 9.3.1 nodes with simulated UPS
+  devices (2026-12-26, commit a5f5e7b; that fix, MINSUPPLIES and a rule for
+  `event` at d35b22f): short and normal power cuts, calibration, restart of
+  a node, two UPSes, charts in both languages and themes (year of values
+  SIMULATED), rights, damaged files, upgrade and removal PASS. If upsmon
+  stopped during a power cut, the shortest time was too long; fixed, the
+  repeat on the lab is NOT_RUN.
+- [ ] A collector that was killed during a reading (SIGKILL) saves nothing
+  more until `enroll --resume`. This is by design, but a sudden loss of
+  power may do the same. Decide whether it may continue by itself.
 - [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance.

@@ -141,21 +141,21 @@ def short_cuts(events: list[ups_journal.Event], before: Sample,
 
     Each one is (start, end, shortest, longest time). It cannot have been
     longer than the time since mains power was last seen before it. If
-    upsmon did not report its end, the second reading is the end. A
+    upsmon did not report its end, the second reading is the end, and the
+    shortest time is 0, because mains power may have returned at once. A
     battery test looks like a power cut until upsmon reports the test.
     """
     cuts, begun, mains = [], None, before
-    for event in [*between(events, before, now),
-                  ups_journal.Event(now.stamp, "ONLINE", now.boot,
-                                    now.monotonic)]:
+    reading = ups_journal.Event(now.stamp, "ONLINE", now.boot, now.monotonic)
+    for event in [*between(events, before, now), reading]:
         if event.kind == "ONBATT":
             begun = begun or event
         elif event.kind == "CAL":
             begun = None
         else:
             if begun:
-                cuts.append((begun.stamp, event.stamp,
-                             steady(begun, event) or 0,
+                least = 0 if event is reading else steady(begun, event)
+                cuts.append((begun.stamp, event.stamp, least or 0,
                              steady(mains, event)))
             begun, mains = None, event
     return cuts
