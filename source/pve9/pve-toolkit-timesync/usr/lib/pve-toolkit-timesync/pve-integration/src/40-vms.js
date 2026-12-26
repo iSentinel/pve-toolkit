@@ -31,8 +31,9 @@
 
     function inspectHtml(data) {
         var runtime = data.time_state || 'Unknown';
+        // systemd reports the state and the result as fixed English words.
         var service = [data.chrony_service_state, data.chrony_service_result]
-            .filter(Boolean).join(' / ');
+            .filter(Boolean).map(PVEToolkitI18n.state).join(' / ');
         return '<div class="pvetk-timesync-scroll-detail"><table class="pvetk-timesync-detail-table">'
             + '<tr><td><b>' + P.escape(pvetkGettext('VM')) + '</b></td><td>' + P.escape(data.vmid) + '</td></tr>'
             + '<tr><td><b>' + P.escape(pvetkGettext('OS')) + '</b></td><td>' + P.escape(data.os || '') + '</td></tr>'

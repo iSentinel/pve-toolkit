@@ -52,7 +52,7 @@ VNVME_CONTROL = PACKAGES / "pve-toolkit-vnvme/DEBIAN/control"
 
 # Raise this number whenever the translation catalog changes. The browser
 # keeps the copy with the highest number when several files carry one.
-I18N_REVISION = 1000155
+I18N_REVISION = 1000156
 
 I18N_BLOCK = re.compile(
     r"/\* PVE_TOOLKIT I18N GENERATED BEGIN \*/.*?"
