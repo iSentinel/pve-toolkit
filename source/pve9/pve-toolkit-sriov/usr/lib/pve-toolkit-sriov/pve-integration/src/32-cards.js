@@ -65,7 +65,7 @@
             if (!win.destroyed) { win.down('panel').update(diagnosticsHtml(result.data)); }
         }).catch(function (error) {
             if (!win.destroyed) {
-                win.down('panel').update('<p>' + encode(S.errorText(error)) + '</p>');
+                win.down('panel').update(S.failureHtml(error));
             }
         }).finally(function () {
             if (!win.destroyed) { win.setLoading(false); }
@@ -105,12 +105,13 @@
             ]
         });
 
+        var note = S.readNote(grid);
         function reload() {
-            grid.setLoading(true);
+            grid.setLoading(true); note.loading();
             S.api.get(node, '/cards').then(function (result) {
-                if (!grid.destroyed) { store.loadData(result.data || []); }
+                if (!grid.destroyed) { store.loadData(result.data || []); note.loaded(); }
             }).catch(function (error) {
-                S.msgAlert(pvetkGettext('Mellanox cards'), S.errorText(error));
+                if (!grid.destroyed) { store.removeAll(); note.failed(error); }
             }).finally(function () {
                 if (!grid.destroyed) { grid.setLoading(false); }
             });

@@ -7,24 +7,34 @@ const vm = require('node:vm');
 const test = require('node:test');
 const root = path.join(__dirname, '../source/pve9');
 const src = path.join(root, 'pve-toolkit-sriov/usr/lib/pve-toolkit-sriov/pve-integration/src');
-const names = ['30-adapters.js', '35-vf-usage.js', '50-jobs.js'];
+const names = ['15-status.js', '25-cluster.js', '30-adapters.js', '32-cards.js', '35-vf-usage.js', '37-health.js', '50-jobs.js'];
 const fragments = names.map(name => fs.readFileSync(path.join(src, name), 'utf8'));
+const i18n = require('./i18n_runtime');
+const status = require('./status_runtime');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture() {
     const requests = [], errors = [];
-    const S = {views: {}, msgAlert: (...args) => errors.push(args), errorText: e => e.message,
+    const core = status();
+    const S = {views: {}, setLoadingSafe() {}, msgAlert: (...args) => errors.push(args), errorText: e => e.message,
         api: {get: (node, route) => new Promise((resolve, reject) => requests.push({node, route, resolve, reject}))}};
     const encode = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const Ext = {String: {htmlEncode: encode}, create: (type, config) => {
         if (type === 'Ext.data.Store') return {rows: [], loadData(rows) { this.rows = rows; }, removeAll() { this.rows = []; }, getCount() { return this.rows.length; }};
-        const detail = {update() {}};
-        return Object.assign(config, {on(event, fn) { this[event] = fn; }, setLoading(v) { this.loading = v; }, down: () => detail,
+        const detail = {update() {}, setText() {}, setDisabled() {}, setTooltip() {}};
+        if (/Item|Button/.test(type)) return detail;
+        // The line above a view, see 15-status.js.
+        const note = {update(html) { this.html = html; }, show() { this.hidden = false; }, hide() { this.hidden = true; }, hidden: true};
+        const view = {emptyText: config.viewConfig && config.viewConfig.emptyText, refresh() {}};
+        return Object.assign(config, {note, view, getView: () => view, addDocked: () => [note], on(event, fn) { this[event] = fn; }, setLoading(v) { this.loading = v; }, down: () => detail,
             getSelectionModel: () => ({getSelection: () => [], on() {}, select() {}})});
     }};
-    const context = vm.createContext({window: {SRIOV: S}, Ext, gettext: v => v});
+    const context = vm.createContext({window: {SRIOV: S, PVEToolkit: core}, Ext: {...Ext, Date: {format: String}}, gettext: v => v});
+    vm.runInContext(i18n, context);
     fragments.forEach(fragment => vm.runInContext(fragment, context));
-    return {S, requests, errors};
+    return {S, requests, errors, core};
 }
+// The text of the line above a view, or an empty string when it is hidden.
+const noted = grid => grid.note.hidden ? '' : grid.note.html;
 const rec = values => ({get: key => values[key]});
 const column = (grid, name) => grid.columns.find(c => c.dataIndex === name);
 const row = {pf_pci:'0000:01:00.0', vf_pci:'0000:01:00.1', vf_index:0, owners:[], assignment_count:0};
@@ -40,9 +50,10 @@ test('VF duplicate identity and contradictory owner count fail closed', async ()
     assert.equal(grid.store.rows.length, 1);
     grid.vfObservation.reload(); assert.equal(grid.store.rows.length, 0);
     requests[1].resolve({data:[row, {...row, vf_pci:'01:00.1'}]}); await flush();
-    assert.equal(grid.store.rows.length, 0); assert.equal(errors.length, 1);
-    grid.vfObservation.reload(); requests[2].resolve({data:[{...row, assignment_count:2}]}); await flush();
-    assert.equal(grid.store.rows.length, 0); assert.equal(errors.length, 2);
+    assert.equal(grid.store.rows.length, 0); assert.match(noted(grid), /Invalid server response/);
+    grid.vfObservation.reload(); assert.equal(noted(grid), ''); requests[2].resolve({data:[{...row, assignment_count:2}]}); await flush();
+    assert.equal(grid.store.rows.length, 0); assert.match(noted(grid), /Invalid server response/);
+    assert.equal(errors.length, 0);
 });
 test('adapter metrics encode data and preserve unknown and zero', () => {
     const {S} = fixture(), grid = S.views.adapters.factory('node');
@@ -64,7 +75,7 @@ test('adapter reload rejects duplicate PCI and ignores earlier responses', async
     grid.afterrender(); grid.tbar.items[0].handler();
     requests[1].resolve({data:[{pci:'01:00.0'}, {pci:'0000:01:00.0'}]});
     requests[0].resolve({data:[{pci:'01:00.0'}]}); await flush();
-    assert.equal(grid.store.rows.length, 0); assert.equal(errors.length, 1);
+    assert.equal(grid.store.rows.length, 0); assert.match(noted(grid), /Invalid server response/); assert.equal(errors.length, 0);
 });
 test('change jobs clear stale data and encode text', async () => {
     const {S, requests, errors} = fixture(), grid = S.views.jobs.factory('node');
@@ -74,7 +85,42 @@ test('change jobs clear stale data and encode text', async () => {
     requests[1].resolve({data:[{id:'new'}]}); requests[0].resolve({data:[{id:'old'}]}); await flush();
     assert.equal(grid.store.rows[0].id, 'new');
     grid.tbar[0].handler(); requests[2].reject(Error('denied')); await flush();
-    assert.equal(grid.store.rows.length, 0); assert.equal(errors.length, 1);
+    assert.equal(grid.store.rows.length, 0); assert.match(noted(grid), /status-error">denied/); assert.equal(errors.length, 0);
+});
+const refused = (status, message) => Object.assign(Error(message), {status});
+test('a failed read never looks like an empty table, and old data is marked', async () => {
+    for (const name of ['adapters', 'cards', 'vfusage', 'health', 'jobs', 'cluster']) {
+        const {S, requests, core} = fixture(), grid = S.views[name].factory('node');
+        grid.afterrender(); requests[0].reject(refused(403, 'Permission check failed')); await flush();
+        assert.match(noted(grid), /status-info">You have no permission to read this node/, name);
+        assert.equal(grid.view.emptyText, '', name); assert.equal(core.timers.size, 0, name);
+    }
+});
+test('the text of an empty table comes back after a successful read', async () => {
+    const {S, requests} = fixture(), grid = S.views.jobs.factory('node'), empty = grid.view.emptyText;
+    grid.afterrender(); requests[0].reject(refused(596, 'x')); await flush();
+    assert.match(noted(grid), /did not answer in time/); assert.equal(grid.view.emptyText, '');
+    grid.tbar[0].handler(); requests[1].resolve({data: []}); await flush();
+    assert.equal(noted(grid), ''); assert.equal(grid.view.emptyText, empty);
+});
+test('the cluster table keeps unknown values and names the reason for each node', async () => {
+    const {S, requests, core} = fixture(), grid = S.views.cluster.factory('pve01');
+    grid.afterrender(); requests[0].resolve({data:[{node:'pve01'}, {node:'pve02'}, {node:'pve03'}]}); await flush();
+    requests[1].reject(refused(500, 'broken')); await flush();
+    assert.deepEqual(requests.slice(2).map(r => r.node), ['pve01', 'pve02', 'pve03']);
+    requests[2].resolve({data:{version:'0.1.0', ready:false, adapter_count:0}});
+    requests[3].reject(refused(403, 'x')); requests[4].reject(refused(595, 'x')); await flush();
+    const [first, second, third] = grid.store.rows;
+    assert.equal(first.state, 'Available'); assert.equal(first.error, '');
+    assert.equal(column(grid, 'ready').renderer(first.ready), 'No');
+    assert.equal(column(grid, 'adapter_count').renderer(first.adapter_count), '0');
+    assert.equal(column(grid, 'reboot_required').renderer(first.reboot_required), 'Unknown');
+    assert.equal(second.state, 'Unavailable'); assert.match(second.error, /no permission/);
+    assert.equal(column(grid, 'ready').renderer(second.ready), 'Unknown');
+    assert.equal(column(grid, 'configured_count').renderer(second.configured_count), 'Unknown');
+    assert.match(third.error, /cannot be reached/);
+    assert.equal(noted(grid), ''); [...core.timers.values()][0]();
+    assert.match(noted(grid), /status-warning">Stale snapshot/);
 });
 test('generated Core asset includes exact inventory fragments', () => {
     const generated = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js'), 'utf8');

@@ -28,15 +28,16 @@
             ],
             tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
         });
+        var note = S.readNote(grid);
         function reload() {
             var request = ++generation;
-            store.removeAll(); grid.setLoading(true);
+            store.removeAll(); grid.setLoading(true); note.loading();
             S.api.get(node, '/jobs').then(function (result) {
                 if (grid.destroyed || request !== generation) { return; }
                 if (!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(row => !row || typeof row !== 'object' || Array.isArray(row))) { throw Error(pvetkGettext('Invalid server response')); }
-                store.loadData(result.data);
+                store.loadData(result.data); note.loaded();
             }).catch(function (error) {
-                if (!grid.destroyed && request === generation) { S.msgAlert(pvetkGettext('Change jobs unavailable'), S.errorText(error)); }
+                if (!grid.destroyed && request === generation) { note.failed(error); }
             }).finally(function () {
                 if (!grid.destroyed && request === generation) { grid.setLoading(false); }
             });

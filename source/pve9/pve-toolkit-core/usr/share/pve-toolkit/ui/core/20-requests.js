@@ -154,8 +154,11 @@
                 },
                 failure: function (r) {
                     S.noteNodeApiFailure(node, r);
-                    reject(S.toolkitError(node, S.apiStatus(r),
-                        S.apiErrorMessage(r, pvetkGettext('Request failed')), r && r.result));
+                    var error = S.toolkitError(node, S.apiStatus(r),
+                        S.apiErrorMessage(r, pvetkGettext('Request failed')), r && r.result);
+                    // S.failure() tells a timeout of the browser by this mark.
+                    error.timedout = !!(r && (r.timedout || r.response && r.response.timedout));
+                    reject(error);
                 }
             });
         });

@@ -72,20 +72,21 @@
             );
         }
 
+        var note = S.readNote(grid);
         function reload() {
             if (grid.destroyed) { return; }
-            setBusy(true);
+            setBusy(true); note.loading();
             S.api.get(node, '/health-check').then(function (result) {
                 if (grid.destroyed || store.destroyed) { return; }
                 var data = result.data || {};
                 store.loadData(data.checks || []);
-                setUpdated(data);
+                setUpdated(data); note.loaded();
             }).catch(function (error) {
                 if (!grid.destroyed) {
                     statusText.setText(
                         '<span class="sriov-text-error">' + pvetkGettext('Refresh failed') + '</span>'
                     );
-                    S.warn(S.errorText(error));
+                    store.removeAll(); note.failed(error);
                 }
             }).finally(function () {
                 if (!grid.destroyed) {

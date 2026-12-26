@@ -49,6 +49,13 @@ test('failure keeps HTTP status and native message', async () => {
     await assert.rejects(promise, error => error.status === 503 && /not running/.test(error.message));
 });
 
+test('failure tells a timeout of the browser', async () => {
+    const {S, requests} = fixture();
+    const promise = S.toolkitRequest('pve1', 'sriov/status');
+    requests[0].failure({status: 0, statusText: 'communication failure', response: {timedout: true}});
+    await assert.rejects(promise, error => S.failure(error, '').reason === 'timeout');
+});
+
 test('SR-IOV pages call the shared helper below toolkit/sriov', async () => {
     const {window, requests, context} = fixture();
     vm.runInContext(sriovApi, context);

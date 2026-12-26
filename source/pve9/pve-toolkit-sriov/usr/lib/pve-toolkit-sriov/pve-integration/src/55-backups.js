@@ -64,7 +64,7 @@
                     })) { throw new Error(pvetkGettext('Invalid readiness response')); }
                 store.loadData(data.rows); state.loaded = true; state.sampled = started; state.allowed = data.actions.restore;
                 state.recovery = data.recovery_required;
-            }).catch(function (error) { if (live(generation)) { store.removeAll(); invalidate(error); } })
+            }).catch(function (error) { if (live(generation)) { store.removeAll(); invalidate(S.failure(error).text); } })
                 .finally(function () { if (live(generation)) { state.busy = false; update(); } });
         }
         function restore() {
