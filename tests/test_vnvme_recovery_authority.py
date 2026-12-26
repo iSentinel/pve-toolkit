@@ -122,8 +122,8 @@ class RecoveryAuthorityTests(unittest.TestCase):
         self.marker.write_text('retained')
         errors = self.perl(r'''
 my @errors;
-for my $name (qw(begin_operation finish_operation)) {
-    no strict 'refs'; eval { &{"PVE::VirtualNVMe::Activation::$name"}(101,'x','move-storage'); };
+for my $name (qw(begin_operation finish_operation release)) {
+    no strict 'refs'; eval { &{"PVE::VirtualNVMe::Recovery::$name"}(101,'x','move-storage'); };
     push @errors, "$@";
 }
 print encode_json(\@errors);
@@ -207,7 +207,9 @@ print encode_json($PVE::RESTHandler::methods{virtual_nvme_recovery_status}->{cod
 ''')['data']
         self.assertEqual(set(result), {'vmid', 'state', 'blocked', 'read_only',
                                        'can_clear', 'transfer_allowed', 'vm_status',
-                                       'sampled_at', 'reason'})
+                                       'sampled_at', 'reason', 'outcome',
+                                       'record_sha256'})
+        self.assertEqual(result['outcome'], 'blocked')
         self.assertTrue(result['blocked'])
         self.assertNotIn('fixture:', json.dumps(result))
 

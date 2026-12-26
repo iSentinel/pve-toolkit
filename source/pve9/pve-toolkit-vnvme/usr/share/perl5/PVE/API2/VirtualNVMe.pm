@@ -19,6 +19,7 @@ use PVE::RPCEnvironment;
 use PVE::Storage;
 use PVE::VirtualNVMe::Capture qw(capture_command);
 use PVE::VirtualNVMe::Activation;
+use PVE::VirtualNVMe::Recovery;
 use PVE::VirtualNVMe::Log qw(log_event);
 use Time::HiRes qw(time);
 
@@ -26,6 +27,9 @@ use base qw(PVE::RESTHandler);
 
 my $HELPER = '/usr/bin/pve-toolkit-vnvme';
 my $VERSION = '0.1.0';
+# Nodes with the same number can migrate Virtual NVMe disks to each other.
+# Keep it equal to PROTOCOL in the Python engine, which explains when to raise it.
+my $PROTOCOL = 1;
 our $LOG_CONTEXT = {};
 our $BUSY_CONTEXT;
 my $registered = 0;
@@ -277,11 +281,38 @@ sub _check_worker_authority {
         _check_create_storage_access($rpcenv, $authuser, $node, $details->{storage});
     } elsif ($action eq 'activate') {
         $rpcenv->check($authuser, "/vms/$vmid", ['VM.Config.Disk']);
-    } elsif ($action =~ /\A(?:attach|detach|set-params|repair)\z/) {
+    } elsif ($action =~ /\A(?:attach|detach|set-params|repair|release)\z/) {
         _check_mutation_permissions($rpcenv, $authuser, $vmid);
     } else {
         die "Virtual NVMe worker action HOLD\n";
     }
+}
+
+# Dies if the Virtual NVMe disks of the VM are not complete.
+sub _verify_vm {
+    my ($vmid) = @_;
+    return _run_helper('verify', '--vmid', "$vmid");
+}
+
+# Run one change under its durable record. The record is removed only when the
+# result is checked. After an uncertain result it stays for an administrator.
+sub _run_recorded {
+    my ($vmid, $upid, $action, $code) = @_;
+    my $operation = PVE::VirtualNVMe::Recovery::begin_operation($vmid, $upid, $action);
+    local $ENV{$PVE::VirtualNVMe::Activation::OPERATION_ENV} = $operation->{operation_id};
+    local $BUSY_CONTEXT = { vmid => $vmid, action => $action, baseline => $operation->{config} };
+    my $error = eval { $code->(); 1 } ? '' : ($@ || 'unknown error');
+    if ($BUSY_CONTEXT->{native_unknown}) {
+        die $error if $error;
+        _unknown_mutation('uncertain native result');
+    }
+    # A failed change may only disappear from the records if it left no trace.
+    my @accepted = !$error || $BUSY_CONTEXT->{rollback_proved}
+        ? qw(unchanged consistent) : qw(unchanged);
+    my $finished = eval {
+        PVE::VirtualNVMe::Recovery::finish_operation($vmid, $upid, \&_verify_vm, @accepted);
+    };
+    die $error . ($finished ? '' : $@) if $error || !$finished;
 }
 
 sub _logged_fork_worker {
@@ -299,8 +330,6 @@ sub _logged_fork_worker {
         _check_worker_identity($upid, $node, $type, $vmid, $authuser);
         _check_worker_authority($rpcenv, $node, $vmid, $authuser, $action, $details);
         PVE::VirtualNVMe::Activation::assert_mutation_admitted();
-        my $busy = $action eq 'move-storage' || $action eq 'migrate-node';
-        local $BUSY_CONTEXT = $busy ? {vmid=>$vmid,upid=>$upid,action=>$action,started=>0} : undef;
         my $started = time();
         local $LOG_CONTEXT = {
             requested_action => $action, vmid => 0 + $vmid, user => $authuser, worker => $type,
@@ -313,7 +342,7 @@ sub _logged_fork_worker {
             worker => $type,
         );
         log_event('INFO', 'operation.start', %context);
-        my $ok = eval { $code->(); 1 };
+        my $ok = eval { _run_recorded($vmid, $upid, $action, $code); 1 };
         my $error = $@;
         my $duration = int((time() - $started) * 1000);
         if (!$ok) {
@@ -321,13 +350,8 @@ sub _logged_fork_worker {
                 'ERROR', 'operation.error', %context, duration_ms => $duration,
                 error => "$error",
             );
-            PVE::VirtualNVMe::Activation::finish_operation($vmid,$upid,$action)
-                if $busy && $BUSY_CONTEXT->{started} && $BUSY_CONTEXT->{rollback_proved}
-                    && !$BUSY_CONTEXT->{native_unknown};
             die $error;
         }
-        _unknown_mutation('uncertain native result') if $busy && $BUSY_CONTEXT->{native_unknown};
-        PVE::VirtualNVMe::Activation::finish_operation($vmid, $upid, $action) if $busy && $BUSY_CONTEXT->{started};
         log_event('INFO', 'operation.ok', %context, duration_ms => $duration);
     };
     return $rpcenv->fork_worker($type, $vmid, $authuser, $wrapped);
@@ -428,6 +452,7 @@ __PACKAGE__->register_method({
             version => $VERSION,
             api_version => $VERSION,
             engine_version => _helper_version(),
+            protocol => $PROTOCOL,
             scope => 'vm-virtual-nvme-only',
             mutation_allowed => JSON::PP::false,
             storage_volume_allocation => 0,
@@ -475,7 +500,9 @@ __PACKAGE__->register_method({
     returns => _object_return(),
     code => sub {
         my ($param) = @_;
-        my $report = PVE::VirtualNVMe::Activation::operation_report($param->{vmid});
+        # One review supplies the record and its outcome, so they always match.
+        my $review = PVE::VirtualNVMe::Recovery::review($param->{vmid}, \&_verify_vm);
+        my $report = $review->{record};
         my $status = eval {
             PVE::QemuConfig->load_config($report->{vmid});
             PVE::QemuServer::check_running($report->{vmid}) ? 'running' : 'stopped';
@@ -488,7 +515,8 @@ __PACKAGE__->register_method({
         }
         # VM.Audit is not authority to disclose another actor's task or host paths.
         my %safe = map { $_ => $report->{$_} } qw(vmid state blocked read_only
-            can_clear transfer_allowed vm_status sampled_at);
+            can_clear transfer_allowed vm_status sampled_at record_sha256);
+        $safe{outcome} = $review->{outcome};
         $safe{reason} = $report->{blocked}
             ? 'Recovery observation held or unavailable. Review native tasks with appropriate permissions.'
             : 'No persistent operation marker observed. Transfer and release remain held.';
@@ -497,13 +525,40 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
-    name=>'virtual_nvme_recovery_clear',path=>'recovery-clear',method=>'POST',protected=>1,proxyto=>'node',
-    permissions=>{check=>['perm','/vms/{vmid}',['VM.Config.Disk']]},
-    parameters=>{additionalProperties=>0,properties=>{_common_properties(),
-        upid=>{type=>'string',maxLength=>512},record_sha256=>{type=>'string',pattern=>'[a-f0-9]{64}'},confirmed=>{type=>'boolean'}}},
-    returns=>{type=>'string'},
-    code=>sub {
-        die "Virtual NVMe recovery release HOLD: cluster completion evidence is unqualified\n";
+    name => 'virtual_nvme_recovery_clear',
+    path => 'recovery-clear',
+    method => 'POST',
+    protected => 1,
+    proxyto => 'node',
+    permissions => { check => ['perm', '/vms/{vmid}', ['VM.Config.Disk']] },
+    description => 'Release the record of an interrupted operation after checking the VM.',
+    parameters => {
+        additionalProperties => 0,
+        properties => {
+            _common_properties(),
+            record_sha256 => { type => 'string', pattern => '[a-f0-9]{64}' },
+            confirmed => { type => 'boolean' },
+        },
+    },
+    returns => { type => 'string' },
+    code => sub {
+        my ($param) = @_;
+        PVE::VirtualNVMe::Activation::assert_mutation_admitted();
+        die "Confirm the release of the operation record\n" if !$param->{confirmed};
+        my $rpcenv = PVE::RPCEnvironment::get();
+        my $authuser = $rpcenv->get_user();
+        my ($node, $vmid) = @{$param}{qw(node vmid)};
+        _check_mutation_permissions($rpcenv, $authuser, $vmid);
+        return $rpcenv->fork_worker('vnvmerelease', $vmid, $authuser, sub {
+            my ($upid) = @_;
+            _check_worker_identity($upid, $node, 'vnvmerelease', $vmid, $authuser);
+            _check_worker_authority($rpcenv, $node, $vmid, $authuser, 'release', {});
+            my $outcome = PVE::VirtualNVMe::Recovery::release(
+                $vmid, $param->{record_sha256}, \&_verify_vm, $upid,
+            );
+            print "Released the operation record of VM $vmid. Result of the check: $outcome\n";
+            print "Run 'qm disk rescan --vmid $vmid' to list volumes left by the operation.\n";
+        });
     },
 });
 
@@ -1017,17 +1072,9 @@ sub _new_move_volume {
     die "Could not determine target volume after native PVE disk move\n";
 }
 
-sub _begin_disk_mutation {
-    my ($vmid)=@_;
-    return if !$BUSY_CONTEXT || $BUSY_CONTEXT->{started};
-    die "Operation VM identity changed\n" if $BUSY_CONTEXT->{vmid} != $vmid;
-    $BUSY_CONTEXT->{baseline}=PVE::VirtualNVMe::Activation::begin_operation($vmid,$BUSY_CONTEXT->{upid},$BUSY_CONTEXT->{action});
-    $BUSY_CONTEXT->{started}=1;
-}
-
 sub _prove_clean_rollback {
     my ($vmid)=@_;
-    return 0 if !$BUSY_CONTEXT || !$BUSY_CONTEXT->{started} || $BUSY_CONTEXT->{native_unknown} || ref($BUSY_CONTEXT->{baseline}) ne 'HASH';
+    return 0 if !$BUSY_CONTEXT || $BUSY_CONTEXT->{native_unknown} || ref($BUSY_CONTEXT->{baseline}) ne 'HASH';
     my $ok=eval {
         my $current=PVE::QemuConfig->load_config($vmid);my $before=$BUSY_CONTEXT->{baseline};
         die "VM state changed\n" if PVE::QemuServer::check_running($vmid) || ($current->{args}//'') ne ($before->{args}//'');
@@ -1035,8 +1082,7 @@ sub _prove_clean_rollback {
             next if $key !~ /\A(?:scsi|virtio|sata|ide)[0-9]+\z/ && $key !~ /\A(?:efidisk0|tpmstate0)\z/;
             die "Original disk config changed\n" if ($current->{$key}//'') ne $before->{$key};
         }
-        my $verification=_run_helper('verify','--vmid',"$vmid");
-        die "Rollback is unverified\n" if ($verification->{status}//'') ne 'ok';
+        _verify_vm($vmid);
         1;
     };
     return $ok ? 1 : 0;
@@ -1064,7 +1110,6 @@ sub _stage_one_virtual_nvme_move {
     # the source is our rollback point until every selected NVMe has been moved,
     # activated, remapped and verified as one consistent VM configuration.
     local $ENV{PVE_TOOLKIT_VNVME_OFFLINE_DISK_MOVE} = join(':', $vmid, $device->{slot}, $target);
-    _begin_disk_mutation($vmid);
     $BUSY_CONTEXT->{native_unknown}=1 if $BUSY_CONTEXT;
     my ($output) = _run_logged([
         'qm', 'disk', 'move', "$vmid", $device->{slot},
@@ -1171,7 +1216,6 @@ sub _stage_one_standard_disk_move {
 
     print "Moving standard disk $device->{disk} $source -> $target\n";
     local $ENV{PVE_TOOLKIT_VNVME_OFFLINE_DISK_MOVE} = join(':', $vmid, $device->{disk}, $target);
-    _begin_disk_mutation($vmid);
     $BUSY_CONTEXT->{native_unknown}=1 if $BUSY_CONTEXT;
     my ($output) = _run_logged([
         'qm', 'disk', 'move', "$vmid", $device->{disk},
@@ -1449,13 +1493,17 @@ sub _assert_offline_migration_safe {
 
 sub _remote_plugin_preflight {
     my ($target) = @_;
-    my ($version) = _remote_run($target, '/usr/bin/pve-toolkit-vnvme', '--version');
-    $version =~ s/\s+$//;
-    my ($major, $minor) = ($version =~ /^(\d+)\.(\d+)\./);
-    die "Virtual NVMe 2.4+ is required on target node '$target'\n"
-        if !defined($major) || $major < 2 || ($major == 2 && $minor < 4);
-    _remote_run($target, '/usr/bin/pve-toolkit-vnvme', 'remap', '--help');
-    return $version;
+    # This only reads, so a failure must not mark the operation as uncertain.
+    my $command = _remote_command($target, $HELPER, '--protocol');
+    my $result = _capture_or_die($command, 30, 4096, 1);
+    my ($protocol) = $result->{stdout} =~ /\A([0-9]{1,4})\s*\z/;
+    die "Node '$target' did not report its Virtual NVMe protocol. "
+        . "Install or update pve-toolkit-vnvme there.\n"
+        if $result->{status} || !defined($protocol);
+    die "Node '$target' uses Virtual NVMe protocol $protocol, this node uses $PROTOCOL. "
+        . "Install the same version of pve-toolkit-vnvme on both nodes.\n"
+        if $protocol != $PROTOCOL;
+    return $protocol;
 }
 
 sub _native_migrate_vm {
@@ -1463,7 +1511,6 @@ sub _native_migrate_vm {
     my @cmd = ('qm', 'migrate', "$vmid", $target_node, '--with-local-disks', '1');
     push @cmd, '--targetstorage', $target_storage if $target_storage;
     local $ENV{PVE_TOOLKIT_VNVME_OFFLINE_MIGRATION} = "$vmid";
-    _begin_disk_mutation($vmid);
     $BUSY_CONTEXT->{native_unknown}=1 if $BUSY_CONTEXT;
     _run_logged(\@cmd);
     $BUSY_CONTEXT->{native_unknown}=0 if $BUSY_CONTEXT;
@@ -1627,8 +1674,8 @@ __PACKAGE__->register_method({
             die "Virtual NVMe node migration is offline-only; stop and unlock VM $vmid first\n"
                 if $preflight->{status} eq 'error';
             _assert_offline_migration_safe($vmid, $param->{target_node});
-            my $target_version = _remote_plugin_preflight($param->{target_node});
-            print "Target node Virtual NVMe engine: $target_version\n";
+            my $protocol = _remote_plugin_preflight($param->{target_node});
+            print "Virtual NVMe protocol of both nodes: $protocol\n";
             _native_migrate_vm($vmid, $param->{target_node}, $param->{target_storage});
             print "Native PVE migration completed; relinking Virtual NVMe on $param->{target_node}\n";
             my $post = eval {

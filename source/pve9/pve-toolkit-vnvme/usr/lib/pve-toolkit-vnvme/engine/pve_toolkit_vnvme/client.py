@@ -39,6 +39,9 @@ QEMU_CONFIG_ROOT = Path("/etc/pve/qemu-server")
 QEMU_RUN_ROOT = Path("/run/qemu-server")
 RECOVERY_ROOT = Path("/etc/pve/priv")
 RECOVERY_MARKERS = RECOVERY_ROOT / "pve-toolkit/virtual-nvme-operations"
+# The API worker names its own operation here (PVE::VirtualNVMe::Recovery).
+OPERATION_ENV = "PVE_TOOLKIT_VNVME_OPERATION"
+MAX_MARKER_BYTES = 65536
 
 
 class ProxmoxClient:
@@ -195,6 +198,21 @@ def _validate_vmid(vmid: str) -> None:
         raise VirtualNvmeError("Invalid VM ID; changes refused")
 
 
+def _is_own_operation(marker: Path) -> bool:
+    """Return True if the marker belongs to the worker that started this command."""
+    own = os.environ.get(OPERATION_ENV)
+    if not own:
+        return False
+    fd = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        raw = stream.read(MAX_MARKER_BYTES + 1)
+    try:
+        record = json.loads(raw) if len(raw) <= MAX_MARKER_BYTES else None
+    except ValueError:
+        return False
+    return isinstance(record, dict) and record.get("operation_id") == own
+
+
 def assert_recovery_clear(vmid: str) -> None:
     """Observe the scoped marker without granting recovery release authority."""
     _validate_vmid(vmid)
@@ -209,9 +227,12 @@ def assert_recovery_clear(vmid: str) -> None:
                 return
             if not stat.S_ISDIR(info.st_mode):
                 raise VirtualNvmeError("Unsafe recovery marker directory")
+        marker = RECOVERY_MARKERS / f"{vmid}.json"
         try:
-            (RECOVERY_MARKERS / f"{vmid}.json").lstat()
+            marker.lstat()
         except FileNotFoundError:
+            return
+        if _is_own_operation(marker):
             return
     except OSError as exc:
         raise VirtualNvmeError("Recovery marker state unavailable") from exc

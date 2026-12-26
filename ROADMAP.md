@@ -614,7 +614,10 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] Tooltips in Diagnostics, the overview and the detail windows show their text as plain text. Before, HTML inside a log line could run in the browser.
 - [x] Browser check on two PVE 9.3.1 lab nodes (2026-12-24, commit ec3e8fb, ExtJS 7.0): all pages in Russian at 1280 and 1600 px and in the dark theme, and in English at 1280 px. No JavaScript or HTTP errors, no English texts apart from names and raw log lines; HTML in a log line stays text in the tooltip. A few narrow SR-IOV columns and "VM" in Russian window titles were fixed after this run and checked in a local browser only.
 - [ ] Dialogs of Virtual NVMe that are switched off, SR-IOV with a real adapter and the UPS pages with a physical UPS. NOT_RUN.
-- [ ] Virtual NVMe migration asks for version 2.4 of the module on the target node, but the package has version 0.1.0. Decide on the check before migration is enabled.
+- [x] Virtual NVMe migration asked for version 2.4 of the module on the target node, but the package has version 0.1.0. Nodes now compare a protocol number (`pve-toolkit-vnvme --protocol`), chosen by the owner on 2026-12-26.
+- [ ] The migration dialog, which is switched off, still names version 2.4.
+- [x] Virtual NVMe writes a durable record before a change, checks the VM after a failure and releases the record only after this check. Writes stay switched off. Offline tests and a run on three nodes in containers with real PVE packages; see docs/VNVME_DURABLE_RECOVERY.md.
+- [ ] Virtual NVMe recovery on lab nodes: block storage, real power loss, move and migration. NOT_RUN.
 - [ ] Not translated yet: the firmware check line with two numbers, raw systemd states and the names of SR-IOV operations.
 
 ## Privacy and release readiness (PRV), 2026-12-15
@@ -718,8 +721,11 @@ remaining safety gates before adding new management functions.
   tests/README.md. On 2232802, 1877 Python and 225 browser tests passed and
   seven packages were reproducible. Two native UPS tests are skipped
   (UPS-02). Offline evidence only, no lab run.
-- [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
-  negotiation; retain mutation HOLD until durable recovery qualification.
+- [x] DEV-02: native PVE update matrix in its own daily GitHub check
+  (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
+  pve-manager 9.3 version so far; later ones are picked up by the check.
+- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
+  until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
   common severity/coverage/freshness contract. RESUME.md describes the
   state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold

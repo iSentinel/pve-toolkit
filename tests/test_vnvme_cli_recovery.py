@@ -42,6 +42,22 @@ class CliRecoveryTests(unittest.TestCase):
         with self.assertRaises(client.VirtualNvmeError):
             client.assert_recovery_clear('../101')
 
+    def test_own_operation_may_continue(self):
+        marker = self.markers / '101.json'
+        own = {client.OPERATION_ENV: 'a' * 32}
+        for content, allowed in (({'operation_id': 'a' * 32}, True),
+                                 ({'operation_id': 'b' * 32}, False), ([], False)):
+            marker.write_text(json.dumps(content))
+            with self.subTest(content=content), patch.dict(client.os.environ, own):
+                if allowed:
+                    client.assert_recovery_clear('101')
+                else:
+                    self.assertRaises(client.VirtualNvmeError,
+                                      client.assert_recovery_clear, '101')
+        marker.write_text(json.dumps({'operation_id': 'a' * 32}))
+        with self.assertRaises(client.VirtualNvmeError):
+            client.assert_recovery_clear('101')
+
     def test_dangling_marker_and_missing_cluster_root(self):
         (self.markers / '101.json').symlink_to(self.markers / 'missing')
         with self.assertRaises(client.VirtualNvmeError):
