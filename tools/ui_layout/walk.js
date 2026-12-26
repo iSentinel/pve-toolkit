@@ -37,14 +37,15 @@ function installHelpers() {
     window.layoutWalk = {
         card,
         // Choose the line in the tree, then the entry in the menu beside it.
-        // Return true as soon as the page is there.
+        // Return true as soon as the page is there. Right after the login PVE
+        // shows no page yet.
         open({select, tab}) {
-            if (content().pveSelNode?.data.id !== select) {
+            if (content()?.pveSelNode?.data.id !== select) {
                 Ext.ComponentQuery.query('pveStdWorkspace')[0].selectById(select);
             } else if (card()?.itemId !== tab) {
                 content().selectById(tab);
             }
-            return content().pveSelNode?.data.id === select && card()?.itemId === tab;
+            return content()?.pveSelNode?.data.id === select && card()?.itemId === tab;
         },
         // The grey layer behind a window is a mask too, but means no waiting.
         busy: () => Ext.Ajax.isLoading() || [...document.querySelectorAll('[id^=loadmask]')].some(mask => mask.checkVisibility()),
