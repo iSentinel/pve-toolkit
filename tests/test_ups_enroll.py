@@ -393,6 +393,28 @@ class IdentityTests(FolderTest):
                                                   "recorded": True}))
         schedule.assert_called_once_with("lab")
 
+    def test_starting_driver_is_not_a_swap(self) -> None:
+        """WAIT and STALE may arrive before the identity is available."""
+        for code, reason in ((b"WAIT", "driver_starting"),
+                             (b"STALE", "driver_stale")):
+            with self.subTest(code=code):
+                self.query.return_value = b"ups.status: " + code + b"\n"
+                self.assertEqual(self.collect(), (
+                    1, {"result": "UNAVAILABLE", "recorded": True}))
+                self.assertEqual(self.rows()[-1]["error"], reason)
+                self.assertIsNone(self.rows()[-1]["snapshot"])
+                self.query.return_value = answer()
+                self.assertEqual(self.collect()[0], 0)
+
+    def test_collect_changed_serial_while_starting(self) -> None:
+        """A different serial still blocks even in an incomplete reply."""
+        before = self.rows()
+        self.query.return_value = SECOND + b"ups.status: WAIT\n"
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+        self.query.return_value = answer()
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+        self.assertEqual(self.rows(), before)
+
     def test_unavailable_is_still_recorded(self) -> None:
         """A missing reading cannot be checked and is saved as missing."""
         self.query.side_effect = ups.DriverUnavailable("driver_stale")

@@ -599,13 +599,15 @@ refuses empty, simulated, linked or mixed histories, and never starts a
 driver. Both files must belong to the service account.
 
 DEVICE_CHANGED and exit 1 mean a different UPS now answers to this name
-(another fingerprint, or no identity fields where some were enrolled). No
+(another fingerprint, or a usable reading missing the enrolled identity). No
 sample is saved. The history is marked as blocked and stays blocked, even
 if the first UPS answers again later; the view shows the finding
 `device_changed`. To start a new history for the new UPS, move the old
 file out of the folder, or rename it so it no longer ends in `.db`, then
 enroll again. A missing reading cannot be checked and is still recorded
-as unavailable.
+as unavailable. A driver that reports only `WAIT` or `STALE` without its
+serial leaves a missing reading. Collection continues when it recovers.
+A different serial still blocks the history, even during driver startup.
 
 Before each NUT query the collector saves an open check, and it closes
 that check in the same write that saves the result (a sample, or the

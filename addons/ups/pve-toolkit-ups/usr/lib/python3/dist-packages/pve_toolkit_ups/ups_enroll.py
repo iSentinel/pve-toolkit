@@ -74,18 +74,11 @@ def enroll(name: str, folder: Path, unverified: bool = False) -> None:
 
 def confirm_reading(db: sqlite3.Connection, name: str, expected: str) -> None:
     """Require a usable reading before closing the pending owner check."""
-    raw = ups.query(name)
     try:
-        ups.check_identity(raw, expected)
+        ups.enrolled_snapshot(ups.query(name), expected)
     except ups.DeviceChanged:
-        # A starting driver may have only a model and WAIT. Without a
-        # serial, require a valid reading before making the block final.
-        found = ups.identity(raw)
-        if not found or not found[2]:
-            ups.snapshot(raw)
         ups_history.block(db, datetime.now(timezone.utc))
         raise ValueError("a different UPS answers to this name") from None
-    ups.snapshot(raw)
     ups_history.set_owner_state(db, "pending", None)
 
 
