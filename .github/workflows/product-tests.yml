@@ -3,10 +3,11 @@
 name: Product tests
 
 on:
-  # A pull request is tested as merged into its base, a push as it is.
+  # A pull request is tested as merged into its base. Its branch is not tested
+  # a second time, so a push is tested only on the main branch.
   pull_request:
   push:
-    branches: ['**']
+    branches: [stage96bb3]
   workflow_dispatch:
 
 # Read-only: no job needs to write to the repository.
