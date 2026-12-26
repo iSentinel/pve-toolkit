@@ -373,16 +373,21 @@
     root.upsOutageLog = function (log, node, device) {
         const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
         const amount = value => Number.isFinite(value) && value >= 0;
-        const limits = (least, most) => amount(least) && (most === null || most >= least);
+        const limits = (least, most) => amount(least) && (most === null || (amount(most) && most >= least));
+        const periods = Object.keys(PERIODS).map(Number);
         const ok = log && log.schema === 'ups-outages-v1' && log.node === node &&
             log.device === device && (log.since === null || time(log.since)) &&
             Array.isArray(log.outages) && log.outages.length <= MAX_OUTAGES &&
-            log.outages.every(row => time(row.started) && (row.ended === null || time(row.ended)) &&
+            log.outages.every(row => row && time(row.started) &&
+                (row.ended === null || (time(row.ended) && Date.parse(row.ended) >= Date.parse(row.started))) &&
                 limits(row.min_seconds, row.max_seconds) && typeof row.earlier_enrollment === 'boolean' &&
-                (row.lowest_charge_percent === null || amount(row.lowest_charge_percent))) &&
-            Array.isArray(log.totals) && log.totals.every(row => Object.hasOwn(PERIODS, row.days) &&
+                (row.lowest_charge_percent === null || (amount(row.lowest_charge_percent) && row.lowest_charge_percent <= 100))) &&
+            Array.isArray(log.totals) && log.totals.length === periods.length &&
+            periods.every(days => log.totals.some(row => row && row.days === days)) &&
+            log.totals.every(row => Number.isSafeInteger(row.count) &&
                 amount(row.count) && limits(row.min_seconds, row.max_seconds) &&
-                limits(row.longest_min_seconds, row.longest_max_seconds));
+                limits(row.longest_min_seconds, row.longest_max_seconds)) &&
+            log.totals.find(row => row.days === 30).count <= log.totals.find(row => row.days === 365).count;
         return ok ? log : null;
     };
 

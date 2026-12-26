@@ -724,9 +724,11 @@ remaining safety gates before adding new management functions.
   common severity/coverage/freshness contract.
 - [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
   responsive native browser regression.
-- [ ] UPS-01: summary integrity and local shutdown status. Implementation
-  and 57 local JS tests completed; Python runtime CI and exact candidate
-  review pending. No live operations.
-- [ ] UPS-02–08: extend functional CI, event-based short outages, shutdown
-  readiness and power dependencies, bounded history roll-ups, notification
-  qualification, accessible UI and dedicated physical UPS acceptance.
+- [x] UPS-01: summary integrity and local shutdown status. Offline
+  regression on 5c358f8 passed 59 Python and 57 browser tests.
+- [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
+  298 Python and 57 browser tests passed. Native ACL and registration
+  still require trusted extracted PVE libraries. Recheck each candidate.
+- [ ] UPS-03–08: event-based short outages, shutdown readiness and power
+  dependencies, bounded history roll-ups, notification qualification,
+  accessible UI and dedicated physical UPS acceptance.

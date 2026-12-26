@@ -363,7 +363,20 @@ reading. Closing the tab stops the requests and clears the data.
 
 ## Offline checks
 
-From the checkout root use the Python development environment.
+GitHub Actions runs all offline UPS suites and reports counts for the
+checkout SHA. The route fixture runs inside test_ups_api. Native ACL and
+registration require trusted extracted PVE libraries as described below.
+The package test builds and extracts a temporary DEB without installing it.
+
+To reproduce the offline run with Python 3.13, pytest 8.4.2, Loguru 0.7.3,
+Perl, dpkg-deb, systemctl and Node.js, run from the checkout root.
+
+```sh
+PYTHONPATH=.:tools python -B -m pytest -p no:cacheprovider -q -rs tests/test_ups_*.py
+node --test tests/ups_*_test.js
+```
+
+For a focused API and route check use the Python development environment.
 
 ```sh
 python3 -B -m unittest tests.test_ups_api tests.test_ups_reader
