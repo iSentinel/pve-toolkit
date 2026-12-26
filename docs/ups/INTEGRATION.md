@@ -18,6 +18,7 @@ shared Toolkit namespace. No private HTTP proxy is added.
 | Explicit node, no device | ups-devices-v1 with local names and node |
 | Explicit node and device | ups-history-v1 with at most 120 rows, node and diagnostics |
 | The same with report=outages | ups-outages-v1 with the power cuts of the last 365 days, at most 500, and totals |
+| The same with report=month or report=year | ups-trend-v1 with 720 points of one hour or 365 points of 24 hours: low, mean and high of five measurements and the share of time with readings |
 | Explicit node and report=shutdown, no device | ups-shutdown-v1 with the answers of the shutdown check |
 | Explicit node and report=summary, no device | ups-summary-v1 with the newest reading of each UPS, the state of upsmon and the UPSes that power the node |
 
@@ -39,7 +40,7 @@ during one request. The helper has a six-second command timeout and a
 128 KiB response limit. Client parameters cannot supply paths or hosts.
 Only report=shutdown runs upsc. The reports shutdown and summary have 4
 seconds. No request writes a sample. A node with an older package answers
-HTTP 400 to report=summary.
+HTTP 400 to report=summary, month and year.
 
 A valid device name with no history on the node answers HTTP 404. The
 helper reports this case with exit code 4; every other failure stays a
@@ -163,12 +164,46 @@ on under the same name, and earlier lines carry earlier_enrollment. An
 open line stays without an end, which the browser shows as "Not seen". So
 a new enrollment after a wrong clock never gives an end before its start.
 
+Short power cuts come from upsmon. After a reading, `ups_journal` reads the
+journal of `nut-monitor.service` for the time between two readings on mains
+power that follow each other, and `short_cuts()` turns the messages ONBATT
+and ONLINE into lines. This happens in the same transaction, so a repeated
+update adds nothing twice. A pair with a reading on battery in between is
+left out, because that reading already made a line. The messages are
+ordered by time. A repeated ONBATT starts nothing new, an ONLINE without a
+start is ignored, and CAL takes the start back. min_seconds is the steady
+time between the two messages. max_seconds is the steady time from the last
+sign of mains power to the end, or null after a restart of the node in
+between. If the journal cannot be read, only the readings count and the
+journal has one warning. The report field `short_cuts_seen` says whether
+the settings of upsmon allow all this at the moment.
+
+These facts were checked with upsmon 2.8.1 on a PVE 9.3.1 node with a
+simulated UPS (2026-12-26): a message goes to the journal once, comes up to
+POLLFREQ seconds late, `OB CAL` gives ONBATT and CAL together, and a restart
+of upsmon on battery repeats ONBATT.
+
 The report is limited to one year when it is read. The file is limited by
 number, 10,000 lines, and not by age, so a wrong clock cannot delete the
 log.
 
 The rules for the start and the end of a power cut are the same function
 for the log, the frequent readings and the notifications.
+
+## Values for the charts
+
+`ups_trends` updates trends/NAME.db after each reading, like the log of
+power cuts and independent of it: if one fails, the other one still goes
+on. Readings are only thinned out after both have taken them over. The
+table has one row for each hour and measurement with the lowest and the
+highest value, the sum of value times seconds, and the seconds. So the
+mean over any number of hours is exact and no mean of means.
+
+A reading stands for the steady time since the sample before it, or for one
+second after a gap, a restart or a changed clock. Hours without a reading
+have no row and give null. The file is limited by number, 8,784 hours for
+each measurement, and not by age. It has no format in common with the
+histories, whose format stays the same.
 
 ## Shutdown check
 
@@ -244,6 +279,11 @@ required. The schema and read-only privilege are unchanged.
 The browser rejects repeated device names and repeated power sources.
 After a refused or malformed summary, Overview discards that node's
 cached readings; a later busy collector cannot restore them.
+
+`minimum_supplies` and the `power` of each source were added on 2026-12-26.
+Both are optional in the browser: an older package on another node leaves
+out only the hint whether a UPS may fail. The browser works the hint out
+from the configured values. It never guesses from the state of a UPS.
 
 - A UPS is known by its name, the node it is connected to and the port of
   the NUT server. Saved readings always belong to port 3493. The host in

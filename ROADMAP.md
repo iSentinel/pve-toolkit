@@ -682,9 +682,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   node, missing readings, clock set back, removal during a reading,
   upgrade, permissions on both nodes and the tab after a real sign-in PASS.
   A physical UPS is NOT_RUN.
-- [ ] Notice power cuts shorter than the time between two readings (up to
-  a minute). NUT does not remember them; this needs events of its driver
-  or of upsmon.
+- [x] Notice power cuts shorter than the time between two readings (up to
+  a minute) from the messages of upsmon in the journal. Offline tests.
 - [x] Check whether NUT can shut the node down in a power cut: upsmon, its
   sign-in and role, battery time against the slowest shutdown, and HA.
   Read-only command, API report and tab. Offline tests and a run with
@@ -704,7 +703,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   driver and expired readings at c256e67 only): browser in both languages,
   battery and mains, stopped upsmon, missing and older package, a node
   that was really shut down PASS. A physical UPS is NOT_RUN.
-- [ ] Hourly averages for charts of a month and a year.
+- [x] Hourly values for charts of a month and a year. Offline tests and a
+  local browser check (ExtJS 6.2).
 - [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits

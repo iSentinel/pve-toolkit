@@ -145,8 +145,9 @@ reason. Problems with the delivery itself are in
 
 Keep these limits in mind:
 
-- Changes that start and end between two readings are not noticed. See
-  [Power cuts](#power-cuts) for what this means for short ones.
+- Changes that start and end between two readings send no message. A short
+  power cut is still in the log if upsmon saw it, see
+  [Power cuts](#power-cuts).
 - If power is back before a refused message could be repeated, that power
   cut is not reported.
 - Nothing is sent while collection is turned off or its timer is stopped,
@@ -179,7 +180,7 @@ a minute. This is what that covers and what it does not:
 | Power fails again soon after it returned | Seen only if a reading on mains power falls in between; otherwise it counts as one power cut. After that reading, readings follow once a minute again. |
 | One reading fails during a power cut | The next one follows after a minute instead of 10 seconds. If mains power returns in that time, this is seen up to a minute late. |
 | The start of a power cut | Still noticed up to a minute late. |
-| A power cut that begins and ends between two readings on mains power, so up to a minute long | Not seen at all: no message and no line in the log. NUT does not remember it. The same is true for a longer one if all readings failed while it lasted. |
+| A power cut that begins and ends between two readings on mains power, so up to a minute long | In the log if upsmon watches the UPS, see below. Otherwise not seen at all. No notification is sent in either case. The same is true for a longer one if all readings failed while it lasted. |
 
 So the exact length of a power cut is not known, and the tab shows its
 limits, for example "11 min – 13 min":
@@ -198,6 +199,38 @@ limits, for example "11 min – 13 min":
 The times of the start and the end are those of the first reading on
 battery and of the first one on mains power after it, by the clock of the
 node at that moment. A clock that is set later does not change them.
+
+### Short power cuts
+
+`upsmon` asks the UPS every few seconds and writes a message to the journal
+when it goes on battery and when mains power is back. After each reading
+the collector looks for these messages between two readings on mains power
+and adds a line for each power cut. It only reads the journal and
+`/etc/nut/upsmon.conf`. NUT is not changed and nothing new runs.
+
+This needs `nut-monitor` on this node with a `MONITOR` line for this UPS on
+the NUT server of the same node. Own texts set with `NOTIFYMSG` are
+recognized. If `NOTIFYFLAG` for `ONBATT` or `ONLINE` has no `SYSLOG`, or an
+own text has no `%s`, short power cuts are not seen. The page says below
+the totals whether they can be seen. In the JSON this is `short_cuts_seen`.
+
+What to keep in mind:
+
+- upsmon itself asks only every few seconds (`POLLFREQ`, 5 seconds if not
+  set). So it can miss a power cut of a few seconds, and its times are late
+  by up to that long.
+- The first value of such a line is the time between the two messages, the
+  second one the time since mains power was last seen before it. The charge
+  is not known.
+- If the end is not in the journal, for example because upsmon was
+  restarted, the next reading on mains power is the end.
+- Messages of a battery test are not counted if the UPS reports the test
+  as calibration.
+- Messages that the journal no longer has cannot be read. Power cuts from
+  before the update are added for as far back as the saved readings go,
+  but only for a log that is new.
+
+### Voltage, size and files
 
 A UPS also uses its battery when mains voltage is too low or too high, so
 an entry is not always a complete loss of mains power. A battery test does
@@ -225,6 +258,38 @@ cannot be read, the journal has the line "Log of power cuts of NAME not
 updated", and readings are saved as before. Move the file away to start a
 new log. The next reading fills it again from the saved history, so the
 power cuts of about the last day come back.
+
+## Charts of a month and a year
+
+The tabs "30 days" and "365 days" show charge, load, time left and both
+voltages. The line is the mean, the band goes from the lowest to the
+highest value, so a short dip stays visible. Move the mouse over a chart
+to read one point. The table below has the same values.
+
+A point covers one hour in the first tab and 24 hours in the second one;
+these 24 hours are counted in UTC. "Time with readings" tells how much of
+that time is covered. A gap means that there are no readings. It is never
+filled with a guess. An open tab asks for new values every 5 minutes.
+
+The history of readings goes back about one day. For the charts the
+collector keeps the lowest, the mean and the highest value of each hour in
+/var/lib/pve-toolkit-ups/trends, one private file for each UPS. An update
+to this version takes over the readings that are saved already. The file
+keeps the newest 8,784 hours, which is a year and a day, and then stops
+growing at a few megabytes. The mean is weighted by time, so the frequent
+readings during a power cut do not count more than the others.
+
+The same data as JSON, as root on the node, with `month` or `year`:
+
+```sh
+pvesh get /nodes/$(hostname)/toolkit/ups --device lab --report month --output-format json
+```
+
+The values belong to the name of the UPS and stay when another UPS is
+enrolled under the same name. A damaged file is never replaced by itself:
+the tab says that the values cannot be read, the journal names the UPS and
+readings are saved as before. Move the file away to start again. The next
+reading fills it from the saved history.
 
 ## Shutdown check
 
@@ -264,6 +329,8 @@ pvesh get /nodes/$(hostname)/toolkit/ups --report shutdown --output-format json
 | `command_usual` | ok | `SHUTDOWNCMD` is `shutdown -h +0`, `poweroff` or similar. It was not run. |
 | `never_shuts_down` | fail | `MINSUPPLIES` is 0. Set it to 1 or more. |
 | `supplies_too_few` | fail | `MINSUPPLIES` is higher than the sum of the power values of all `MONITOR` lines. upsmon ends with an error when it reads such settings. |
+| `supplies_spare` | ok | More than one UPS powers this node and any one of them may fail: the others still reach `MINSUPPLIES`. |
+| `supplies_all_needed` | ok | More than one UPS powers this node, but at least one of them cannot be spared: the node shuts down when that one has a low battery. If the node has two power supplies on two UPSes and runs on either, `MINSUPPLIES 1` with a power value of 1 each is usual. |
 | `no_monitor` | fail | No `MONITOR` line has a power value of 1 or more. |
 | `ups_not_watched` | warning | The UPS is enrolled here, but upsmon does not watch it. |
 | `ups_no_answer` | fail | The NUT server does not answer for this UPS within 2 seconds. |
@@ -331,7 +398,9 @@ displayed. The check notices this and does not use the number.
   node on which HA guests still run is then reset by the HA watchdog.
 - An HA container that does not stop within 60 seconds is not ended by
   force.
-- With several UPSes each one is checked as if it were the only one.
+- With several UPSes each one is checked as if it were the only one. The
+  answers `supplies_...` tell from the settings whether one may fail. The
+  check cannot see to which UPS a power supply is really connected.
 - Names of guests and settings of other systems are not part of the
   report. User names and passwords of NUT are never read into it.
 
@@ -354,9 +423,17 @@ pve-toolkit-ups summary --dry-run
 `devices` holds the newest saved reading of each UPS enrolled on this node.
 `service` is a code of the shutdown check: `upsmon_...`, `no_monitor`,
 `settings_changed`, `never_shuts_down` or `supplies_too_few`. `powered_by` names the UPSes that upsmon watches here and where they
-are connected, with the port of the NUT server if it is not 3493. The
-command asks no UPS and no other system. Exit 0 means
+are connected, with the port of the NUT server if it is not 3493, and the
+`power` value of each. `minimum_supplies` is `MINSUPPLIES`, or null if the
+settings cannot be read. The command asks no UPS and no other system. Exit 0 means
 that the report is complete, exit 1 that it failed, exit 2 wrong options.
+
+If several UPSes power a node, the page adds what happens when one fails:
+"runs on without it" next to the node in the table of UPSes, and "any one
+of them may fail" or "not every one of them may fail" in the table of
+nodes. This is worked out from `MINSUPPLIES` and the power values only. The
+column "Powers nodes" ends with "not all nodes answered" while a node is offline
+or has no package, because that node may use the UPS as well.
 
 Limits:
 
