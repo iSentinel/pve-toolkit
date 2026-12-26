@@ -166,6 +166,29 @@ container, not on a node (2026-12-26, three workers, 40 seconds each;
 | 8 | 2 s | 63 answered, 2 lost | 63 answered, 11 refused, 0 lost |
 | 16 | 2 s | 69 answered, 5 lost | 66 answered, 50 refused, 0 lost |
 
+Measured on two PVE 9.3 lab nodes with the UPS shutdown check, a simulated
+UPS and a new connection for each request (2026-12-26). "Before" is commit
+80a363f, "after" is 2640a97:
+
+| Build | Node | At once | Requests | Answered | Refused | Lost | Median | Longest |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | A | 16 | 1600 | 1600 | 0 | 0 | 2.23 s | 7.04 s |
+| after | A | 16 | 1600 | 1593 | 7 | 0 | 2.27 s | 5.70 s |
+| after | B | 16 | 1600 | 1599 | 1 | 0 | 1.71 s | 5.68 s |
+| after | A | 32 | 400 | 391 | 9 | 0 | 3.93 s | 8.35 s |
+| after | A | 8 | 400 | 400 | 0 | 0 | 1.31 s | 3.78 s |
+| after | A, asked for B | 16 | 400 | 399 | 1 | 0 | 1.80 s | 5.23 s |
+
+- The older build lost nothing in this run either. So the lab shows that no
+  request is lost with the limit, but not that the limit made the difference.
+  Only the container runs above show that.
+- A test client that repeated refused calls got an answer to all 1600 calls;
+  17 had to be sent again. The repeat in the browser pages was not part of
+  the lab run.
+- 17056 short requests to PVE itself ran next to the "after" runs. All were
+  answered.
+- NOT_RUN: an overloaded host, and "before" on node B.
+
 ## API layout
 
 | Path | Class | Package |
