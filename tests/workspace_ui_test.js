@@ -230,6 +230,31 @@ test('the UPS tab says why it is empty', () => {
     assert.match(silent.shown[0].html, /Suite API unavailable/);
 });
 
+test('a UPS page that does not fit names the node and the web node', () => {
+    const page = fixture({getElementById: () => null, createElement: () => ({})});
+    page.context.Proxmox = {NodeName: 'web'};
+    const other = upsCard(page, {ups: readyUPS});
+    other.loadView();
+    assert.match(other.shown[0].html, /UPS page of node a differs from the one that web node web serves/);
+    const missing = upsCard(page, {});
+    missing.loadView();
+    assert.match(missing.shown[0].html, /not ready on node a\. Install pve-toolkit-ups there/);
+    // The web node itself keeps the general text.
+    const same = upsCard(page, {ups: readyUPS});
+    same.nodename = 'web';
+    same.loadView();
+    assert.match(same.shown[0].html, /Cannot load the matching UPS interface/);
+});
+
+test('a node without the package keeps the UPS entry if the web node has it', () => {
+    for (const [web, count] of [[{ups: readyUPS}, 1], [{}, 0]]) {
+        const page = fixture();
+        page.context.Proxmox = {NodeName: 'web'};
+        page.S.loadInventory = (node, ok) => { ok(node === 'web' ? web : {}); };
+        assert.equal(nodeMenu(page).late.length, count);
+    }
+});
+
 // Build the menu of one node page the way PVE does.
 function nodeMenu(page) {
     const {S, Ext, window} = page;

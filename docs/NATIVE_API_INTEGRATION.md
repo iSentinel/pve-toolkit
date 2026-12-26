@@ -56,6 +56,12 @@ never make a PVE file grow.
   the patch. It then activates PVE's own `pve-api-updates` trigger, so
   `pve-manager` reloads `pvedaemon` and `pveproxy` at the end of the same
   dpkg run and the restored patch is live.
+* **Rollback by hand.** `python3 /usr/share/pve-toolkit/integration.py
+  rollback` puts back the copies saved before the last change. It does not
+  restart services; it prints the command that loads the restored files:
+  `systemctl reload-or-restart pvedaemon pveproxy`. After two installs in
+  a row the newest saved copy is already patched, so this rollback changes
+  nothing visible.
 * **Unknown layout.** If an update changes a file so that the anchor is no
   longer found, nothing is written and the refresh fails with a clear
   message; the stock file stays intact.

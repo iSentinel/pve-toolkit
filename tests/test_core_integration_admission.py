@@ -64,6 +64,13 @@ class IntegrationMainTests(unittest.TestCase):
         code, calls = self.run_main('verify', verify=lambda: seen.append(1))
         self.assertEqual((code, seen, calls), (0, [1], []))
 
+    def test_rollback_tells_how_to_load_the_restored_files(self):
+        with patch.object(self.module.logger, 'info') as info:
+            code, calls = self.run_main('rollback')
+        self.assertEqual((code, calls), (0, []))
+        self.assertIn('reload-or-restart pvedaemon pveproxy',
+                      info.call_args_list[-1].args[0])
+
     def test_unknown_action_is_refused(self):
         with patch.object(sys, 'argv', ['integration.py', 'upgrade']):
             with self.assertRaises(SystemExit) as error:
