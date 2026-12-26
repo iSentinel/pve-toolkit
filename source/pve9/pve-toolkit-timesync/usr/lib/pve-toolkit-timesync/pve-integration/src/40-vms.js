@@ -175,7 +175,7 @@
             border: false,
             columns: [
                 { text: 'VMID', dataIndex: 'vmid', width: 80, renderer: P.textRenderer },
-                { text: pvetkGettext('Name'), dataIndex: 'name', flex: 1, minWidth: 140, renderer: P.textRenderer },
+                { text: pvetkGettext('Name'), dataIndex: 'name', flex: 1, minWidth: 140, cellWrap: true, renderer: P.textRenderer },
                 { text: pvetkGettext('Status'), dataIndex: 'status', width: 130, renderer: function (value) {
                     return P.stateCell(value === 'running' ? 'running' : value === 'stopped' ? 'stopped' : 'unknown', value || 'unknown');
                 } },
@@ -192,7 +192,7 @@
                 { text: 'Chrony', dataIndex: 'chrony_active', width: 80,
                     renderer: function (value) { return P.boolState(value, 'warning'); } },
                 { text: pvetkGettext('Source'), dataIndex: 'chrony_selected_source', width: 90, renderer: P.textRenderer },
-                { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 150,
+                { text: pvetkGettext('Offset'), dataIndex: 'chrony_last_offset', width: 165,
                     renderer: function (value) { return P.escape(P.offsetText(value || '')); } },
                 { text: 'OS', dataIndex: 'ostype', width: 95,
                     renderer: function (value) { return P.escape(value === 'unknown' ? pvetkGettext('Unknown') : value); } },

@@ -710,10 +710,10 @@
                 { text: 'NSID', dataIndex: 'nsid', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: 'LBA', dataIndex: 'logical_block_size', width: 90, renderer: function (v) { return Number.isSafeInteger(v) && v > 0 ? v + ' B' : pvetkGettext('Unknown'); } },
                 { text: 'unusedN', dataIndex: 'slot', width: 90, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
-                { text: pvetkGettext('PVE volume'), dataIndex: 'volid', flex: 1, minWidth: 180, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('PVE volume'), dataIndex: 'volid', flex: 1, minWidth: 180, cellWrap: true, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Backing path'), dataIndex: 'path', flex: 1, minWidth: 220, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Format'), dataIndex: 'format', width: 80, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
-                { text: pvetkGettext('State'), dataIndex: 'state', width: 95, renderer: function (v) { return V.statusHtml(v); } }
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 145, renderer: function (v) { return V.statusHtml(v); } }
             ];
         },
 

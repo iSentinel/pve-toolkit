@@ -20,11 +20,12 @@ test('the page template is filled in like PVE does it', () => {
 });
 
 test('only problems outside the known list are new', () => {
-    const found = (page, rule, place) => ({page, problem: {rule, place}});
-    const known = [{page: 'ups / month', rule: 'cut-off', place: 'column charge'},
-        {page: 'sriov', rule: 'cut-off', place: 'column pfs'}];
+    const found = (page, rule, place, look = '1280-ru-crisp') => ({look, page, problem: {rule, place}});
+    const known = [{look: '1280', page: 'ups / month', rule: 'cut-off', place: 'column charge'},
+        {look: '', page: 'sriov', rule: 'cut-off', place: 'column pfs'}];
     const seen = [found('node ups / month', 'cut-off', 'column charge'), found('node ups / month', 'overlap', 'column charge'),
-        found('node ups / year', 'cut-off', 'column charge'), found('node ups / month', 'cut-off', 'column input')];
+        found('node ups / year', 'cut-off', 'column charge'), found('node ups / month', 'cut-off', 'column input'),
+        found('node ups / month', 'cut-off', 'column charge', '1920-ru-crisp')];
     const result = compare(seen, known);
     assert.deepEqual(result.known, seen.slice(0, 1));
     assert.deepEqual(result.fresh, seen.slice(1));
@@ -33,10 +34,10 @@ test('only problems outside the known list are new', () => {
 
 test('every known problem has a reason and is listed once', () => {
     for (const entry of knownList) {
-        assert.deepEqual(Object.keys(entry), ['page', 'rule', 'place', 'reason']);
-        assert.ok(Object.values(entry).every(Boolean), JSON.stringify(entry));
+        assert.deepEqual(Object.keys(entry), ['look', 'page', 'rule', 'place', 'reason']);
+        assert.ok(entry.page && entry.rule && entry.place && entry.reason, JSON.stringify(entry));
     }
-    const names = knownList.map(({page, rule, place}) => [page, rule, place].join('|'));
+    const names = knownList.map(({look, page, rule, place}) => [look, page, rule, place].join('|'));
     assert.equal(new Set(names).size, names.length);
 });
 

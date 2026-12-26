@@ -78,8 +78,8 @@
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('HW timestamping'),
                     value: (record.get('ptp_hw_tx') ? 'TX ' : '') + (record.get('ptp_hw_rx') ? 'RX' : '') || pvetkGettext('Not detected') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Firmware command'),
-                    value: '<code style="white-space:normal;overflow-wrap:anywhere">' + Ext.String.htmlEncode('mstconfig -y -d ' + (record.get('firmware_pci') || record.get('pci'))
-                        + ' set SRIOV_EN=<0|1> NUM_OF_VFS=<count>') + '</code>' },
+                    htmlEncode: true, value: 'mstconfig -y -d ' + (record.get('firmware_pci') || record.get('pci'))
+                        + ' set SRIOV_EN=<0|1> NUM_OF_VFS=<count>' },
                 { xtype: 'textfield', name: 'mac_prefix', fieldLabel: pvetkGettext('MAC prefix'),
                     emptyText: pvetkGettext('auto / keep existing'), value: persisted.mac_prefix || '' },
                 { xtype: 'checkbox', name: 'reset_vfs', fieldLabel: pvetkGettext('Reset VFs first'),
@@ -237,7 +237,7 @@
                 { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 150,
                     renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
                 { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 185, renderer: count },
-                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
+                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, cellWrap: true, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: {enableOverflow: true, items: [
                 { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: function () { reload(); } },

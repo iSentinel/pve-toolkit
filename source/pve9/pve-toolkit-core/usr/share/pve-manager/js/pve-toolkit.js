@@ -1910,6 +1910,7 @@
         var panel = Ext.create('Ext.panel.Panel', {
             border: false,
             bodyPadding: 12,
+            scrollable: 'y',
             html: pvetkGettext('Loading SR-IOV status...'),
             tbar:[{text:pvetkGettext('Reload'),handler:function () {reload();}},
                 {text:pvetkGettext('Recovery guide'),itemId:'recoveryGuide',disabled:true,handler:function () {var data = panel.recoveryData; if (recoveryAvailable(data)) {recoveryGuide(node,data,reload,() => !panel.destroyed && !panel.destroying && panel.recoveryData === data);}}}]
@@ -2096,8 +2097,8 @@
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('HW timestamping'),
                     value: (record.get('ptp_hw_tx') ? 'TX ' : '') + (record.get('ptp_hw_rx') ? 'RX' : '') || pvetkGettext('Not detected') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Firmware command'),
-                    value: '<code style="white-space:normal;overflow-wrap:anywhere">' + Ext.String.htmlEncode('mstconfig -y -d ' + (record.get('firmware_pci') || record.get('pci'))
-                        + ' set SRIOV_EN=<0|1> NUM_OF_VFS=<count>') + '</code>' },
+                    htmlEncode: true, value: 'mstconfig -y -d ' + (record.get('firmware_pci') || record.get('pci'))
+                        + ' set SRIOV_EN=<0|1> NUM_OF_VFS=<count>' },
                 { xtype: 'textfield', name: 'mac_prefix', fieldLabel: pvetkGettext('MAC prefix'),
                     emptyText: pvetkGettext('auto / keep existing'), value: persisted.mac_prefix || '' },
                 { xtype: 'checkbox', name: 'reset_vfs', fieldLabel: pvetkGettext('Reset VFs first'),
@@ -2255,7 +2256,7 @@
                 { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 150,
                     renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
                 { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 185, renderer: count },
-                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
+                { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, cellWrap: true, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: {enableOverflow: true, items: [
                 { text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: function () { reload(); } },
@@ -2546,7 +2547,7 @@
             columns: [
                 { text: pvetkGettext('Card'), dataIndex: 'card_id', width: 90 },
                 { text: pvetkGettext('Firmware PCI'), dataIndex: 'firmware_pci', width: 125 },
-                { text: pvetkGettext('PFs / interfaces'), dataIndex: 'pfs', width: 190, renderer: pfsRenderer },
+                { text: pvetkGettext('PFs / interfaces'), dataIndex: 'pfs', width: 205, renderer: pfsRenderer },
                 { text: pvetkGettext('FW version'), dataIndex: 'identity', width: 140,
                     renderer: identityField('firmware_version') },
                 { text: 'PSID', dataIndex: 'identity', width: 150,
@@ -2679,7 +2680,7 @@
             store: store, border: false,
             columns: [
                 { text: 'PF', dataIndex: 'pf_pci', width: 120, renderer: Ext.String.htmlEncode },
-                { text: pvetkGettext('Interface'), dataIndex: 'pf_iface', width: 105, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
+                { text: pvetkGettext('Interface'), dataIndex: 'pf_iface', width: 120, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
                 { text: pvetkGettext('PF PHC'), dataIndex: 'pf_phc_device', width: 85, hidden:true,
                     renderer: function (v) { return Ext.String.htmlEncode(v || '-'); } },
                 { text: 'HW TS', dataIndex: 'pf_ptp_hw_tx', width: 75, hidden:true,
@@ -2695,7 +2696,7 @@
                 { text: pvetkGettext('VF PHC'), dataIndex: 'vf_phc_device', width: 105, hidden:true,
                     renderer: vfPhcRenderer },
                 { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 85, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
-                { text: pvetkGettext('VMs'), dataIndex: 'vmid', flex:1, minWidth:160, renderer: ownerRenderer },
+                { text: pvetkGettext('VMs'), dataIndex: 'vmid', flex:1, minWidth:160, cellWrap:true, renderer: ownerRenderer },
                 { text: pvetkGettext('Guest Hardware PHC'), dataIndex: 'guest_phcs', flex:1, minWidth:200, cellWrap:true,
                     renderer: guestPhcRenderer },
                 { text: pvetkGettext('Assignment(s)'), dataIndex: 'hostpci', width:220, hidden:true,
@@ -3417,7 +3418,7 @@
             columns: [
                 {text: pvetkGettext('Created'), dataIndex: 'created_at', width: 220, renderer: encode},
                 {text: pvetkGettext('Reason'), dataIndex: 'reason', width: 200, renderer: encode},
-                {text: pvetkGettext('User'), dataIndex: 'actor', width: 160, renderer: encode},
+                {text: pvetkGettext('User'), dataIndex: 'actor', width: 160, cellWrap: true, renderer: encode},
                 {text: pvetkGettext('Backup ID'), dataIndex: 'id', flex: 1, minWidth: 250, renderer: encode}
             ]});
         var panel = Ext.create('Ext.panel.Panel', {border: false, layout: {type: 'vbox', align: 'stretch'}, items: [context,grid],
@@ -3624,7 +3625,7 @@ if(window.PVEToolkit){window.PVEToolkit.registerModule({id:'sriov',title: 'SR-IO
 
 
 /* PVE_TOOLKIT GENERATED VIRTUAL NVME BEGIN */
-/* source SHA256: 525e5a413f055ba3298941958356fb48e9eb7c6c002ed7492250f3aea741fd65 */
+/* source SHA256: 5c5fa56dce48047c4aa76a21e9c65d408d5fabceca03a6566b4b764632d144b1 */
 window.PVEToolkitVirtualNVMe = window.PVEToolkitVirtualNVMe || {};
 window.PVEToolkitVirtualNVMe.packageVersion = "0.1.0-1+pve9";
 window.PVEToolkitVirtualNVMe.version = "0.1.0";
@@ -4588,10 +4589,10 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 { text: 'NSID', dataIndex: 'nsid', width: 70, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: 'LBA', dataIndex: 'logical_block_size', width: 90, renderer: function (v) { return Number.isSafeInteger(v) && v > 0 ? v + ' B' : pvetkGettext('Unknown'); } },
                 { text: 'unusedN', dataIndex: 'slot', width: 90, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
-                { text: pvetkGettext('PVE volume'), dataIndex: 'volid', flex: 1, minWidth: 180, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
+                { text: pvetkGettext('PVE volume'), dataIndex: 'volid', flex: 1, minWidth: 180, cellWrap: true, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Backing path'), dataIndex: 'path', flex: 1, minWidth: 220, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
                 { text: pvetkGettext('Format'), dataIndex: 'format', width: 80, renderer: function (v) { return V.escape(v === null || v === undefined || v === '' ? pvetkGettext('Unknown') : v); } },
-                { text: pvetkGettext('State'), dataIndex: 'state', width: 95, renderer: function (v) { return V.statusHtml(v); } }
+                { text: pvetkGettext('State'), dataIndex: 'state', width: 145, renderer: function (v) { return V.statusHtml(v); } }
             ];
         },
 

@@ -107,6 +107,7 @@
         var panel = Ext.create('Ext.panel.Panel', {
             border: false,
             bodyPadding: 12,
+            scrollable: 'y',
             html: pvetkGettext('Loading SR-IOV status...'),
             tbar:[{text:pvetkGettext('Reload'),handler:function () {reload();}},
                 {text:pvetkGettext('Recovery guide'),itemId:'recoveryGuide',disabled:true,handler:function () {var data = panel.recoveryData; if (recoveryAvailable(data)) {recoveryGuide(node,data,reload,() => !panel.destroyed && !panel.destroying && panel.recoveryData === data);}}}]

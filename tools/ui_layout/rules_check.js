@@ -9,8 +9,8 @@ const assert = require('node:assert/strict');
 const {installRules} = require('./rules.js');
 
 const box = (style, text = 'A long name of a machine') => `<div style="${style}">${text}</div>`;
-const table = height => `<div style="height:${height}px;overflow:auto"><div class="x-grid-view">` +
-    '<div class="x-grid-item" style="height:80px">row</div></div></div>';
+const table = height => `<div class="x-grid-view" style="height:${height}px;overflow:auto">` +
+    '<div class="x-grid-item" style="height:80px">row</div></div>';
 const NARROW = 'width:60px;white-space:nowrap;';
 
 // Every line: the rule, a page that breaks it and a page that must pass.
@@ -25,11 +25,14 @@ const CASES = [
     ['cut-off', box('position:absolute;top:595px'), box('position:absolute;top:500px')],
     ['overlap', box('height:4px') + box('', 'Second line'), box('') + box('', 'Second line')],
     ['low-table', table(20), table(60)],
+    // A table that is cut has no room; one below the scroll position has.
+    ['low-table', `<div style="height:20px;overflow:hidden">${table(60)}</div>`,
+        `<div style="height:20px;overflow:auto">${table(60)}</div>`],
     ['pale-text', box('color:#ccc;background:#fff'), box('color:#444;background:#fff')],
     ['pale-text', box('color:#333;background:#222'), box('color:#ddd;background:#222')],
     ['no-background', `<div class="x-border-layout-ct" style="background:#ccc">${box('')}</div>`,
         `<div class="x-border-layout-ct" style="background:#ccc">${box('background:#fff')}</div>`],
-    ['raw-markup', box('', '&lt;b&gt;text&lt;/b&gt;'), box('', 'a &lt; b and c &gt; d')],
+    ['raw-markup', box('', '&lt;b&gt;text&lt;/b&gt;'), box('', 'a &lt; b and set SIZE=&lt;count&gt;')],
     ['raw-markup', box('', '&amp;lt;count&amp;gt;'), box('', 'R&amp;D')],
     ['error-shown', '<div class="pvetk-suite-status-error">No answer</div>', '<div>Ready</div>'],
     // Only what the user can see counts.

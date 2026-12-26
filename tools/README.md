@@ -73,7 +73,8 @@ node tools/ui_layout_check.js --packages /tmp/ui-pve --output /tmp/layout
 
 **A new problem is reported.** Look at the screenshot and repair the page.
 `ui_layout/known.json` lists the problems that are not repaired yet, each with
-a reason. They do not fail the check. After a repair the tool prints
+a reason. They do not fail the check. `look` limits an entry to some of the
+runs, for example `1280`, `ru` or `dark`; empty means all. After a repair the tool prints
 `REPAIRED?` for the entry; delete it, so that the problem cannot come back
 unnoticed.
 

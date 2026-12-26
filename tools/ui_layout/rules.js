@@ -49,10 +49,11 @@ function installRules() {
         return {left: edge.left, right: edge.right - margin, top: edge.top, bottom: edge.bottom};
     }
 
-    // Follow a box up to the page. Return what is left of it on the screen
-    // and whether something without a scroll bar cuts it off.
+    // Follow a box up to the page. Return what is left of it on the screen,
+    // whether something without a scroll bar cuts it off, and whether the
+    // user can scroll to a hidden rest.
     function clip(element, box) {
-        let cut = false;
+        let cut = false, scrolled = false;
         for (let node = element; node && node !== document.body; node = node.parentElement) {
             const style = getComputedStyle(node), edge = innerEdge(node, style);
             const [x, y] = [style.overflowX, style.overflowY];
@@ -61,15 +62,16 @@ function installRules() {
                 (y === 'hidden' || y === 'clip') && (box.bottom > edge.bottom + TOLERANCE || box.top < edge.top - TOLERANCE)) {
                 cut = true;
             }
+            if (/auto|scroll/.test(y) && (box.bottom > edge.bottom || box.top < edge.top)) { scrolled = true; }
             if (x !== 'visible' || y !== 'visible') { box = overlapOf(box, edge); }
             // Scrolled out of view, not cut off.
-            if (isEmpty(box)) { return {box, cut}; }
-            if (cut || node.matches(SCROLLED_BY_SCRIPT)) { return {box, cut}; }
+            if (isEmpty(box)) { return {box, cut, scrolled}; }
+            if (cut || node.matches(SCROLLED_BY_SCRIPT)) { return {box, cut, scrolled}; }
         }
         // The edge of the browser window cuts too: the page itself never scrolls.
         cut = box.right > innerWidth + TOLERANCE || box.bottom > innerHeight + TOLERANCE ||
             box.left < -TOLERANCE || box.top < -TOLERANCE;
-        return {box, cut};
+        return {box, cut, scrolled};
     }
 
     // Every visible text and input field below "root" with its position.
@@ -117,10 +119,13 @@ function installRules() {
     function lowTables(root) {
         return [...root.querySelectorAll('.x-grid-view')]
             .filter(view => visible(view) && view.querySelector('.x-grid-item'))
-            .map(view => [view, clip(view, view.getBoundingClientRect()).box])
-            .filter(([, box]) => box.bottom - box.top < MIN_TABLE)
-            .map(([view, box]) => ({rule: 'low-table', place: place(view), text: shorten(view.innerText),
-                detail: `only ${Math.round(box.bottom - box.top)} px high`}));
+            .map(view => {
+                const full = view.getBoundingClientRect(), {box, scrolled} = clip(view.parentElement, full);
+                return {view, height: scrolled ? full.height : box.bottom - box.top};
+            })
+            .filter(({height}) => height < MIN_TABLE)
+            .map(({view, height}) => ({rule: 'low-table', place: place(view), text: shorten(view.innerText),
+                detail: `only ${Math.round(height)} px high`}));
     }
 
     // Let the browser turn any CSS colour into red, green, blue and opacity.
@@ -185,8 +190,9 @@ function installRules() {
     }
 
     // Formatting signs such as "<b>" or "&lt;" belong into the page source.
+    // A placeholder such as "<count>" is meant to be read.
     function rawMarkup(list) {
-        return list.filter(piece => /<\/?[a-z][^<>]*>|&(?:lt|gt|amp|quot|nbsp);/i.test(piece.all))
+        return list.filter(piece => /<\/[a-z]+>|<br|<[a-z]+ [^<>]*=|&(?:lt|gt|amp|quot|nbsp);/i.test(piece.all))
             .map(piece => ({rule: 'raw-markup', place: piece.place, text: piece.text, detail: ''}));
     }
 
