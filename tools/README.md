@@ -7,12 +7,13 @@ removes or changes anything on a Proxmox VE host. The only exception is
 
 ## build_ui_assets.py
 
-Builds the browser files that Core ships for the PVE web UI:
+Builds the browser files of the toolkit for the PVE web UI:
 
 | Generated file | Built from |
 | --- | --- |
-| `pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js` | translations, `ui/suite-core.js`, `ui/suite-attention.js`, SR-IOV `src/*.js`, `ui/sriov-register.js`, Virtual NVMe `src/*.js`, `ui/suite-footer.js` |
+| `pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js` | translations, `ui/core/*.js`, `ui/suite-attention.js`, SR-IOV `src/*.js`, `ui/sriov-register.js`, Virtual NVMe `src/*.js`, `ui/suite-footer.js` |
 | `pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit-pve-timesync.js` | translations and Time Sync `src/*.js` |
+| `pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js` | UPS `src/*.js` |
 | `00-core.js` of SR-IOV, Time Sync and Virtual NVMe | refreshed translation block |
 
 The translation block comes from `ui/i18n.js.in`, `ui/i18n-ru.json` and
@@ -23,6 +24,12 @@ python3 tools/build_ui_assets.py          # rewrite out-of-date files
 python3 tools/build_ui_assets.py --check  # report only; exit 1 if out of date
 python3 tools/build_ui_assets.py --help
 ```
+
+`ui/core/*.js` and the UPS `src/*.js` are joined in the order of the numbers
+in their names; a new file there needs only a number. Every file of
+`ui/core` works on its own and shares its functions through
+`window.PVEToolkit`. The UPS files share one function instead, so a name of
+one file can be used in all others.
 
 Never edit the generated files by hand. Change a source file, run the
 script and commit both. `tests/test_ui_assets_generated.py` fails when the

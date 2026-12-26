@@ -9,6 +9,11 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Independent package ownership boundaries; no automatic adoption or removal of foreign configuration.
 - [x] Current-state documentation and independent QA source scope.
 - [ ] Audit remaining internal generic names and dormant/unreachable lifecycle and QA code; retain explicit refusal until qualified.
+  - [x] Unreachable code outside SR-IOV and QA is removed (2026-12-26, about 900 lines): the Core modules `fencing.py`, `remote_block.py` and `inventory_cache.py`, which nothing imported; the command `pve-toolkit-fencing-fence-agent-proof`, whose only consumer was `fencing.py`, with its `Suggests: fence-agents`; functions without any caller in `performance.py` (start and stop of measurement servers), Time Sync `guest_time.py` and `task_runner.py`, the Virtual NVMe engine, and the second node-level route `register_into_nodes()` of `VirtualNVMe.pm`. No reachable behavior changed; offline tests only.
+  - [ ] Still to decide: code that only tests call (the Performance listener functions, the support bundle jobs of `suite_support.py`, the Time Sync `logs_support.py`). It belongs to features on HOLD and is kept until they are qualified or dropped.
+  - [x] SR-IOV: the package is written for one adapter family (module `mellanox.py`, dependency `mstflint`, vendor names in texts). The owner keeps it as an explicit exception to the rule "no vendor-specific integration" (2026-12-26, ENGINEERING_RULES.md).
+  - [ ] SR-IOV: the unused-code scan of this package (56 candidates) waits until the emulation work on it ends.
+  - [ ] QA add-on: 219 candidates, not reviewed; the add-on is not installed or published.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution. Owner statement, licence choice and package `copyright` files are recorded under PRV-4; the final review before distribution is still open.
 - [x] Install hold lifted for the five standard packages on lab nodes (2026-12-15). Publication, the optional QA package and QA campaign admission stay on hold.
 - [x] Core preinst checks Debian 13, Proxmox VE 9.3–9.x, free space and PVE file sizes, also for direct dpkg; the installer records a root-only receipt and staged DEBs before changing packages and resumes only a recorded interrupted run. Lab run on PVE 9.3.1 (PR 10, 2026-12-17): supported and unsupported host, full install, resume after an interrupted run, missing receipt and unsafe state folder PASS on one lab node at the merged head; the earlier head also ran on both nodes.
@@ -16,7 +21,7 @@ Private development only. Lab installation and removal of the five standard pack
 
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
-- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty.
+- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty. In the code all three helpers use the bounded capture (60 s, 2 MiB; 5 s for the version) and report an unknown outcome; the qualification on a lab node is what remains.
 - [x] Stage 96B-B1: match native worker SIGQUIT cancellation; verify fresh read-only cgroup observation (read-only mount, containment not verified). Complete grouped regression.
 - [x] Native task first slice: verify installed PVE 9.3.1 source contracts; bind Virtual NVMe callback UPID to process, owner and VM; refresh ACL and placement, recheck backing access; validate task status owner in UI. See docs/NATIVE_TASK_REVIEW.md.
 - [x] Stage 96B-B2: bind Core directed SSH worker to native UPID, process, caller and fresh node/peer ACL; reconcile current and historical worker types in deferred refresh. Offline tests passed.
@@ -88,6 +93,8 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Grouped regression against H3E: 808 Python tests across 100 files, 625 subtests, 99 JavaScript tests; affected common group rerun after style cleanup; runtime trees unchanged.
 - [ ] Stage 96B-H3: narrow support archive manifest, allowlisted summaries, aggregate bounds, retention ownership and no automatic historical cleanup. Initial source review completed; see docs/SUPPORT_ARCHIVE_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
+  - [x] The number of patched PVE files is at the accepted minimum (checked in the code on 2026-12-26): `index.html.tpl`, `Nodes.pm`, `Qemu.pm` and `VZDump/QemuServer.pm`, each with a dpkg trigger. `Storage/Scan.pm` and `APIServer/AnyEvent.pm` are only cleaned of blocks that old releases left. A further cut needs a native PVE hook that can refuse an operation; none exists in PVE 9.3 (docs/NATIVE_API_INTEGRATION.md).
+  - [ ] Still open: authenticated pristine package inputs and the rollback review of Stage 96B-H1.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.
 - [ ] Stage 96B-I1: initial QA disposable-resource admission review completed; define exact pinned resource/approval and bounded retained receipt models, separate inventory from authorization, corroborate topology. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
@@ -620,7 +627,7 @@ Current checkpoint and test scope: `RESUME.md`. Current state and admission boun
 - [x] The migration dialog, which is switched off, no longer names version 2.4.
 - [x] Virtual NVMe writes a durable record before a change, checks the VM after a failure and releases the record only after this check. Writes stay switched off. Offline tests and a run on three nodes in containers with real PVE packages; see docs/VNVME_DURABLE_RECOVERY.md.
 - [ ] Virtual NVMe recovery on lab nodes: block storage, real power loss, move and migration. NOT_RUN.
-- [ ] Not translated yet: the firmware check line with two numbers, raw systemd states and the names of SR-IOV operations.
+- [x] Translated: the firmware check line with two versions, the systemd state and result of chrony in the VM details, and the names of SR-IOV operations in the job list. Offline tests; the pages were not opened in a browser.
 
 ## Privacy and release readiness (PRV), 2026-12-15
 
@@ -711,6 +718,12 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
+- [x] UPS-08 preparation: the planned UPS (APC Smart-UPS 1400INET on a
+  USB to serial cable) is read by the NUT driver `apcsmart`. The driver
+  was run against a pretend UPS (SIMULATED, 2026-12-26): values, states,
+  serial number, enrollment, a silent line and the port check PASS
+  without code changes (docs/ups/LAB.md). The real unit and cable are
+  NOT_RUN.
 
 ## Product development review, 2026-12-26
 
@@ -726,12 +739,17 @@ remaining safety gates before adding new management functions.
 - [x] DEV-02: native PVE update matrix in its own daily GitHub check
   (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
   pve-manager 9.3 version so far; later ones are picked up by the check.
-- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
-  until durable recovery qualification.
-- [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
-  common severity/coverage/freshness contract. RESUME.md describes the
-  state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
-  text.
+- [x] DEV-05, first part: the Core UI, the UPS pages and the UPS history are
+  split into files with one task each. The pages behave as before: the UPS
+  browser file is byte for byte the same, in the Core file only the wrapper
+  lines of the parts are new. Open: the other large modules, first
+  performance.py and Virtual NVMe.
+- [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
+  mutation stays on HOLD until durable recovery is qualified on lab nodes.
+- [x] DEV-04: RESUME.md describes the state after PR 44 and
+  docs/FRESH_STATE_REVIEW.md no longer says that installation is held.
+- [ ] DEV-05/06: smaller source modules, common
+  severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web
@@ -758,9 +776,11 @@ remaining safety gates before adding new management functions.
   (nothing to show).
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
-- [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
-  298 Python and 57 browser tests passed. Native ACL and registration
-  still require trusted extracted PVE libraries. Recheck each candidate.
+- [x] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
+  298 Python and 57 browser tests passed. The native permission and
+  registration tests run in the job "UPS with PVE modules" with signed PVE
+  packages that are only unpacked. Both tests had gone stale while they
+  were skipped and are repaired. Recheck each candidate.
 - [x] UPS-03: power cuts shorter than the time between two readings, from
   the messages of upsmon in the journal. Offline tests; the messages were
   checked with a simulated UPS on PVE 9.3.1.

@@ -3,5 +3,7 @@ pve-toolkit-vnvme (0.1.0-1+pve9) unstable; urgency=medium
   * Initial private development checkpoint for Proxmox VE 9.3.
   * Installation and publication remain on hold pending qualification.
   * State the licence (AGPL-3.0-or-later) in the copyright file.
+  * Remove PVE::API2::VirtualNVMe::register_into_nodes(). The API is
+    registered by Core below /nodes/{node}/toolkit/virtual-nvme only.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Mon, 30 Nov 2026 00:00:00 +0000

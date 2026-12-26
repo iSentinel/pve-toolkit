@@ -14,7 +14,7 @@ CATALOG = CORE / "pve-toolkit/ui/i18n-ru.json"
 SERVER_MESSAGES = CORE / "pve-toolkit/ui/diagnostic-messages.json"
 PAGES = [
     *PACKAGES.glob("*/usr/lib/*/pve-integration/src/*.js"),
-    *(CORE / "pve-toolkit/ui").glob("*.js"),
+    *(CORE / "pve-toolkit/ui").rglob("*.js"),
     CORE / "pve-manager/js/pve-toolkit-pve-diagnostics.js",
     CORE / "pve-manager/js/pve-toolkit-pve-performance.js",
     PACKAGES / ("pve-toolkit-storage/usr/share/pve-manager/js/"
@@ -98,6 +98,24 @@ class PageTranslationTests(unittest.TestCase):
             if module in code and not all(p in code[module] for p in parts):
                 unknown.append(row["source"])
         self.assertEqual(unknown, [])
+
+    def test_every_state_label_is_in_the_catalog(self) -> None:
+        """States such as "exit-code" are shown through a table of labels."""
+        code = (CORE / "pve-toolkit/ui/i18n.js.in").read_text(encoding="utf-8")
+        table = re.search(r"var labels = \{(.*?)\};", code, re.S)[1]
+        labels = set(re.findall(r":\s*" + TEXT, table))
+        self.assertGreater(len(labels), 40)
+        self.assertEqual(labels - self.russian.keys(), set())
+
+    def test_every_sriov_operation_has_a_name(self) -> None:
+        """The job list shows a readable name for every kind of job."""
+        kinds = set(re.findall(r'jobs\.submit\(\s*"([a-z-]+)"',
+                               server_code("sriov")))
+        page = next(path for path in PAGES if path.name == "50-jobs.js")
+        named = set(re.findall(r"'([a-z-]+)': pvetkGettext\(",
+                               page.read_text(encoding="utf-8")))
+        self.assertGreater(len(kinds), 5)
+        self.assertEqual(kinds - named, set())
 
     def test_translations_keep_the_values(self) -> None:
         """A translation shows the same values as the English text."""

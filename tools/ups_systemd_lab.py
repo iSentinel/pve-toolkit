@@ -16,7 +16,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from .ups_runtime import ups_history
+from .ups_runtime import ups_database, ups_history
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "addons/ups/pve-toolkit-ups"
@@ -88,7 +88,7 @@ def fixture(root: Path) -> None:
     copy_file(root, GUEST / "observe.py", Path("observe.py"))
     folder = root / "var/lib/pve-toolkit-ups"
     folder.mkdir(parents=True, mode=0o700)
-    with closing(ups_history.connect(folder / f"{DEVICE}.db", True)) as db:
+    with closing(ups_database.connect(folder / f"{DEVICE}.db", True)) as db:
         seed = datetime(2000, 1, 1, tzinfo=timezone.utc)
         ups_history.append(db, f"nut:{DEVICE}", seed, None)
     (root / UNITS / "ups-lab.service").write_text(

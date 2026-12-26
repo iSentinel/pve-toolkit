@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from . import ups_history
+from . import ups_database, ups_timeline
 
 
 class Moment(Protocol):
@@ -43,8 +43,8 @@ class Format(NamedTuple):
 def saved_samples(samples: sqlite3.Connection) -> list[Sample]:
     """Return the whole saved history, oldest first."""
     return [Sample(row[0], json.loads(row[2]) if row[2] else None, *row[4:])
-            for row in reversed(ups_history.history_rows(
-                samples, ups_history.KEEP))]
+            for row in reversed(ups_database.history_rows(
+                samples, ups_database.KEEP))]
 
 
 def seconds_between(before: Moment, now: Moment) -> float:
@@ -58,9 +58,9 @@ def seconds_between(before: Moment, now: Moment) -> float:
     clocks = (before.boot, before.monotonic), (now.boot, now.monotonic)
     wall = datetime.fromisoformat(now.stamp) - datetime.fromisoformat(
         before.stamp)
-    events = ups_history.clock_events(*clocks, wall.total_seconds(), True)
-    seconds = ups_history.steady_seconds(*clocks, events)
-    if seconds is None or seconds > ups_history.GAP_SECONDS:
+    events = ups_timeline.clock_events(*clocks, wall.total_seconds(), True)
+    seconds = ups_timeline.steady_seconds(*clocks, events)
+    if seconds is None or seconds > ups_timeline.GAP_SECONDS:
         return 0
     return seconds
 
@@ -80,14 +80,14 @@ def connect(path: Path, kind: Format, writable: bool) -> sqlite3.Connection:
     if writable:
         path.parent.mkdir(mode=0o700, exist_ok=True)
         path.touch(mode=0o600)
-    ups_history.private(path.parent, stat.S_IFDIR, 0o700)
-    ups_history.private(path, stat.S_IFREG, 0o600)
-    ups_history.check_file(path)
+    ups_database.private(path.parent, stat.S_IFDIR, 0o700)
+    ups_database.private(path, stat.S_IFREG, 0o600)
+    ups_database.check_file(path)
     uri = f"{path.absolute().as_uri()}?mode={'rw' if writable else 'ro'}"
     db = sqlite3.connect(uri, uri=True, timeout=2.0)
     try:
         db.execute("PRAGMA trusted_schema = OFF")
-        ups_history.limit_time(db, ups_history.QUERY_SECONDS)
+        ups_database.limit_time(db, ups_database.QUERY_SECONDS)
         if writable and not path.stat().st_size:
             with db:
                 db.execute("BEGIN IMMEDIATE")

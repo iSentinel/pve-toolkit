@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.ups_runtime import ups_api as api
+from tools.ups_runtime import ups_database
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 
@@ -34,7 +35,7 @@ class RouteTests(unittest.TestCase):
         self.enterContext(patch.object(api, "DIRECTORY", self.folder))
         self.enterContext(patch.object(socket, "gethostname",
                                        return_value="pve1.example"))
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             history.append(db, "nut:lab", datetime.now(timezone.utc),
                            ups.snapshot(ups.simulate("online")))
 
@@ -53,7 +54,7 @@ class RouteTests(unittest.TestCase):
     def test_battery_summary_window(self) -> None:
         """Exclude old low readings trimmed from the node API window."""
         start = datetime.now(timezone.utc) + timedelta(seconds=1)
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             for index in range(121):
                 stamp = start + timedelta(seconds=index)
                 state = "battery" if index else "low"
@@ -148,7 +149,7 @@ class RouteTests(unittest.TestCase):
         path = self.folder / f"{name}.db"
         start = datetime.now(timezone.utc) - timedelta(minutes=count)
         reading = ups.snapshot(ups.simulate("online"))
-        with closing(history.connect(path, True)) as db:
+        with closing(ups_database.connect(path, True)) as db:
             for minute in range(count):
                 history.append(db, f"nut:{name}",
                                start + timedelta(minutes=minute), reading)
@@ -179,7 +180,7 @@ class RouteTests(unittest.TestCase):
     def test_damaged_device_keeps_others(self) -> None:
         """One empty or damaged history must not hide the other devices."""
         empty = self.folder / "empty.db"
-        with closing(history.connect(empty, True)):
+        with closing(ups_database.connect(empty, True)):
             pass
         broken = self.folder / "broken.db"
         broken.write_bytes(b"not a database")
@@ -254,7 +255,9 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..88", result.stdout)
+        # With real PVE modules the checks of the stand-in helper are left out.
+        plan = "1..65" if modules else "1..88"
+        self.assertIn(plan, result.stdout.splitlines())
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")

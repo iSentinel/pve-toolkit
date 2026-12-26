@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const i18n = require('./i18n_runtime');
 const share = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
-const core = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-core.js'), 'utf8');
+const core = require('./core_ui_source');
 const attention = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-attention.js'), 'utf8');
 const generated = fs.readFileSync(path.join(share, 'pve-manager/js/pve-toolkit.js'), 'utf8');
 function fixture(document) {

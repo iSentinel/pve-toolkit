@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const core = require('./core_ui_source');
 const ui = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share/pve-toolkit/ui');
 const read = name => fs.readFileSync(path.join(ui, name), 'utf8');
 const russian = JSON.parse(read('i18n-ru.json'));
@@ -35,7 +36,7 @@ function load(answers = () => 595, san = {nodes: {}, luns: []}) {
         else if (found) {request.success({result: {data: {data: {node, ...found}}}});}
     }}};
     const context = {window, Ext, Proxmox, gettext: String};
-    vm.runInNewContext(read('suite-core.js'), context);
+    vm.runInNewContext(core, context);
     vm.runInNewContext(read('suite-attention.js'), context);
     return {S: window.PVEToolkit, window, asked};
 }

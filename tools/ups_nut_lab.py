@@ -17,6 +17,7 @@ from unittest.mock import patch
 from loguru import logger
 
 from .ups_runtime import ups_api, ups_collect
+from .ups_runtime import ups_database, ups_timeline
 from .ups_runtime import ups_history as history
 from .ups_runtime import ups_inventory as inventory
 from .ups_runtime import ups_observation as ups
@@ -87,7 +88,7 @@ def observe(db: sqlite3.Connection, expected: str,
             ups_collect.collect("lab")
         else:
             history.record(db, args)
-        row = history.timeline(db, 2)[-1]
+        row = ups_timeline.timeline(db, 2)[-1]
         state = row["error"] or (row["snapshot"] or {}).get("mode")
         if state == expected:
             return row
@@ -98,7 +99,7 @@ def observe(db: sqlite3.Connection, expected: str,
 def exercise(folder: Path, children: list[subprocess.Popen]) -> dict:
     """Force stale data by pausing only the disposable dummy driver."""
     with (patch.object(ups_api, "DIRECTORY", folder),
-          closing(history.connect(folder / "lab.db", True)) as db):
+          closing(ups_database.connect(folder / "lab.db", True)) as db):
         first = observe(db, "online", children)
         mapping = inventory.inspect()
         expected = [{"device": "lab", "state": "simulator"}]
@@ -116,7 +117,7 @@ def exercise(folder: Path, children: list[subprocess.Popen]) -> dict:
             raise RuntimeError("missing recovery event")
         if first["snapshot"] != restored["snapshot"]:
             raise RuntimeError("inconsistent readings after recovery")
-        return {"result": "PASS", "samples": len(history.timeline(db)),
+        return {"result": "PASS", "samples": len(ups_timeline.timeline(db)),
                 "states": ["online", "driver_stale", "online"],
                 "hardware": False, "inventory": "simulator"}
 

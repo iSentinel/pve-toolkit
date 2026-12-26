@@ -1,15 +1,19 @@
 # PVE Toolkit 0.1.0 — checkpoint, 2026-12-26
 
-State of `stage96bb3` at `be18b0c`, after pull requests 1 to 27.
+State of `stage96bb3` after pull requests 1 to 45 (28 was closed without
+merging).
 
 - The five standard packages and the optional UPS package may be installed
   on lab nodes. Publication, the optional QA package and QA campaign
   admission stay on hold. Writes of Virtual NVMe stay switched off.
 - All code belongs to the owner and was written by AI tools under the
   owner's direction. The licence is AGPL-3.0-or-later (decided 2026-12-23).
-- GitHub runs two sets of checks for every push and pull request: private
-  data (docs/PRIVACY_AUDIT.md) and offline tests of the whole product
-  (tests/README.md). They do not replace checks on a lab node.
+- GitHub runs four checks: private data (docs/PRIVACY_AUDIT.md), offline
+  tests of the whole product with the package build (tests/README.md), the
+  page layout in a real browser (tools/README.md) and, every day, the
+  patches of PVE files against the public PVE packages
+  (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). They do not replace
+  checks on a lab node.
 
 Merged since 2026-12-15:
 
@@ -24,24 +28,45 @@ Merged since 2026-12-15:
   "Requires attention" (PR 22, 24, 26) and the Russian translation (PR 25).
 - Optional read-only UPS monitoring: history, notifications, log of power
   cuts, shutdown check and Datacenter page (PR 3, 5, 8, 17 to 20, 23, 27).
+- Offline tests of the whole product on GitHub (PR 29, DEV-01) and the
+  daily check of the PVE patches (PR 30, DEV-02).
+- Virtual NVMe: a record before each change, a check after a failure and
+  a protocol number compared between nodes (PR 32, 35, DEV-03). Writes
+  stay switched off.
+- A busy API worker answers 503 instead of losing requests, one read
+  queue for all views, and packages with the commit time in their version
+  (PR 33, 40, 41, DEV-07, DEV-08).
+- Layout check of all pages in a real browser and its repairs (PR 37 to
+  39, DEV-09).
+- UPS: short power cuts from the messages of upsmon, several UPSes for
+  one node, charts of a month and a year with keyboard access (PR 31, 34,
+  36, 42).
 
-Next, in this order (details: ROADMAP.md, "Product development review"):
+Next, without hardware (details: ROADMAP.md, "Product development
+review"):
 
-1. Check the patches of PVE files against several PVE package versions
-   (DEV-02).
-2. Virtual NVMe: version check and recovery after a failure (DEV-03).
-3. Code structure, load and package versions (DEV-05 to DEV-08).
-4. UPS: collection after a sudden stop, accessible pages (UPS-07).
-5. Layout checks in a browser (DEV-09), then the release audits.
+1. Smaller source modules and one status contract for all pages (DEV-05,
+   DEV-06).
+2. The unused-code scan of the SR-IOV package and of the QA add-on, and
+   the code that only tests call.
+3. Repeat on the lab: the corrected time of short power cuts, Virtual NVMe
+   recovery, the UPS script comparison between nodes.
+4. The release audits of source and packages.
 
-Waits for hardware: a physical UPS, an SR-IOV adapter, a SAN with several
-paths, and a lab where nodes and power may be cut.
+Hardware (owner, 2026-12-26): the physical UPS, an APC Smart-UPS 1400INET,
+is tested when its cable arrives, a USB to serial cable with the APC wiring
+940-0024C. An SR-IOV or RDMA adapter is not expected soon, so emulation on
+the lab is tried instead. A SAN with several paths is built on the lab from
+test VMs with targets. A lab where nodes and power may be cut is still
+needed for quorum and power-loss tests.
 
-Waits for a decision of the owner: the Virtual NVMe version check before
-migration, how recipients get the source code (PRV-8), and the open REVIEW
-items of the lab run of 2026-12-23. Of these, `--reinstall`, status 400 for
-VM ID mistakes and the SR-IOV button hint are done (PR 16). The rest is
-listed in docs/LAB_QUALIFICATION_2026-12-23.md.
+Waits for a decision of the owner: whether the UPS collector may continue
+by itself after a sudden stop (PR 44 only checks the reading before a
+resume by hand), how recipients get the source code
+(PRV-8), and the open REVIEW items of the lab run of 2026-12-23. Of
+these, `--reinstall`, status 400 for VM ID mistakes and the SR-IOV button
+hint are done (PR 16). The rest is listed in
+docs/LAB_QUALIFICATION_2026-12-23.md.
 
 ## Results by date
 

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from . import ups_api, ups_collect, ups_history
+from . import ups_api, ups_collect, ups_database, ups_history
 from . import ups_observation as ups
 
 
@@ -41,7 +41,7 @@ def check_empty(db: sqlite3.Connection) -> None:
     Such a file is left behind when an earlier enrollment could not read
     the UPS. Anything else is never taken over automatically.
     """
-    if db.execute("PRAGMA user_version").fetchone()[0] != ups_history.VERSION:
+    if db.execute("PRAGMA user_version").fetchone()[0] != ups_database.VERSION:
         raise ValueError("older UPS history is kept read-only")
     if db.execute("SELECT 1 FROM enrollment").fetchone():
         raise ValueError("UPS history is already enrolled")
@@ -60,10 +60,10 @@ def enroll(name: str, folder: Path, unverified: bool = False) -> None:
         raise ValueError("invalid local UPS name")
     prepare_folder(folder)
     path = folder / f"{name}.db"
-    with ups_history.locked(path, create=True):
+    with ups_database.locked(path, create=True):
         ups_api.private(path, stat.S_IFREG, 0o600)
-        ups_history.require_current(path)
-        with closing(ups_history.connect(path, True)) as db:
+        ups_database.require_current(path)
+        with closing(ups_database.connect(path, True)) as db:
             check_empty(db)
             raw = ups.query(name)
             reading = ups.snapshot(raw)
@@ -92,10 +92,10 @@ def resume(name: str, folder: Path) -> None:
         raise ValueError("invalid local UPS name")
     ups_api.private(folder, stat.S_IFDIR, 0o700)
     path = folder / f"{name}.db"
-    with ups_history.locked(path):
+    with ups_database.locked(path):
         ups_api.private(path, stat.S_IFREG, 0o600)
-        ups_history.require_current(path)
-        with closing(ups_history.connect(path, True, create=False)) as db:
+        ups_database.require_current(path)
+        with closing(ups_database.connect(path, True, create=False)) as db:
             try:
                 expected = ups_collect.verify_stream(db, name, resuming=True)
             except ups.DeviceChanged:

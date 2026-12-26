@@ -151,8 +151,8 @@ soon as the worker looks at its connections again, the count starts anew.
   after 1 to 3 seconds. This is safe for every call, because a refused one
   was never started. Other errors are not repeated.
 - All views that are open in one browser tab share one queue for each node
-  (`nodeRequest()` in `suite-core.js`): at most four reads run at the same
-  time and the others wait. Changes and cancellations do not wait. Several
+  (`nodeRequest()` in `ui/core/20-requests.js`): at most four reads run at
+  the same time and the others wait. Changes and cancellations do not wait. Several
   browser tabs or users do not know of each other; the limit on the node
   covers them.
 - An answer that is not JSON, for example the sign-in page of a proxy, is
@@ -234,7 +234,7 @@ and the Time Sync task method is `/nodes/{node}/toolkit/timesync/task`.
 
 ## Browser side
 
-`PVEToolkit.toolkitRequest(node, path, method, params)` in `suite-core.js`
+`PVEToolkit.toolkitRequest(node, path, method, params)` in `ui/core/20-requests.js`
 is the one helper for module calls. It uses `Proxmox.Utils.API2Request`, so
 the browser never talks to a Toolkit port directly. Lists are sent as one
 comma-separated value and split again by the native API.
@@ -362,6 +362,5 @@ Not tested: browser UI rendering.
   the lab later (2026-12-15 and 2026-12-17); see ROADMAP.md.
 * Browser UI rendering was tested on a lab node on 2026-12-23; see
   `docs/LAB_QUALIFICATION_2026-12-23.md` for the open REVIEW items.
-* `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.
 * The snapshot and clone refusal text mentions "Offline transfers", which
   does not fit these actions.

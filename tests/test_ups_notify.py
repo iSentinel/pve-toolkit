@@ -17,7 +17,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_ups_enroll import SECOND, FolderTest, answer, run
-from tools.ups_runtime import ups_collect, ups_history, ups_notify
+from tools.ups_runtime import ups_collect, ups_database, ups_history
+from tools.ups_runtime import ups_notify, ups_timeline
 from tools.ups_runtime import ups_observation as ups
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +60,7 @@ class NotifyTest(FolderTest):
 
     def silence(self, seconds: int) -> None:
         """Make every saved sample older, as if nothing came since."""
-        with closing(ups_history.connect(self.path, True)) as db, db:
+        with closing(ups_database.connect(self.path, True)) as db, db:
             for stamp, in db.execute(
                     "SELECT stamp FROM samples ORDER BY stamp").fetchall():
                 moved = ups_history.utc_text(
@@ -117,7 +118,7 @@ class ChangeTests(NotifyTest):
         self.query.side_effect = ups.DriverUnavailable("driver_stale")
         self.collect()
         self.assertEqual(self.notify(), [])
-        self.silence(ups_history.GAP_SECONDS + 1)
+        self.silence(ups_timeline.GAP_SECONDS + 1)
         self.assertEqual(self.notify(), ["no-data"])
         data = self.messages[-1]["data"]
         self.assertIn("no fresh data", data["reason"])
@@ -135,7 +136,7 @@ class ChangeTests(NotifyTest):
 
     def test_interrupted_check(self) -> None:
         """An open check names the command that helps."""
-        with closing(ups_history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             ups_history.set_owner_state(db, "pending",
                                         datetime.now(timezone.utc))
         self.assertEqual(self.notify(), ["no-data"])
@@ -144,10 +145,10 @@ class ChangeTests(NotifyTest):
 
     def test_reading_in_progress(self) -> None:
         """Nothing is decided while the collector works."""
-        with closing(ups_history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             ups_history.set_owner_state(db, "pending",
                                         datetime.now(timezone.utc))
-        with ups_history.locked(self.path):
+        with ups_database.locked(self.path):
             self.assertEqual(self.notify(), [])
 
 

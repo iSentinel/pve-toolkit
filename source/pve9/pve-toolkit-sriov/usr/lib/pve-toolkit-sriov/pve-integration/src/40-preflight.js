@@ -44,7 +44,8 @@
             + detail('Tool', encode(report.firmware_tool))
             + detail('Online update', encode(pvetkGettext(report.firmware_update_supported ? 'Available' : 'Unavailable')))
             + '<ul>' + report.firmware.map(function (item) {
-                return '<li>' + encode(item.device_type + ' ' + item.device + ': ' + item.current + ' → ' + item.available)
+                return '<li>' + encode(PVEToolkitI18n.format('{0} {1}: installed {2}, available {3}',
+                    [item.device_type, item.device, item.current, item.available]))
                     + (item.update_required ? ' · ' + encode(pvetkGettext('Update available')) : '') + '</li>';
             }).join('') + '</ul>'
             + (report.firmware_query_error ? detail('Firmware query', encode(report.firmware_query_error)) : '')
@@ -213,7 +214,8 @@
             }
             if (action === 'firmware') {
                 return prefix + encode(data.tool) + '<br>' + data.devices.map(function (device) {
-                    return encode(device.device + ': ' + device.current + ' → ' + device.available);
+                    return encode(PVEToolkitI18n.format('{0}: installed {1}, available {2}',
+                        [device.device, device.current, device.available]));
                 }).join('<br>') + '<br>' + encode(pvetkGettext('Downloads and flashes NVIDIA firmware. Reboot or power cycle may be required. Firmware rollback is manual.'));
             }
             if (action === 'install_mlxup') {

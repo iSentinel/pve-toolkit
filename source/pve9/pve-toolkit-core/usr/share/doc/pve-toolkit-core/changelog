@@ -5,5 +5,9 @@ pve-toolkit-core (0.1.0-1+pve9) unstable; urgency=medium
   * Blank lines that earlier builds left after "1;" in Storage/Scan.pm
     stay until the next libpve-storage-perl update replaces the file.
   * State the licence (AGPL-3.0-or-later) in the copyright file.
+  * Remove the command pve-toolkit-fencing-fence-agent-proof and the
+    modules fencing.py, remote_block.py and inventory_cache.py. Nothing
+    in the Toolkit used them. A script of your own that calls the
+    command must be changed before this update.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Mon, 30 Nov 2026 00:00:00 +0000

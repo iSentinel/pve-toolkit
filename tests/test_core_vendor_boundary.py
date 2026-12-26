@@ -153,7 +153,7 @@ class CoreVendorBoundaryTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_no_removed_module_in_active_ui(self):
-        for path in (CORE / 'ui/suite-core.js',
+        for path in (CORE / 'ui/core/00-environment.js',
                      SHARE / 'pve-manager/js/pve-toolkit.js'):
             self.assertIn('PVEToolkit', path.read_text())
 

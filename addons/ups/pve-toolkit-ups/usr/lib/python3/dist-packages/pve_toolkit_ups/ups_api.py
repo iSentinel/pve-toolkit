@@ -13,7 +13,7 @@ from pathlib import Path
 from loguru import logger
 
 from . import ups_outages, ups_trends
-from .ups_history import private
+from .ups_database import private
 from .ups_inventory import MAX_DEVICES
 from .ups_observation import NAME
 from .ups_reader import NODE, WINDOW, read_window
