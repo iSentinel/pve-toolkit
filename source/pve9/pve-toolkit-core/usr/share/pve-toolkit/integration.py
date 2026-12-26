@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -603,7 +604,9 @@ def _snapshot(paths: tuple[Path, ...]) -> Path:
         for index, path in enumerate(paths):
             copy = target / f"{index}.bak"
             shutil.copy2(path, copy)
-            rows.append({"path": str(path), "copy": copy.name, "sha256": _digest(path)})
+            # Hash the copy, so the manifest describes the saved bytes even
+            # when something else changes the PVE file at the same moment.
+            rows.append({"path": str(path), "copy": copy.name, "sha256": _digest(copy)})
         payload = {"version": VERSION, "files": rows}
         (target / "manifest.json").write_text(json.dumps(payload, indent=2) + "\n")
     except Exception:
@@ -612,12 +615,96 @@ def _snapshot(paths: tuple[Path, ...]) -> Path:
     return target
 
 
+def _regular_file(path: Path) -> bool:
+    """Tell whether path is a plain file and not a link to one."""
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _snapshot_row(snapshot: Path, row: dict, allowed: set) -> tuple:
+    """Check one manifest row and return (saved copy, PVE file, digest)."""
+    target, name = Path(str(row["path"])), str(row["copy"])
+    copy = snapshot / name
+    if (target not in allowed or not re.fullmatch(r"[0-9]{1,3}\.bak", name)
+            or not _regular_file(copy)):
+        raise RuntimeError(f"unexpected entry in the snapshot {snapshot}")
+    if _digest(copy) != row["sha256"]:
+        raise RuntimeError(f"the saved copy of {target} in {snapshot} "
+                           "does not match its recorded digest")
+    return copy, target, str(row["sha256"])
+
+
+def _snapshot_rows(snapshot: Path) -> list[tuple]:
+    """Read one snapshot and return (saved copy, PVE file, digest) rows.
+
+    The manifest is not trusted blindly. It must be a plain file with at
+    least one row. Every row must name one of the patched PVE files and
+    a plain numbered copy inside the snapshot whose bytes match the
+    digest written at snapshot time. No PVE file and no copy may appear
+    twice. A snapshot of an earlier build may hold fewer files than the
+    current one, so a part of the patched files is accepted.
+    """
+    manifest = snapshot / "manifest.json"
+    if not _regular_file(manifest):
+        raise RuntimeError(f"the snapshot {snapshot} has no plain manifest")
+    files = json.loads(manifest.read_text())["files"]
+    allowed = set(_patched_files())
+    rows = [_snapshot_row(snapshot, row, allowed) for row in files]
+    targets, copies = {row[1] for row in rows}, {row[0] for row in rows}
+    if not rows or len(targets) != len(rows) or len(copies) != len(rows):
+        raise RuntimeError(f"empty or repeated entries in the snapshot {snapshot}")
+    return rows
+
+
+def _stage_copy(copy: Path, target: Path, digest: str) -> Path:
+    """Write the saved bytes to a new file next to the PVE file.
+
+    The file is created under a name that did not exist, so nothing that
+    was placed there before is followed or overwritten. The bytes are
+    compared with the recorded digest once more, because the copy could
+    have changed since the snapshot was checked.
+    """
+    data = copy.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise RuntimeError(f"the saved copy of {target} changed during restore")
+    info = target.stat()
+    descriptor, name = tempfile.mkstemp(dir=target.parent,
+                                        prefix=f".{target.name}.")
+    staged = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        shutil.copystat(copy, staged, follow_symlinks=False)
+        os.chown(staged, info.st_uid, info.st_gid)
+    except Exception:
+        staged.unlink(missing_ok=True)
+        raise
+    return staged
+
+
 def _restore(snapshot: Path) -> None:
-    """Restore every file captured in one rollback snapshot."""
-    data = json.loads((snapshot / "manifest.json").read_text())
-    for row in data["files"]:
-        source, target = snapshot / row["copy"], Path(row["path"])
-        shutil.copy2(source, target)
+    """Restore every file captured in one rollback snapshot.
+
+    All rows are checked and all files are staged before the first PVE
+    file is replaced, so a damaged snapshot changes nothing. Each file is
+    then replaced in one step. The replacements together are not one
+    step: a crash between two of them leaves some files restored and
+    the snapshot in place for a second run.
+    """
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for copy, target, digest in _snapshot_rows(snapshot):
+            staged.append((_stage_copy(copy, target, digest), target))
+        for source, target in staged:
+            os.replace(source, target)
+            _fsync_directory(target.parent)
+    finally:
+        for source, _ in staged:
+            source.unlink(missing_ok=True)
 
 
 def _perl_check(path: Path) -> None:
