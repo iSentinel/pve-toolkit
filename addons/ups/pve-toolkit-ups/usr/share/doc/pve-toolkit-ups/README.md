@@ -123,12 +123,31 @@ by mail to the address of `root@pam`. A filter can use these fields:
 | `ups` | NUT name of the UPS |
 | `event` | Event from the table, or `test` |
 
-The dialog in the web interface offers only the types of Proxmox VE itself
-under "Exact". Choose the match type "Regex" and enter
-`^pve-toolkit-ups$`. With an inverted rule a filter leaves these messages
-out. The dialog has no entry for the fields `ups` and `event`; rules for
-them can only be made with `pvesh` or the API. Send a test message as root
-to check the delivery:
+In the web interface such a filter is called a notification matcher. This
+is the way to one that sends only UPS messages, as in Proxmox VE 9.3:
+
+1. Under Datacenter, Notifications, add a notification matcher and choose
+   the target.
+2. Add a rule. "Rule Type" is "Match Field", "Match Type" is "Regex",
+   "Field" is `type` and the text is `^pve-toolkit-ups$`. "Exact" offers
+   only the types of Proxmox VE itself.
+3. "Invert Rule" turns this around: everything except UPS messages.
+4. The rule type "Match Severity" selects by severity. With `error` only
+   "battery is low" arrives, but also errors that are not from a UPS.
+
+Every matcher works on its own. While the default one is still on, all
+messages also go to its target.
+
+The dialog cannot enter the fields `ups` and `event`. Make such a rule with
+`pvesh`; the dialog shows it and keeps it when you save:
+
+```sh
+pvesh create /cluster/notifications/matchers --name ups-low \
+    --target mail-to-root --match-field exact:type=pve-toolkit-ups \
+    --match-field exact:event=low-battery
+```
+
+Send a test message as root to check the delivery:
 
 ```sh
 pve-toolkit-ups notify --ups lab --test
@@ -422,7 +441,8 @@ pve-toolkit-ups summary --dry-run
 
 `devices` holds the newest saved reading of each UPS enrolled on this node.
 `service` is a code of the shutdown check: `upsmon_...`, `no_monitor`,
-`settings_changed`, `never_shuts_down` or `supplies_too_few`. `powered_by` names the UPSes that upsmon watches here and where they
+`settings_changed`, `never_shuts_down` or `supplies_too_few`. The last one
+is also given if upsmon ended because of it. `powered_by` names the UPSes that upsmon watches here and where they
 are connected, with the port of the NUT server if it is not 3493, and the
 `power` value of each. `minimum_supplies` is `MINSUPPLIES`, or null if the
 settings cannot be read. The command asks no UPS and no other system. Exit 0 means

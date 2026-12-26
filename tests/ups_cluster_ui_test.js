@@ -375,4 +375,10 @@ test('overview does not reuse a cached reading after a refused or invalid summar
         assert.equal(row.severity, 'warning');
         assert.match(row.message, /saved readings cannot be read/);
     }
+    // The overview could not even ask: the list of modules was refused.
+    result = valid;
+    await ask();
+    window.PVEToolkitUPS.forgetNode('a');
+    result = waiting;
+    assert.match((await ask())[0].message, /saved readings cannot be read/);
 });

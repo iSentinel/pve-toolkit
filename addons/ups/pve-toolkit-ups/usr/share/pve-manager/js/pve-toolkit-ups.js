@@ -1330,6 +1330,11 @@
         }
     }
 
+    // The overview calls this for a node that it could not ask.
+    function forgetNode(node) {
+        overviewAnswers.delete(node);
+    }
+
     // What the overview of the Toolkit lists about the UPSes of one node:
     // {severity, object, message, advice}. A refused request is passed on.
     async function nodeProblems(suite, node, t) {
@@ -1428,5 +1433,5 @@
     }
 
     // Core checks that the executing script came from its verified load.
-    root.PVEToolkitUPS = {create, createCluster, nodeProblems, integrity: root.document?.currentScript?.integrity};
+    root.PVEToolkitUPS = {create, createCluster, nodeProblems, forgetNode, integrity: root.document?.currentScript?.integrity};
 }(window));

@@ -161,6 +161,11 @@ class SummaryTests(unittest.TestCase):
         self.state.return_value = (False, True, False)
         self.assertEqual(ups_summary.service("pve1")["service"],
                          "upsmon_stopped")
+        # Such settings are the reason why upsmon does not run.
+        with self.config.open("a") as stream:
+            stream.write("MINSUPPLIES 2\n")
+        self.assertEqual(ups_summary.service("pve1")["service"],
+                         "supplies_too_few")
 
     def test_nothing_watched(self) -> None:
         """Settings without a UPS, broken and missing ones differ."""

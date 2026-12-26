@@ -705,7 +705,13 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   that was really shut down PASS. A physical UPS is NOT_RUN.
 - [x] Hourly values for charts of a month and a year. Offline tests and a
   local browser check (ExtJS 6.2).
-- [ ] Notification rules in the web dialog after a real sign-in. NOT_RUN.
+- [x] Notification rules in the web dialog after a real sign-in, on two PVE
+  9.3.1 nodes with a simulated UPS (2026-12-26, commit be18b0c): regex,
+  inverted and severity rules, rules for `ups` and `event` made with
+  `pvesh`, one message for each change, dry run PASS. The same run checked
+  the changes of PR 27: PASS except for an old UPS line in Overview after
+  the permission for a node was taken away and given back. Fixed, the
+  repeat on the lab is NOT_RUN.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.

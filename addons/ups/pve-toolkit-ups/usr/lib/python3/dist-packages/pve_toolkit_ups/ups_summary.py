@@ -90,6 +90,10 @@ def summary_service(settings: ups_upsmon.Settings) -> str:
     """Select a short local shutdown finding without querying the UPS."""
     codes = ups_shutdown.service_codes()
     code = codes[0]
+    too_few = settings.minimum_supplies > settings.total_power()
+    if code == "upsmon_stopped" and settings.monitors and too_few:
+        # upsmon ends at once with such settings, so this is the cause.
+        return "supplies_too_few"
     if code in ("upsmon_stopped", "upsmon_unknown"):
         return code
     if "settings_changed" in codes:
@@ -98,7 +102,7 @@ def summary_service(settings: ups_upsmon.Settings) -> str:
         return "no_monitor"
     if settings.minimum_supplies == 0:
         return "never_shuts_down"
-    if settings.minimum_supplies > settings.total_power():
+    if too_few:
         return "supplies_too_few"
     return code
 
