@@ -246,16 +246,24 @@ class ShortCutTests(LogTest):
         self.calls = self.enterContext(patch.object(
             ups_journal.subprocess, "run", side_effect=self.journalctl))
 
-    def journalctl(self, *_args: object,
+    def journalctl(self, command: list[str],
                    **_options: object) -> subprocess.CompletedProcess:
-        """Answer every call with all messages, also those of other times."""
-        return subprocess.CompletedProcess([], 0, "\n".join(self.journal), "")
+        """Return the messages of the asked time span, like journalctl."""
+        first, last = (
+            next(int(part.split("@")[1]) * 1_000_000 for part in command
+                 if part.startswith(option))
+            for option in ("--since=", "--until="))
+        found = [line for line in self.journal if first <= int(
+            json.loads(line).get("__REALTIME_TIMESTAMP", first)) <= last]
+        return subprocess.CompletedProcess(command, 0, "\n".join(found), "")
 
-    def say(self, second: float, text: str, boot: str = "boota") -> None:
+    def say(self, second: float, text: str, boot: str = "boota",
+            run: str = "1") -> None:
         """Write one message into the journal, like upsmon does."""
         wall = int((START + timedelta(seconds=second)).timestamp() * 1e6)
         self.journal.append(json.dumps({
             "MESSAGE": text, "_BOOT_ID": boot,
+            "_SYSTEMD_INVOCATION_ID": run,
             "__REALTIME_TIMESTAMP": str(wall),
             "__MONOTONIC_TIMESTAMP": str(int((1000 + second) * 1e6))}))
 
@@ -274,7 +282,7 @@ class ShortCutTests(LogTest):
             ups_outages.update(self.folder, "lab", self.db)
         self.reading(120, "online")
         self.assertEqual(self.lines(), [(5, 17, True, None),
-                                        (8, 28, True, None)])
+                                        (8, 29, True, None)])
         self.assertEqual(self.report()["outages"][1]["started"],
                          "2026-01-01T00:00:20.000000+00:00")
         self.assertTrue(self.report()["short_cuts_seen"])
@@ -297,7 +305,7 @@ class ShortCutTests(LogTest):
         self.cut(55, 62)
         self.reading(60, "online")
         self.reading(120, "online")
-        self.assertEqual(self.lines(), [(0, 60, True, None)])
+        self.assertEqual(self.lines(), [(0, 61, True, None)])
 
     def test_message_right_before_a_reading(self) -> None:
         """It counts with the next reading, so no line is made too early."""
@@ -309,6 +317,42 @@ class ShortCutTests(LogTest):
         self.reading(130, "online")
         self.assertEqual(self.lines(), [(0, 70, True, 65)])
 
+    def test_start_right_before_a_reading(self) -> None:
+        """A start that was left for the next reading is still found then.
+
+        The longest time is not shorter than the time between messages.
+        """
+        self.reading(0, "online")
+        self.cut(59.9, 68)
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [])
+        self.reading(120, "online")
+        self.assertEqual(self.lines(), [(8.1, 9, True, None)])
+
+    def test_upsmon_started_again(self) -> None:
+        """Only the time that one run of upsmon has watched counts."""
+        self.reading(0, "online")
+        self.say(10, "UPS lab@localhost on battery")
+        self.say(30, "UPS lab@localhost on battery", run="2")
+        self.say(40, "UPS lab@localhost on line power", run="2")
+        self.reading(60, "online")
+        self.say(70, "UPS lab@localhost on battery", run="2")
+        self.say(90, "UPS lab@localhost on line power", run="3")
+        self.reading(120, "online")
+        self.assertEqual(self.lines(), [(0, 31, True, None),
+                                        (10, 41, True, None)])
+
+    def test_no_contact_with_the_ups(self) -> None:
+        """Mains power may have returned while the UPS did not answer."""
+        for start, text in ((0, "Communications with UPS lab@localhost lost"),
+                            (120, "UPS lab@localhost is unavailable")):
+            self.reading(start, "online")
+            self.say(start + 10, "UPS lab@localhost on battery")
+            self.say(start + 20, text)
+            self.say(start + 40, "UPS lab@localhost on line power")
+            self.reading(start + 60, "online")
+        self.assertEqual(self.lines(), [(0, 41, True, None)] * 2)
+
     def test_missing_readings_between(self) -> None:
         """upsmon also tells what happened while the readings failed."""
         self.reading(0, "online")
@@ -316,7 +360,7 @@ class ShortCutTests(LogTest):
         self.cut(70, 170)
         self.reading(180, None)
         self.reading(240, "online")
-        self.assertEqual(self.lines(), [(100, 170, True, None)])
+        self.assertEqual(self.lines(), [(100, 171, True, None)])
 
     def test_battery_test_between(self) -> None:
         """A calibration starts with the same message as a power cut."""
@@ -367,10 +411,10 @@ class ShortCutTests(LogTest):
         self.calls.assert_not_called()
         self.reading(60, "online")
         command = self.calls.call_args.args[0]
-        first = int(START.timestamp())
+        first = int(START.timestamp()) - 1
         self.assertIn("_SYSTEMD_UNIT=nut-monitor" + ".service", command)
         self.assertIn(f"--since=@{first}", command)
-        self.assertIn(f"--until=@{first + 61}", command)
+        self.assertIn(f"--until=@{first + 62}", command)
 
     def test_not_watched(self) -> None:
         """Without upsmon the journal is not read and the report says so."""
@@ -398,7 +442,9 @@ class MessageTests(unittest.TestCase):
                           "MONITOR other 1 u p primary"),
             {"UPS lab@127.0.0.1:3493 on battery": "ONBATT",
              "UPS lab@127.0.0.1:3493 on line power": "ONLINE",
-             "UPS lab@127.0.0.1:3493: calibration in progress": "CAL"})
+             "UPS lab@127.0.0.1:3493: calibration in progress": "CAL",
+             "Communications with UPS lab@127.0.0.1:3493 lost": "COMMBAD",
+             "UPS lab@127.0.0.1:3493 is unavailable": "NOCOMM"})
 
     def test_own_texts(self) -> None:
         """A changed text is recognized if it names the UPS."""
@@ -410,12 +456,12 @@ class MessageTests(unittest.TestCase):
     def test_not_in_the_journal(self) -> None:
         """Messages that upsmon does not log cannot be used."""
         own = "MONITOR lab 1 u p primary\nNOTIFYFLAG ONBATT "
-        for flags, known in (("SYSLOG+WALL", 3), ("WALL+EXEC", 0),
+        for flags, known in (("SYSLOG+WALL", 5), ("WALL+EXEC", 0),
                              ("IGNORE", 0)):
             with self.subTest(flags=flags):
                 self.assertEqual(len(self.messages(own + flags)), known)
         self.assertEqual(len(self.messages(
-            "MONITOR lab 1 u p primary\nNOTIFYFLAG CAL IGNORE")), 2)
+            "MONITOR lab 1 u p primary\nNOTIFYFLAG CAL IGNORE")), 4)
 
     def test_other_servers(self) -> None:
         """A UPS of the same name on another server or port is not meant."""

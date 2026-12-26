@@ -44,7 +44,7 @@ class SummaryTests(unittest.TestCase):
         for target, name, value in (
                 (ups_api, "DIRECTORY", self.folder),
                 (ups_upsmon, "CONFIG", self.config),
-                (ups_summary, "MEMBERS", self.members)):
+                (ups_upsmon, "MEMBERS", self.members)):
             self.enterContext(patch.object(target, name, value))
         self.enterContext(patch.object(socket, "gethostname",
                                        return_value="pve1"))

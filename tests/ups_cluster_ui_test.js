@@ -86,6 +86,8 @@ test('the page says which nodes run on when a UPS fails', () => {
     assert.deepEqual(rows(node('a', 2, [1, 1])), [['a', 'a'], ['rack (a), desk (a): not every one of them may fail']]);
     assert.deepEqual(rows(node('a', 2, [2, 1])), [
         ['a', 'a (runs on without it)'], ['rack (a), desk (a): not every one of them may fail']]);
+    // Two names of one UPS are one source with the power values of both.
+    assert.deepEqual(rows(node('a', 1, [2])), [['a'], ['rack (a)']]);
     // Such a node never shuts down by itself, so nothing is claimed.
     assert.deepEqual(rows(node('a', 0, [1])), [['a'], ['rack (a)']]);
     const offline = {node: 'c', report: null, problem: 'Node is offline'};

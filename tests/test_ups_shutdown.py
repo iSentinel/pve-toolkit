@@ -249,7 +249,8 @@ class ReportTests(unittest.TestCase):
 
     def client(self, args: list[str], _end: float) -> bytes:
         """Answer like upsc."""
-        self.assertRegex(args[-1], r"^lab@(localhost|192\.0\.2\.\d)$")
+        self.assertRegex(args[-1], r"^lab@(localhost|127\.0\.0\.1|"
+                         r"(192\.0\.2|203\.0\.113)\.\d)$")
         return self.signed_in if "-c" in args else self.values
 
     def program(self, args: list[str], **_: object) \
@@ -335,7 +336,7 @@ class ReportTests(unittest.TestCase):
                     "SUPPLIES 1", f"SUPPLIES {minimum}").replace(
                     "MONITOR lab@localhost 1",
                     f"MONITOR lab@localhost {powers[0]}") + "".join(
-                    f"MONITOR lab@192.0.2.{number} {power} u p secondary\n"
+                    f"MONITOR lab@203.0.113.{number} {power} u p secondary\n"
                     for number, power in enumerate(powers[1:], 1)))
                 rows = [row for row in ups_shutdown.report(
                     "pve1", [], facts())["checks"]
@@ -346,6 +347,17 @@ class ReportTests(unittest.TestCase):
                     expected["code"] = "supplies_all_needed"
                     del expected["spare"]
                 self.assertEqual(rows, [expected])
+
+    def test_one_ups_with_two_names(self) -> None:
+        """Two names of the same NUT server are not two UPSes."""
+        self.config.write_text(
+            SETTINGS + "MONITOR lab@127.0.0.1 1 u p primary\n")
+        codes = [row["code"] for row in ups_shutdown.report(
+            "pve1", [], facts())["checks"]]
+        self.assertEqual([code for code in codes
+                          if code.startswith("supplies")], [])
+        self.assertEqual(len(ups_upsmon.power_sources(
+            "pve1", ups_upsmon.settings().monitors)), 1)
 
     def test_commands(self) -> None:
         """Only a usual shutdown command that exists counts as one."""

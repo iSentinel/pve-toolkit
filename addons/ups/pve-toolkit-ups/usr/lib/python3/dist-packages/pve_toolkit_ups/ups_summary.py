@@ -25,65 +25,14 @@ import argparse
 import json
 import socket
 from datetime import datetime, timezone
-from ipaddress import ip_address
-from pathlib import Path
 
 from loguru import logger
 
 from . import ups_api, ups_shutdown, ups_upsmon
 
-# Proxmox VE keeps the names and addresses of all nodes in this file.
-MEMBERS = Path("/etc/pve/.members")
 # Longest time for the saved readings. The PVE route stops the whole
 # program after 4 seconds.
 READ_SECONDS = 2.0
-
-
-def plain(host: str) -> str:
-    """Write a host name or an address in one form, so it can be compared."""
-    host = host.strip("[]").casefold()
-    try:
-        return str(ip_address(host))
-    except ValueError:
-        return host
-
-
-def cluster_nodes() -> dict[str, str]:
-    """Return the names of all nodes, by name and by cluster address."""
-    try:
-        rows = json.loads(MEMBERS.read_text()).get("nodelist", {})
-        nodes = {plain(name): name for name in rows}
-        # A node that was never online has no address yet.
-        nodes.update({plain(row["ip"]): name for name, row in rows.items()
-                      if row.get("ip")})
-    except (OSError, ValueError, AttributeError, TypeError) as exc:
-        logger.warning("Cluster nodes unreadable ({})", type(exc).__name__)
-        return {}
-    return nodes
-
-
-def power_sources(node: str, monitors: list[ups_upsmon.Monitor]
-                  ) -> list[dict[str, str | int | None]]:
-    """Name the UPSes that power this node and where they are connected."""
-    nodes = cluster_nodes() if monitors else {}
-    sources = []
-    for monitor in monitors:
-        _, host, port = ups_upsmon.SYSTEM.fullmatch(monitor.system).groups()
-        host = None if monitor.local else plain(host)
-        port = int(port or ups_upsmon.NUT_PORT)
-        place = node if monitor.local else nodes.get(host)
-        source = {"ups": monitor.name, "node": place,
-                  "host": None if place else host,
-                  "port": None if port == ups_upsmon.NUT_PORT else port}
-        # Two names of the same server lead to the same UPS. upsmon counts
-        # the power values of both.
-        same = next((row for row in sources
-                     if source.items() <= row.items()), None)
-        if same:
-            same["power"] += monitor.power
-        else:
-            sources.append({**source, "power": monitor.power})
-    return sources
 
 
 def summary_service(settings: ups_upsmon.Settings) -> str:
@@ -120,7 +69,8 @@ def service(node: str) -> dict:
         return {"service": "upsmon_unknown", **nothing}
     return {"service": summary_service(settings),
             "minimum_supplies": settings.minimum_supplies,
-            "powered_by": power_sources(node, settings.monitors)}
+            "powered_by": ups_upsmon.power_sources(
+                node, settings.monitors)}
 
 
 def report(node: str) -> dict:
@@ -146,8 +96,9 @@ def main() -> int:
     args = parser.parse_args()
     if args.dry_run:
         print(json.dumps({"reads": [
-            str(ups_api.DIRECTORY), str(ups_upsmon.CONFIG), str(MEMBERS),
-            ups_upsmon.SERVICE, ups_upsmon.BOOT], "dry_run": True}))
+            str(ups_api.DIRECTORY), str(ups_upsmon.CONFIG),
+            str(ups_upsmon.MEMBERS), ups_upsmon.SERVICE, ups_upsmon.BOOT],
+            "dry_run": True}))
         return 0
     try:
         ups_api.require_local(args.node)

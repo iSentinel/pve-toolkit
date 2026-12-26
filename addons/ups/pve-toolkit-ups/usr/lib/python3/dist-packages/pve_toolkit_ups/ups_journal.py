@@ -30,6 +30,8 @@ class Event(NamedTuple):
     kind: str
     boot: str
     monotonic: float
+    # The run of upsmon. It gets a new one with every start.
+    run: str | None = None
 
 
 def event(line: str, kinds: dict[str, str]) -> Event | None:
@@ -44,7 +46,8 @@ def event(line: str, kinds: dict[str, str]) -> Event | None:
     wall = datetime.fromtimestamp(0, timezone.utc) + timedelta(
         microseconds=int(row["__REALTIME_TIMESTAMP"]))
     return Event(ups_history.utc_text(wall), kind, row["_BOOT_ID"],
-                 int(row["__MONOTONIC_TIMESTAMP"]) / 1e6)
+                 int(row["__MONOTONIC_TIMESTAMP"]) / 1e6,
+                 row.get("_SYSTEMD_INVOCATION_ID"))
 
 
 def command(since: str, until: str) -> list[str]:
@@ -52,7 +55,8 @@ def command(since: str, until: str) -> list[str]:
     first, last = (int(datetime.fromisoformat(stamp).timestamp())
                    for stamp in (since, until))
     return [JOURNALCTL, "--quiet", "--no-pager", "--output=json",
-            "--output-fields=MESSAGE,_BOOT_ID", f"--lines={MAX_LINES}",
+            "--output-fields=MESSAGE,_BOOT_ID,_SYSTEMD_INVOCATION_ID",
+            f"--lines={MAX_LINES}",
             f"--since=@{first}", f"--until=@{last + 1}",
             f"_SYSTEMD_UNIT={ups_upsmon.SERVICE}"]
 

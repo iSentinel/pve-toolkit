@@ -6,11 +6,13 @@ systemd units and the answers of the NUT servers named in the settings.
 User names and passwords in the settings are skipped and never returned.
 """
 
+import json
 import re
 import shlex
 import socket
 import subprocess
 from collections.abc import Iterator
+from ipaddress import ip_address
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,6 +21,8 @@ from loguru import logger
 from . import ups_observation as ups
 
 CONFIG = Path("/etc/nut/upsmon.conf")
+# Proxmox VE keeps the names and addresses of all nodes in this file.
+MEMBERS = Path("/etc/pve/.members")
 SYSTEMCTL_TIMEOUT = 1
 MAX_MONITORS = 16
 # A NUT server uses this port if the settings name no other one.
@@ -35,11 +39,14 @@ PRIMARY = ("primary", "master")
 # Values that upsmon uses when the file does not name them.
 DEFAULTS = {"MINSUPPLIES": 1, "POLLFREQALERT": 5, "HOSTSYNC": 15,
             "FINALDELAY": 5}
-# The messages of upsmon that tell a power cut or a battery test, and
-# their usual texts. upsmon writes the UPS as named in MONITOR for %s.
+# The messages of upsmon that tell a power cut, a battery test or that the
+# UPS does not answer, and their usual texts. upsmon writes the UPS as
+# named in MONITOR for %s.
 MESSAGES = {"ONBATT": "UPS %s on battery",
             "ONLINE": "UPS %s on line power",
-            "CAL": "UPS %s: calibration in progress"}
+            "CAL": "UPS %s: calibration in progress",
+            "COMMBAD": "Communications with UPS %s lost",
+            "NOCOMM": "UPS %s is unavailable"}
 
 
 class Monitor(NamedTuple):
@@ -65,22 +72,6 @@ class Settings(NamedTuple):
     def total_power(self) -> int:
         """Return the sum of the power values of all UPSes."""
         return sum(monitor.power for monitor in self.monitors)
-
-    def spare_supplies(self) -> int:
-        """Return how many UPSes may fail before the node shuts down.
-
-        upsmon starts the shutdown when the power values of the others add
-        up to less than MINSUPPLIES. It counts for any of the UPSes, so the
-        ones with the highest values are taken away first.
-        """
-        left, spare = self.total_power(), 0
-        for power in sorted((monitor.power for monitor in self.monitors),
-                            reverse=True):
-            left -= power
-            if left < self.minimum_supplies:
-                break
-            spare += 1
-        return spare
 
 
 def is_local(host: str | None) -> bool:
@@ -172,6 +163,71 @@ def config_text() -> str:
 def settings() -> Settings:
     """Return the settings that matter for a shutdown."""
     return parse(config_text())
+
+
+def plain(host: str) -> str:
+    """Write a host name or an address in one form, so it can be compared."""
+    host = host.strip("[]").casefold()
+    try:
+        return str(ip_address(host))
+    except ValueError:
+        return host
+
+
+def cluster_nodes() -> dict[str, str]:
+    """Return the names of all nodes, by name and by cluster address."""
+    try:
+        rows = json.loads(MEMBERS.read_text()).get("nodelist", {})
+        nodes = {plain(name): name for name in rows}
+        # A node that was never online has no address yet.
+        nodes.update({plain(row["ip"]): name for name, row in rows.items()
+                      if row.get("ip")})
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        logger.warning("Cluster nodes unreadable ({})", type(exc).__name__)
+        return {}
+    return nodes
+
+
+def power_sources(node: str, monitors: list[Monitor]
+                  ) -> list[dict[str, str | int | None]]:
+    """Name the UPSes that power this node and where they are connected."""
+    nodes = cluster_nodes() if monitors else {}
+    sources = []
+    for entry in monitors:
+        _, host, port = SYSTEM.fullmatch(entry.system).groups()
+        host = None if entry.local else plain(host)
+        port = int(port or NUT_PORT)
+        place = node if entry.local else nodes.get(host)
+        source = {"ups": entry.name, "node": place,
+                  "host": None if place else host,
+                  "port": None if port == NUT_PORT else port}
+        # Two names of the same server lead to the same UPS. upsmon counts
+        # the power values of both.
+        same = next((row for row in sources
+                     if source.items() <= row.items()), None)
+        if same:
+            same["power"] += entry.power
+        else:
+            sources.append({**source, "power": entry.power})
+    return sources
+
+
+def spare_supplies(sources: list[dict], minimum: int) -> int:
+    """Return how many UPSes may fail before the node shuts down.
+
+    sources comes from power_sources, so a UPS with two names is one.
+    upsmon starts the shutdown when the power values of the others add up
+    to less than minimum. It counts for any of the UPSes, so the ones with
+    the highest values are taken away first.
+    """
+    powers = sorted((source["power"] for source in sources), reverse=True)
+    left, spare = sum(powers), 0
+    for power in powers:
+        left -= power
+        if left < minimum:
+            break
+        spare += 1
+    return spare
 
 
 def is_own(system: str, name: str) -> bool:

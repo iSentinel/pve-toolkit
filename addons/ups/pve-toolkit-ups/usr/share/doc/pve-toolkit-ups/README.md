@@ -242,8 +242,9 @@ What to keep in mind:
   second one the time since mains power was last seen before it. The charge
   is not known.
 - If the end is not in the journal, for example because upsmon was
-  restarted, the next reading on mains power is the end and the first
-  value is 0.
+  restarted, the next reading on mains power is the end. The first value
+  is 0 then, and also if upsmon was restarted or lost the UPS in between:
+  nobody saw whether mains power returned for a moment.
 - Messages of a battery test are not counted if the UPS reports the test
   as calibration.
 - Messages that the journal no longer has cannot be read. Power cuts from
@@ -420,7 +421,10 @@ displayed. The check notices this and does not use the number.
   force.
 - With several UPSes each one is checked as if it were the only one. The
   answers `supplies_...` tell from the settings whether one may fail. The
-  check cannot see to which UPS a power supply is really connected.
+  check cannot see to which UPS a power supply is really connected. Two
+  names of this node or of one cluster node count as one UPS. Two names of
+  another system, such as its host name and its address, count as two, so
+  use only one of them.
 - Names of guests and settings of other systems are not part of the
   report. User names and passwords of NUT are never read into it.
 

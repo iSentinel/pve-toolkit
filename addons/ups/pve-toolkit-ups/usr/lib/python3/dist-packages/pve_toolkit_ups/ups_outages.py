@@ -112,6 +112,12 @@ def mains_seconds(last: Progress, now: Sample) -> float | None:
     return round(now.monotonic - last.mains_monotonic, 6)
 
 
+def settled(sample: Sample) -> str:
+    """Return the time up to which messages belong before a reading."""
+    return ups_history.utc_text(
+        datetime.fromisoformat(sample.stamp) - SETTLE)
+
+
 def between(events: list[ups_journal.Event], before: Sample,
             now: Sample) -> list[ups_journal.Event]:
     """Return the messages that belong between two readings.
@@ -119,9 +125,7 @@ def between(events: list[ups_journal.Event], before: Sample,
     The spans of two pairs of readings never overlap, so no message is
     counted twice.
     """
-    first, last = (ups_history.utc_text(
-        datetime.fromisoformat(sample.stamp) - SETTLE)
-        for sample in (before, now))
+    first, last = settled(before), settled(now)
     return [event for event in events if first <= event.stamp < last]
 
 
@@ -135,29 +139,51 @@ def steady(before: Sample | ups_journal.Event,
     return max(0, round(after.monotonic - before.monotonic, 6))
 
 
+def short_cut(begun: ups_journal.Event, known: ups_journal.Event | None,
+              mains: Sample | ups_journal.Event,
+              end: ups_journal.Event) -> tuple:
+    """Return (start, end, shortest, longest time) of one power cut.
+
+    known is the message since which upsmon has watched without a gap. If
+    there is none, or if the end is not from the same run of upsmon, the
+    shortest time is 0: mains power may have returned in between.
+    """
+    same = known is not None and known.run == end.run
+    least = steady(known, end) or 0 if same else 0
+    most = steady(mains, end)
+    return (begun.stamp, end.stamp, least,
+            None if most is None else max(least, most))
+
+
 def short_cuts(events: list[ups_journal.Event], before: Sample,
                now: Sample) -> list[tuple]:
     """Find the power cuts between two readings on mains power.
 
-    Each one is (start, end, shortest, longest time). It cannot have been
-    longer than the time since mains power was last seen before it. If
-    upsmon did not report its end, the second reading is the end, and the
-    shortest time is 0, because mains power may have returned at once. A
-    battery test looks like a power cut until upsmon reports the test.
+    A power cut cannot have been longer than the time since mains power
+    was last seen before it. If upsmon did not report its end, the second
+    reading is the end. A battery test looks like a power cut until upsmon
+    reports the test.
     """
-    cuts, begun, mains = [], None, before
-    reading = ups_journal.Event(now.stamp, "ONLINE", now.boot, now.monotonic)
+    cuts, begun, known = [], None, None
+    # What a reading says may be a little older than its time.
+    mains = before if before.monotonic is None else before._replace(
+        monotonic=before.monotonic - SETTLE.total_seconds())
+    reading = ups_journal.Event(now.stamp, "ONLINE", now.boot, now.monotonic,
+                                run="reading")
     for event in [*between(events, before, now), reading]:
-        if event.kind == "ONBATT":
+        if event.kind in ("COMMBAD", "NOCOMM"):
+            known = None
+        elif event.kind == "ONBATT":
             begun = begun or event
+            # After a restart upsmon reports the battery once more.
+            if known is None or known.run != event.run:
+                known = event
         elif event.kind == "CAL":
-            begun = None
+            begun = known = None
         else:
             if begun:
-                least = 0 if event is reading else steady(begun, event)
-                cuts.append((begun.stamp, event.stamp, least or 0,
-                             steady(mains, event)))
-            begun, mains = None, event
+                cuts.append(short_cut(begun, known, mains, event))
+            begun, known, mains = None, None, event
     return cuts
 
 
@@ -245,7 +271,7 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
         if not same:
             last = Progress(last.since if last else found[0].stamp, enrolled)
         pairs = mains_pairs(history, stamp)
-        events = ups_journal.read(name, next(iter(pairs.values())).stamp,
+        events = ups_journal.read(name, settled(next(iter(pairs.values()))),
                                  found[-1].stamp) if pairs else []
         # The journal may need more time than one database operation may.
         ups_history.limit_time(db, ups_history.QUERY_SECONDS)
