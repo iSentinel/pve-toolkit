@@ -136,7 +136,8 @@
         var complete = nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 &&
             statesComplete && cpuComplete && memComplete && diskComplete;
         var coverage = complete ? 'complete' : !observedNodes || (unknownModules > 0 && !readyNodes) ? 'none' : 'partial';
-        // No node answered, although the user may read all of them.
+        // No node answered, although the user may read all of them. This state
+        // is as red as "Degraded", so it does not hide a critical problem.
         var silent = nodes.length > 0 && !observedNodes && statesComplete;
         // Data of a whole node is missing: the state says this before a warning.
         var nodeMissing = observedNodes !== nodes.length || unknownModules > 0;

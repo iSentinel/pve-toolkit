@@ -763,8 +763,8 @@ function openTab(answers, clock = Date) {
 const settle = () => new Promise(done => {setTimeout(done, 5);});
 
 test('the node tab names the reason when a node gives no data', async () => {
-    const reasons = {403: /^error: You have no permission/, 501: /^error: The UPS package is not installed/,
-        595: /^error: The node cannot be reached/, 596: /^error: The node did not answer in time/,
+    const reasons = {403: /^info: You have no permission/, 501: /^error: The UPS package is not installed/,
+        595: /^warning: The node cannot be reached/, 596: /^warning: The node did not answer in time/,
         500: /^error: No answer: the node cannot be reached, access is denied/};
     for (const [code, text] of Object.entries(reasons)) {
         const tab = openTab(() => Number(code));

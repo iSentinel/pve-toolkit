@@ -146,7 +146,8 @@ three separate parts:
 | Age of the data | fresh or stale | `S.isFresh`, `S.staleTimer` |
 
 - "Healthy" needs severity `ok`, complete coverage and fresh data.
-- Missing data never hides a critical problem.
+- Missing data never hides a critical problem. "Unavailable" means that no
+  node answered; it has the same colour as "Degraded".
 - Pages without automatic refresh mark their data as stale after five minutes.
 
 `S.failure` gives the reason of a failed request and the text for the user:

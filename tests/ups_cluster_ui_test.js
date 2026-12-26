@@ -330,6 +330,27 @@ test('a delayed download stops if the page closes or becomes hidden', async () =
     }
 });
 
+test('a refresh that breaks does not block the next download', async () => {
+    let charge = 100;
+    const page = openPage([{node: 'lab', status: 'online'}], (node, now) =>
+        summary(node, [device(node, 'rack', now, {}, {charge_percent: charge})]));
+    page.panel.listeners.afterrender();
+    await settle();
+    page.clock.now += 31000;
+    charge = 90;
+    const {update} = page.status;
+    page.status.update = () => {throw new Error('the page cannot be drawn');};
+    await assert.rejects(page.panel.download.handler(), /cannot be drawn/);
+    assert.equal(page.saved.length, 0);
+    // The next automatic refresh works again.
+    page.status.update = update;
+    page.clock.now += 31000;
+    page.tick();
+    await settle();
+    await page.panel.download.handler();
+    assert.equal(page.saved.length, 1);
+});
+
 test('the page asks online nodes only and says why others are missing', async () => {
     const nodes = [['f', 'unknown'], ['e', 'offline'], ['d', 'online'], ['c', 'online'], ['b', 'online'], ['a', 'online']]
         .map(([node, status]) => ({node, status}));

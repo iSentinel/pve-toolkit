@@ -1078,7 +1078,7 @@
                     resetDevices(picker, notice);
                     blank(refusal(suite, response) ||
                         'No answer: the node cannot be reached, access is denied or the UPS package was removed.',
-                    'error');
+                    suite.failure(response).kind);
                 }
             } finally {
                 if (ticket === generation) {
