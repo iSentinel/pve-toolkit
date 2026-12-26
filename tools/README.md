@@ -45,6 +45,10 @@ looks for layout mistakes. The real PVE web interface runs from its unpacked
 packages; all data is made up (`ui_layout/answers.js`). No PVE node is used.
 Each page is checked in Russian and English, in the light and the dark theme
 and in windows of 1280x800 and 1920x1080 pixels.
+On the Datacenter Power Management page, the check also presses Enter on
+the export button and verifies the downloaded JSON against the counts
+of the simulated cluster. The temporary download goes away with the browser
+context.
 
 ```
 sudo apt install fonts-font-awesome fonts-liberation
