@@ -330,14 +330,48 @@ test('a delayed download stops if the page closes or becomes hidden', async () =
     }
 });
 
-test('a refresh that breaks does not block the next download', async () => {
-    let charge = 100;
+test('only a changed cluster status updates the live region', async () => {
+    let reading = {charge_percent: 95};
     const page = openPage([{node: 'lab', status: 'online'}], (node, now) =>
-        summary(node, [device(node, 'rack', now, {}, {charge_percent: charge})]));
+        reading ? summary(node, [device(node, 'rack', now, {}, reading)]) : 403);
+    const {ariaRole, ariaAttributes} = page.status.config;
+    assert.equal(ariaRole, 'status');
+    assert.deepEqual(plain(ariaAttributes), {'aria-live': 'polite', 'aria-atomic': 'true'});
+    const messages = [];
+    const {update} = page.status;
+    page.status.update = html => {messages.push(html); update(html);};
+    async function refresh(next) {
+        reading = next;
+        page.clock.now += 31000;
+        page.tick();
+        await settle();
+    }
+    page.panel.listeners.afterrender();
+    await settle();
+    await refresh({charge_percent: 98});
+    assert.equal(page.units.rows[0].charge, 98);
+    assert.equal(page.table.loads, 1);
+    assert.equal(messages.length, 1);
+    await refresh({mode: 'battery', flags: ['OB']});
+    await refresh({mode: 'battery', flags: ['OB'], charge_percent: 80});
+    await refresh({mode: 'battery', flags: ['OB', 'LB']});
+    await refresh({});
+    await refresh(null);
+    assert.deepEqual(messages.map(text => text.split(':')[0]), ['success', 'warning', 'error', 'success', 'info']);
+    assert.match(messages[2], /Battery low/);
+    assert.doesNotMatch(page.status.html, /rack/);
+    assert.equal(page.units.rows.length, 0);
+    page.panel.listeners.beforedestroy();
+});
+
+test('a refresh that breaks does not block the next download', async () => {
+    let reading = {};
+    const page = openPage([{node: 'lab', status: 'online'}], (node, now) =>
+        summary(node, [device(node, 'rack', now, {}, reading)]));
     page.panel.listeners.afterrender();
     await settle();
     page.clock.now += 31000;
-    charge = 90;
+    reading = {mode: 'battery', flags: ['OB']};
     const {update} = page.status;
     page.status.update = () => {throw new Error('the page cannot be drawn');};
     await assert.rejects(page.panel.download.handler(), /cannot be drawn/);
@@ -347,6 +381,7 @@ test('a refresh that breaks does not block the next download', async () => {
     page.clock.now += 31000;
     page.tick();
     await settle();
+    assert.match(page.status.html, /On battery/);
     await page.panel.download.handler();
     assert.equal(page.saved.length, 1);
 });

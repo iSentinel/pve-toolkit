@@ -19,7 +19,7 @@
         const amount = value => Number.isFinite(value) && value >= 0;
         const metric = value => value && ['low', 'mean', 'high'].every(key => list(value[key])) &&
             value.mean.every((mean, i) => mean === null ? value.low[i] === null && value.high[i] === null :
-                amount(value.low[i]) && value.low[i] <= mean && mean <= value.high[i] && amount(value.high[i]));
+                amount(mean) && amount(value.low[i]) && value.low[i] <= mean && mean <= value.high[i] && amount(value.high[i]));
         const ok = data && data.schema === 'ups-trend-v1' && data.node === node && data.device === device &&
             data.period === period && data.step_seconds === step && Number.isFinite(Date.parse(data.start)) &&
             list(data.coverage_percent) && data.coverage_percent.every(value => amount(value) && value <= 100) &&
@@ -89,11 +89,14 @@
             '<input type="range" style="width:100%;margin:0" data-trend="' + name + '" min="0" max="' +
             (mean.length - 1) + '" value="' + (mean.length - 1) + '" data-start="' + Date.parse(data.start) +
             '" data-step="' + data.step_seconds * 1000 + '" aria-label="' + encode(t(TREND_METRICS[name].title)) +
-            '" aria-valuetext="' + encode(pointText(data, name, mean.length - 1, t)) + '">';
+            '" aria-valuetext="' + encode(pointText(data, name, mean.length - 1, t, true)) + '">';
     }
 
-    function pointText(data, name, index, t) {
-        return trendTime(data, index) + ': ' + (trendValue(data, name, index, t) || t('No readings'));
+    function pointText(data, name, index, t, includeCoverage = false) {
+        const value = trendValue(data, name, index, t);
+        const coverage = value && includeCoverage ? '. ' + t('Time with readings') + ': ' +
+            percent(data.coverage_percent[index]) : '';
+        return trendTime(data, index) + ': ' + (value || t('No readings')) + coverage;
     }
 
     // Keep the keyboard selection independent of a temporary mouse preview.
@@ -109,8 +112,9 @@
             current = card;
             if (!card || !data) {return;}
             const index = preview ?? control.valueAsNumber;
-            const text = pointText(data, control.dataset.trend, index, t);
-            if (preview === undefined) {control.setAttribute('aria-valuetext', text);}
+            const name = control.dataset.trend;
+            const text = pointText(data, name, index, t);
+            if (preview === undefined) {control.setAttribute('aria-valuetext', pointText(data, name, index, t, true));}
             const x = 1000 * (index + 0.5) / data.coverage_percent.length;
             card.querySelector('[data-cursor]').setAttribute('d', 'M' + x + ' 0V100');
             card.querySelector('[data-value]').textContent = text;
@@ -151,7 +155,7 @@
         if (!data.since) {return encode(t('The values start with the next reading.'));}
         const cards = Object.entries(TREND_METRICS).map(([name, {title}]) =>
             '<div class="pvetk-suite-module-card" style="min-width:0;max-width:none">' + encode(t(title)) +
-            '<div data-value="1" style="font-size:12px;line-height:15px;min-height:30px">\u00a0</div>' + trendChart(data, name, t, encode) + '</div>').join('');
+            '<div data-value="1" aria-hidden="true" style="font-size:12px;line-height:15px;min-height:30px">\u00a0</div>' + trendChart(data, name, t, encode) + '</div>').join('');
         return encode(t('Recorded since') + ': ' + localTime(data.since)) + '<br>' +
             encode(t(period === 'month' ? 'Each point covers one hour.' : 'Each point covers 24 hours.') + ' ' +
                 t('The line is the mean, the band goes from the lowest to the highest value. A gap means that there are no readings.')) +

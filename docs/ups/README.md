@@ -9,8 +9,9 @@ The repository commands below import the same package sources.
 ## Reading the node tab
 
 Open a node, then PVE Toolkit and Power Management in its menu. The entry
-appears a moment after the menu, and only on a node where the package is
-ready. The coloured line says how the UPS is powered and what needs
+appears a moment after the menu. If the web node has the package but the
+selected node lacks it, the page explains what to install. The coloured
+line says how the UPS is powered and what needs
 attention: green for mains power, yellow for a warning, red for a low
 battery, an announced shutdown or a missing reading.
 
@@ -29,9 +30,9 @@ PVE reopens the last used tab of a node page. Right after a browser
 reload the menu does not know yet whether the node has the package, so
 PVE may open another entry; choose Power Management again.
 
-If the tab cannot load the matching interface, verify that the web node
-and the selected node have identical UPS browser files. Reload the page
-after the files match. A missing permission or an expired poll clears the
+If the tab cannot load the matching interface, check the connection and
+reload the page. If it still fails, verify that the web node and the
+selected node have identical UPS browser files. A missing permission or an expired poll clears the
 display. No history is fetched from a different node as a fallback.
 
 ## Power cuts
@@ -49,6 +50,13 @@ The tabs "30 days" and "365 days" show the lowest, the mean and the
 highest value of every hour or of every 24 hours, with gaps where readings
 are missing. See "Charts of a month and a year" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#charts-of-a-month-and-a-year).
+
+Tab to a measurement and use the arrow keys to move one interval at a
+time. Home selects the oldest interval and End the newest. The slider
+provides the local time, mean, range and percentage of time with readings
+to screen readers. A gap says "No readings". Moving the mouse over the
+chart previews another interval without changing the keyboard selection.
+The regular 20-second history refresh leaves the chart controls in place.
 
 ```sh
 python3 -B -m unittest tests.test_ups_trends tests.test_ups_outages
@@ -79,6 +87,11 @@ answer stay in the list with the reason, and the line at the top is green
 only if no data is missing and upsmon runs on every node. What the page can and cannot know is in "All
 UPSes of a cluster" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#all-upses-of-a-cluster).
+
+The line above the tables is a live region. A screen reader can announce
+the complete message when it changes, for example when a UPS switches to
+battery power. A change in charge alone updates the device table without
+repeating the message.
 
 ### Save a cluster summary
 

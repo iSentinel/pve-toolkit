@@ -841,6 +841,10 @@ remaining safety gates before adding new management functions.
   without names, addresses or individual readings. Offline tests cover
   partial access, shared sources, expired readings and access withdrawal.
   See [the cluster summary](docs/ups/README.md#save-a-cluster-summary).
+- [x] UPS-07: the Datacenter status line reports changes in a live region.
+  A reading refresh keeps the chart controls in place. Keyboard users get
+  the time with readings for each point. Offline tests cover changes of
+  power, gaps, lost access and the rolling chart window.
 - [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance. Charts
   of 30 and 365 days work with the keyboard in both languages (lab,
   2026-12-26, f0b6df9, year of values SIMULATED). Screen reader and
