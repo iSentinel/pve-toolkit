@@ -103,6 +103,10 @@ class IntegrationTests(unittest.TestCase):
         content = (CORE / loader).read_text()
         content = content.replace("/usr/share/", "./usr/share/")
         (self.folder / loader).write_text(content)
+        # The loader needs the Core module that talks to the services.
+        bridge = LIBRARY.parent / "PVEToolkit/Bridge.pm"
+        (self.folder / bridge).parent.mkdir(parents=True, exist_ok=True)
+        (self.folder / bridge).write_bytes((CORE / bridge).read_bytes())
         route = SHARE / "optional-api/UPSHistory.pm"
         for state in ("absent", "present"):
             if state == "present":

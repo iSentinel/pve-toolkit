@@ -71,6 +71,14 @@ UI_PACKAGES = {
     'pve-i18n': Wanted('3.0', '4.0', newest_only=True),
 }
 
+# The Perl modules that the native tests of the optional UPS package load:
+# the permission checks, the REST handler and the files that Core patches.
+UPS_PACKAGES = {
+    'pve-manager': Wanted('9.3', '10.0', newest_only=True),
+    'libpve-common-perl': Wanted('9.0', '10.0', newest_only=True),
+    'libpve-access-control': Wanted('9.0', '10.0', newest_only=True),
+}
+
 
 def compare_versions(left: str, right: str) -> int:
     """Compare two Debian versions with dpkg; return -1, 0 or 1."""
@@ -166,13 +174,18 @@ def main() -> int:
     parser.add_argument('folder', type=Path, help='where to save the DEBs')
     parser.add_argument('--repository', default=REPOSITORY,
                         help='address of the PVE repository (%(default)s)')
-    parser.add_argument('--ui', action='store_true',
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--ui', action='store_true',
                         help='get the PVE web interface for '
                              'ui_layout_check.js instead')
+    choice.add_argument('--ups', action='store_true',
+                        help='get the PVE Perl modules for the native '
+                             'tests of the UPS package instead')
     options = parser.parse_args()
+    wanted = (UI_PACKAGES if options.ui
+              else UPS_PACKAGES if options.ups else PACKAGES)
     try:
-        saved = download(options.repository, options.folder,
-                         UI_PACKAGES if options.ui else PACKAGES)
+        saved = download(options.repository, options.folder, wanted)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         logger.error('Download failed: {}', exc)
         return 2

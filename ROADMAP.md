@@ -756,9 +756,11 @@ remaining safety gates before adding new management functions.
   (nothing to show).
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
-- [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
-  298 Python and 57 browser tests passed. Native ACL and registration
-  still require trusted extracted PVE libraries. Recheck each candidate.
+- [x] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
+  298 Python and 57 browser tests passed. The native permission and
+  registration tests run in the job "UPS with PVE modules" with signed PVE
+  packages that are only unpacked. Both tests had gone stale while they
+  were skipped and are repaired. Recheck each candidate.
 - [x] UPS-03: power cuts shorter than the time between two readings, from
   the messages of upsmon in the journal. Offline tests; the messages were
   checked with a simulated UPS on PVE 9.3.1.

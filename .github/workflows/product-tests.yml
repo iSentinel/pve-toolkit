@@ -55,6 +55,49 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  ups-native:
+    name: UPS with PVE modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The two native UPS tests load real PVE Perl modules. They are
+      # downloaded as signed packages and only unpacked, never installed.
+      - name: Run the native UPS tests in a container
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src \
+            -e PYTHONPATH=.:tools:tests -e PYTHONDONTWRITEBYTECODE=1 \
+            debian:13 sh -euc '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends ca-certificates gpgv \
+                python3-loguru python3-pytest libauthen-pam-perl libclone-perl \
+                libcrypt-openssl-random-perl libcrypt-openssl-rsa-perl \
+                libdevel-cycle-perl libencode-locale-perl libfilesys-df-perl \
+                libhttp-message-perl libio-socket-ssl-perl libjson-perl \
+                libjson-xs-perl liblinux-inotify2-perl libmime-base32-perl \
+                libnet-dbus-perl libnet-ip-perl libnet-ldap-perl \
+                libnet-ssleay-perl libnetaddr-ip-perl \
+                libstring-shellquote-perl libtimedate-perl liburi-perl \
+                libuuid-perl libyaml-libyaml-perl >/dev/null
+              python3 -B tools/pve_package_source.py --ups /tmp/debs
+              for deb in /tmp/debs/*.deb; do dpkg-deb -x "$deb" /tmp/pve; done
+              export PVE_UPS_TEST_PERL=/tmp/pve/usr/share/perl5
+              python3 -B -m pytest -p no:cacheprovider -q -rs \
+                tests/test_ups_api.py tests/test_ups_integration.py' \
+            | tee "$RUNNER_TEMP/ups.log"
+      - name: Show the totals and the skipped tests
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### UPS with PVE modules on $GITHUB_SHA"
+            echo '~~~'
+            grep -E '^SKIPPED|^[0-9]+ (passed|failed|skipped|errors?)' "$RUNNER_TEMP/ups.log" || echo 'No totals available'
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   browser:
     name: Browser code
     runs-on: ubuntu-24.04
