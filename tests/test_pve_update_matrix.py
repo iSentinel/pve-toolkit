@@ -171,6 +171,107 @@ class DpkgCheck(unittest.TestCase):
         self.assertIn('marker drift', problems[0])
         self.assertEqual(len(problems), 3)
 
+    def verify(self, code, stdout='', stderr=''):
+        """Run changed_files() with a prepared answer of dpkg."""
+        answer = subprocess.CompletedProcess([], code, stdout, stderr)
+        info = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in dpkg_check.MINIMUM:
+            (info / f'{name}.md5sums').touch()
+        with patch.object(dpkg_check, 'run', return_value=answer), \
+                patch.object(dpkg_check, 'DPKG_INFO', info):
+            return dpkg_check.changed_files()
+
+    def test_verify_lists_changed_files(self):
+        self.assertEqual(self.verify(0), set())
+        self.assertEqual(self.verify(0, f'??5??????   {QEMU}\n'), {QEMU})
+
+    def test_failed_verify_is_not_a_clean_result(self):
+        """Removal must not pass when dpkg could not check the files."""
+        for answer in ((1, '', 'package is not installed'), (2, '', ''),
+                       (1, f'??5??????   {QEMU}\n', 'not installed'),
+                       (0, '', 'cannot read a file')):
+            with self.subTest(answer=answer), self.assertRaisesRegex(
+                    RuntimeError, 'verify failed'):
+                self.verify(*answer)
+
+    def test_missing_checksums_are_an_error(self):
+        """dpkg --verify stays silent when it has no checksum list."""
+        empty = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with patch.object(dpkg_check, 'DPKG_INFO', empty):
+            with self.assertRaisesRegex(RuntimeError, 'no checksums'):
+                dpkg_check.changed_files()
+
+
+class FakeApt:
+    """APT and dpkg stand-in that also updates packages on its own.
+
+    ``pulls`` maps an installed "name=version" to further versions that
+    APT brings along, like a dependency does.
+    """
+
+    def __init__(self, installed, pulls=None):
+        self.installed = dict(installed)
+        self.pulls = pulls or {}
+        self.calls = []
+
+    def install(self, *packages):
+        """Install the requested versions and everything they pull in."""
+        self.calls.append(packages)
+        for item in packages:
+            if '=' in item:
+                name, version = item.split('=')
+                self.installed[name] = version
+                self.installed.update(self.pulls.get(item, {}))
+
+    def patches(self):
+        """Return the replacements for the functions of the tool."""
+        return patch.multiple(
+            dpkg_check, apt_install=self.install,
+            can_install=lambda *packages: True,
+            installed_versions=lambda: dict(self.installed),
+            check_patched=list, check_removed=list,
+            required=lambda *command: '')
+
+
+class InstalledVersions(unittest.TestCase):
+    """Steps follow the versions on the disk, not the requested ones."""
+
+    VERSIONS = {'pve-manager': ['9.3.1', '9.3.2'],
+                'qemu-server': ['9.2.1', '9.2.2', '9.2.3']}
+    START = {'pve-manager': '9.3.1', 'qemu-server': '9.2.1'}
+
+    def test_dependency_update_is_not_undone(self):
+        """pve-manager 9.3.2 brings qemu-server 9.2.2 along."""
+        apt = FakeApt(self.START,
+                      {'pve-manager=9.3.2': {'qemu-server': '9.2.2'}})
+        report = dpkg_check.Report()
+        with apt.patches():
+            dpkg_check.update_packages(report, self.VERSIONS)
+        self.assertEqual([row['step'] for row in report.rows],
+                         ['pve-manager 9.3.1 -> 9.3.2',
+                          'qemu-server 9.2.2 -> 9.2.3'])
+        self.assertEqual(report.rows[0]['versions'],
+                         {'pve-manager': '9.3.2', 'qemu-server': '9.2.2'})
+
+    def test_other_version_than_requested_fails(self):
+        apt = FakeApt(self.START,
+                      {'qemu-server=9.2.2': {'qemu-server': '9.2.3'}})
+        report = dpkg_check.Report()
+        with apt.patches():
+            dpkg_check.update_packages(report, self.VERSIONS)
+        row = report.rows[1]
+        self.assertEqual(row['result'], 'FAIL')
+        self.assertIn('expected 9.2.2', row['problems'][0])
+
+    def test_reinstall_names_the_installed_versions(self):
+        apt = FakeApt({})
+        with apt.patches(), patch.object(
+                dpkg_check, 'available', self.VERSIONS.get):
+            rows = dpkg_check.check_updates(Path('core.deb'))
+        self.assertEqual(apt.calls[-1], ('--reinstall', 'pve-manager=9.3.2',
+                                         'qemu-server=9.2.3'))
+        self.assertEqual({row['result'] for row in rows}, {'PASS'})
+
 
 if __name__ == '__main__':
     unittest.main()

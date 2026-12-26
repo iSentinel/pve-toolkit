@@ -36,6 +36,8 @@ from integration_package_provenance import MAX_KEYRING  # noqa: E402
 SCHEMA = 'pve-toolkit/pve-dpkg-update/1'
 KEYRING = Path('/usr/share/keyrings/proxmox-archive-keyring.gpg')
 SOURCES = Path('/etc/apt/sources.list.d/pve.sources')
+# dpkg keeps the checksums of every installed package here.
+DPKG_INFO = Path('/var/lib/dpkg/info')
 POLICY = Path('/usr/sbin/policy-rc.d')
 # Files that Docker and Podman create in every container.
 CONTAINER_MARKS = (Path('/.dockerenv'), Path('/run/.containerenv'))
@@ -104,9 +106,24 @@ def oldest_start(versions: dict[str, list[str]]) -> dict[str, str]:
     """Return the oldest pair of package versions that APT can install."""
     for manager in versions['pve-manager']:
         for qemu in versions['qemu-server']:
-            if can_install(f'pve-manager={manager}', f'qemu-server={qemu}'):
-                return {'pve-manager': manager, 'qemu-server': qemu}
+            pair = {'pve-manager': manager, 'qemu-server': qemu}
+            if can_install(*pinned(pair)):
+                return pair
     raise RuntimeError('APT cannot install any suitable PVE version')
+
+
+def installed_versions() -> dict[str, str]:
+    """Return the versions that dpkg reports as installed right now.
+
+    APT may update one PVE package because another one needs it, so the
+    requested version alone does not say what is on the disk.
+    """
+    output = required('dpkg-query', '--show',
+                      '--showformat=${Package} ${Version}\\n', *MINIMUM)
+    versions = dict(line.split() for line in output.splitlines())
+    if set(versions) != set(MINIMUM):
+        raise RuntimeError(f'unexpected dpkg-query output: {output}')
+    return versions
 
 
 def checksums() -> dict[str, str]:
@@ -116,10 +133,21 @@ def checksums() -> dict[str, str]:
 
 
 def changed_files() -> set[str]:
-    """Return the PVE package files that differ from the shipped ones."""
-    # dpkg returns 1 when it finds differences; its text is what matters.
-    output = run('dpkg', '--verify', *MINIMUM).stdout
-    return {line.split()[-1] for line in output.splitlines()}
+    """Return the PVE package files that differ from the shipped ones.
+
+    dpkg returns 0 with and without differences, and another code when it
+    could not check. Without its checksum list a package always looks
+    unchanged, so the lists must be there. A failed check must never look
+    like "nothing has changed".
+    """
+    for package in MINIMUM:
+        if not (DPKG_INFO / f'{package}.md5sums').is_file():
+            raise RuntimeError(f'dpkg has no checksums of {package}')
+    result = run('dpkg', '--verify', *MINIMUM)
+    if result.returncode or result.stderr.strip():
+        raise RuntimeError(f'dpkg --verify failed ({result.returncode}): '
+                           f'{result.stderr.strip()}')
+    return {line.split()[-1] for line in result.stdout.splitlines()}
 
 
 def check_patched() -> list[str]:
@@ -147,55 +175,67 @@ class Report:
     def __init__(self) -> None:
         self.rows: list[dict] = []
 
-    def add(self, step: str, problems: list[str]) -> None:
-        """Save and print the result of one step."""
-        result = 'FAIL' if problems else 'PASS'
+    def add(self, step: str, problems: list[str],
+            result: str | None = None) -> None:
+        """Save and print one step with the versions installed after it."""
+        result = result or ('FAIL' if problems else 'PASS')
+        versions = installed_versions()
         self.rows.append({'step': step, 'result': result,
-                          'problems': problems})
-        logger.info('{} {}', result, step)
+                          'versions': versions, 'problems': problems})
+        logger.info('{} {} {}', result, step, versions)
         for problem in problems:
             logger.error('  {}', problem)
 
-    def skip(self, step: str) -> None:
-        """Save an update that APT does not allow with these versions."""
-        self.rows.append({'step': step, 'result': 'NOT_RUN',
-                          'problems': ['the versions do not fit together']})
-        logger.warning('NOT_RUN {}', step)
 
-
-def update_packages(report: Report, versions: dict[str, list[str]],
-                    installed: dict[str, str]) -> None:
+def update_packages(report: Report, versions: dict[str, list[str]]) -> None:
     """Update PVE one version at a time and check Core after each update."""
-    for package, start in installed.items():
-        present = start
-        for version in versions[package][versions[package].index(start) + 1:]:
+    for package in MINIMUM:
+        for version in versions[package]:
+            present = installed_versions()[package]
+            # APT may already have installed this version for another package.
+            if compare_versions(version, present) <= 0:
+                continue
             step = f'{package} {present} -> {version}'
             if not can_install(f'{package}={version}'):
-                report.skip(step)
+                report.add(step, ['the versions do not fit together'],
+                           'NOT_RUN')
                 continue
             apt_install(f'{package}={version}')
-            present = version
-            report.add(step, check_patched())
+            report.add(step, wrong_versions({package: version})
+                       + check_patched())
+
+
+def wrong_versions(wanted: dict[str, str]) -> list[str]:
+    """Return a problem for every package that has another version."""
+    present = installed_versions()
+    return [f'{name} is {present[name]}, expected {version}'
+            for name, version in wanted.items() if present[name] != version]
+
+
+def pinned(versions: dict[str, str]) -> list[str]:
+    """Return "name=version" arguments, so APT picks no other version."""
+    return [f'{name}={version}' for name, version in versions.items()]
 
 
 def check_updates(core: Path) -> list[dict]:
     """Run the whole check and return one row for every step."""
     report = Report()
     versions = {package: available(package) for package in MINIMUM}
-    installed = oldest_start(versions)
-    logger.info('Installing PVE: {}', installed)
-    apt_install(*(f'{name}={value}' for name, value in installed.items()))
+    start = oldest_start(versions)
+    logger.info('Installing PVE: {}', start)
+    apt_install(*pinned(start))
     apt_install(str(core.resolve()))
-    report.add('install Core', check_patched())
+    report.add('install Core', wrong_versions(start) + check_patched())
     apt_install('--reinstall', str(core.resolve()))
-    report.add('install Core again', check_patched())
-    update_packages(report, versions, installed)
+    report.add('install Core again', wrong_versions(start) + check_patched())
+    update_packages(report, versions)
     # Works even while the repository has a single suitable version.
-    apt_install('--reinstall', *MINIMUM)
+    present = installed_versions()
+    apt_install('--reinstall', *pinned(present))
     report.add('replace the PVE files with the same versions',
-               check_patched())
+               wrong_versions(present) + check_patched())
     required('apt-get', 'remove', '-y', 'pve-toolkit-core')
-    report.add('remove Core', check_removed())
+    report.add('remove Core', wrong_versions(present) + check_removed())
     return report.rows
 
 
