@@ -296,7 +296,10 @@ required. The schema and read-only privilege are unchanged.
 
 The browser rejects repeated device names and repeated power sources.
 After a refused or malformed summary, Overview discards that node's
-cached readings; a later busy collector cannot restore them.
+cached readings. Losing the module inventory also clears them. If requests
+overlap, only the most recent request for that node can update the cache.
+An earlier reply cannot restore a discarded reading or clear a newer one.
+The same rule applies to the single retry while the collector is busy.
 
 `minimum_supplies` and the `power` of each source were added on 2026-12-26.
 Both are optional in the browser: an older package on another node leaves

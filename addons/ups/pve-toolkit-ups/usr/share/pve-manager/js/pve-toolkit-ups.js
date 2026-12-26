@@ -1354,26 +1354,38 @@
     // The check of the collector takes less than half a second.
     const CHECK_WAIT_MS = 1500;
 
-    // The newest answer of each node that the overview has asked for.
+    // Each request owns a distinct entry. Replacing or deleting the entry
+    // invalidates an older response and any retry still waiting on its timer.
     const overviewAnswers = new Map();
 
     // Ask for the summary of a node for the overview. A new page has no
     // earlier reading, so it waits once for the check of the collector.
-    async function overviewReport(suite, node, again = true) {
-        try {
-            const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+    async function overviewReport(suite, node) {
+        const entry = {report: overviewAnswers.get(node)?.report};
+        overviewAnswers.set(node, entry);
+        function checkCurrent() {
+            if (overviewAnswers.get(node) !== entry) {throw new Error('UPS overview request superseded');}
+        }
+        async function read() {
+            const data = await request(suite, node, {report: 'summary'});
+            checkCurrent();
+            const answer = root.upsSummaryReport(data, node);
             if (!answer) {throw new Error('Invalid server response');}
-            const report = keepReadings(answer, overviewAnswers.get(node));
-            if (again && report.devices.some(checkRunning)) {
+            return keepReadings(answer, entry.report);
+        }
+        try {
+            let report = await read();
+            if (report.devices.some(checkRunning)) {
                 await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
-                return await overviewReport(suite, node, false);
+                checkCurrent();
+                report = await read();
             }
-            overviewAnswers.set(node, report);
+            checkCurrent();
+            entry.report = report;
             return report;
         } catch (error) {
-            // A refused or invalid answer breaks continuity, including
-            // when the first subsequent collector check is still busy.
-            overviewAnswers.delete(node);
+            // A late failure must not erase a newer reading.
+            if (overviewAnswers.get(node) === entry) {overviewAnswers.delete(node);}
             throw error;
         }
     }
