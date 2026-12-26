@@ -1823,53 +1823,11 @@ def _observe_tcp_socket(state: dict[str, Any], proc: subprocess.Popen[bytes],
     return report
 
 
-def _spawn_server(command: list[str], kind: str, state: dict[str, Any],
-                  lifetime: int) -> dict[str, Any]:
-    """Refuse unqualified listener creation before opening files or spawning."""
-    raise ValueError('Listener start admission is held')
-
-
 def _require_iperf3() -> None:
     """Raise an actionable error when the optional iperf3 tool is absent."""
     if not Path(IPERF).is_file():
         raise ValueError("iperf3 is unavailable; install the optional package: apt install iperf3")
 
-
-
-def start_server(bind: str, port: int) -> dict[str, Any]:
-    """Start server."""
-    _require_iperf3()
-    bind = ensure_local_address(bind)
-    port = validate_port(port)
-    job_life = str(SERVER_LIFETIME)
-    command = [
-        TIMEOUT, '--signal=TERM', '--kill-after=5', job_life,
-        IPERF, '-s', '-1', '-B', bind, '-p', str(port), '-J',
-    ]
-    return _spawn_server(command, 'iperf3', {'bind': bind, 'port': port}, SERVER_LIFETIME)
-
-
-def stop_server(job: str, owner: str) -> dict[str, Any]:
-    """Refuse listener stop until the listener contract is qualified."""
-    raise ValueError('Listener stop admission is held')
-
-
-def _signal_saved_process(state: dict[str, Any]) -> None:
-    pid = int(state.get('pid') or 0)
-    if pid <= 1:
-        return
-    try:
-        fd = os.pidfd_open(pid)
-    except ProcessLookupError:
-        return
-    try:
-        if not state.get('identity') or process_identity(pid) != state['identity']:
-            raise ValueError('Refusing to stop performance job: process identity changed')
-        signal.pidfd_send_signal(fd, signal.SIGTERM)
-    except (ProcessLookupError, FileNotFoundError):
-        pass
-    finally:
-        os.close(fd)
 
 
 def summarize_iperf(payload: dict[str, Any]) -> dict[str, Any]:
@@ -2053,22 +2011,6 @@ def _rdma_common(
     _append_rdma_mode_options(command, test, qps, rdma_cm, bidirectional, caps)
     _append_rdma_address_options(command, bind, reversed_dir, caps, gid_index)
     return command
-
-
-def start_rdma_server(test: str, device: str, ib_port: int, bind: str,
-                      tcp_port: int, duration: int, size: int, qps: int,
-                      rdma_cm: bool, bidirectional: bool,
-                      reversed_dir: bool) -> dict[str, Any]:
-    """Start rdma server."""
-    command = _rdma_common(
-        test, device, ib_port, bind, tcp_port, duration, size, qps,
-        rdma_cm, bidirectional, reversed_dir)
-    life = max(duration + 45, 60)
-    bounded = [TIMEOUT, '--signal=TERM', '--kill-after=5', str(life)] + command
-    return _spawn_server(bounded, 'rdma', {
-        'test': test, 'device': device, 'ib_port': ib_port,
-        'bind': bind, 'port': tcp_port, 'duration': duration,
-    }, life)
 
 
 def _rdma_client_command(test: str, device: str, ib_port: int, bind: str,
@@ -2265,34 +2207,6 @@ def _validate_background_job(kind: str, params: dict[str, Any]) -> None:
 def start_pveperf_job(path: str, owner: str) -> dict[str, Any]:
     """Start pveperf job."""
     return start_background_job('pveperf', {'path': path}, owner)
-
-
-def start_iperf_client_job(server: str, bind: str, port: int, streams: int,
-                           duration: int, reverse: bool, owner: str, endpoint_guard: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Start iperf client job."""
-    params = {
-        'server': server, 'bind': bind, 'port': port, 'streams': streams,
-        'duration': duration, 'reverse': reverse,
-    }
-    if endpoint_guard is not None:
-        params['endpoint_guard'] = endpoint_guard
-    return start_background_job('iperf3-client', params, owner)
-
-
-def start_rdma_client_job(test: str, device: str, ib_port: int, bind: str,
-                          server: str, tcp_port: int, duration: int, size: int,
-                          qps: int, rdma_cm: bool, bidirectional: bool,
-                          reversed_dir: bool, owner: str, endpoint_guard: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Start rdma client job."""
-    params = {
-        'test': test, 'device': device, 'ib_port': ib_port, 'bind': bind,
-        'server': server, 'tcp_port': tcp_port, 'duration': duration,
-        'size': size, 'qps': qps, 'rdma_cm': rdma_cm,
-        'bidirectional': bidirectional, 'reversed_dir': reversed_dir,
-    }
-    if endpoint_guard is not None:
-        params['endpoint_guard'] = endpoint_guard
-    return start_background_job('rdma-client', params, owner)
 
 
 def _add_rdma_args(parser: argparse.ArgumentParser, client: bool = False) -> None:

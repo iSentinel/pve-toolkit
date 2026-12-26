@@ -28,10 +28,6 @@ class UnusedVolume:
     path: str = ""
 
 
-CONTROLLER_PARAMS = {"max_ioqpairs", "msix_qsize", "mdts"}
-NAMESPACE_PARAMS = {"ms", "mset", "pi", "pil", "pif"}
-
-
 def candidates(client: ProxmoxClient, vmid: str) -> dict[str, Any]:
     """Return unused volumes that can be attached as virtual NVMe."""
     config = _require_vm(client, vmid)
@@ -754,11 +750,6 @@ def _suffix(value: str) -> int:
     """Return a numeric suffix or -1."""
     match = re.search(r"(\d+)$", value)
     return int(match.group(1)) if match else -1
-
-
-def _selected(options: dict[str, str], allowed: set[str]) -> dict[str, str]:
-    """Return non-empty values from a whitelist."""
-    return {key: options[key] for key in allowed if options.get(key) not in (None, "")}
 
 
 def _controller_extras(options: dict[str, str]) -> dict[str, str]:

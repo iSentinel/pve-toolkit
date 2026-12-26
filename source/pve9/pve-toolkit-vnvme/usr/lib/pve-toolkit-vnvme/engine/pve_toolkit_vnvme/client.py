@@ -102,9 +102,6 @@ class ProxmoxClient:
         except VirtualNvmeError:
             return False
 
-    def qm_args(self, vmid: str) -> str:
-        """Return the VM's custom QEMU args string."""
-        return self.qm_config(vmid).get("args", "")
 
     def pvesm_path(self, volid: str) -> str:
         """Resolve an existing PVE volume without changing storage state."""
