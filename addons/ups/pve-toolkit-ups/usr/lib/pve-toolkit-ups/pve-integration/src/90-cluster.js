@@ -83,8 +83,11 @@
         async function download() {
             if (saving || !canSave()) {return;}
             saving = true;
-            if (running || due()) {await load();}
-            saving = false;
+            try {
+                if (running || due()) {await load();}
+            } finally {
+                saving = false;
+            }
             if (!canSave()) {return;}
             suite.downloadText('ups-cluster-summary.json', JSON.stringify(clusterCounts(answers, finished), null, 2));
         }

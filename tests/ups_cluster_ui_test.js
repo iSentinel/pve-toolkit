@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const sharedStatus = require('./status_runtime');
 const source = fs.readFileSync(path.join(__dirname,
     '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'), 'utf8');
 
@@ -203,7 +204,7 @@ function openPage(nodes, answers) {
     const asked = [];
     const opened = [];
     const saved = [];
-    const suite = {alive: panel => !panel.destroyed, statusHtml: (kind, text) => kind + ': ' + text, apiStatus: response => response.status,
+    const suite = {...sharedStatus(), statusHtml: (kind, text) => kind + ': ' + text,
         downloadText: (name, text) => saved.push({name, text}),
         loadClusterNodeStates(ok, fail) {if (nodes.length) {ok(Object.fromEntries(nodes.map(row => [row.node, row])));} else {fail({});}},
         mapLimit(rows, worker, finish) {
@@ -329,6 +330,27 @@ test('a delayed download stops if the page closes or becomes hidden', async () =
     }
 });
 
+test('a refresh that breaks does not block the next download', async () => {
+    let charge = 100;
+    const page = openPage([{node: 'lab', status: 'online'}], (node, now) =>
+        summary(node, [device(node, 'rack', now, {}, {charge_percent: charge})]));
+    page.panel.listeners.afterrender();
+    await settle();
+    page.clock.now += 31000;
+    charge = 90;
+    const {update} = page.status;
+    page.status.update = () => {throw new Error('the page cannot be drawn');};
+    await assert.rejects(page.panel.download.handler(), /cannot be drawn/);
+    assert.equal(page.saved.length, 0);
+    // The next automatic refresh works again.
+    page.status.update = update;
+    page.clock.now += 31000;
+    page.tick();
+    await settle();
+    await page.panel.download.handler();
+    assert.equal(page.saved.length, 1);
+});
+
 test('the page asks online nodes only and says why others are missing', async () => {
     const nodes = [['f', 'unknown'], ['e', 'offline'], ['d', 'online'], ['c', 'online'], ['b', 'online'], ['a', 'online']]
         .map(([node, status]) => ({node, status}));
@@ -339,7 +361,7 @@ test('the page asks online nodes only and says why others are missing', async ()
     await settle();
     assert.deepEqual(page.asked, ['a', 'b', 'c', 'd'].map(node => [node, 'ups', 'GET', 'summary']));
     assert.deepEqual(plain(page.table.rows.map(row => row.service)), ['upsmon runs and starts with the node',
-        'The UPS package is not installed on this node', 'The node gives no usable answer',
+        'The UPS package is not installed on this node', 'The node cannot be reached',
         'The node gives no usable answer', 'Node is offline', 'Node status is unknown']);
     assert.match(page.status.html, /^info: No UPS reports a problem, but some data is missing/);
     // A line opens the UPS page of its node, if the node has one.

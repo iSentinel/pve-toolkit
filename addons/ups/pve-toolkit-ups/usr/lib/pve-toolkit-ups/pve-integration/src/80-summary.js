@@ -11,12 +11,6 @@
         ups: 80, place: 100, state: 155, charge: 85, runtime: 85, powers: 110,
         node: 100, powered: 180, service: 320,
     };
-    // Why a node gave no summary, by HTTP status.
-    const REFUSALS = {
-        400: 'The UPS package on this node is older and gives no summary',
-        403: 'You have no permission to read this node',
-        501: 'The UPS package is not installed on this node',
-    };
 
     function oneReading(report, node, device) {
         try {

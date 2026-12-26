@@ -144,8 +144,9 @@
             }, function (response) {
                 // Without the permission there is nothing to repair, but the
                 // list is not complete.
-                if (S.apiStatus(response) === 403) { row.unchecked = true; }
-                else { row.problems.push(line(row.node, check.title, 'no_answer', {reason: S.apiErrorMessage(response, 'No answer')})); }
+                var failure = S.failure(response, 'No answer');
+                if (failure.reason === 'forbidden') { row.unchecked = true; }
+                else { row.problems.push(line(row.node, check.title, 'no_answer', {reason: failure.text})); }
                 next();
             });
         }

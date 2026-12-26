@@ -66,6 +66,7 @@
 
     function factory(node) {
         var generation = 0;
+        var suite = window.PVEToolkit, html = '';
         var panel = Ext.create('Ext.panel.Panel', {
             border: false,
             bodyPadding: 0,
@@ -74,16 +75,23 @@
             html: '<div class="pvetk-timesync-page">'
                 + P.statusBox('loading', pvetkGettext('Loading Time Sync status...')) + '</div>'
         });
+        // Values that nobody refreshed for minutes must not look current.
+        var shown = suite.staleTimer(panel, function () {
+            panel.update('<div class="pvetk-timesync-page">' + P.statusBox('warning', suite.staleText()) + '</div>' + html);
+        });
         function reload() {
             if (panel.destroyed || panel.pvetkTimesyncNodeUnavailable) { return; }
             var request = ++generation;
+            shown(false);
             panel.update(P.statusBox('loading', pvetkGettext('Refreshing Time Sync status...')));
             panel.setLoading(pvetkGettext('Refreshing Time Sync status...'));
             P.api.get(node, '/status').then(function (result) {
                 if (panel.destroyed || request !== generation) { return; }
                 var data = result && result.data;
                 if (!data || typeof data !== 'object' || Array.isArray(data) || data.node !== node) { throw Error(pvetkGettext('Invalid server response')); }
-                panel.update(render(data));
+                html = render(data);
+                panel.update(html);
+                shown(true);
             }).catch(function (error) {
                 if (panel.destroyed || request !== generation) { return; }
                 if (P.isNodeUnavailable(error)) {
@@ -91,8 +99,9 @@
                     return;
                 }
                 if (!panel.destroyed) {
+                    var failure = suite.failure(error, P.errorText(error));
                     panel.update('<div class="pvetk-timesync-page">'
-                        + P.statusBox('error', P.errorText(error)) + '</div>');
+                        + P.statusBox(failure.kind, failure.text) + '</div>');
                 }
             }).finally(function () { if (!panel.destroyed && request === generation) { panel.setLoading(false); } });
         }

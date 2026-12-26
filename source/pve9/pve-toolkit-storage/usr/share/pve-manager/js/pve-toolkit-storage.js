@@ -169,6 +169,7 @@
         // block the node's storage commands, so no answer is a warning.
         failureReport: function (response) {
             const status = response?.result?.status ?? response?.status;
+            if (window.PVEToolkit.failure(response).reason === 'forbidden') { return {value: pvetkGettext('No permission'), level: 'neutral'}; }
             const refused = (status >= 400 && status < 500) || status === 501;
             return refused ? {value: '—', level: 'neutral'} :
                 {value: pvetkGettext('No answer'), level: 'warning'};
@@ -212,6 +213,13 @@
             return rows;
         },
 
+        // The values stay, but their state is no longer known.
+        markStale: function () {
+            this.getStore().each(row => {
+                if (row.get('level')) { row.set({state: pvetkGettext('Stale'), level: 'neutral'}); }
+            });
+        },
+
         refreshSan: function () {
             const me = this;
             if (me.destroyed || me.destroying) { return; }
@@ -222,6 +230,8 @@
                 return;
             }
             const routes = me.routes();
+            me.shown = me.shown || window.PVEToolkit.staleTimer(me, () => me.markStale());
+            me.shown(true);
             me.getStore().loadData(routes.map((route, index) => ({
                 id: route[0], section: route[1], state: pvetkGettext('Loading...'), value: '—',
                 group: me.inventoryGroup(route[0]), order: index * 10000, content: '—',
