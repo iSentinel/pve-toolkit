@@ -45,7 +45,10 @@ their layout (tools/README.md, "ui_layout_check.js").
 
 - Native UPS permissions and route registration (`test_native_acl`,
   `test_native`): need Perl modules extracted from PVE packages, given
-  with `PVE_UPS_TEST_PERL`. See docs/ups/INTEGRATION.md.
+  with `PVE_UPS_TEST_PERL`. The job "UPS with PVE modules" of the product
+  tests runs them with packages from
+  `python3 tools/pve_package_source.py --ups FOLDER`. See
+  docs/ups/INTEGRATION.md.
 - Many requests at once to the real PVE web server (`RealServer` in
   `test_api_load.py`): need two unpacked PVE packages, given with
   `PVE_HTTP_TEST_PERL`. The check "PVE update matrix" runs them. See

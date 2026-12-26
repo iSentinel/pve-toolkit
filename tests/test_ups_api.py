@@ -255,7 +255,9 @@ class RouteTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("1..88", result.stdout)
+        # With real PVE modules the checks of the stand-in helper are left out.
+        plan = "1..65" if modules else "1..88"
+        self.assertIn(plan, result.stdout.splitlines())
 
     @unittest.skipUnless(os.environ.get("PVE_UPS_TEST_PERL"),
                          "requires extracted PVE Perl modules")
