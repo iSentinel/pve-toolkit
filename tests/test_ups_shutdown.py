@@ -100,6 +100,16 @@ class SettingsTests(unittest.TestCase):
             for host in ("nas", "192.0.2.7", "[2001:db8::1]"):
                 self.assertFalse(ups_upsmon.is_local(host), host)
 
+    def test_loopback_without_sockets(self) -> None:
+        """A denied probe must not hide a local upsmon or trust a peer."""
+        with patch.object(socket, "socket", side_effect=PermissionError) as probe:
+            for host in ("127.0.0.1", "[::1]", "0:0:0:0:0:0:0:1"):
+                self.assertTrue(ups_upsmon.is_local(host), host)
+            probe.assert_not_called()
+            for host in ("192.0.2.1", "[2001:db8::1]", "127.0.0.1.example"):
+                self.assertFalse(ups_upsmon.is_local(host), host)
+            self.assertEqual(probe.call_count, 2)
+
     def test_size_limit(self) -> None:
         """A huge file is refused."""
         with tempfile.NamedTemporaryFile() as stream:
