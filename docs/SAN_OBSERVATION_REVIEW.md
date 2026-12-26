@@ -20,7 +20,7 @@ firewall rule on the node, once also by switching its network link off.
 | Non-root users and a token with fewer rights | no extra access; the guest that uses a volume is hidden without `VM.Audit` | PASS |
 | Storage inventory page, `tools/native_san.py`, other SAN tools | match `multipath` and `nvme` in every state, "No answer" is marked | PASS |
 | `tools/native_san.py`: volume used by a running VM | said `usage: unused`, as PVE does, and left out that PVE names the VM | fixed: new field `use-reported` |
-| Overview, "Requires attention" | lost paths were not listed; healthy iSCSI and NVMe-oF storages gave a warning, because PVE reports the size 0 for them | FAIL, fixed, repeat NOT_RUN |
+| Overview, "Requires attention" | lost paths were not listed; healthy iSCSI and NVMe-oF storages gave a warning, because PVE reports the size 0 for them | FAIL, fixed, repeat PASS, see below |
 | `pve-toolkit-doctor` | says OK with lost paths: it has no such check. PVE sends its own notification | not changed |
 | `pve-toolkit-storage-observe` with both paths lost, two of the storages | stopped after 45 s, its own limit | NOT_RUN |
 
@@ -28,6 +28,16 @@ PVE reports one lost path after 8 to 28 s and both after 23 to 33 s; until then
 it says optimal. After one path returns it says optimal again after 15 to 20 s,
 after the loss of both up to 49 s. `use-reported: false` only means that PVE
 named no user. It is not proof that a volume is free.
+
+Repeat with the repaired overview in a browser (8685863 and 894088e): all paths
+up, one path lost on one node and on both, both paths lost for 8 minutes, a
+volume missing on one node, multipathd stopped, users with fewer rights,
+Russian at a width of 1280: PASS. Lines appeared 21 to 59 s after the fault and
+were gone 6 to 64 s after the repair. The first repeat listed storages twice
+after five minutes without paths, because PVE then marks them as unknown; fixed
+in 894088e. A guest disk directly on an NVMe-oF volume gives `use-reported:
+true`. Without any path, multipath queues for a limited time only: the test VM
+on LVM got disk errors after 76 s, but no wrong data.
 
 Not proved by this lab: speed, controllers and failover of a real storage
 system, unequal iSCSI paths (ALUA), Fibre Channel and RDMA.
