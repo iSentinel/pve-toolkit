@@ -733,12 +733,14 @@ remaining safety gates before adding new management functions.
 - [ ] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web
-  server in a container and offline browser tests. Open: one queue for all
-  open views, Virtual NVMe routes, run on the lab.
+  server in a container and offline browser tests. Lab run on 2026-12-26 at
+  2640a97: nothing lost, but the older build lost nothing in that run
+  either. Open: one queue for all open views, Virtual NVMe routes.
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
-  on small test packages; the lab run is NOT_RUN.
+  on small test packages and on both lab nodes (2026-12-26, 2640a97):
+  upgrade, unchanged, rebuilt Core, refused and allowed downgrade PASS.
 - [ ] DEV-09: responsive native browser regression.
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
