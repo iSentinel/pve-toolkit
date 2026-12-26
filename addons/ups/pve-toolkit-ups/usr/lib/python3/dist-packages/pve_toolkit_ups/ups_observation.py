@@ -295,6 +295,24 @@ def snapshot(data: bytes) -> dict:
     }
 
 
+def enrolled_snapshot(data: bytes, stored: str) -> dict:
+    """Return a usable reading from the enrolled device only.
+
+    On startup a driver may give just WAIT or STALE and no serial.
+    An unavailable reading without a serial cannot establish a swap.
+    A different serial still blocks, even during startup.
+    """
+    try:
+        check_identity(data, stored)
+    except DeviceChanged:
+        found = identity(data)
+        if not found or not found[2]:
+            # A usable answer missing the enrolled identity still blocks.
+            snapshot(data)
+        raise
+    return snapshot(data)
+
+
 def simulate(scenario: str) -> bytes:
     """Send synthetic values through the same parser as local readings."""
     status, charge, runtime, volts = SCENARIOS[scenario]

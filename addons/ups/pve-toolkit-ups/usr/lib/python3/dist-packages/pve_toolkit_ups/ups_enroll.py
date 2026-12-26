@@ -22,7 +22,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from . import ups_api, ups_history
+from . import ups_api, ups_collect, ups_history
 from . import ups_observation as ups
 
 
@@ -72,31 +72,35 @@ def enroll(name: str, folder: Path, unverified: bool = False) -> None:
                                reading, ups_history.acquisition())
 
 
+def confirm_reading(db: sqlite3.Connection, name: str, expected: str) -> None:
+    """Require a usable reading before closing the pending owner check."""
+    try:
+        ups.enrolled_snapshot(ups.query(name), expected)
+    except ups.DeviceChanged:
+        ups_history.block(db, datetime.now(timezone.utc))
+        raise ValueError("a different UPS answers to this name") from None
+    ups_history.set_owner_state(db, "pending", None)
+
+
 def resume(name: str, folder: Path) -> None:
     """Finish an interrupted owner check by reading the UPS again.
 
     The same UPS clears the check. A different one blocks the history,
     as the collector would have done.
     """
+    if not ups.NAME.fullmatch(name):
+        raise ValueError("invalid local UPS name")
+    ups_api.private(folder, stat.S_IFDIR, 0o700)
     path = folder / f"{name}.db"
     with ups_history.locked(path):
         ups_api.private(path, stat.S_IFREG, 0o600)
         ups_history.require_current(path)
         with closing(ups_history.connect(path, True, create=False)) as db:
-            row = db.execute("SELECT device, fingerprint, blocked, pending "
-                             "FROM enrollment").fetchall()
-            if len(row) != 1 or row[0][0] != name:
-                raise ValueError("UPS history is not enrolled")
-            if row[0][2] is not None:
-                raise ValueError("UPS history is blocked")
-            if row[0][3] is None:
-                raise ValueError("no unfinished check to confirm")
             try:
-                ups.check_identity(ups.query(name), row[0][1])
+                expected = ups_collect.verify_stream(db, name, resuming=True)
             except ups.DeviceChanged:
-                ups_history.block(db, datetime.now(timezone.utc))
-                raise ValueError("a different UPS answers to this name")
-            ups_history.set_owner_state(db, "pending", None)
+                raise ValueError("UPS history is blocked") from None
+            confirm_reading(db, name, expected)
 
 
 def main() -> int:

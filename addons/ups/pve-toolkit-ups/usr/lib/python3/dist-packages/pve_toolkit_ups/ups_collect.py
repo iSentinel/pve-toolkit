@@ -23,24 +23,30 @@ BATTERY_TIMER = "pve-toolkit-ups-battery@{}.timer"
 SYSTEMCTL_TIMEOUT = 3
 
 
-def verify_stream(db: sqlite3.Connection, name: str) -> str:
+def verify_stream(db: sqlite3.Connection, name: str, *,
+                  resuming: bool = False) -> str:
     """Check the owner and all stored sources before contacting NUT.
 
-    Returns the enrolled fingerprint of the UPS.
+    Return the enrolled fingerprint. Only an explicit resume may check
+    a pending history, and it must find an unfinished check.
     """
     db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
     if db.execute("PRAGMA user_version").fetchone()[0] != ups_history.VERSION:
         raise ValueError("UPS history is not enrolled for this device")
     owners = db.execute("SELECT device, fingerprint, blocked, pending "
                         "FROM enrollment LIMIT 2").fetchall()
-    if len(owners) != 1 or owners[0][0] != name or \
-            not ups_observation.FINGERPRINT.fullmatch(owners[0][1]):
+    if (len(owners) != 1 or owners[0][0] != name
+            or not isinstance(owners[0][1], str)
+            or not ups_observation.FINGERPRINT.fullmatch(owners[0][1])):
         raise ValueError("UPS history is not enrolled for this device")
     if owners[0][2] is not None:
         # A different UPS was seen before. This stays so even if the
         # first UPS answers again, until the history is replaced.
         raise ups_observation.DeviceChanged("history is blocked")
-    if owners[0][3] is not None:
+    pending = owners[0][3] is not None
+    if resuming and not pending:
+        raise ValueError("no unfinished check to confirm")
+    if pending and not resuming:
         raise ups_history.OwnerUnconfirmed("earlier check unfinished")
     rows = db.execute("SELECT source FROM samples LIMIT ?",
                       (ups_history.KEEP + 1,)).fetchall()
