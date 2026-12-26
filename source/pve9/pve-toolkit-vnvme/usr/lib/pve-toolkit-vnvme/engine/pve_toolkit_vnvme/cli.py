@@ -7,7 +7,7 @@ import json
 import sys
 from typing import Callable
 
-from . import __version__
+from . import PROTOCOL, __version__
 from .client import MutationOutcomeUnknown, ProxmoxClient, VirtualNvmeError
 from .diagnostics import log_event
 from .engine import (
@@ -27,6 +27,8 @@ def parser() -> argparse.ArgumentParser:
     """Build the intentionally small management CLI."""
     root = argparse.ArgumentParser(prog="pve-toolkit-vnvme")
     root.add_argument("--version", action="version", version=__version__)
+    root.add_argument("--protocol", action="version", version=str(PROTOCOL),
+                      help="show the compatibility number for migration and exit")
     root.add_argument("--dry-run", action="store_true")
     sub = root.add_subparsers(dest="command", required=True)
     for name in ("layout", "candidates", "preflight", "verify"):
