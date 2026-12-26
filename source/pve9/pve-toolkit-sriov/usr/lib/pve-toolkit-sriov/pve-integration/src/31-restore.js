@@ -61,7 +61,7 @@
                 {text:tr('Current VFs'),dataIndex:'current_vfs',width:95},
                 {text:tr('Desired VFs'),dataIndex:'desired_vfs',width:130},
                 {text:tr('VM impact'),dataIndex:'owners',flex:1,minWidth:150,renderer:function(v,m,r){return enc(impact(r.data));}},
-                {text:tr('Status'),dataIndex:'outcome',width:130,renderer:enc}
+                {text:tr('Status'),dataIndex:'outcome',width:130,cellWrap:true,renderer:enc}
             ]});
         var win=Ext.create('Ext.window.Window',{title:tr('Restore persisted VFs'),modal:true,
             width:Math.min(1000,window.innerWidth-40),height:Math.min(560,window.innerHeight-50),resizable:true,
@@ -71,7 +71,7 @@
                 {text:tr('Close'),handler:function(){win.close();}}
             ]});
         function live(generation){return !win.destroyed && state.generation === generation;}
-        function fresh(){return state.loaded && performance.now()-state.sampled < 15000;}
+        function fresh(){return state.loaded && performance.now()-state.sampled < S.reviewWindowMs;}
         function update(message){
             if(win.destroyed)return;
             if(typeof message==='string')state.note=message;
@@ -85,12 +85,12 @@
             var record=grid.getSelectionModel().getSelection()[0];
             if(record)details.update('<b>'+enc(record.get('pci'))+'</b><br>'+enc(impact(record.data))+'<br>'
                 +enc(tr('Native configuration locks cover PF/VF owner VMs only; new assignments, VM arrival, migration and direct root changes require separate coordination.'))+'<br>'+enc(record.get('recovery_needed')?tr('Interrupted restore: original VF ownership remains protected. Review restores the desired count and reapplies MACs; no automatic rollback.'):'')+'<br>'
-                +enc(record.get('reason') ? tr(record.get('reason')) : record.get('recovery_needed') ? '' : tr('VF count changes may reset networking. Reviewed MAC drift can reapply MACs even when counts match.')));
+                +enc(record.get('reason') ? PVEToolkitI18n.diagnostic(tr(record.get('reason'))) : record.get('recovery_needed') ? '' : tr('VF count changes may reset networking. Reviewed MAC drift can reapply MACs even when counts match.')));
         }
         function failure(error,generation){
             if(!live(generation))return;
             state.busy=false;state.loaded=false;state.allowed=false;update(tr('Check Jobs and reload before another action'));
-            S.msgAlert(tr('Restore persisted VFs'),enc(node)+': '+enc(S.errorText(error)));
+            S.msgAlert(tr('Restore persisted VFs'),node+': '+S.errorText(error));
         }
         function readiness(data){return data && data.schema===1 && data.node===node && data.read_only===true
             && data.execution_rechecks_permissions===true && typeof data.recovery_required==='boolean'
@@ -108,7 +108,9 @@
                 if(data.recovery_required)details.update(enc(tr('Manual recovery required; mutations blocked. Do not reboot.')));
                 else if(store.getCount())showDetails();
                 else details.update(enc(tr('No persisted adapters. Configure an adapter first.')));
-            }).catch(function(error){if(live(generation)){store.removeAll();failure(error,generation);}})
+            }).catch(function(error){if(live(generation)){store.removeAll();
+                grid.getView().emptyText='<div class="x-grid-empty">'+enc(S.errorText(error))+'</div>';grid.getView().refresh();
+                failure(error,generation);}})
                 .finally(function(){if(live(generation)){state.busy=false;grid.setLoading(false);update();}});
         }
         function showResult(job,scope){
@@ -134,7 +136,7 @@
             S.api.post(node,'/restore/plan',{}).then(function(planned){
                 if(!live(generation))return;
                 if(!planned || planned.schema!==1 || planned.node!==node || !validScope(planned.data,node)
-                    || JSON.stringify(planned.data)!==JSON.stringify(scope) || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '')
+                    || !S.sameData(planned.data,scope) || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '')
                     || !Number.isInteger(planned.confirm_expires) || planned.confirm_expires<=Date.now()/1000 || !fresh())throw Error(tr('Restore scope changed. Reload and review again.'));
                 var nativeImpact=tr('Native start and config updates for these local VMs may wait or time out during restore:')+' '+(Array.from(new Set(scope.rows.reduce(function(ids,row){return ids.concat(row.owners.map(function(o){return o.vmid;}));},[]))).sort(function(a,b){return a-b;}).join(', ') || tr('None'));
                 var message='<b>'+enc(tr('Node'))+': '+enc(node)+'</b><div style="max-height:200px;overflow:auto">'
@@ -145,7 +147,7 @@
                     if(answered)return;answered=true;
                     if(!live(generation))return;
                     if(choice!=='yes'){state.busy=false;update();return;}
-                    if(!fresh() || performance.now()-started>=15000 || planned.confirm_expires<=Date.now()/1000){failure(Error(tr('Reload required')),generation);return;}
+                    if(!fresh() || performance.now()-started>=S.reviewWindowMs || planned.confirm_expires<=Date.now()/1000){failure(Error(tr('Reload required')),generation);return;}
                     state.loaded=false;state.allowed=false;update();
                     S.api.post(node,'/restore/apply',{confirm_token:planned.confirm_token}).then(function(accepted){
                         if(!live(generation))return;

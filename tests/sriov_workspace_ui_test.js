@@ -163,3 +163,36 @@ test('restore plan rejects absent, malformed or wrong-index MAC evidence', () =>
     }
     assert.ok(generated.includes(restore));
 });
+
+// Shared helpers of the SR-IOV pages, run in Russian.
+function sharedHelpers() {
+    const core = fs.readFileSync(path.join(src, '00-core.js'), 'utf8');
+    const start = core.indexOf('    S.errorText = '), end = core.indexOf('    S.errorPanel = ');
+    const context = vm.createContext({window: {}, S: {}, gettext: x => x, Proxmox: {defaultLang: 'ru'}});
+    vm.runInContext(i18n, context);
+    vm.runInContext('function pvetkGettext(text) { return PVEToolkitI18n.translate(text); }\n'
+        + core.slice(start, end), context);
+    return context.S;
+}
+
+test('a reviewed plan is the same when only the order of its fields differs', () => {
+    const S = sharedHelpers();
+    assert.equal(S.sameData({a: 1, rows: [{x: 1, y: {p: 2, q: 3}}]},
+        {rows: [{y: {q: 3, p: 2}, x: 1}], a: 1}), true);
+    assert.equal(S.sameData({rows: [{x: 1}]}, {rows: [{x: 2}]}), false);
+    assert.equal(S.sameData({rows: [1, 2]}, {rows: [2, 1]}), false);
+    assert.equal(S.sameData({a: 1}, {a: 1, b: null}), false);
+    ['31-restore.js', '40-preflight.js', '55-backups.js'].forEach(name =>
+        assert.doesNotMatch(fs.readFileSync(path.join(src, name), 'utf8'), /JSON\.stringify/, name));
+});
+
+test('server messages are translated with and without the final line break', () => {
+    const S = sharedHelpers();
+    const text = 'PCI mapping net0 has no device on this node, but a VM uses it. '
+        + 'The owners of the VFs are unknown until the mapping or the VM is corrected.';
+    [text, text + '\n'].forEach(message =>
+        assert.match(S.errorText(new Error(message)), /^Сопоставление PCI net0 /));
+    assert.equal(S.errorText(new Error('Unlisted text')), 'Unlisted text');
+    assert.notEqual(S.operationName('adapter-apply'), 'adapter-apply');
+    assert.equal(S.operationName('something-new'), 'something-new');
+});

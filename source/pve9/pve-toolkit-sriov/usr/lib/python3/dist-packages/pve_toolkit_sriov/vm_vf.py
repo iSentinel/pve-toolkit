@@ -71,7 +71,7 @@ def running_vf_owners(pf_pci: str, node: str | None = None) -> list[dict]:
 def observed_vf_usage(node: str) -> list[dict]:
     """UI observation: strict uncached native owners; no guest command or false Free fallback."""
     from .persisted_restore import owners_snapshot
-    assignments = owners_snapshot(node)
+    assignments = owners_snapshot(node, observation=True)
     return list_vf_usage(node, {"node": node, "assignments": assignments,
         "adapters": _vf_adapter_inventory(), "mappings": {}, "vms": {}})
 

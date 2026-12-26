@@ -12,7 +12,7 @@ from ..health import health_report
 from ..hardware_cache import hardware_cache
 from ..confirmation import ConfirmationStore
 from ..executor import apply_plan
-from ..writer_lock import mutation_lock, execution_scope
+from ..writer_lock import ChangeRefused, mutation_lock, execution_scope
 from ..firmware_status import (
     firmware_tool_info,
     install_mlxup,
@@ -30,7 +30,8 @@ from ..preflight_core import (
     install_missing_packages,
 )
 from ..pve_auth import AuthUser, authorize, authorize_vm
-from ..persisted_restore import restore_plan as persisted_plan, execute_restore
+from ..persisted_restore import (RestoreDrift, execute_restore,
+                                 restore_plan as persisted_plan)
 from ..restore_status import restore_attention
 from ..reboot_state import reboot_state, manual_recovery_state
 from ..vf_cache import vf_cache
@@ -112,6 +113,9 @@ class ApiApplication:
             return self._route(method, route, body, user)
         except JobObservationError as exc:
             raise ApiError(409, "Job state unavailable or capacity reached") from exc
+        except (ChangeRefused, RestoreDrift) as exc:
+            # Expected refusals with a clear reason, not errors of the service.
+            raise ApiError(409, str(exc)) from exc
 
     def _recovery_status(self) -> dict:
         """Report aggregate recovery metadata, not permission to release evidence."""

@@ -11,6 +11,7 @@ EVENT_ACTIONS = frozenset({
     "mutation.start", "mutation.complete", "mutation.failed",
     "preflight.failed-checks", "restore.applied", "restore.verified",
     "restore.retry", "restore.failed", "restore.udev-settle", "vm-vf.applied",
+    "state.forget", "recovery.release",
 })
 EVENT_LEVELS = frozenset({"INFO", "WARNING", "ERROR"})
 EVENT_STATUSES = frozenset({"queued", "running", "success", "failed"})

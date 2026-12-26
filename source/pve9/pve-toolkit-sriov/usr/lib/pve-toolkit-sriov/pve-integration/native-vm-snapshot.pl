@@ -13,6 +13,8 @@ die "Native snapshot node mismatch\n" if PVE::INotify::nodename() ne $node;
 sub local_ids {
     PVE::Cluster::cfs_update();
     my $inventory = PVE::Cluster::get_vmlist();
+    # A cluster without guests has a version but no "ids" entry.
+    return [] if ref($inventory) eq 'HASH' && $inventory->{version} && !exists($inventory->{ids});
     die "Native VM inventory is unknown\n" if ref($inventory) ne 'HASH' || ref($inventory->{ids}) ne 'HASH';
     my @ids;
     for my $id (keys $inventory->{ids}->%*) {

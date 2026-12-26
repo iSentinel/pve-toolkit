@@ -43,11 +43,13 @@
         return '/nodes/' + encodeURIComponent(node) + '/toolkit/' + endpoint;
     };
     // Form fields for a native API call. Lists are sent as one
-    // comma-separated value; the API splits them again.
+    // comma-separated value; the API splits them again. PVE accepts only
+    // 1 and 0 for a boolean, not true and false.
     S.toolkitParams = function (params) {
         var out = {};
         Ext.Object.each(S.compact(params), function (key, value) {
-            out[key] = Array.isArray(value) ? value.join(',') : value;
+            out[key] = Array.isArray(value) ? value.join(',')
+                : typeof value === 'boolean' ? (value ? 1 : 0) : value;
         });
         return out;
     };

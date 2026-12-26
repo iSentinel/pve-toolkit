@@ -80,7 +80,7 @@
             ]}, items: [context, {xtype: 'panel', itemId: 'report', flex: 1, scrollable: true,
                 border: false, html: encode(pvetkGettext('Loading'))}]
         });
-        function fresh() { return state.loaded && performance.now() - state.sampled < 15000; }
+        function fresh() { return state.loaded && performance.now() - state.sampled < S.reviewWindowMs; }
         function permitted(action) { return fresh() && state.snapshot.actions[action] === true; }
         function update(message) {
             if (!alive(panel)) { return; }
@@ -103,7 +103,7 @@
         function invalidate(error) {
             state.loaded = false; state.busy = false;
             update(pvetkGettext('Check Jobs and reload before another action'));
-            S.msgAlert(pvetkGettext('Host operation'), encode(node) + ': ' + S.errorText(error));
+            S.msgAlert(pvetkGettext('Host operation'), node + ': ' + S.errorText(error));
         }
         function valid(dto) {
             var actions = ['boot', 'repair', 'install_mlxup', 'firmware'];
@@ -196,12 +196,12 @@
             }
             if (action === 'firmware') {
                 return data.tool === report.firmware_tool && data.online === true && data.reboot_required === true
-                    && JSON.stringify(data.devices) === JSON.stringify(report.firmware);
+                    && S.sameData(data.devices, report.firmware);
             }
             return data.node === node && data.runtime_restore === false
-                && JSON.stringify(data.boot) === JSON.stringify(report.boot)
+                && S.sameData(data.boot, report.boot)
                 && ['missing_packages', 'missing_modules', 'missing_iommu_params'].every(function (key) {
-                    return JSON.stringify(data[key]) === JSON.stringify(report[key]);
+                    return S.sameData(data[key], report[key]);
                 }) && data.cpu_vendor === report.cpu_vendor;
         }
         function description(action, planned) {
@@ -242,7 +242,7 @@
                     if (answered) { return; } answered = true;
                     if (!alive(panel) || generation !== state.generation || (owner && !alive(owner))) { return; }
                     if (choice !== 'yes') { state.busy = false; update(); return; }
-                    if (!fresh() || performance.now() - started >= 15000 || !permitted(action)
+                    if (!fresh() || performance.now() - started >= S.reviewWindowMs || !permitted(action)
                         || (planned && planned.confirm_expires <= Date.now() / 1000)) {
                         invalidate(new Error(pvetkGettext('State changed. Reload and review a new plan.'))); return;
                     }
@@ -270,7 +270,7 @@
                     state.busy = false;
                     if (owner && alive(owner)) { owner.close(); }
                     reload();
-                    S.msgAlert(pvetkGettext('Host operation'), encode(node) + ': ' + encode(pvetkGettext('Completed. Review reboot requirements in readiness.')));
+                    S.msgAlert(pvetkGettext('Host operation'), node + ': ' + pvetkGettext('Completed. Review reboot requirements in readiness.'));
                 }, function (error) {
                     if (alive(panel) && generation === state.generation) { pollCancel = null; invalidate(error); }
                 });

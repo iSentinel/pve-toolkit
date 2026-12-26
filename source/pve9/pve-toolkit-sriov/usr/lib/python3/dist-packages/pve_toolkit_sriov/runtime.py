@@ -34,8 +34,13 @@ def apply_runtime(
     execution_guard=None,
     force_macs=False,
     allow_changes: bool = True,
+    on_write=lambda: None,
 ) -> dict:
-    """Apply one desired adapter configuration and return change metadata."""
+    """Apply one desired adapter configuration and return change metadata.
+
+    ``on_write`` is called once, right before the first change of the
+    adapter. An error without this call means that nothing was changed.
+    """
     if execution_guard is not None:
         execution_guard()
     guard_write()
@@ -57,6 +62,7 @@ def apply_runtime(
     _vf_identity(config, iface, current)
     _guard_running_vfs(config, current, protect_running_vms)
     guard = execution_guard or (lambda: None)
+    on_write()
     _set_vf_count(iface, config.vf_count, config.reset_vfs, execution_guard=guard)
     if config.vf_count:
         _assign_macs(iface, config.mac_prefix, config.vf_count, execution_guard=guard)
@@ -66,15 +72,23 @@ def apply_runtime(
 
 
 def _check_retained_receipt(config, execution_guard) -> None:
-    """Reject retained foreign-node evidence, even in VERIFIED phase."""
+    """Reject foreign-node evidence and unfinished restores.
+
+    A VERIFIED record of this node describes a finished restore. It does not
+    limit later changes of the desired configuration.
+    """
     from . import runtime_recovery
 
     retained = runtime_recovery.read(config.pci)
     if retained is None:
         return
-    if retained.get("node") != local_node() or retained.get("desired") != asdict(config):
+    if retained.get("node") != local_node():
         raise RuntimeError("Retained VF restore identity requires manual review")
-    if retained['phase'] != 'VERIFIED' and execution_guard is None:
+    if retained['phase'] == 'VERIFIED':
+        return
+    if retained.get("desired") != asdict(config):
+        raise RuntimeError("Retained VF restore identity requires manual review")
+    if execution_guard is None:
         raise RuntimeError("Interrupted reviewed VF restore requires fresh Review & restore")
 
 
@@ -163,7 +177,7 @@ def verify_runtime(config, iface: str) -> None:
 
 @mutating
 def restore_all(*, protect_running_vms: bool = True) -> dict:
-    """Restore admitted PFs; stop the batch after the first failure."""
+    """Restore admitted PFs; stop the batch after an uncertain outcome."""
     from .jobs import require_root_restore_scope
 
     require_root_restore_scope()
@@ -180,7 +194,11 @@ def restore_all(*, protect_running_vms: bool = True) -> dict:
 
 
 def _restore_batch(configs) -> list[dict]:
-    """Never start a later PF after an uncertain or failed restoration."""
+    """Restore every PF; stop after an outcome that is not certain.
+
+    A PF that failed before its first write, for example a missing card,
+    does not hold back the other PFs.
+    """
     from .jobs import require_root_restore_scope
 
     results = []
@@ -188,12 +206,12 @@ def _restore_batch(configs) -> list[dict]:
     for config in configs:
         if stopped:
             results.append({"pci": config.pci, "status": "not_attempted",
-                            "changed": False, "error": "Earlier PF failed"})
+                            "changed": False, "error": "Earlier PF outcome is uncertain"})
             continue
         require_root_restore_scope()
         result = _restore_one(config, protect_running_vms=True)
         results.append(result)
-        stopped = result.get("status") not in {"applied", "verified"}
+        stopped = result.get("changed") is None
     return results
 
 
@@ -223,12 +241,15 @@ def _restore_one(config, *, protect_running_vms: bool) -> dict:
 
 def _attempt_apply(config, iface, attempt: int, protect_running_vms: bool) -> dict:
     """Apply one ready PF and distinguish mutation from an idempotent check."""
+    writes = []
     try:
         result = apply_runtime(
-            config, protect_running_vms=protect_running_vms
+            config, protect_running_vms=protect_running_vms,
+            on_write=lambda: writes.append(True),
         )
     except Exception as exc:  # noqa: BLE001 - aggregate restore failures
-        return _restore_failure(config, iface, attempt, str(exc), uncertain=True)
+        return _restore_failure(config, iface, attempt, str(exc),
+                                uncertain=bool(writes))
     changed = bool(result.get("changed"))
     result.update({
         "status": "applied" if changed else "verified",

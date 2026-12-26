@@ -39,7 +39,7 @@ class InterprocessPublication(unittest.TestCase):
         other = jobs.JobManager(manager.directory)
         self.addCleanup(other.executor.shutdown)
         other.reconcile()
-        self.assertTrue(other.publication_failed)
+        self.assertFalse(other.admission_observation()['changes_allowed'])
         self.assertEqual(other.list_recent(job.actor), [])
         with self.assertRaises(jobs.JobPublicationError):
             other.get(job.id)

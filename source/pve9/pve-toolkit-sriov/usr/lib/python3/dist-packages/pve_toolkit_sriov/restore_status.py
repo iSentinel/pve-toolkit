@@ -65,7 +65,8 @@ def _observe_config(config):
             raise ValueError("Invalid persisted adapter identity")
         desired = asdict(config)
         receipt = runtime_recovery.read(config.pci)
-        if receipt and (receipt["node"] != local_node() or receipt["desired"] != desired):
+        if receipt and (receipt["node"] != local_node() or (
+                receipt["phase"] != "VERIFIED" and receipt["desired"] != desired)):
             raise ValueError("Retained receipt identity differs")
         iface = runtime._resolve_iface(config)
         current = runtime._vf_count(iface)

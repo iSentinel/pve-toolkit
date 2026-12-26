@@ -103,9 +103,11 @@ def write(data):
 def pending(pci,node,desired):
     data=read(pci)
     if not data:return None
+    # A finished restore of this node does not limit later configurations.
+    if data.get('node')==node and data.get('phase')=='VERIFIED':return None
     if data.get('node')!=node or data.get('desired')!=desired or not isinstance(data.get('original'),dict) or not isinstance(data['original'].get('vfs'),list) or any(not PCI.fullmatch(str(v)) for v in data['original']['vfs']):
         raise ValueError('Interrupted VF restore identity or desired configuration changed; manual recovery required')
-    return None if data['phase']=='VERIFIED' else data
+    return data
 
 
 def begin(node,data,row):

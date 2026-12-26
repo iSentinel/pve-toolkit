@@ -41,7 +41,11 @@ function installHelpers() {
         // shows no page yet.
         open({select, tab}) {
             if (content()?.pveSelNode?.data.id !== select) {
-                Ext.ComponentQuery.query('pveStdWorkspace')[0].selectById(select);
+                const tree = Ext.ComponentQuery.query('pveResourceTree')[0];
+                // PVE opens a page only when the selection changes. While it
+                // starts, a line can be selected although its page is missing.
+                if (tree.getSelection()[0]?.data.id === select) { tree.getSelectionModel().deselectAll(); }
+                tree.selectById(select);
             } else if (card()?.itemId !== tab) {
                 content().selectById(tab);
             }

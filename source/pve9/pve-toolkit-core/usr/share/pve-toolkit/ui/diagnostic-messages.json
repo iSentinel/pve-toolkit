@@ -516,6 +516,52 @@
       "source": "remove safe boot-parameter duplicates"
     },
     {
+      "code": "sriov.change-unfinished",
+      "source": "SR-IOV publication requires independent review. Run 'pve-toolkit-sriovctl recovery' as root on this node."
+    },
+    {
+      "code": "sriov.adapter-missing",
+      "prefix": "Saved adapter ",
+      "source": "Saved adapter {0} is not available on this node. Bring it back, or remove its saved settings in the node shell with pve-toolkit-sriovctl forget.",
+      "suffix": " is not available on this node. Bring it back, or remove its saved settings in the node shell with pve-toolkit-sriovctl forget."
+    },
+    {
+      "code": "sriov.mapping-unresolved",
+      "prefix": "PCI mapping ",
+      "source": "PCI mapping {0} has no device on this node, but a VM uses it. The owners of the VFs are unknown until the mapping or the VM is corrected.",
+      "suffix": " has no device on this node, but a VM uses it. The owners of the VFs are unknown until the mapping or the VM is corrected."
+    },
+    {
+      "code": "sriov.applied",
+      "source": "SR-IOV configuration applied."
+    },
+    {
+      "code": "sriov.applied-reboot",
+      "source": "Firmware changed; reboot or power cycle before runtime apply."
+    },
+    {
+      "code": "sriov.removed",
+      "source": "SR-IOV runtime state and persisted configuration removed."
+    },
+    {
+      "code": "sriov.writer-busy",
+      "source": "SR-IOV writer is busy; retry after the current task"
+    },
+    {
+      "code": "sriov.native-writer-busy",
+      "source": "SR-IOV/native writer is busy; no mutation was started"
+    },
+    {
+      "code": "sriov.running-mapping",
+      "prefix": "Running VM ",
+      "source": "Running VM {0} uses a PCI device through a resource mapping. The device cannot be confirmed while the VM runs, so nothing was changed. Stop this VM before the restore.",
+      "suffix": " uses a PCI device through a resource mapping. The device cannot be confirmed while the VM runs, so nothing was changed. Stop this VM before the restore."
+    },
+    {
+      "code": "sriov.resize-needs-reset",
+      "source": "Linux changes the number of active VFs only after a reset to 0. Allow the VF reset or keep the current number."
+    },
+    {
       "code": "timesync.agent-privilege",
       "source": "Guest execution privilege is required to check agent readiness."
     },
@@ -588,6 +634,14 @@
     {
       "code": "core.rdma-inactive",
       "source": "RDMA port or address interface is not active"
+    },
+    {
+      "code": "core.link-inactive",
+      "source": "Link state is down or has not been verified"
+    },
+    {
+      "code": "core.management-interface",
+      "source": "Possible out-of-band management interface; excluded from benchmark selection by default"
     },
     {
       "code": "core.filesystem-full",

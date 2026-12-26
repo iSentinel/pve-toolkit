@@ -14,8 +14,8 @@ from pve_toolkit_sriov import backups, cli, ctl, reboot_state, service, workflow
 from pve_toolkit_sriov import writer_lock, runtime, preflight_core, state_init
 
 
-class RootLocalAdmission(unittest.TestCase):
-    """Exercise CLI entry points without real host changes."""
+class DisposableNode(unittest.TestCase):
+    """Play a node with its SR-IOV state in a temporary folder."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -47,6 +47,10 @@ class RootLocalAdmission(unittest.TestCase):
         job = jobs.Job(f'{number:032x}', 'adapter-apply', 'root@pam',
                        state, '2026-11-29', '2026-11-29')
         self.manager._save(job)
+
+
+class RootLocalAdmission(DisposableNode):
+    """Exercise CLI entry points without real host changes."""
 
     def assert_held(self):
         """Neither apply planning nor boot restore may run while held."""
@@ -125,6 +129,7 @@ class RootLocalAdmission(unittest.TestCase):
         self.manager.marker.touch()
         with patch.object(sys, 'argv', ['sriovctl', 'restore']), \
              patch.object(ctl.os, 'geteuid', return_value=0), \
+             patch.object(ctl, '_log_to_journal'), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             with self.assertRaises(SystemExit) as exc:
                 ctl.main()
@@ -197,7 +202,7 @@ class RootLocalAdmission(unittest.TestCase):
         other = jobs.JobManager(self.directory)
         self.addCleanup(other.executor.shutdown)
         other.reconcile()
-        self.assertTrue(other.publication_failed)
+        self.assertFalse(other.admission_observation()['changes_allowed'])
         self.assert_held()
 
     def test_direct_restore_refused_before_udev(self):
@@ -267,8 +272,68 @@ class RootLocalAdmission(unittest.TestCase):
 
     def test_attempt_failure_does_not_claim_unchanged(self):
         config = Mock(pci='01:00.0', vf_count=1)
-        with patch.object(runtime, 'apply_runtime', side_effect=OSError('fixture')), \
+
+        def broken(*_args, on_write, **_kwargs):
+            on_write()
+            raise OSError('fixture')
+
+        with patch.object(runtime, 'apply_runtime', side_effect=broken), \
              patch.object(runtime, 'write_event'):
             result = runtime._attempt_apply(config, 'eth0', 1, True)
         self.assertIsNone(result['changed'])
         self.assertEqual(result['status'], 'failed')
+
+    def test_missing_card_holds_back_neither_other_card_nor_next_boot(self):
+        """Seen on the lab: one boot without a card disabled every VF."""
+        configs = [Mock(pci='01:00.0'), Mock(pci='02:00.0')]
+        results = [{'pci': '01:00.0', 'status': 'failed', 'changed': False},
+                   {'pci': '02:00.0', 'status': 'applied', 'changed': True}]
+        with patch.object(runtime, '_settle_udev'), \
+             patch.object(runtime, 'list_configs', return_value=configs), \
+             patch.object(runtime, '_restore_one', side_effect=results), \
+             writer_lock.mutation_lock():
+            result = jobs.execute_root_local_intent('restore-all', runtime.restore_all)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['applied'], ['02:00.0'])
+        self.assertFalse(self.manager.marker.exists())
+        with patch.object(ctl, 'restore_all', return_value={'ok': True}):
+            self.assertEqual(ctl._restore_cli(), {'ok': True})
+
+    def test_refusal_before_a_write_is_certain(self):
+        config = Mock(pci='01:00.0', vf_count=1)
+        with patch.object(runtime, 'apply_runtime', side_effect=RuntimeError('in use')), \
+             patch.object(runtime, 'write_event'):
+            result = runtime._attempt_apply(config, 'eth0', 1, True)
+        self.assertIs(result['changed'], False)
+
+    def test_refused_apply_leaves_no_intent_but_started_apply_does(self):
+        """A write always calls the guard first; that decides what stays."""
+        with patch.object(ctl, 'build_plan'), \
+             patch.object(ctl, 'apply_plan', side_effect=RuntimeError('in use')):
+            with self.assertRaisesRegex(RuntimeError, 'in use'):
+                ctl._dispatch(self.args)
+        self.assertFalse(self.manager.marker.exists())
+
+        def broken(_plan):
+            writer_lock.guard_write()
+            raise RuntimeError('half done')
+
+        with patch.object(ctl, 'build_plan'), \
+             patch.object(ctl, 'apply_plan', side_effect=broken):
+            with self.assertRaisesRegex(RuntimeError, 'half done'):
+                ctl._dispatch(self.args)
+        self.assertTrue(self.manager.marker.exists())
+
+    def test_service_started_during_boot_restore_is_not_blocked_later(self):
+        """The service starts while the boot restore still runs."""
+        other = jobs.JobManager(self.directory)
+        self.addCleanup(other.executor.shutdown)
+
+        def restore():
+            other.reconcile()
+            self.assertFalse(other.admission_observation()['changes_allowed'])
+            return {'ok': True}
+
+        with patch.object(ctl, 'restore_all', side_effect=restore):
+            ctl._restore_cli()
+        self.assertTrue(other.admission_observation()['changes_allowed'])

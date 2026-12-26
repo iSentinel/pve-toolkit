@@ -3,5 +3,9 @@ pve-toolkit-sriov (0.1.0-1+pve9) unstable; urgency=medium
   * Initial private development checkpoint for Proxmox VE 9.3.
   * Installation and publication remain on hold pending qualification.
   * State the licence (AGPL-3.0-or-later) in the copyright file.
+  * A failed boot restore blocks further changes only while its outcome
+    is in doubt. A missing adapter no longer stops the other adapters.
+  * Add the commands "pve-toolkit-sriovctl recovery" and
+    "pve-toolkit-sriovctl forget".
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Mon, 30 Nov 2026 00:00:00 +0000

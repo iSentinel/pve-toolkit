@@ -257,3 +257,75 @@ so the real restore kept waiting after writing its intent.
   units, HA idle.
 - Still NOT_RUN by design: the final SIGKILL path for uninterruptible
   hardware I/O (not induced; see the stop-limit note above).
+
+## Changed rules after the run on an emulated adapter, 2026-12-26
+
+The run on a disposable node with two emulated Intel 82576 adapters (QEMU
+`igb`) showed that several rules of stages D1 and D3 locked out a node that
+was in a known state. They now depend on what was really written:
+
+- Boot restore stops the batch only after an uncertain outcome. A PF that
+  failed before its first write is reported and the next PF is restored.
+- The root-local intent is removed when the outcome is certain, also when it
+  is a failure. It stays after an interruption, an error after the first
+  write, and an unclear result. `apply` drops it when it failed before any
+  cooperating write.
+- A VERIFIED restore record of the same node no longer limits a later change
+  of the desired configuration. Records of another node and unfinished
+  records are refused as before.
+- `pve-toolkit-sriovd` starts while the boot restore runs. It no longer
+  remembers the intent it sees then; every change checks the intent again.
+- `pve-toolkit-sriovctl recovery --release --confirm` is the reviewed way to
+  remove an intent of a root-local change. It refuses while jobs, backup
+  restores or recovery notes are unresolved. Notes of web interface jobs have
+  no release command yet.
+- `pve-toolkit-sriovctl forget PCI --confirm` removes the saved settings of an
+  adapter that the node no longer has.
+- The native VM lock files are created by PVE with mode 0644 and are accepted.
+  Files that others may write are refused.
+
+## Run on emulated adapters, 2026-12-26
+
+A disposable PVE 9.3.1 virtual machine had two emulated Intel 82576 adapters
+(QEMU `igb`) with up to 7 VFs each and an emulated IOMMU. The Linux and PVE
+parts are real. Two parts were replaced on this node only: the PCI name list
+called the adapter "Mellanox", so that the package accepts it, and a script
+stood in for `mstconfig`. All firmware results are therefore SIMULATED. The
+first run was at e6cda01, the repeats at 2b06db7, bacfdd2, 69b9afc and 5b0f32d.
+
+PASS at the last repeat:
+
+- VFs are created, changed and removed from the page, the API and
+  `pve-toolkit-sriovctl`; VF MAC addresses survive.
+- Drift of the VF count and of a MAC address is shown, also under "Requires
+  attention", and repaired by "Review & restore". A VF of a stopped VM is
+  restored. A VF of a running VM is refused and nothing changes.
+- Reboot: the VFs are back before `pve-ha-lrm` and `pve-guests` start. VMs
+  with a VF, directly or through a PCI mapping, start by hand and at boot.
+- Boot without one of the adapters: the other one is restored, later changes
+  stay possible, and everything is back when the adapter returns.
+- An interrupted restore blocks changes until `recovery --release --confirm`.
+- Assignment of VFs to VMs, the assignments table with a running VM that uses
+  a mapping, and an unresolved mapping, which is an error and never "Free".
+- Backup, change and restore of the boot parameters and modules.
+- All SR-IOV tabs in English and Russian without script errors.
+
+The runs found 21 defects: failing page actions, lockouts after a failed
+restore, wrong or untranslated messages and cut-off columns. All are
+repaired.
+
+Known and left as it is:
+
+- The note of a job started in the web interface has no release command.
+- A VF that is only a pending change of a running VM is not shown as in use.
+- A repeated `apply` without a difference reports `changed: true` and keeps
+  another backup.
+- The result of "Review & restore" is replaced by the new state after a few
+  seconds; it stays available in Change jobs.
+- While a restore runs, a second window and `recovery` call it interrupted.
+
+NOT_RUN, because emulation cannot show it: a real ConnectX adapter and its
+driver, `mstflint` and firmware changes, a power cycle of the adapter, and
+speed. NOT_RUN on this single node: migration, HA and cluster-wide mappings.
+Also NOT_RUN: network traffic of a VM through a VF, a card that returns
+without a reboot, and the online firmware update.

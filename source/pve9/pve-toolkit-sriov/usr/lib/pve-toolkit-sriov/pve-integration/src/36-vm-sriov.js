@@ -80,7 +80,7 @@
             tbar: { enableOverflow: true, items: [reloadButton, applyButton] }
         });
         function alive(generation) { return !panel.destroyed && !panel.destroying && generation === state.generation; }
-        function fresh() { return state.loaded && now() - state.sampled < 15000; }
+        function fresh() { return state.loaded && now() - state.sampled < S.reviewWindowMs; }
         function conflict() { var found = false; vfs.each(function (r) { if (r.get('selected') && r.get('conflict')) { found = true; } }); return found; }
         function permitted() { return fresh() && state.allowed && state.vmStatus === 'stopped' && !!adapter.getValue() && !conflict(); }
         function update() {

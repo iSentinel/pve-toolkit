@@ -8,22 +8,7 @@
     function factory(node) {
         var generation = 0;
         function encode(value) { return Ext.String.htmlEncode(String(value === undefined || value === null || value === '' ? pvetkGettext('Unknown') : value)); }
-        // Readable name of a job kind; an unknown kind is shown as sent.
-        function operationName(kind) {
-            var names = {
-                'adapter-apply': pvetkGettext('Adapter configuration'),
-                'boot-config-apply': pvetkGettext('Boot configuration'),
-                'vm-vf-apply': pvetkGettext('VM VF assignment'),
-                'firmware-tool-install': pvetkGettext('Firmware tool installation'),
-                'firmware-online-update': pvetkGettext('Firmware update'),
-                'preflight-packages': pvetkGettext('Package installation'),
-                'preflight-repair': pvetkGettext('Host preparation repair'),
-                'backup-restore': pvetkGettext('Restore from backup'),
-                'restore-all': pvetkGettext('Restore of saved VFs'),
-                'support-bundle': pvetkGettext('Support bundle')
-            };
-            return Object.prototype.hasOwnProperty.call(names, kind) ? names[kind] : kind;
-        }
+        function time(value) { return encode(S.localTime(value)); }
         var store = Ext.create('Ext.data.Store', {
             fields: ['id', 'kind', 'actor', 'state', 'created_at', 'updated_at']
         });
@@ -35,11 +20,11 @@
             columns: [
                 { text: pvetkGettext('State'), dataIndex: 'state', width: 110,
                     renderer: function (value) { return encode(PVEToolkitI18n.state(value)); } },
-                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 180,
-                    renderer: function (value) { return encode(operationName(value)); } },
+                { text: pvetkGettext('Operation'), dataIndex: 'kind', width: 180, cellWrap: true,
+                    renderer: function (value) { return encode(S.operationName(value)); } },
                 { text: pvetkGettext('User'), dataIndex: 'actor', width: 110, renderer: encode },
-                { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 160, renderer: encode },
-                { text: pvetkGettext('Updated'), dataIndex: 'updated_at', flex: 1, renderer: encode }
+                { text: pvetkGettext('Created'), dataIndex: 'created_at', width: 160, renderer: time },
+                { text: pvetkGettext('Updated'), dataIndex: 'updated_at', flex: 1, renderer: time }
             ],
             tbar: [{ text: pvetkGettext('Reload'), iconCls: 'fa fa-refresh', handler: reload }]
         });

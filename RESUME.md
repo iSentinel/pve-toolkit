@@ -55,8 +55,9 @@ review"):
 
 Hardware (owner, 2026-12-26): the physical UPS, an APC Smart-UPS 1400INET,
 is tested when its cable arrives, a USB to serial cable with the APC wiring
-940-0024C. An SR-IOV or RDMA adapter is not expected soon, so emulation on
-the lab is tried instead. A SAN with several paths is built on the lab from
+940-0024C. An SR-IOV or RDMA adapter is not expected soon. Emulation
+on the lab passed (PR 50, docs/SRIOV_RESTORE_REVIEW.md); firmware and real
+adapters stay unverified. A SAN with several paths is built on the lab from
 test VMs with targets. A lab where nodes and power may be cut is still
 needed for quorum and power-loss tests.
 

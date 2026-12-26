@@ -55,11 +55,14 @@ def _mapping_paths(node):
 
 
 def _devices(value, mappings):
+    """Return the PCI addresses named by one hostpci value."""
     parts = str(value).split(",")
     mapping = next((p[8:] for p in parts if p.startswith("mapping=")), None)
     if mapping is not None:
         if not mappings.get(mapping):
-            raise RestoreDrift("A VM PCI mapping cannot be resolved on this node")
+            raise RestoreDrift(
+                f"PCI mapping {mapping} has no device on this node, but a VM uses it. "
+                "The owners of the VFs are unknown until the mapping or the VM is corrected.")
         return [_pci(p) for p in mappings[mapping]]
     head = parts[0].removeprefix("host=")
     devices = []
@@ -100,16 +103,23 @@ def native_snapshot(node):
     return data
 
 
-def owners_snapshot(node):
-    """Batched native active config/status; no cached data, pending substitution or QGA."""
+def owners_snapshot(node, *, observation=False):
+    """Batched native active config/status; no cached data, pending substitution or QGA.
+
+    ``observation`` is for display only. It also reports the owners named by
+    a resource mapping of a running VM, which cannot be proved for a change.
+    A mapping without a device on this node is an error in both cases,
+    because a VF of that VM would look free.
+    """
     data = native_snapshot(node)
     for row in data["rows"]:
-        if row["status"] == "running" and any(
+        if not observation and row["status"] == "running" and any(
             part.startswith("mapping=") for value in row["hostpci"].values() for part in value.split(",")
         ):
             raise RestoreDrift(
-                f"Runtime PCI ownership is unverified for running VM {row['vmid']} on {node} (resource mapping). "
-                "Current mapping is not runtime attestation. VF restore requires coordinated maintenance with this VM stopped."
+                f"Running VM {row['vmid']} uses a PCI device through a resource mapping. "
+                "The device cannot be confirmed while the VM runs, so nothing was changed. "
+                "Stop this VM before the restore."
             )
     mappings = _mapping_paths(node)
     owners = OwnerSnapshot(data["vmids"])
@@ -131,7 +141,17 @@ def _desired():
     return rows
 
 
+def _require_present(config):
+    """Name the saved adapter that this node no longer has."""
+    if not runtime.get_netdevs(config.pci):
+        raise RestoreDrift(
+            f"Saved adapter {_pci(config.pci)} ({config.iface_hint}) is not available "
+            "on this node. Bring it back, or remove its saved settings in the "
+            "node shell with pve-toolkit-sriovctl forget.")
+
+
 def _topology(config):
+    _require_present(config)
     iface = runtime._resolve_iface(config)
     device = runtime.require_physical_interface(iface)
     if _pci(Path(device).resolve(strict=True).name) != _pci(config.pci):

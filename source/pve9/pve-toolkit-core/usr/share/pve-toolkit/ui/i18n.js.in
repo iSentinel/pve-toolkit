@@ -52,6 +52,8 @@
             var object = value && typeof value === 'object' && !Array.isArray(value);
             var raw = object ? value.message : value;
             if (typeof raw !== 'string') { return raw === null || raw === undefined ? '' : String(raw); }
+            // The PVE API ends error messages with a line break.
+            if (!object) { raw = raw.replace(/\n$/, ''); }
             var detail = object ? value : diagnosticDetail(raw);
             if (!detail || typeof detail.message_code !== 'string') { return raw; }
             var entry = diagnostics.find(function (row) { return row.code === detail.message_code; });
