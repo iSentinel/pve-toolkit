@@ -715,7 +715,7 @@ remaining safety gates before adding new management functions.
 
 - [x] DEV-01: functional CI for Python, JS, Perl routes, generated assets
   and reproducible packages, separate from the privacy audit; see
-  tests/README.md. On 2232802, 1877 Python and 226 browser tests passed and
+  tests/README.md. On 2232802, 1877 Python and 225 browser tests passed and
   seven packages were reproducible. Two native UPS tests are skipped
   (UPS-02). Offline evidence only, no lab run.
 - [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
