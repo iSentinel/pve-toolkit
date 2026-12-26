@@ -165,6 +165,53 @@ class RestoreTests(unittest.TestCase):
                 self.assertEqual(self.files[1].read_text(), 'patched')
 
 
+    def test_empty_or_repeated_manifest_is_refused(self):
+        path, data = self.manifest()
+        repeated = {'files': [data['files'][0], data['files'][0]]}
+        for changed in ({'files': []}, repeated):
+            with self.subTest(rows=len(changed['files'])):
+                path.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(RuntimeError, 'empty or repeated'):
+                    self.module._restore(self.snapshot)
+                self.assertEqual(self.files[0].read_text(), 'patched')
+
+    def test_linked_copy_or_manifest_is_refused(self):
+        outside = Path(self.temp.name) / 'outside'
+        outside.write_text('stock first.pm')
+        copy = self.snapshot / '0.bak'
+        copy.unlink()
+        copy.symlink_to(outside)
+        with self.assertRaisesRegex(RuntimeError, 'unexpected entry'):
+            self.module._restore(self.snapshot)
+        path, data = self.manifest()
+        outside.write_text(json.dumps(data))
+        path.unlink()
+        path.symlink_to(outside)
+        with self.assertRaisesRegex(RuntimeError, 'no plain manifest'):
+            self.module._restore(self.snapshot)
+        self.assertEqual(self.files[0].read_text(), 'patched')
+
+    def test_copy_changed_after_the_check_restores_nothing(self):
+        rows = self.module._snapshot_rows(self.snapshot)
+        (self.snapshot / '1.bak').write_text('damaged later')
+        with patch.object(self.module, '_snapshot_rows', return_value=rows):
+            with self.assertRaisesRegex(RuntimeError, 'changed during restore'):
+                self.module._restore(self.snapshot)
+        for path in self.files:
+            self.assertEqual(path.read_text(), 'patched')
+        names = sorted(item.name for item in self.files[0].parent.iterdir())
+        self.assertEqual(names, ['backups', 'first.pm', 'second.pm'])
+
+    def test_existing_link_at_an_old_temporary_name_is_not_followed(self):
+        victim = Path(self.temp.name) / 'victim'
+        victim.write_text('keep')
+        link = self.files[0].with_name(f'.first.pm.restore{os.getpid()}')
+        link.symlink_to(victim)
+        self.module._restore(self.snapshot)
+        self.assertEqual(victim.read_text(), 'keep')
+        self.assertEqual(self.files[0].read_text(), 'stock first.pm')
+
+
 class DeferredMainTests(unittest.TestCase):
     """deferred_refresh.py dispatches each option to one function."""
 

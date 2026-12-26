@@ -44,12 +44,14 @@ current code:
 | Gap of the first review | Now |
 | --- | --- |
 | The snapshot digest is taken from the PVE file, not from the saved copy | Fixed: the digest is taken from the copy. |
-| Restore trusts the manifest, checks no digest and writes in place | Fixed: only the patched PVE files and numbered copies are accepted, every copy is compared with its digest before the first file changes, and each file is replaced in one step. |
+| Restore trusts the manifest, checks no digest and writes in place | Fixed: the manifest and every copy must be plain files, not links; only the patched PVE files and numbered copies are accepted, none twice, and an empty manifest is refused. Every copy is compared with its digest, then written to a newly created file next to its target and compared again, all before the first file changes. Each file is then replaced in one step. |
 | A failed restore deletes the snapshot | Fixed earlier: the snapshot is kept and the error names its folder. |
 | `strip_block()` removes marked text without proving ownership | Open. The markers are the only proof of ownership. |
 | `write_atomic()` does not detect a writer that changes the file between reading and replacing | Open. A lock serializes Toolkit refreshes only; dpkg runs the trigger after it has finished its own writes. |
 
-Also open: a rollback long after the snapshot can put back bytes of an
+Also open: the replacements of several files are not one step, so a
+crash between two of them leaves some files restored; the snapshot stays
+for a second run. A rollback long after the snapshot can put back bytes of an
 older PVE package. The dpkg trigger makes a new snapshot after each PVE
 update, so the newest snapshot normally belongs to the installed PVE
 version, but nothing checks this. Offline tests only; no lab run of the
