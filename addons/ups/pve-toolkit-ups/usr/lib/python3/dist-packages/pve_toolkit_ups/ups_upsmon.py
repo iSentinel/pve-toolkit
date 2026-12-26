@@ -84,7 +84,11 @@ def is_local(host: str | None) -> bool:
         return True
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     try:
-        socket.inet_pton(family, host)
+        # The standard loopback addresses are local even if the caller
+        # cannot create a UDP socket. Keep probing other literal addresses.
+        packed = socket.inet_pton(family, host)
+        if socket.inet_ntop(family, packed) in ("127.0.0.1", "::1"):
+            return True
         # Only an address of this node can be bound. Nothing is sent.
         with socket.socket(family, socket.SOCK_DGRAM) as probe:
             probe.bind((host, 0))
