@@ -148,6 +148,9 @@ soon as the worker looks at its connections again, the count starts anew.
   passed the permission check of PVE as before.
 - A single call longer than 5 seconds, or calls of PVE itself, can still
   delay a worker too long. The limit cannot prevent that.
+- The Toolkit pages repeat a refused call by themselves, up to two times
+  after 1 to 3 seconds. This is safe for every call, because a refused one
+  was never started. Other errors are not repeated.
 - No PVE file is patched for this. A script that calls the API should wait
   for a few seconds after a 503 and repeat the request.
 

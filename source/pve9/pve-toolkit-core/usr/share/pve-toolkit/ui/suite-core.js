@@ -240,13 +240,41 @@
         error.body = body;
         return error;
     };
+    // How often a call is repeated that a busy node has refused.
+    S.busyRetries = 2;
+    // A busy API worker refuses a call before it starts (limited() in
+    // Bridge.pm). So any call, also one that changes something, can be sent
+    // again. Other errors with status 503 are not repeated.
+    S.refusedAsBusy = function (response) {
+        var message = response && response.result && response.result.message;
+        return S.apiStatus(response) === 503 &&
+            /busy with other Toolkit requests; nothing was started/.test(message || '');
+    };
+    // Send a call to the native API and repeat it after 1 to 3 seconds while
+    // the node is busy. The random part keeps open pages from asking together.
+    S.nodeRequest = function (options) {
+        var left = S.busyRetries;
+        function send() {
+            Proxmox.Utils.API2Request(Object.assign({}, options, {
+                failure: function (response) {
+                    if (left > 0 && S.refusedAsBusy(response)) {
+                        left -= 1;
+                        window.setTimeout(send, 1000 + Math.random() * 2000);
+                        return;
+                    }
+                    options.failure(response);
+                }
+            }));
+        }
+        send();
+    };
     // Call a module method of the native node API and return a Promise.
     // "path" is relative to /nodes/{node}/toolkit/, e.g. 'sriov/status'.
     // The Promise resolves with the module answer, which always has a
     // "data" member (and sometimes more, such as "confirm_token").
     S.toolkitRequest = function (node, path, method, params) {
         return new Promise(function (resolve, reject) {
-            Proxmox.Utils.API2Request({
+            S.nodeRequest({
                 url: S.toolkitPath(node, path), method: method || 'GET',
                 params: S.toolkitParams(params), timeout: 60000,
                 success: function (r) {
@@ -268,7 +296,7 @@
         });
     };
     S.api = function (node, endpoint, method, params, ok, fail, timeout) {
-        Proxmox.Utils.API2Request({
+        S.nodeRequest({
             url: S.toolkitPath(node, endpoint),
             method: method || 'GET', params: S.compact(params), timeout: timeout || 30000,
             success: function (r) {

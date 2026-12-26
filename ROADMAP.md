@@ -732,8 +732,9 @@ remaining safety gates before adding new management functions.
   text.
 - [ ] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
-  once"). Checked with the real PVE web server in a container. Open: repeat
-  the request in the browser, one queue for all open views, run on the lab.
+  once"), and the pages repeat the request. Checked with the real PVE web
+  server in a container and offline browser tests. Open: one queue for all
+  open views, Virtual NVMe routes, run on the lab.
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
