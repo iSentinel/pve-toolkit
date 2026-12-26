@@ -680,11 +680,14 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   2026-12-26, e705e6b, English and Russian, through both web nodes). The
   pages compare the UPS page script of the selected node with the one of
   the web node. Same script: PASS. No raw error and no cut-off text: PASS.
-- [ ] Found in that run: with a different script on the other node the
-  page is blocked with "Cannot load the matching UPS interface" and names
-  no node; with no script on the other node its menu entry disappears
-  without an explanation. Name the nodes and show the missing package
-  instead of hiding the entry.
+- [x] Found in that run: with a different script on the other node the
+  page was blocked with "Cannot load the matching UPS interface" and named
+  no node; with no script on the other node its menu entry disappeared
+  without an explanation. Now the message names the node and the web
+  node, and a node without the package keeps its entry when the web node
+  has the package; the page says what to install. Offline browser tests;
+  the repeat on the lab is NOT_RUN. The Datacenter entry still needs the
+  package on the web node.
 - [x] Report power changes through the notification system of PVE:
   battery operation, low battery, battery replacement, missing readings
   and the end of each. Own templates and service, no patched PVE file.
