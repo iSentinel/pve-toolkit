@@ -60,6 +60,17 @@ PACKAGES = {
 }
 
 
+# The web interface of PVE, for ui_layout_check.js. Only the newest version is
+# checked, because that is the one a node gets with its next update.
+UI_PACKAGES = {
+    'pve-manager': Wanted('9.3', '10.0', newest_only=True),
+    'proxmox-widget-toolkit': Wanted('5.0', '6.0', newest_only=True),
+    'libjs-extjs': Wanted('7.0', '8.0', newest_only=True),
+    'libjs-qrcodejs': Wanted('1.0', '3.0', newest_only=True),
+    'pve-i18n': Wanted('3.0', '4.0', newest_only=True),
+}
+
+
 def compare_versions(left: str, right: str) -> int:
     """Compare two Debian versions with dpkg; return -1, 0 or 1."""
     def holds(relation: str) -> bool:
@@ -127,13 +138,14 @@ def select(rows: list[dict[str, str]], name: str,
     return found[-1:] if wanted.newest_only else found
 
 
-def download(repository: str, folder: Path) -> list[Path]:
+def download(repository: str, folder: Path,
+             packages: dict[str, Wanted]) -> list[Path]:
     """Save every wanted DEB; files already present are checked again."""
     rows = [row for index in signed_indexes(repository)
             for row in paragraphs(index)]
     folder.mkdir(parents=True, exist_ok=True)
     saved = []
-    for name, wanted in PACKAGES.items():
+    for name, wanted in packages.items():
         for row in select(rows, name, wanted):
             target = folder / Path(row['filename']).name
             if target.exists():
@@ -153,9 +165,13 @@ def main() -> int:
     parser.add_argument('folder', type=Path, help='where to save the DEBs')
     parser.add_argument('--repository', default=REPOSITORY,
                         help='address of the PVE repository (%(default)s)')
+    parser.add_argument('--ui', action='store_true',
+                        help='get the PVE web interface for '
+                             'ui_layout_check.js instead')
     options = parser.parse_args()
     try:
-        saved = download(options.repository, options.folder)
+        saved = download(options.repository, options.folder,
+                         UI_PACKAGES if options.ui else PACKAGES)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         logger.error('Download failed: {}', exc)
         return 2

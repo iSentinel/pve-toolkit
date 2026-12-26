@@ -1,0 +1,121 @@
+/* Open every PVE Toolkit page in the real PVE web interface, one by one.
+ *
+ * Tabs are found on the page itself, so a new tab is visited without a
+ * change here. The list below only names the entries of the PVE menus.
+ */
+'use strict';
+
+const node = tab => ({name: 'node ' + tab, select: 'node/pve1', tab});
+const datacenter = tab => ({name: 'datacenter ' + tab, select: 'root', tab});
+const guest = tab => ({name: 'vm ' + tab, select: 'qemu/101', tab});
+
+const PAGES = [
+    ...['root', 'performance', 'ups'].map(id => datacenter('pve-toolkit-' + id)),
+    ...['root', 'performance', 'initiator', 'sriov', 'timesync', 'virtual-nvme', 'support', 'ups']
+        .map(id => node('pve-toolkit-' + id)),
+    ...['virtual-nvme', 'sriov-vm-settings'].map(guest),
+];
+
+// Windows that buttons of a page open: page, tabs to choose, button icons.
+// Some buttons are still switched off for users; their windows are checked too.
+const WINDOWS = [
+    ['datacenter pve-toolkit-root', ['overviewAlerts'], ['fa-info-circle']],
+    ['node pve-toolkit-sriov', ['2', '1'], ['fa-wrench']],
+    ['node pve-toolkit-sriov', ['3', '2'], ['fa-cog']],
+    ['node pve-toolkit-timesync', ['3'], ['fa-clock-o']],
+    ['node pve-toolkit-support', ['1'], ['fa-info-circle']],
+    ['node pve-toolkit-support', ['3'], ['fa-key']],
+    ['vm virtual-nvme', [], ['fa-plus-circle', 'fa-plus', 'fa-unlink', 'fa-sliders', 'fa-exchange', 'fa-send']],
+].flatMap(([name, tabs, icons]) => icons.map(icon => ({page: name, tabs, icon})));
+
+// These helpers run inside the browser page.
+function installHelpers() {
+    const content = () => Ext.ComponentQuery.query('pveStdWorkspace')[0].down('#content').getLayout().getActiveItem();
+    const card = () => content().getLayout().getActiveItem();
+    // The tab panels of the open page, from the outermost to the innermost.
+    const panels = () => [card(), ...card().query('tabpanel')].filter(item => item.isXType('tabpanel') && item.isVisible(true));
+    window.layoutWalk = {
+        card,
+        // Choose the line in the tree, then the entry in the menu beside it.
+        // Return true as soon as the page is there.
+        open({select, tab}) {
+            if (content().pveSelNode?.data.id !== select) {
+                Ext.ComponentQuery.query('pveStdWorkspace')[0].selectById(select);
+            } else if (card()?.itemId !== tab) {
+                content().selectById(tab);
+            }
+            return content().pveSelNode?.data.id === select && card()?.itemId === tab;
+        },
+        // The grey layer behind a window is a mask too, but means no waiting.
+        busy: () => Ext.Ajax.isLoading() || [...document.querySelectorAll('[id^=loadmask]')].some(mask => mask.checkVisibility()),
+        // The names of the tabs. Tabs without a name of their own get a number.
+        tabs: depth => (panels()[depth]?.items.items || [])
+            .map((item, index) => item.initialConfig.itemId || String(index + 1)),
+        openTab: (depth, name) => { panels()[depth].setActiveTab(window.layoutWalk.tabs(depth).indexOf(name)); },
+        pressButton(icon) {
+            card().query('grid').filter(grid => grid.isVisible(true) && grid.store.getCount())
+                .concat(card().isXType('grid') ? card() : []).forEach(grid => grid.getSelectionModel().select(0));
+            // A button that does not fit is in the menu at the end of its toolbar.
+            const button = card().query('button').find(item => item.up('toolbar')?.isVisible(true) && item.iconCls?.split(' ').includes(icon));
+            if (!button) { throw new Error('no button with the icon ' + icon); }
+            button.handler.call(button.scope || button, button);
+        },
+        windows: () => Ext.ComponentQuery.query('window').filter(item => item.isVisible()),
+    };
+}
+
+// Wait until the page has been quiet for a moment.
+async function settle(page) {
+    await page.waitForFunction(() => {
+        const quiet = !window.layoutWalk.busy();
+        window.quietTurns = quiet ? (window.quietTurns || 0) + 1 : 0;
+        return window.quietTurns >= 4;
+    }, null, {polling: 75});
+    await page.evaluate(() => { window.quietTurns = 0; });
+}
+
+async function openPage(page, target) {
+    // PVE adds some menu entries only after an answer of the node.
+    await page.waitForFunction(goal => window.layoutWalk.open(goal), target, {polling: 100});
+    await settle(page);
+}
+
+async function openTab(page, depth, name) {
+    await page.evaluate(place => window.layoutWalk.openTab(...place), [depth, name]);
+    await settle(page);
+}
+
+// Visit every innermost tab below the open page.
+async function visitTabs(page, name, visit, depth = 0) {
+    const tabs = await page.evaluate(level => window.layoutWalk.tabs(level), depth);
+    if (!tabs.length) { return visit(name); }
+    for (const tab of tabs) {
+        await openTab(page, depth, tab);
+        await visitTabs(page, `${name} / ${tab}`, visit, depth + 1);
+    }
+}
+
+async function visitWindow(page, target, visit) {
+    await openPage(page, PAGES.find(item => item.name === target.page));
+    for (const [depth, tab] of target.tabs.entries()) { await openTab(page, depth, tab); }
+    await page.evaluate(icon => window.layoutWalk.pressButton(icon), target.icon);
+    await page.waitForFunction(() => window.layoutWalk.windows().length > 0);
+    await settle(page);
+    await visit([target.page, ...target.tabs, 'window ' + target.icon].join(' / '));
+    await page.evaluate(() => window.layoutWalk.windows().forEach(item => item.close()));
+}
+
+// Call visit(name) for every page, every tab and every listed window.
+async function walk(page, visit) {
+    // "GuiCap" holds the rights of the user. PVE stores them after the login.
+    await page.waitForFunction(() => window.Ext?.state.Manager.get('GuiCap') && Ext.ComponentQuery.query('pveStdWorkspace')[0]
+        ?.down('pveResourceTree').getStore().findNode('id', 'node/pve1'));
+    await page.evaluate(installHelpers);
+    for (const target of PAGES) {
+        await openPage(page, target);
+        await visitTabs(page, target.name, visit);
+    }
+    for (const target of WINDOWS) { await visitWindow(page, target, visit); }
+}
+
+module.exports = {walk};
