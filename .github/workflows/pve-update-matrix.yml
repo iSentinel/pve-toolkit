@@ -1,0 +1,49 @@
+# Checks the Toolkit patches against the PVE packages in the public Proxmox
+# repository. Packages are unpacked, not installed. See tools/README.md.
+name: PVE update matrix
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pve-update-matrix.yml'
+      - 'source/pve9/pve-toolkit-core/usr/share/pve-toolkit/integration.py'
+      - 'tests/test_pve_update_matrix.py'
+      - 'tools/integration_package_provenance.py'
+      - 'tools/pve_package_source.py'
+      - 'tools/pve_update_matrix.py'
+  schedule:
+    - cron: '41 4 * * *'   # every day: Proxmox may have released an update
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pve-update-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install pinned test dependencies
+        run: python -m pip install --disable-pip-version-check loguru==0.7.3 pytest==8.4.2
+      - name: Test the tools with synthetic packages
+        run: PYTHONPATH=.:tools:tests python -B -m pytest -p no:cacheprovider -q tests/test_pve_update_matrix.py
+      - name: Download the PVE packages
+        run: python -B tools/pve_package_source.py "$RUNNER_TEMP/pve-debs"
+      - name: Check every version and update
+        run: python -B tools/pve_update_matrix.py "$RUNNER_TEMP/pve-debs" --output pve-update-matrix.json
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pve-update-matrix
+          path: pve-update-matrix.json
+          retention-days: 30
+          if-no-files-found: ignore
