@@ -532,6 +532,26 @@
       "suffix": " has no device on this node, but a VM uses it. The owners of the VFs are unknown until the mapping or the VM is corrected."
     },
     {
+      "code": "sriov.applied",
+      "source": "SR-IOV configuration applied."
+    },
+    {
+      "code": "sriov.applied-reboot",
+      "source": "Firmware changed; reboot or power cycle before runtime apply."
+    },
+    {
+      "code": "sriov.removed",
+      "source": "SR-IOV runtime state and persisted configuration removed."
+    },
+    {
+      "code": "sriov.writer-busy",
+      "source": "SR-IOV writer is busy; retry after the current task"
+    },
+    {
+      "code": "sriov.native-writer-busy",
+      "source": "SR-IOV/native writer is busy; no mutation was started"
+    },
+    {
       "code": "sriov.resize-needs-reset",
       "source": "Linux changes the number of active VFs only after a reset to 0. Allow the VF reset or keep the current number."
     },

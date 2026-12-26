@@ -13,7 +13,7 @@
             viewConfig: {emptyText: pvetkGettext('No retained backups'), deferEmptyText: false},
             columns: [
                 {text: pvetkGettext('Created'), dataIndex: 'created_at', width: 220, renderer: function (value) { return encode(S.localTime(value)); }},
-                {text: pvetkGettext('Reason'), dataIndex: 'reason', width: 200, renderer: encode},
+                {text: pvetkGettext('Reason'), dataIndex: 'reason', width: 270, renderer: function (value) { return encode(S.operationName(value)); }},
                 {text: pvetkGettext('User'), dataIndex: 'actor', width: 160, cellWrap: true, renderer: encode},
                 {text: pvetkGettext('Backup ID'), dataIndex: 'id', flex: 1, minWidth: 250, renderer: encode}
             ]});
@@ -83,7 +83,7 @@
             }).then(function (planned) {
                 if (!live(generation) || !scope) { return; }
                 if (!planned || planned.node !== node || planned.schema !== 1 || !fresh()
-                    || performance.now() - started >= S.reviewWindowMs || JSON.stringify(planned.data) !== JSON.stringify(scope)
+                    || performance.now() - started >= S.reviewWindowMs || !S.sameData(planned.data, scope)
                     || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '') || !Number.isInteger(planned.confirm_expires)
                     || planned.confirm_expires <= Date.now()/1000) { throw new Error(pvetkGettext('State changed. Reload and review a new plan.')); }
                 var answered = false;

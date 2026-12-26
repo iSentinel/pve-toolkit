@@ -196,12 +196,12 @@
             }
             if (action === 'firmware') {
                 return data.tool === report.firmware_tool && data.online === true && data.reboot_required === true
-                    && JSON.stringify(data.devices) === JSON.stringify(report.firmware);
+                    && S.sameData(data.devices, report.firmware);
             }
             return data.node === node && data.runtime_restore === false
-                && JSON.stringify(data.boot) === JSON.stringify(report.boot)
+                && S.sameData(data.boot, report.boot)
                 && ['missing_packages', 'missing_modules', 'missing_iommu_params'].every(function (key) {
-                    return JSON.stringify(data[key]) === JSON.stringify(report[key]);
+                    return S.sameData(data[key], report[key]);
                 }) && data.cpu_vendor === report.cpu_vendor;
         }
         function description(action, planned) {

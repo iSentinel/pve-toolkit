@@ -54,7 +54,8 @@ def observe() -> dict:
     else:
         report["next_step"] = (
             "The note belongs to a job of the web interface or cannot be "
-            "read. It is not released by this command.")
+            "read. No command releases it. See how the change ended under "
+            "Change jobs and with 'journalctl -u pve-toolkit-sriovd'.")
     return report
 
 

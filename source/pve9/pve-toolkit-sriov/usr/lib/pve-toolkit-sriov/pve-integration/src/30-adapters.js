@@ -210,7 +210,7 @@
                         cancelPoll = S.pollJob(node, job && job.id, function (finished) {
                             if (!live(generation)) { return; }
                             if (finished.state !== 'success') { failure(new Error(finished.error || pvetkGettext('Unknown error')), generation); return; }
-                            win.close(); reload(); S.msgAlert('SR-IOV', finished.result && finished.result.message || pvetkGettext('Configuration applied.'));
+                            win.close(); reload(); S.msgAlert('SR-IOV', finished.result && PVEToolkitI18n.diagnostic(finished.result.message) || pvetkGettext('Configuration applied.'));
                         }, function (error) {failure(error, generation);});
                     }).catch(function (error) { failure(error, generation); });
                 });

@@ -1,6 +1,7 @@
 """Verify fixed native event metadata and retirement of old filesystem hooks."""
 import importlib
 import json
+import re
 import unittest
 from unittest.mock import patch
 
@@ -36,6 +37,13 @@ class SriovNativeEventTests(unittest.TestCase):
         for value in (-1, 86_400_001, float('inf'), '42'):
             self.assertNotIn('duration_ms', AUDIT._event_record(
                 'WARNING', 'restore.retry', {'duration_ms': value}))
+
+    def test_every_written_action_is_known(self):
+        code = ''.join(path.read_text() for path in PACKAGE.rglob('*.py'))
+        actions = set(re.findall(
+            r'write_event\(\s*"[A-Z]+",\s*"([a-z.-]+)"', code))
+        self.assertIn('recovery.release', actions)
+        self.assertEqual(actions - AUDIT.EVENT_ACTIONS, set())
 
     def test_logger_failure_is_not_a_recovery_failure(self):
         with patch.object(AUDIT.logger, 'log', side_effect=OSError('fixture')):

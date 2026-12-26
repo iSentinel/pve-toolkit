@@ -20,6 +20,10 @@ _LOCAL = threading.local()
 _GUARD = ContextVar("sriov_write_guard", default=None)
 
 
+class ChangeRefused(RuntimeError):
+    """Another change is running or an unfinished one needs a review."""
+
+
 def _open_lock(path, *, refused_mode=0o077):
     """Open a private regular lock file; refuse any of the given mode bits."""
     path = Path(path)
@@ -39,7 +43,7 @@ def _acquire(fd, deadline):
             return
         except BlockingIOError as exc:
             if time.monotonic() >= deadline:
-                raise RuntimeError("SR-IOV/native writer is busy; no mutation was started") from exc
+                raise ChangeRefused("SR-IOV/native writer is busy; no mutation was started") from exc
             time.sleep(0.05)
 
 
@@ -52,7 +56,7 @@ def mutation_lock(path=None, *, timeout=30, allow_retained=False):
     path = Path(path or LOCK_PATH)
     deadline = time.monotonic() + timeout
     if not _MUTEX.acquire(timeout=max(0, timeout)):
-        raise RuntimeError("SR-IOV writer is busy; retry after the current task")
+        raise ChangeRefused("SR-IOV writer is busy; retry after the current task")
     fd = None
     try:
         held = getattr(_LOCAL, "held", {})
@@ -91,7 +95,7 @@ def require_clear_publication(path: Path) -> None:
         return
     except OSError as exc:
         raise RuntimeError("SR-IOV publication marker unavailable") from exc
-    raise RuntimeError(RETAINED_MESSAGE)
+    raise ChangeRefused(RETAINED_MESSAGE)
 
 
 def mutating(function):

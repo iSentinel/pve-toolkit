@@ -85,7 +85,7 @@
             var record=grid.getSelectionModel().getSelection()[0];
             if(record)details.update('<b>'+enc(record.get('pci'))+'</b><br>'+enc(impact(record.data))+'<br>'
                 +enc(tr('Native configuration locks cover PF/VF owner VMs only; new assignments, VM arrival, migration and direct root changes require separate coordination.'))+'<br>'+enc(record.get('recovery_needed')?tr('Interrupted restore: original VF ownership remains protected. Review restores the desired count and reapplies MACs; no automatic rollback.'):'')+'<br>'
-                +enc(record.get('reason') ? tr(record.get('reason')) : record.get('recovery_needed') ? '' : tr('VF count changes may reset networking. Reviewed MAC drift can reapply MACs even when counts match.')));
+                +enc(record.get('reason') ? PVEToolkitI18n.diagnostic(tr(record.get('reason'))) : record.get('recovery_needed') ? '' : tr('VF count changes may reset networking. Reviewed MAC drift can reapply MACs even when counts match.')));
         }
         function failure(error,generation){
             if(!live(generation))return;
@@ -136,7 +136,7 @@
             S.api.post(node,'/restore/plan',{}).then(function(planned){
                 if(!live(generation))return;
                 if(!planned || planned.schema!==1 || planned.node!==node || !validScope(planned.data,node)
-                    || JSON.stringify(planned.data)!==JSON.stringify(scope) || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '')
+                    || !S.sameData(planned.data,scope) || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '')
                     || !Number.isInteger(planned.confirm_expires) || planned.confirm_expires<=Date.now()/1000 || !fresh())throw Error(tr('Restore scope changed. Reload and review again.'));
                 var nativeImpact=tr('Native start and config updates for these local VMs may wait or time out during restore:')+' '+(Array.from(new Set(scope.rows.reduce(function(ids,row){return ids.concat(row.owners.map(function(o){return o.vmid;}));},[]))).sort(function(a,b){return a-b;}).join(', ') || tr('None'));
                 var message='<b>'+enc(tr('Node'))+': '+enc(node)+'</b><div style="max-height:200px;overflow:auto">'

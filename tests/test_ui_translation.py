@@ -111,7 +111,8 @@ class PageTranslationTests(unittest.TestCase):
         """The job list shows a readable name for every kind of job."""
         kinds = set(re.findall(r'jobs\.submit\(\s*"([a-z-]+)"',
                                server_code("sriov")))
-        page = next(path for path in PAGES if path.name == "50-jobs.js")
+        page = next(path for path in PAGES if path.name == "00-core.js"
+                    and "pve-toolkit-sriov" in path.parts)
         named = set(re.findall(r"'([a-z-]+)': pvetkGettext\(",
                                page.read_text(encoding="utf-8")))
         self.assertGreater(len(kinds), 5)

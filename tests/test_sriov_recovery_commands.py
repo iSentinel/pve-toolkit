@@ -6,14 +6,15 @@ import tempfile
 import unittest
 from dataclasses import asdict
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_sriov_root_local_admission import DisposableNode
 from pve_toolkit_sriov import (ctl, intent_review, native_fence, persisted_restore,
                                planner, runtime, runtime_recovery, state, writer_lock)
+from pve_toolkit_sriov.api import application
 from pve_toolkit_sriov.api.application import ApiApplication, ApiError
 from pve_toolkit_sriov.models import AdapterRequest
+from pve_toolkit_sriov.pve_auth import AuthUser
 from pve_toolkit_sriov.state import PersistedAdapterConfig
 
 SNAPSHOT = (Path(__file__).resolve().parents[1] / 'source/pve9/pve-toolkit-sriov/usr/lib'
@@ -152,8 +153,11 @@ class Refusals(unittest.TestCase):
             with self.subTest(paths=paths), \
                  patch.object(persisted_restore, 'native_snapshot', return_value=data), \
                  patch.object(persisted_restore, '_mapping_paths', return_value=paths), \
+                 patch.object(application, 'authorize', return_value=True), \
                  self.assertRaises(ApiError) as caught:
-                ApiApplication._vf_usage(SimpleNamespace(node='a'))
+                app = ApiApplication()
+                app.node = 'a'
+                app.dispatch('GET', '/api/nodes/a/v1/vf-usage', {}, AuthUser('root@pam'))
             self.assertEqual(caught.exception.status, 409)
             self.assertIn('PCI mapping elsewhere has no device', str(caught.exception))
 

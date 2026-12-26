@@ -12,7 +12,7 @@ from ..health import health_report
 from ..hardware_cache import hardware_cache
 from ..confirmation import ConfirmationStore
 from ..executor import apply_plan
-from ..writer_lock import mutation_lock, execution_scope
+from ..writer_lock import ChangeRefused, mutation_lock, execution_scope
 from ..firmware_status import (
     firmware_tool_info,
     install_mlxup,
@@ -113,6 +113,9 @@ class ApiApplication:
             return self._route(method, route, body, user)
         except JobObservationError as exc:
             raise ApiError(409, "Job state unavailable or capacity reached") from exc
+        except (ChangeRefused, RestoreDrift) as exc:
+            # Expected refusals with a clear reason, not errors of the service.
+            raise ApiError(409, str(exc)) from exc
 
     def _recovery_status(self) -> dict:
         """Report aggregate recovery metadata, not permission to release evidence."""
@@ -176,7 +179,7 @@ class ApiApplication:
             "/boot": lambda: inspect_boot_config(detect_cpu_vendor()).to_dict(),
             "/adapters": hardware_cache.adapters,
             "/cards": hardware_cache.cards,
-            "/vf-usage": self._vf_usage,
+            "/vf-usage": lambda: observed_vf_usage(self.node),
             "/firmware/tool": firmware_tool_info,
             "/jobs": lambda: self._list_jobs(user),
         }
@@ -187,13 +190,6 @@ class ApiApplication:
             data = health_report(preflight, hardware_cache.adapters(), self.node, vf_cache.snapshot(self.node))
             return 200, {"data": data}
         return self._route_get_dynamic(route, user)
-
-    def _vf_usage(self) -> list[dict]:
-        """Return the owners of all VFs, or say why they are not known."""
-        try:
-            return observed_vf_usage(self.node)
-        except RestoreDrift as exc:
-            raise ApiError(409, str(exc)) from exc
 
     def _route_get_dynamic(self, route: str, user: AuthUser) -> tuple[int, dict] | None:
         """Handle read routes that contain a resource identifier."""
