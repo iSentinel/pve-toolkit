@@ -6,7 +6,6 @@ Virtual Functions (VFs) are excluded: they always have a 'physfn' symlink
 in sysfs pointing to their parent PF.  PFs do not have this symlink.
 """
 
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from loguru import logger
@@ -14,31 +13,10 @@ from loguru import logger
 from .constants import (
     SYSFS_PCI_NET,
     SYSFS_PCI_PHYSFN,
-    SYSFS_NET_DEVICE,
     SYSFS_NUMVFS,
     SYSFS_TOTALVFS,
 )
 from .system import run, path_is_symlink, read_sysfs, CommandError
-
-
-@dataclass
-class AdapterInfo:
-    """Holds all discovered information about one physical network adapter."""
-
-    pci: str                       # PCI address, e.g. "af:00.0"
-    description: str               # lspci one-line description
-    netdevs: list[str]             # netdev names, e.g. ["ens1f0np0"]
-    sriov_en: str                  # firmware SRIOV_EN value
-    num_of_vfs: str                # firmware NUM_OF_VFS value
-    max_vfs: int | None            # hardware max from sriov_totalvfs
-    current_vfs: int | None        # current VF count from sriov_numvfs
-    existing_service_vfs: int | None = field(default=None)
-    existing_mac_prefix: str | None = field(default=None)
-
-    @property
-    def iface(self) -> str | None:
-        """First netdev interface name, or None when no interfaces exist."""
-        return self.netdevs[0] if self.netdevs else None
 
 
 def find_mellanox_pf_addresses() -> list[str]:
@@ -102,26 +80,6 @@ def get_netdevs(pci: str) -> list[str]:
     if not net_path.is_dir():
         return []
     return [p.name for p in net_path.iterdir()]
-
-
-def iface_to_pci(iface: str) -> str | None:
-    """
-    Resolve a netdev interface name to its PCI address.
-
-    Follows the /sys/class/net/<iface>/device symlink and extracts
-    the PCI address from the resolved path.
-
-    Args:
-        iface: Interface name, e.g. "ens1f0np0".
-
-    Returns:
-        PCI address string (e.g. "af:00.0"), or None if not resolvable.
-    """
-    device_link = Path(SYSFS_NET_DEVICE.format(iface=iface))
-    if not device_link.is_symlink():
-        return None
-    # Resolved name looks like "0000:af:00.0"; strip the domain prefix.
-    return device_link.resolve().name.removeprefix("0000:")
 
 
 def get_sriov_limits(iface: str) -> tuple[int | None, int | None]:

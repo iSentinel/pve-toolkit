@@ -230,23 +230,6 @@ def card_diagnostics(card_id: str) -> dict:
     }
 
 
-def support_card_diagnostics(cards: list[dict]) -> list[dict]:
-    """Return bounded card diagnostics without repeating slow MFT queries."""
-    tools = _tool_presence()
-    return [
-        {
-            "card_id": card.get("card_id"),
-            "firmware_pci": card.get("firmware_pci"),
-            "tools": tools,
-            "identity": card.get("identity", {}),
-            "config": card.get("config", {}),
-            "reset": card.get("reset", {}),
-            "source": "shared-card-inventory",
-        }
-        for card in cards
-    ]
-
-
 def _find_card(card_id: str) -> dict:
     """Find one card by stable slot identifier or raise ValueError."""
     normalized = normalize_pci(card_id)

@@ -47,7 +47,7 @@ review"):
 
 1. Smaller source modules and one status contract for all pages (DEV-05,
    DEV-06).
-2. The unused-code scan of the SR-IOV package and of the QA add-on, and
+2. The owner's decision on the switched-off tools of the QA add-on, and
    the code that only tests call.
 3. Repeat on the lab: the UPS page messages for a node whose page script
    differs or whose package is missing.

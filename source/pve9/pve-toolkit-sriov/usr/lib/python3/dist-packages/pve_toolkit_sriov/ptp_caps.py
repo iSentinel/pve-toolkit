@@ -87,23 +87,11 @@ class PtpCapabilityCache:
                 if force or self._expired(self._entries.get(key))
             ]
 
-    def _probe_entry(self, key: str) -> dict:
-        """Probe one PCI function and timestamp the result."""
-        return {
-            "updated_at": self.clock(),
-            "data": _probe_pci_ptp_capabilities(key),
-        }
-
     def _expired(self, entry: dict | None) -> bool:
         """Return whether a cache entry is missing or outside its TTL."""
         if not entry:
             return True
         return self.clock() - float(entry["updated_at"]) >= self.ttl
-
-
-def pci_ptp_capabilities(pci: str) -> dict:
-    """Return uncached PHC and timestamping information for one PCI function."""
-    return _probe_pci_ptp_capabilities(_normalize_pci(pci))
 
 
 def _probe_pci_ptp_capabilities(pci: str) -> dict:

@@ -36,9 +36,3 @@ def _read_members() -> dict:
         return {}
     nodes = payload.get('nodelist')
     return nodes if isinstance(nodes, dict) else {}
-
-
-def node_address(name: str) -> str:
-    """Return the cluster membership IP for a node, falling back to its name."""
-    data = _read_members().get(name, {})
-    return str(data.get("ip") or name)

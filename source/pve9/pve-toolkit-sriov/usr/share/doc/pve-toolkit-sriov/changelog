@@ -7,5 +7,10 @@ pve-toolkit-sriov (0.1.0-1+pve9) unstable; urgency=medium
     is in doubt. A missing adapter no longer stops the other adapters.
   * Add the commands "pve-toolkit-sriovctl recovery" and
     "pve-toolkit-sriovctl forget".
+  * Remove the modules workflow.py, ui.py, preflight.py and support.py
+    and the code that wrote per-interface boot services. Nothing could
+    reach them: the command pve-toolkit-sriov already answers that it
+    is retired and names pve-toolkit-sriovctl. The package no longer
+    depends on python3-rich.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Mon, 30 Nov 2026 00:00:00 +0000

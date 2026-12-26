@@ -9,7 +9,6 @@ from test_module_socket_bridge import MODULES
 
 server = next(module for module, name in MODULES if name == 'sriov')
 app = importlib.import_module('pve_toolkit_sriov.api.application')
-support = importlib.import_module('pve_toolkit_sriov.support')
 jobs = importlib.import_module('pve_toolkit_sriov.jobs')
 
 
@@ -30,18 +29,13 @@ class RetiredDiagnosticsTests(unittest.TestCase):
                 acl.assert_not_called()
                 application.jobs.submit.assert_not_called()
 
-    def test_no_collection_or_resolution_and_no_queue(self):
+    def test_no_collection_and_no_queue(self):
         with tempfile.TemporaryDirectory() as temp:
             old = Path(temp) / 'old.tar.gz'
             old.write_bytes(b'evidence')
             manager = jobs.JobManager(Path(temp) / 'jobs')
             with self.assertRaises(ValueError):
                 manager.submit('support-bundle', 'operator@pam', Mock())
-            for fn, args in [(support.generate_support_bundle, ('node',)),
-                             (support.list_support_bundles, ()),
-                             (support.resolve_support_bundle, (str(old),))]:
-                with self.assertRaises(ValueError):
-                    fn(*args)
             self.assertEqual(old.read_bytes(), b'evidence')
             self.assertFalse(manager.directory.exists())
             manager.executor.shutdown()

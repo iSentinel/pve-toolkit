@@ -173,43 +173,6 @@ def _capability_flag(data, key):
     return value if type(value) is bool else None
 
 
-def _guest_phcs_cached(vmid, status, cache: dict[int, list[dict]]) -> list[dict]:
-    """Inspect a running assigned VM once per request."""
-    if not vmid or status != "running":
-        return []
-    key = int(vmid)
-    if key not in cache:
-        cache[key] = _guest_hardware_phcs(key)
-    return cache[key]
-
-
-def _guest_hardware_phcs(vmid: int) -> list[dict]:
-    """Return non-virtual guest PHCs through QEMU Guest Agent."""
-    argv = ["qm", "guest", "exec", str(vmid), "--", "/bin/sh", "-c",
-            _GUEST_PHC_SCRIPT, "sriov-ptp"]
-    try:
-        payload = json.loads(run(argv, timeout=12).stdout or "{}")
-    except (CommandError, json.JSONDecodeError):
-        return []
-    if not payload.get("exited") or int(payload.get("exitcode", 0)) != 0:
-        return []
-    return _parse_guest_phcs(str(payload.get("out-data") or ""))
-
-
-def _parse_guest_phcs(text: str) -> list[dict]:
-    values = {}
-    for line in text.splitlines():
-        key, sep, value = line.partition("=")
-        if sep:
-            values[key.strip()] = value.strip()
-    rows = []
-    for index in range(int(values.get("phc_count", "0") or 0)):
-        parts = (values.get(f"phc_{index}", "").split("|") + ["", "", "", ""])[:4]
-        rows.append({"device": parts[0], "clock_name": parts[1],
-                     "pci": parts[2], "netdev": parts[3]})
-    return rows
-
-
 def _vf_adapter_inventory() -> list[dict]:
     """Return active PF/VF topology and MAC data without MFT probes."""
     rows = []
@@ -301,16 +264,6 @@ def _local_vm_status(node: str, vmid: int) -> str:
         return "unknown"
 
 
-def _read_vm_config(node: str, vmid: int) -> dict | None:
-    """Read current VM config directly from pmxcfs; fall back at the caller."""
-    path = _PVE_NODE_ROOT / node / "qemu-server" / f"{vmid}.conf"
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    return _parse_vm_config(text)
-
-
 def _parse_vm_config(text: str) -> dict:
     """Parse only the current config section before any snapshot sections."""
     config = {}
@@ -360,21 +313,6 @@ def _assignment_conflict_message(pci: str, owners: list[dict]) -> str:
         name = str(owner.get("name") or "").strip()
         labels.append(f"VM {vmid} ({name})" if name else f"VM {vmid}")
     return f"{pci}: assigned to " + ", ".join(labels)
-
-
-def _add_vm_assignments(node, vm, mappings, assignments) -> None:
-    """Compatibility helper that loads one VM config through pvesh."""
-    vmid = vm.get("vmid")
-    if vmid is None:
-        return
-    config = _pvesh_json(["get", f"/nodes/{node}/qemu/{vmid}/config"])
-    record = {
-        "vmid": vmid,
-        "name": vm.get("name") or config.get("name"),
-        "status": vm.get("status"),
-        "config": config,
-    }
-    _add_config_assignments(record, mappings, assignments)
 
 
 def _add_config_assignments(record, mappings, assignments) -> None:

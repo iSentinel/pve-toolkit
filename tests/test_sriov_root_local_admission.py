@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from test_sriov_retired_diagnostics import jobs
-from pve_toolkit_sriov import backups, cli, ctl, reboot_state, service, workflow
+from pve_toolkit_sriov import backups, cli, ctl, reboot_state
 from pve_toolkit_sriov import writer_lock, runtime, preflight_core, state_init
 
 
@@ -109,20 +109,12 @@ class RootLocalAdmission(DisposableNode):
             plan.return_value.to_dict.return_value = {'plan': True}
             self.assertEqual(ctl._dispatch(args), {'plan': True})
 
-    def test_retired_entrypoints_preserve_evidence(self):
+    def test_retired_command_preserves_evidence(self):
         marker = self.root / 'reboot.json'
         marker.write_text('retained')
-        with patch.object(reboot_state, 'REBOOT_MARKER', marker):
-            for function, args in (
-                (cli._run_selected_mode, (Mock(),)),
-                (workflow.run_interactive, ()),
-                (workflow.run_noninteractive, ([],)),
-                (service.create_service, (Mock(),)),
-                (service.remove_service, ('eth0',)),
-                (reboot_state.clear_reboot_required, ()),
-            ):
-                with self.assertRaises(RuntimeError):
-                    function(*args)
+        with patch.object(reboot_state, 'REBOOT_MARKER', marker), \
+             self.assertRaises(RuntimeError):
+            cli._run_selected_mode(Mock())
         self.assertEqual(marker.read_text(), 'retained')
 
     def test_main_reports_hold_as_failure(self):
