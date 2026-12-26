@@ -97,8 +97,10 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
             last = add(db, last, sample)
         db.execute("DELETE FROM progress")
         db.execute("INSERT INTO progress VALUES (?, ?, ?, ?, ?)", last)
-        db.execute("DELETE FROM hours WHERE hour <= (SELECT DISTINCT hour "
-                   "FROM hours ORDER BY hour DESC LIMIT 1 OFFSET ?)",
+        # GROUP BY and not DISTINCT: with DISTINCT, SQLite 3.46 of Debian 13
+        # returns an hour here although there are fewer than KEEP_HOURS.
+        db.execute("DELETE FROM hours WHERE hour <= (SELECT hour FROM hours "
+                   "GROUP BY hour ORDER BY hour DESC LIMIT 1 OFFSET ?)",
                    (KEEP_HOURS,))
 
 
