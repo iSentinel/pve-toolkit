@@ -51,8 +51,8 @@ our $MAX_RESPONSE = 8 * 1024 * 1024;
 # PVE itself, is lost with HTTP 596.
 our $BATCH_LIMIT = 4.5;
 # The browser repeats a call that got this answer (refusedAsBusy in
-# suite-core.js), so it must only be used when nothing was started. No line
-# break at the end: the translation compares the whole text.
+# ui/core/20-requests.js), so it must only be used when nothing was started.
+# No line break at the end: the translation compares the whole text.
 my $BUSY = "This node is busy with other Toolkit requests; nothing was started. Try again in a few seconds.";
 # Start of the current batch of calls (undef: none) and its longest call.
 my ($batch_start, $batch_longest);

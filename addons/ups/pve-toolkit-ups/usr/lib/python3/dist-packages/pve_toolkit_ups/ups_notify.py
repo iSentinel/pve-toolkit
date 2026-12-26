@@ -28,7 +28,7 @@ from typing import NamedTuple
 
 from loguru import logger
 
-from . import ups_api, ups_history, ups_outages, ups_reader
+from . import ups_api, ups_database, ups_outages, ups_reader, ups_timeline
 from . import ups_observation as ups
 
 # This program puts one message into the notification queue of PVE.
@@ -87,7 +87,7 @@ def newest_reading(report: dict) -> dict | None:
     for row in reversed(report["samples"]):
         if row["snapshot"] is not None:
             age = now - datetime.fromisoformat(row["time"])
-            recent = 0 <= age.total_seconds() <= ups_history.GAP_SECONDS
+            recent = 0 <= age.total_seconds() <= ups_timeline.GAP_SECONDS
             return row if recent else None
     return None
 
@@ -245,7 +245,7 @@ def notify(name: str, dry_run: bool) -> list[str]:
     folder = ups_api.DIRECTORY / STATE_FOLDER
     folder.mkdir(mode=0o700, exist_ok=True)
     ups_api.private(folder, stat.S_IFDIR, 0o700)
-    with ups_history.locked(folder / f"{name}.lock", create=True):
+    with ups_database.locked(folder / f"{name}.lock", create=True):
         return report_changes(name, False)
 
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import ups_database, ups_timeline
 from . import ups_history as history
 from . import ups_observation as ups
 
@@ -85,10 +86,10 @@ def read_window(path: Path, node: str, device: str,
 
     busy is how many seconds to wait while another process writes.
     """
-    with closing(history.connect(path, False, busy=busy)) as db:
+    with closing(ups_database.connect(path, False, busy=busy)) as db:
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
         db.execute("BEGIN")
-        rows = history.timeline(db, min(limit, WINDOW))
+        rows = ups_timeline.timeline(db, min(limit, WINDOW))
         owner = history.owner_findings(db)
     if not rows:
         raise ValueError("no UPS history")
@@ -98,7 +99,7 @@ def read_window(path: Path, node: str, device: str,
             path, busy)
     for row in rows:
         validate_sample(row, device)
-    result = history.report(rows, datetime.now(timezone.utc), owner)
+    result = ups_timeline.report(rows, datetime.now(timezone.utc), owner)
     result["node"] = node
     if len(json.dumps(result, allow_nan=False)) > MAX_BYTES:
         raise ValueError("UPS report exceeds response limit")

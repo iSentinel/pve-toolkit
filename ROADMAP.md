@@ -724,6 +724,11 @@ remaining safety gates before adding new management functions.
 - [x] DEV-02: native PVE update matrix in its own daily GitHub check
   (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
   pve-manager 9.3 version so far; later ones are picked up by the check.
+- [x] DEV-05, first part: the Core UI, the UPS pages and the UPS history are
+  split into files with one task each. The pages behave as before: the UPS
+  browser file is byte for byte the same, in the Core file only the wrapper
+  lines of the parts are new. Open: the other large modules, first
+  performance.py and Virtual NVMe.
 - [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
   until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,

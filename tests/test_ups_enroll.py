@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.ups_runtime import ups_api, ups_collect, ups_enroll, ups_reader
+from tools.ups_runtime import ups_database, ups_timeline
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 from tools.ups_runtime.ups_report import render
@@ -129,8 +130,8 @@ class EnrollTests(FolderTest):
         """Writers refuse a format 0 file before SQLite can recover it."""
         self.folder.mkdir(mode=0o700)
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute(history.SAMPLES_SQL)
-            db.execute(f"PRAGMA application_id = {history.APP_ID}")
+            db.execute(ups_database.SAMPLES_SQL)
+            db.execute(f"PRAGMA application_id = {ups_database.APP_ID}")
         self.path.chmod(0o600)
         journal = self.path.with_name(self.path.name + "-journal")
         journal.write_bytes(b"\0" * 512)
@@ -153,9 +154,9 @@ class EnrollTests(FolderTest):
         """Nothing is enrolled while the UPS cannot be read."""
         self.query.side_effect = ups.DriverUnavailable("driver_stale")
         self.assertEqual(self.enroll()[0], 1)
-        with closing(history.connect(self.path, False)) as db:
+        with closing(ups_database.connect(self.path, False)) as db:
             self.assertFalse(db.execute("SELECT * FROM enrollment").fetchall())
-            self.assertFalse(history.timeline(db))
+            self.assertFalse(ups_timeline.timeline(db))
         self.query.side_effect = None
         self.assertEqual(self.enroll(), (0, {"result": "PASS",
                                              "enrolled": "lab"}))
@@ -164,8 +165,8 @@ class EnrollTests(FolderTest):
         """A format 0 history is never enrolled or written again."""
         self.folder.mkdir(mode=0o700)
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute(history.SAMPLES_SQL)
-            db.execute(f"PRAGMA application_id = {history.APP_ID}")
+            db.execute(ups_database.SAMPLES_SQL)
+            db.execute(f"PRAGMA application_id = {ups_database.APP_ID}")
             db.execute("INSERT INTO samples VALUES (?, 'nut:lab', NULL)",
                        (history.utc_text(START),))
         self.path.chmod(0o600)
@@ -173,20 +174,20 @@ class EnrollTests(FolderTest):
         self.assertEqual(self.enroll()[0], 1)
         self.assertEqual(run_history(self.path), 1)
         self.assertEqual(self.path.read_bytes(), original)
-        with closing(history.connect(self.path, False)) as db:
-            self.assertEqual(len(history.timeline(db)), 1)
+        with closing(ups_database.connect(self.path, False)) as db:
+            self.assertEqual(len(ups_timeline.timeline(db)), 1)
 
     def test_refuse_foreign_history(self) -> None:
         """A history that already holds samples is never taken over."""
         self.folder.mkdir(mode=0o700)
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             history.append(db, "simulator", START, None)
         self.assertEqual(self.enroll()[0], 1)
 
     def test_old_history_not_collected(self) -> None:
         """The collector leaves a history without an owner unchanged."""
         self.folder.mkdir(mode=0o700)
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             history.append(db, "nut:lab", START, None)
         original = self.path.read_bytes()
         self.assertEqual(self.collect(), (1, {"result": "FAIL",
@@ -205,8 +206,8 @@ class IdentityTests(FolderTest):
 
     def rows(self) -> list[dict]:
         """Read the saved samples without writing."""
-        with closing(history.connect(self.path, False)) as db:
-            return history.timeline(db)
+        with closing(ups_database.connect(self.path, False)) as db:
+            return ups_timeline.timeline(db)
 
     def test_other_ups(self) -> None:
         """A new UPS under the same name saves no sample and blocks."""
@@ -308,7 +309,7 @@ class IdentityTests(FolderTest):
         """Bad owner data fails before any NUT call and stays pending."""
         self.interrupt()
         for bad in ("broken", b"not text"):
-            with closing(history.connect(self.path, True)) as db, db:
+            with closing(ups_database.connect(self.path, True)) as db, db:
                 db.execute("UPDATE enrollment SET fingerprint = ?", (bad,))
             original = self.path.read_bytes()
             status, result = self.resume()
@@ -320,7 +321,7 @@ class IdentityTests(FolderTest):
     def test_resume_refuses_mixed_sources(self) -> None:
         """A foreign source prevents confirmation before contacting NUT."""
         self.interrupt()
-        with closing(history.connect(self.path, True)) as db, db:
+        with closing(ups_database.connect(self.path, True)) as db, db:
             db.execute("UPDATE samples SET source = 'nut:another'")
         original = self.path.read_bytes()
         self.assertEqual(self.resume()[0], 1)
@@ -436,7 +437,8 @@ class OwnerReadinessTests(FolderTest):
 
     def set_pending(self) -> None:
         """Leave an owner check open, as an interrupted collector would."""
-        with closing(history.connect(self.path, True, create=False)) as db:
+        with closing(ups_database.connect(self.path, True,
+                                          create=False)) as db:
             history.set_owner_state(db, "pending",
                                     datetime.now(timezone.utc))
 
@@ -467,7 +469,7 @@ class OwnerReadinessTests(FolderTest):
     def test_not_enrolled(self) -> None:
         """A format 1 history without an owner is usable but not ready."""
         self.path.unlink()
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             history.append(db, "nut:lab", datetime.now(timezone.utc),
                            ups.snapshot(ups.simulate("online")))
         self.assert_unknown(self.read())
@@ -476,8 +478,8 @@ class OwnerReadinessTests(FolderTest):
         """A format 0 history has no owner record at all."""
         self.path.unlink()
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute(history.SAMPLES_SQL)
-            db.execute(f"PRAGMA application_id = {history.APP_ID}")
+            db.execute(ups_database.SAMPLES_SQL)
+            db.execute(f"PRAGMA application_id = {ups_database.APP_ID}")
             db.execute("INSERT INTO samples VALUES (?, 'nut:lab', ?)", (
                 history.utc_text(datetime.now(timezone.utc)),
                 json.dumps(ups.snapshot(ups.simulate("online")))))
@@ -508,7 +510,7 @@ class OwnerReadinessTests(FolderTest):
     def test_check_running(self) -> None:
         """An open check while the collector runs is named as running."""
         self.set_pending()
-        with history.locked(self.path):
+        with ups_database.locked(self.path):
             report = self.read()
         self.assert_withheld(report, "owner_check_running",
                              "check_running")
@@ -550,8 +552,8 @@ class ClockRecoveryTests(FolderTest):
 
     def rows(self) -> list[dict]:
         """Read the saved samples without writing."""
-        with closing(history.connect(self.path, False)) as db:
-            return history.timeline(db)
+        with closing(ups_database.connect(self.path, False)) as db:
+            return ups_timeline.timeline(db)
 
     def test_clock_set_back_then_caught_up(self) -> None:
         """Nothing is saved while behind; the next later poll is saved."""
@@ -590,7 +592,7 @@ class ClockRecoveryTests(FolderTest):
             self.enroll()
         with self.at(-600, BOOT_A, 160.0):
             self.collect()
-        with closing(history.connect(self.path, False)) as db:
+        with closing(ups_database.connect(self.path, False)) as db:
             self.assertEqual(history.owner_findings(db), [])
 
     def test_sample_from_the_future(self) -> None:
@@ -617,7 +619,7 @@ class LockTests(unittest.TestCase):
         """The manual history command fails while another writer runs."""
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         path = work / "demo.db"
-        with history.locked(path, create=True):
+        with ups_database.locked(path, create=True):
             status = run_history(path)
         self.assertEqual(status, 1)
         self.assertEqual(run_history(path), 0)
@@ -636,7 +638,7 @@ class ClockTests(unittest.TestCase):
     def setUp(self) -> None:
         """Start a history with one sample taken in boot "a"."""
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.db = history.connect(work / "lab.db", True)
+        self.db = ups_database.connect(work / "lab.db", True)
         self.addCleanup(self.db.close)
         history.append(self.db, "nut:lab", START, None, None,
                        (BOOT_A, 100.0))
@@ -663,7 +665,7 @@ class ClockTests(unittest.TestCase):
         self.add(60, BOOT_A, 160.0)
         self.add(120, BOOT_A, 170.0)
         self.add(180, BOOT_B, 5.0)
-        events = [row["events"] for row in history.timeline(self.db)]
+        events = [row["events"] for row in ups_timeline.timeline(self.db)]
         self.assertNotIn("clock_jump", events[1])
         self.assertIn("clock_jump", events[2])
         self.assertIn("reboot", events[3])
@@ -677,7 +679,7 @@ class ClockTests(unittest.TestCase):
             history.append(self.db, "nut:lab",
                            START + timedelta(seconds=seconds),
                            battery, None, (boot, steady))
-        summary = history.battery_summary(history.timeline(self.db))
+        summary = ups_timeline.battery_summary(ups_timeline.timeline(self.db))
         self.assertEqual((summary["periods"], summary["samples"]), (3, 3))
         self.assertIsNone(summary["observed_seconds"])
 
@@ -689,7 +691,7 @@ class ClockTests(unittest.TestCase):
         history.append(self.db, "nut:lab", START + timedelta(seconds=120),
                        ups.snapshot(ups.simulate("battery")), None,
                        (BOOT_B, 5.0))
-        events = history.timeline(self.db)[-1]["events"]
+        events = ups_timeline.timeline(self.db)[-1]["events"]
         self.assertIn("reboot", events)
         self.assertNotIn("low_battery_cleared", events)
 
@@ -700,11 +702,11 @@ class ClockTests(unittest.TestCase):
                        battery, None, (BOOT_A, 160.0))
         history.append(self.db, "nut:lab", START + timedelta(seconds=120),
                        battery, None, None)
-        rows = history.timeline(self.db)
+        rows = ups_timeline.timeline(self.db)
         self.assertIn("clock_unknown", rows[-1]["events"])
         self.assertFalse(rows[-1]["clock_known"])
         self.assertIsNone(
-            history.battery_summary(rows)["observed_seconds"])
+            ups_timeline.battery_summary(rows)["observed_seconds"])
 
     def battery(self, *samples: tuple) -> list[dict]:
         """Add battery readings as (seconds, clock data) and read them."""
@@ -713,12 +715,12 @@ class ClockTests(unittest.TestCase):
             history.append(self.db, "nut:lab",
                            START + timedelta(seconds=seconds),
                            battery, None, acquired)
-        return history.timeline(self.db)
+        return ups_timeline.timeline(self.db)
 
     def test_verified_battery_time(self) -> None:
         """Battery time within one boot comes from the steady clock."""
         rows = self.battery((60, (BOOT_A, 160.0)), (120, (BOOT_A, 220.0)))
-        summary = history.battery_summary(rows)
+        summary = ups_timeline.battery_summary(rows)
         self.assertEqual(summary["observed_seconds"], 60)
         self.assertEqual(summary["observed_time_basis"], "steady_clock")
 
@@ -727,7 +729,7 @@ class ClockTests(unittest.TestCase):
         rows = self.battery((60, (BOOT_A, 160.0)), (120, (BOOT_A, 210.0)))
         self.assertEqual(rows[-1]["events"], [])
         self.assertEqual(rows[-1]["steady_seconds"], 50)
-        summary = history.battery_summary(rows)
+        summary = ups_timeline.battery_summary(rows)
         self.assertEqual(summary["observed_seconds"], 50)
         self.assertEqual(summary["observed_time_basis"], "steady_clock")
 
@@ -741,13 +743,13 @@ class ClockTests(unittest.TestCase):
                 self.assertIn("clock_unknown", rows[-1]["events"])
                 self.assertIsNone(rows[-1]["steady_seconds"])
                 self.assertIsNone(
-                    history.battery_summary(rows)["observed_seconds"])
+                    ups_timeline.battery_summary(rows)["observed_seconds"])
 
     def test_both_missing_in_new_format(self) -> None:
         """Two samples without boot data break a format 1 history."""
         rows = self.battery((60, None), (120, None))
         self.assertIn("clock_unknown", rows[-1]["events"])
-        summary = history.battery_summary(rows)
+        summary = ups_timeline.battery_summary(rows)
         self.assertEqual((summary["periods"], summary["samples"]), (2, 2))
         self.assertIsNone(summary["observed_seconds"])
         self.assertIsNone(summary["observed_time_basis"])
@@ -757,7 +759,7 @@ class ClockTests(unittest.TestCase):
         self.db.execute("PRAGMA user_version = 0")
         rows = self.battery((60, None), (120, None))
         self.assertEqual(rows[-1]["events"], [])
-        summary = history.battery_summary(rows)
+        summary = ups_timeline.battery_summary(rows)
         self.assertEqual(summary["observed_seconds"], 60)
         self.assertEqual(summary["observed_time_basis"],
                          "wall_clock_estimate")
@@ -769,7 +771,7 @@ class ClockTests(unittest.TestCase):
         rows = self.battery((60, (BOOT_A, 160.0)), (230, (BOOT_A, 360.0)))
         self.assertEqual(rows[-1]["events"], ["sampling_gap"])
         self.assertIsNone(rows[-1]["steady_seconds"])
-        summary = history.battery_summary(rows)
+        summary = ups_timeline.battery_summary(rows)
         self.assertEqual(summary["periods"], 2)
         self.assertIsNone(summary["observed_seconds"])
         # At exactly the limit the interval still counts.
@@ -777,12 +779,12 @@ class ClockTests(unittest.TestCase):
         rows = self.battery((60, (BOOT_A, 160.0)), (230, (BOOT_A, 340.0)))
         self.assertEqual(rows[-1]["events"], [])
         self.assertEqual(
-            history.battery_summary(rows)["observed_seconds"], 180)
+            ups_timeline.battery_summary(rows)["observed_seconds"], 180)
 
     def test_not_exposed(self) -> None:
         """Boot ids and steady clock values never leave the history."""
         self.add(60, BOOT_A, 160.0)
-        text = json.dumps(history.timeline(self.db))
+        text = json.dumps(ups_timeline.timeline(self.db))
         self.assertNotIn(BOOT_A, text)
         self.assertNotIn("160.0", text)
 

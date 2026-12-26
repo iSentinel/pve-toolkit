@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.ups_runtime import ups_api, ups_summary, ups_upsmon
+from tools.ups_runtime import ups_database
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 
@@ -56,7 +57,7 @@ class SummaryTests(unittest.TestCase):
         """Create a private history with one simulated reading per state."""
         path = self.folder / f"{name}.db"
         start = datetime.now(timezone.utc) - timedelta(seconds=len(states))
-        with closing(history.connect(path, True)) as db:
+        with closing(ups_database.connect(path, True)) as db:
             for number, state in enumerate(states):
                 history.append(db, f"nut:{name}",
                                start + timedelta(seconds=number),

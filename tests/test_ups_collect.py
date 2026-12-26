@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.ups_runtime import ups_api, ups_collect
+from tools.ups_runtime import ups_database, ups_timeline
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 
@@ -36,7 +37,8 @@ class CollectTests(unittest.TestCase):
         Simulated readings report no maker, model or serial number, so
         the owner is "unverified:none".
         """
-        with closing(history.connect(self.folder / f"{name}.db", True)) as db:
+        path = self.folder / f"{name}.db"
+        with closing(ups_database.connect(path, True)) as db:
             history.enroll(db, name, "unverified:none",
                            datetime.now(timezone.utc),
                            ups.snapshot(ups.simulate("online")), None)
@@ -78,7 +80,7 @@ class CollectTests(unittest.TestCase):
 
     def test_no_samples(self) -> None:
         """Even a known database needs a pre-existing stream."""
-        history.connect(self.path, True).close()
+        ups_database.connect(self.path, True).close()
         with self.assertRaises(ValueError):
             ups_collect.collect("lab")
         self.query.assert_not_called()
@@ -86,7 +88,7 @@ class CollectTests(unittest.TestCase):
     def test_foreign(self) -> None:
         """Check the entire stream, including a foreign middle row."""
         self.seed()
-        with closing(history.connect(self.path, True)) as db, db:
+        with closing(ups_database.connect(self.path, True)) as db, db:
             for stamp, source in (("2", "simulator"), ("3", "nut:lab")):
                 db.execute("INSERT INTO samples VALUES (?, ?, NULL)",
                            (stamp, source))
@@ -137,13 +139,13 @@ class CollectTests(unittest.TestCase):
         """A clock set back saves nothing and keeps the history."""
         self.seed()
         future = datetime.now(timezone.utc) + timedelta(hours=1)
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             history.append(db, "nut:lab", future, None)
         self.assertEqual(self.invoke(), (1, {"result": "CLOCK_BEHIND",
                                              "clock": "unknown",
                                              "recorded": False}))
-        with closing(history.connect(self.path, False)) as db:
-            self.assertEqual(len(history.timeline(db)), 2)
+        with closing(ups_database.connect(self.path, False)) as db:
+            self.assertEqual(len(ups_timeline.timeline(db)), 2)
 
     def test_too_many_flags(self) -> None:
         """A reading the reader would refuse is saved as unavailable."""

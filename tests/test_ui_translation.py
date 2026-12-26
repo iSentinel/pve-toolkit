@@ -14,7 +14,7 @@ CATALOG = CORE / "pve-toolkit/ui/i18n-ru.json"
 SERVER_MESSAGES = CORE / "pve-toolkit/ui/diagnostic-messages.json"
 PAGES = [
     *PACKAGES.glob("*/usr/lib/*/pve-integration/src/*.js"),
-    *(CORE / "pve-toolkit/ui").glob("*.js"),
+    *(CORE / "pve-toolkit/ui").rglob("*.js"),
     CORE / "pve-manager/js/pve-toolkit-pve-diagnostics.js",
     CORE / "pve-manager/js/pve-toolkit-pve-performance.js",
     PACKAGES / ("pve-toolkit-storage/usr/share/pve-manager/js/"

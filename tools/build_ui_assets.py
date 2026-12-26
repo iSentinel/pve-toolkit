@@ -7,6 +7,10 @@ smaller source files that live next to each module:
 * ``pve-toolkit.js``: translations, the Core UI, the SR-IOV pages and the
   Virtual NVMe VM tab, loaded on every PVE page.
 * ``pve-toolkit-pve-timesync.js``: the Time Sync pages, loaded on demand.
+* ``pve-toolkit-ups.js``: the pages of the optional UPS package.
+
+The Core UI (``ui/core``) and the UPS pages are joined in the order of the
+numbers in their file names. To add a file there, give it a number.
 
 The translation block (``i18n.js.in`` filled with ``i18n-ru.json`` and
 ``diagnostic-messages.json``) is also copied into the ``00-core.js`` file
@@ -49,6 +53,9 @@ VNVME_SRC = (
     / "pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src"
 )
 VNVME_CONTROL = PACKAGES / "pve-toolkit-vnvme/DEBIAN/control"
+UPS_PACKAGE = ROOT / "addons/ups/pve-toolkit-ups/usr"
+UPS_SRC = UPS_PACKAGE / "lib/pve-toolkit-ups/pve-integration/src"
+UPS_JS = UPS_PACKAGE / "share/pve-manager/js/pve-toolkit-ups.js"
 
 # Raise this number whenever the translation catalog changes. The browser
 # keeps the copy with the highest number when several files carry one.
@@ -96,6 +103,12 @@ VNVME_END = "/* PVE_TOOLKIT GENERATED VIRTUAL NVME END */\n"
 TIMESYNC_HEADER = (
     "/* PVE Toolkit lazy Time Sync UI; generated from canonical sources. */\n"
 )
+# The UPS source files share one function, so they see each other's names.
+UPS_HEADER = (
+    "/* UPS history export view, read-only node tab and Datacenter page. */\n"
+    "(function (root) {\n    'use strict';\n\n"
+)
+UPS_FOOTER = "}(window));\n"
 
 
 def _read(path: Path) -> str:
@@ -132,6 +145,11 @@ def _join(folder: Path, names: tuple[str, ...]) -> str:
     return "".join(strip_i18n(_read(folder / name)) for name in names)
 
 
+def _join_numbered(folder: Path) -> str:
+    """Join all browser files of a folder in the order of their numbers."""
+    return "".join(_read(path) for path in sorted(folder.glob("*.js")))
+
+
 def _vnvme_versions() -> tuple[str, str]:
     """Return (package version, upstream version) of the VNVMe package."""
     match = re.search(r"^Version:\s*(\S+)$", _read(VNVME_CONTROL), re.M)
@@ -163,7 +181,7 @@ def build_vnvme_block() -> str:
 
 def build_core_bundle(i18n: str) -> str:
     """Return pve-toolkit.js: translations, Core, SR-IOV, VNVMe, footer."""
-    core = strip_i18n(_read(CORE_UI / "suite-core.js"))
+    core = _join_numbered(CORE_UI / "core")
     attention = _read(CORE_UI / "suite-attention.js")
     sriov = _join(SRIOV_SRC, SRIOV_FILES)
     register = _read(CORE_UI / "sriov-register.js")
@@ -187,6 +205,11 @@ def build_timesync_bundle(i18n: str) -> str:
     return TIMESYNC_HEADER + i18n + _join(TIMESYNC_SRC, TIMESYNC_FILES)
 
 
+def build_ups_bundle() -> str:
+    """Return pve-toolkit-ups.js. Core brings the translations for it."""
+    return UPS_HEADER + _join_numbered(UPS_SRC) + UPS_FOOTER
+
+
 def _with_block(path: Path, i18n: str) -> str:
     """Return a module 00-core.js with its translation block refreshed."""
     text = _read(path)
@@ -201,6 +224,7 @@ def expected_files() -> dict[Path, str]:
     files = {
         CORE_JS / "pve-toolkit.js": build_core_bundle(i18n),
         CORE_JS / "pve-toolkit-pve-timesync.js": build_timesync_bundle(i18n),
+        UPS_JS: build_ups_bundle(),
     }
     for folder in (SRIOV_SRC, TIMESYNC_SRC, VNVME_SRC):
         files[folder / "00-core.js"] = _with_block(folder / "00-core.js", i18n)

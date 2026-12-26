@@ -8,14 +8,14 @@ import re
 import unittest
 from pathlib import Path
 
-from tools.ups_runtime import ups_history
+from tools.ups_runtime import ups_history, ups_timeline
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEW = (ROOT / "addons/ups/pve-toolkit-ups/usr/share/pve-manager/js"
         / "pve-toolkit-ups.js")
 RUSSIAN = (ROOT / "source/pve9/pve-toolkit-core/usr/share/pve-toolkit/ui"
            / "i18n-ru.json")
-CORE = RUSSIAN.with_name("suite-core.js")
+CORE = RUSSIAN.with_name("core")
 MODES = ("online", "battery", "bypass", "off", "unknown")
 
 
@@ -47,11 +47,12 @@ class WordTests(unittest.TestCase):
 
     def test_every_code_has_words(self) -> None:
         """No event, finding, mode or driver error is shown as a code."""
-        source = Path(ups_history.__file__).read_text()
+        source = "".join(Path(module.__file__).read_text()
+                         for module in (ups_history, ups_timeline))
         codes = {f"mode_{mode}" for mode in MODES}
-        codes |= set(ups_history.EVENT_FLAGS.values())
+        codes |= set(ups_timeline.EVENT_FLAGS.values())
         codes |= ups_history.DRIVER_ERRORS
-        codes |= {finding for finding, _ in ups_history.OWNER_STATES}
+        codes |= {finding for finding, _ in ups_timeline.OWNER_STATES}
         codes |= set(re.findall(r'(?:findings|events)\.append\("(\w+)"\)',
                                 source))
         codes |= set(re.findall(r'return \["(\w+)"\]', source))
@@ -63,14 +64,14 @@ class WordTests(unittest.TestCase):
     def test_warning_flags_match(self) -> None:
         """The heading warns about the same flags as the helper."""
         self.assertEqual(table(self.view, "WARNINGS"),
-                         ups_history.EVENT_FLAGS)
+                         ups_timeline.EVENT_FLAGS)
 
     def test_russian(self) -> None:
         """Every text of the tab has a Russian translation."""
         texts = shown_texts(self.view)
         # Guard against a pattern that silently finds nothing.
         self.assertGreater(len(texts), 70)
-        core = CORE.read_text()
+        core = "".join(path.read_text() for path in CORE.glob("*.js"))
         texts |= {text for text in (
             "Power Management", "The UPS package is not ready on this node.",
             "Cannot load the matching UPS interface. Check the web node and "

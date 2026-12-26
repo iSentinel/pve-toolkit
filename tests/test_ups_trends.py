@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from tests.test_ups_enroll import FolderTest, answer
 from tests.test_ups_outages import LogTest
-from tools.ups_runtime import ups_api, ups_history, ups_reader, ups_trends
+from tools.ups_runtime import ups_api, ups_database, ups_history, ups_reader
+from tools.ups_runtime import ups_trends
 from tools.ups_runtime import ups_observation as ups
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -169,7 +170,7 @@ class PeriodTests(TrendTest):
         db.close()
         self.load(60, 10)
         self.update()
-        self.assertLess(path.stat().st_size, ups_history.MAX_FILE_BYTES // 2)
+        self.assertLess(path.stat().st_size, ups_database.MAX_FILE_BYTES // 2)
         for period in ups_trends.PERIODS:
             report = self.trend(period, ups_trends.KEEP_HOURS - 1)
             self.assertLess(len(json.dumps(report)), ups_reader.MAX_BYTES)
