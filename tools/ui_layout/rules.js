@@ -192,7 +192,7 @@ function installRules() {
     // Formatting signs such as "<b>" or "&lt;" belong into the page source.
     // A placeholder such as "<count>" is meant to be read.
     function rawMarkup(list) {
-        return list.filter(piece => /<\/[a-z]+>|<(?:b|i|br|p|div|span|code|small|strong|em)\b|<[a-z]+ [^<>]*=|&(?:lt|gt|amp|quot|nbsp);/i.test(piece.all))
+        return list.filter(piece => /<\/[a-z]+>|<(?:b|i|br|p|div|span|code|small|strong|em)\s*\/?>|<[a-z]+\s[^<>]*=[^<>]*>|&(?:lt|gt|amp|quot|nbsp);/i.test(piece.all))
             .map(piece => ({rule: 'raw-markup', place: piece.place, text: piece.text, detail: ''}));
     }
 
