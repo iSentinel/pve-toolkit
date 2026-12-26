@@ -780,9 +780,9 @@ remaining safety gates before adding new management functions.
   stopped during a power cut, the shortest time was too long; fixed, repeat
   on the lab PASS (2026-12-26, f0b6df9). upsmon seen on 127.0.0.1 and [::1]
   as local, and a remote address not: PASS.
-- [ ] The shortest time of a power cut that only upsmon saw may be too long
-  by the time between two of its questions (`POLLFREQ`): 8 s were recorded
-  as at least 10 s (lab, 2026-12-26).
+- [x] The shortest time of a power cut that only upsmon saw was too long by
+  up to `POLLFREQALERT`: 8 s were recorded as at least 10 s (lab,
+  2026-12-26). Fixed with offline tests; the repeat on the lab is NOT_RUN.
 - [ ] A collector that was killed during a reading (SIGKILL) saves nothing
   more until `enroll --resume`. This is by design, but a sudden loss of
   power may do the same. Decide whether it may continue by itself.

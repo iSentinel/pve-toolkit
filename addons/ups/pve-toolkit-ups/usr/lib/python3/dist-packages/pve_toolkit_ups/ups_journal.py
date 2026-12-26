@@ -32,9 +32,11 @@ class Event(NamedTuple):
     monotonic: float
     # The run of upsmon. It gets a new one with every start.
     run: str | None = None
+    # The message may come this many seconds after what it tells.
+    late: float = 0
 
 
-def event(line: str, kinds: dict[str, str]) -> Event | None:
+def event(line: str, kinds: dict[str, str], late: float) -> Event | None:
     """Read one line of the journal, or return None for other messages."""
     row = json.loads(line)
     text = row.get("MESSAGE")
@@ -47,7 +49,7 @@ def event(line: str, kinds: dict[str, str]) -> Event | None:
         microseconds=int(row["__REALTIME_TIMESTAMP"]))
     return Event(ups_history.utc_text(wall), kind, row["_BOOT_ID"],
                  int(row["__MONOTONIC_TIMESTAMP"]) / 1e6,
-                 row.get("_SYSTEMD_INVOCATION_ID"))
+                 row.get("_SYSTEMD_INVOCATION_ID"), late)
 
 
 def command(since: str, until: str) -> list[str]:
@@ -74,7 +76,9 @@ def read(name: str, since: str, until: str) -> list[Event]:
         done = subprocess.run(command(since, until), timeout=TIMEOUT,
                               stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, check=True)
-        found = [event(line, kinds) for line in done.stdout.splitlines()]
+        late = ups_upsmon.settings().alert_seconds
+        found = [event(line, kinds, late)
+                 for line in done.stdout.splitlines()]
     except FileNotFoundError:
         return []
     except (OSError, ValueError, KeyError, TypeError,

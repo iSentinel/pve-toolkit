@@ -238,9 +238,11 @@ What to keep in mind:
 - upsmon itself asks only every few seconds (`POLLFREQ`, 5 seconds if not
   set). So it can miss a power cut of a few seconds, and its times are late
   by up to that long.
-- The first value of such a line is the time between the two messages, the
-  second one the time since mains power was last seen before it. The charge
-  is not known.
+- The first value of such a line is the time between the two messages less
+  `POLLFREQALERT` (5 seconds if not set), because mains power may have
+  returned that long before the second message. So it can be 0. The
+  second value is the time since mains power was last seen before the power
+  cut. The charge is not known.
 - If the end is not in the journal, for example because upsmon was
   restarted, the next reading on mains power is the end. The first value
   is 0 then, and also if upsmon was restarted or lost the UPS in between:

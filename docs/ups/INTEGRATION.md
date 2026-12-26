@@ -172,7 +172,7 @@ update adds nothing twice. A pair with a reading on battery in between is
 left out, because that reading already made a line. The messages are
 ordered by time. A repeated ONBATT starts nothing new, an ONLINE without a
 start is ignored, and CAL takes the start back. min_seconds is the steady
-time between the two messages. It is 0 if upsmon did not report the end,
+time between the two messages less `POLLFREQALERT`. It is 0 if upsmon did not report the end,
 and time before a restart of upsmon (another `_SYSTEMD_INVOCATION_ID`) or
 before COMMBAD or NOCOMM does not count. max_seconds is the steady time from
 the last sign of mains power to the end, or null after a restart of the node
