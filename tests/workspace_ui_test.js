@@ -235,7 +235,7 @@ test('a UPS page that does not fit names the node and the web node', () => {
     page.context.Proxmox = {NodeName: 'web'};
     const other = upsCard(page, {ups: readyUPS});
     other.loadView();
-    assert.match(other.shown[0].html, /UPS page of node a differs from the one that web node web serves/);
+    assert.match(other.shown[0].html, /UPS page of node a could not be verified against the one that web node web serves\. Check the connection/);
     const missing = upsCard(page, {});
     missing.loadView();
     assert.match(missing.shown[0].html, /not ready on node a\. Install pve-toolkit-ups there/);

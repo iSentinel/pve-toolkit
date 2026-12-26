@@ -1596,7 +1596,7 @@
   "The UPS is connected to this node, but upsmon is only a secondary": "ИБП подключён к этому узлу, но upsmon здесь ведомый",
   "The UPS package is not installed on this node": "На этом узле не установлен пакет ИБП",
   "The UPS package is not ready on node {0}. Install pve-toolkit-ups there.": "Пакет ИБП на узле {0} не готов к работе. Установите там pve-toolkit-ups.",
-  "The UPS page of node {0} differs from the one that web node {1} serves. Install the same pve-toolkit-ups version on both nodes, then reload this page.": "Страница ИБП узла {0} отличается от той, что отдаёт узел с веб-интерфейсом {1}. Установите на обоих узлах одну версию pve-toolkit-ups и перезагрузите страницу.",
+  "The UPS page of node {0} could not be verified against the one that web node {1} serves. Check the connection and reload this page. If this stays, install the same pve-toolkit-ups version on both nodes.": "Страницу ИБП узла {0} не удалось сверить с той, что отдаёт узел с веб-интерфейсом {1}. Проверьте соединение и перезагрузите страницу. Если сообщение остаётся, установите на обоих узлах одну версию pve-toolkit-ups.",
   "The UPS package on this node is older and gives no summary": "Пакет ИБП на этом узле старее и не передаёт сводку",
   "The UPS state is not checked here": "Состояние ИБП здесь не проверяется",
   "The VM must remain stopped until destination Virtual NVMe verification completes.": "Не запускайте ВМ, пока на целевом узле не завершится проверка Virtual NVMe.",

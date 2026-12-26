@@ -146,6 +146,7 @@ Private development only. Lab installation and removal of the five standard pack
 
 ## Qualification and delivery
 - [ ] Fresh source, unpacked DEB, archive and sensitive-data audits; verify reproducibility and exact package contracts.
+  - [x] Interim run on d2f3cae (2026-12-26), not the release candidate: the release form of the privacy audit over all refs with gitleaks 8.30.1 and all seven built packages PASS (59 warnings, all `identity-legacy` for commits before the baseline); seven packages reproducible; payload audit without collisions. Repeat on the exact candidate.
 - [x] Lab acceptance on two PVE 9.3.1 nodes, 2026-12-23: permissions of all 101 Toolkit routes for non-root users and tokens, Time Sync tasks, service failure and recovery, node reboot, a real `qemu-server` update, browser and themes. See docs/LAB_QUALIFICATION_2026-12-23.md.
 - [ ] Remaining acceptance: hardware (SR-IOV adapter, SAN, UPS), quorum and power loss, Virtual NVMe durable recovery, the native storage matrix in docs/NATIVE_ACL_QUALIFICATION.md and the REVIEW items of the lab run. Offline regression does not substitute for these.
 - [x] Prepare a new local repository with a single root commit and audit its source export. No remote publication authorized.
@@ -684,7 +685,9 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   page was blocked with "Cannot load the matching UPS interface" and named
   no node; with no script on the other node its menu entry disappeared
   without an explanation. Now the message names the node and the web
-  node, and a node without the package keeps its entry when the web node
+  node and asks to check the connection first, because the browser cannot
+  tell a script of another build from a broken connection. A node without
+  the package keeps its entry when the web node
   has the package; the page says what to install. Offline browser tests;
   the repeat on the lab is NOT_RUN. The Datacenter entry still needs the
   package on the web node.

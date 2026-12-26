@@ -27,14 +27,16 @@
     S.webNode = function () {
         return typeof Proxmox !== 'undefined' && Proxmox.NodeName ? String(Proxmox.NodeName) : '';
     };
-    // Why the page script does not fit the package of a node. The script
-    // comes from the web node, so two different nodes are both named.
+    // Why the page script was refused. The browser reports a script of
+    // another build and a broken connection the same way, so the text
+    // names both causes. The script comes from the web node, so two
+    // different nodes are both named.
     S.upsMismatchText = function (node) {
         var web = S.webNode();
         if (!node || !web || node === web) {
             return pvetkGettext('Cannot load the matching UPS interface. Check the web node and selected node packages, then reload this page.');
         }
-        return pvetkGettext('The UPS page of node {0} differs from the one that web node {1} serves. Install the same pve-toolkit-ups version on both nodes, then reload this page.')
+        return pvetkGettext('The UPS page of node {0} could not be verified against the one that web node {1} serves. Check the connection and reload this page. If this stays, install the same pve-toolkit-ups version on both nodes.')
             .replace('{0}', node).replace('{1}', web);
     };
 
