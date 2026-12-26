@@ -45,6 +45,14 @@
         return grid.getSelectionModel().getSelection()[0] || null;
     };
 
+    // Why a request gave no data, in the common status format. "text" is plain
+    // text. A permission error here is about the VM, not about the node.
+    V.failure = function (response, fallback) {
+        var failure = window.PVEToolkit.failure(response, fallback);
+        if (failure.reason === 'forbidden') { failure.text = pvetkGettext('You have no permission to read this VM'); }
+        return failure;
+    };
+
     V.handlePluginFailure = function (view, response, title) {
         if (V.isPluginMissing(response)) {
             if (view && view.markPluginUnavailable) {
@@ -53,7 +61,7 @@
             return true;
         }
         if (title) {
-            Ext.Msg.alert(title, V.errorText(response));
+            Ext.Msg.alert(title, V.escape(V.failure(response, 'Unknown error').text));
         }
         return false;
     };

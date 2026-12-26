@@ -173,7 +173,7 @@
                     : pvetkGettext('Disk-changing operations are disabled. Stop the VM first.'));
             if (recoveryBlocked && !me.pluginUnavailable) {
                 message = '<b>' + V.escape(pvetkGettext('Recovery verification required')) + '</b> · ' +
-                    V.escape(PVEToolkitI18n.diagnostic((me.operationRecovery || {}).reason) || me.recoveryError || pvetkGettext('Refresh operation status before changing disks.'));
+                    V.escape((me.readFailure || {}).text || PVEToolkitI18n.diagnostic((me.operationRecovery || {}).reason) || pvetkGettext('Refresh operation status before changing disks.'));
             }
             message = V.observationHeader(me, status, message) +
                 '<div>' + pvetkGettext('Mutation held pending durable recovery qualification.') + '</div>';
@@ -195,10 +195,10 @@
             if (stateInfo) {
                 stateInfo.update(message);
                 stateInfo.removeCls([
-                    'vnvme-status-loading', 'vnvme-status-success',
+                    'vnvme-status-loading', 'vnvme-status-success', 'vnvme-status-info',
                     'vnvme-status-warning', 'vnvme-status-error'
                 ]);
-                stateInfo.addCls(me.pluginUnavailable ? 'vnvme-status-info' : (stopped ? 'vnvme-status-success' : 'vnvme-status-warning'));
+                stateInfo.addCls('vnvme-status-' + (me.pluginUnavailable ? 'info' : stopped ? 'success' : (me.readFailure || {}).kind || 'warning'));
             }
         },
 
@@ -225,22 +225,24 @@
                 if (!me.operationProbePending || generation !== me.recoveryGeneration) { return; }
                 report = V.recoveryReport(report, me.vmid);
                 me.operationProbePending = false;
-                me.recoveryError = report ? '' : pvetkGettext('Recovery observation unavailable or invalid.');
+                var failure = report ? null : V.failure(response, 'Recovery observation unavailable or invalid.');
+                // Without a disk list the reason for that stays on the page.
+                if (me.layoutReady) { me.readFailure = failure; }
                 me.setOperationRecovery(report);
                 me.updateMutationState(report ? report.vm_status : 'unknown');
                 var callbacks = me.recoveryCallbacks.splice(0);
-                callbacks.forEach(function (done) { done(report, response); });
+                callbacks.forEach(function (done) { done(report, failure); });
             }
             V.request({url: V.apiUrl(me.node, 'recovery-status'), method: 'GET',
                 params: {vmid: me.vmid}, timeout: 15000,
-                success: function (response) { var result = response && response.result && response.result.data; finish(result && result.data || null, response); },
+                success: function (response) { var result = response && response.result && response.result.data; finish(result && result.data || null); },
                 failure: function (response) { finish(null, response); }});
         },
 
         showRecovery: function () {
             var me = this;
-            me.refreshOperationState(function (report, response) {
-                if (!report) { Ext.Msg.alert(pvetkGettext('Recovery status'), V.escape(pvetkGettext('Node') + ': ' + me.node + ' · ' + pvetkGettext('VM') + ' ' + me.vmid) + '<br>' + V.escape(window.PVEToolkit.apiErrorMessage(response)) + '<br>' + V.escape(pvetkGettext('Refresh operation status before changing disks.'))); return; }
+            me.refreshOperationState(function (report, failure) {
+                if (!report) { Ext.Msg.alert(pvetkGettext('Recovery status'), V.escape(pvetkGettext('Node') + ': ' + me.node + ' · ' + pvetkGettext('VM') + ' ' + me.vmid) + '<br>' + V.escape(failure.text) + '<br>' + V.escape(pvetkGettext('Refresh operation status before changing disks.'))); return; }
                 window.PVEToolkit.showOperationalReport({title: pvetkGettext('Recovery status'),
                     scope: pvetkGettext('Node') + ': ' + me.node + ' · ' + pvetkGettext('VM') + ' ' + me.vmid,
                     summary: report.blocked ? pvetkGettext('Action required') : pvetkGettext('Observation status'),
@@ -294,16 +296,17 @@
             me.layoutReady = false; me.layoutPending = true;
             me.recoveryGeneration = (me.recoveryGeneration || 0) + 1;
             me.operationProbePending = false; me.recoveryCallbacks = [];
-            me.store.removeAll(); me.setOperationRecovery(null);
+            me.store.removeAll(); me.setOperationRecovery(null); me.readFailure = null;
             me.updateMutationState('unknown');
             if (me.rendered) { me.setLoading(pvetkGettext('Refreshing Virtual NVMe...')); }
             function current() { return !me.destroyed && !me.destroying && generation === me.layoutGeneration && me.layoutPending; }
             function failed(response) {
                 if (!current()) { return; }
                 me.setLoading(false); me.layoutPending = false; me.layoutReady = false;
+                me.readFailure = V.failure(response, 'Layout observation unavailable or invalid.');
                 me.setOperationRecovery(null); me.updateMutationState('unknown');
                 if (response && V.isPluginMissing(response)) { me.markPluginUnavailable(response); return; }
-                Ext.Msg.alert('Virtual NVMe', V.escape(pvetkGettext('Layout observation unavailable or invalid.')));
+                Ext.Msg.alert('Virtual NVMe', V.escape(me.readFailure.text));
             }
             V.request({url: V.apiUrl(me.node, 'layout'), method: 'GET', params: {vmid: me.vmid},
                 failure: failed,

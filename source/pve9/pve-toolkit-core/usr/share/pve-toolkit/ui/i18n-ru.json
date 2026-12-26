@@ -1820,6 +1820,7 @@
   "Yes": "Да",
   "The node cannot be reached": "Нет связи с узлом",
   "The node did not answer in time": "Узел не ответил вовремя",
+  "You have no permission to read this VM": "Нет прав на чтение данных этой ВМ",
   "You have no permission to read this node": "Нет прав на чтение данных этого узла",
   "acknowledged": "Подтверждено",
   "active": "Активно",
