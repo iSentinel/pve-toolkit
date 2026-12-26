@@ -118,12 +118,22 @@ class PackageTests(unittest.TestCase):
         """Expose only observation and reporting commands."""
         self.assertIn("observe", self.invoke("--help"))
         for command in ("observe", "history", "inventory", "collect",
-                        "notify", "schedule", "summary"):
+                        "notify", "schedule", "summary", "events"):
             self.assertIn("--dry-run", self.invoke(command, "--help"))
         self.invoke("shutdown", expected=2)
         self.invoke("calibrate", expected=2)
         plan = json.loads(self.invoke("inventory", "--dry-run"))
         self.assertEqual(plan["rounds"], 2)
+
+    def test_events(self) -> None:
+        """Verify the extracted CLI accepts a finite offline export."""
+        plan = self.invoke("events", "--system", "lab", "--dry-run")
+        self.assertTrue(json.loads(plan)["dry_run"])
+        result = subprocess.run(
+            [sys.executable, "-IB", str(self.command), "events",
+             "--system", "lab"], input="{}\n", cwd=self.folder, timeout=8,
+            capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout)["coverage"], "unknown")
 
     def test_history(self) -> None:
         """Exercise the packaged SQLite writer, reader and HTML renderer."""

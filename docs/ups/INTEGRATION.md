@@ -487,3 +487,34 @@ repeats the update, simulates an upstream replacement and checks removal
 twice. The tests load Toolkit with the native REST handler, with and
 without UPS. The device is a query parameter on a fixed path. External
 commands are stubbed. These checks do not run dpkg transactions.
+
+## Replay upsmon transitions (UPS-03a)
+
+Use an existing, finite journal export from one node. Match the exact
+MONITOR system identifier, including its host and port where present.
+
+```sh
+set -o pipefail
+journalctl --no-pager -u nut-monitor.service -b -n 1000 -o json |
+  pve-toolkit-ups events --system lab@localhost
+```
+
+The command reads stdin only. It does not start a collector, configure NUT,
+write history, send notifications or initiate shutdown. Use --dry-run to
+validate arguments without reading input. The input limits are 4 MiB,
+4096 rows and 64 KiB per row. Invalid input returns 2 without echoing it.
+Check the pipeline exit status before using any output.
+
+Only upsmon records from nut-monitor.service with the exact English
+messages listed in ups_events.messages are recognized. Custom messages,
+filtered logs, lost events and missing calibration notices limit coverage.
+A matching message needs boot and service invocation IDs and both journal
+timestamps. Duplicate records collapse and conflicting events at one
+monotonic timestamp invalidate the export.
+
+In ups-events-v1, start_us is journal wall time in Unix microseconds.
+elapsed_us measures the monotonic interval between two notices in the
+same boot and invocation. It is null for an incomplete pair. An ID remains
+stable across replays of the same start. Coverage is always unknown.
+No events does not establish uninterrupted mains power. These candidates
+can overlap polled outages and must not be added to their totals.

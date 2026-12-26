@@ -12,12 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]
 def main() -> int:
     """Forward only known subcommands and preserve their exit codes."""
     from pve_toolkit_ups import ups_collect, ups_enroll, ups_history
+    from pve_toolkit_ups import ups_events
     from pve_toolkit_ups import ups_inventory, ups_notify, ups_observation
     from pve_toolkit_ups import ups_schedule, ups_shutdown, ups_summary
 
     commands = {
         "collect": ups_collect.main,
         "enroll": ups_enroll.main,
+        "events": ups_events.main,
         "observe": ups_observation.main,
         "inventory": ups_inventory.main,
         "history": ups_history.main,

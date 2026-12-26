@@ -729,6 +729,11 @@ remaining safety gates before adding new management functions.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
   298 Python and 57 browser tests passed. Native ACL and registration
   still require trusted extracted PVE libraries. Recheck each candidate.
-- [ ] UPS-03–08: event-based short outages, shutdown readiness and power
+- [x] UPS-03a: bounded offline replay of upsmon journal transitions.
+  Synthetic tests cover reorder, duplicates, clock jumps, boot and
+  service boundaries, gaps and calibration. No automatic ingestion.
+- [ ] UPS-03b: correlate with enrolled samples without double counting,
+  qualify actual journal fields and message formats with dummy-ups.
+- [ ] UPS-04–08: shutdown readiness and power
   dependencies, bounded history roll-ups, notification qualification,
   accessible UI and dedicated physical UPS acceptance.
