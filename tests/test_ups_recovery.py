@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.ups_runtime import ups_database, ups_timeline
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 
@@ -41,15 +42,15 @@ class InterruptedWriteTests(unittest.TestCase):
         self.path = Path(directory.name) / "lab.db"
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         reading = ups.snapshot(ups.simulate("online"))
-        with closing(history.connect(self.path, True)) as db:
-            for second in range(history.KEEP):
+        with closing(ups_database.connect(self.path, True)) as db:
+            for second in range(ups_database.KEEP):
                 stamp = start + timedelta(seconds=second)
                 history.append(db, "nut:lab", stamp, reading)
 
     def read(self) -> list[dict]:
         """Read the history the same way the web route does."""
-        with closing(history.connect(self.path, False)) as db:
-            return history.timeline(db, 1)
+        with closing(ups_database.connect(self.path, False)) as db:
+            return ups_timeline.timeline(db, 1)
 
     def test_next_collection_repairs_history(self) -> None:
         """Readers fail cleanly, then the next writer restores old data."""
@@ -60,8 +61,9 @@ class InterruptedWriteTests(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             self.read()
         # Opening for writing, as the collector does, undoes the change.
-        with closing(history.connect(self.path, True, create=False)) as db:
-            history.timeline(db, 1)
+        with closing(ups_database.connect(self.path, True,
+                                          create=False)) as db:
+            ups_timeline.timeline(db, 1)
         self.assertIsNotNone(self.read()[0]["snapshot"])
 
 
@@ -78,13 +80,13 @@ class NearLimitRecoveryTests(unittest.TestCase):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         path = folder / "lab.db"
         limit = 64 * 4096
-        self.enterContext(patch.object(history, "MAX_FILE_BYTES", limit))
+        self.enterContext(patch.object(ups_database, "MAX_FILE_BYTES", limit))
         self.enterContext(patch.object(
-            history, "MAX_JOURNAL_BYTES", limit + limit // 64 + 65536))
+            ups_database, "MAX_JOURNAL_BYTES", limit + limit // 64 + 65536))
         fill(path)
         self.assertGreater(path.stat().st_size, limit * 0.9)
-        with closing(history.connect(path, False)) as db:
-            before = history.timeline(db)
+        with closing(ups_database.connect(path, False)) as db:
+            before = ups_timeline.timeline(db)
         self.assertTrue(before)
         crash = subprocess.run([sys.executable, "-I", "-c", _CRASH,
                                 str(path)], check=False, timeout=30)
@@ -93,17 +95,17 @@ class NearLimitRecoveryTests(unittest.TestCase):
         # The interrupted change copied most of the file to the journal.
         self.assertGreater(journal.stat().st_size, limit * 0.9)
         self.assertLessEqual(journal.stat().st_size,
-                             history.MAX_JOURNAL_BYTES)
-        with closing(history.connect(path, True, create=False)) as db:
-            self.assertEqual(history.timeline(db), before)
+                             ups_database.MAX_JOURNAL_BYTES)
+        with closing(ups_database.connect(path, True, create=False)) as db:
+            self.assertEqual(ups_timeline.timeline(db), before)
 
 
 def fill(path: Path) -> None:
     """Add readings until the history reaches its size limit."""
     reading = ups.snapshot(ups.simulate("online"))
     start = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    with closing(history.connect(path, True)) as db:
-        for second in range(history.KEEP):
+    with closing(ups_database.connect(path, True)) as db:
+        for second in range(ups_database.KEEP):
             try:
                 history.append(db, "nut:lab",
                                start + timedelta(seconds=second), reading)

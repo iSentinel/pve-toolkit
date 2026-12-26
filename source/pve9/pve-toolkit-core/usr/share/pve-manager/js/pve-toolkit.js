@@ -74,10 +74,9 @@
     window.PVEToolkitI18n = api;
 })();
 /* PVE_TOOLKIT I18N GENERATED END */
-/* PVE Toolkit common UI core. */
+/* PVE Toolkit Core: version, theme, ExtJS check and error texts. */
 (function () {
     'use strict';
-    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
     var S = window.PVEToolkit = window.PVEToolkit || {};
     S.version = '0.1.0';
     S.suiteVersion = '0.1.0';
@@ -143,6 +142,12 @@
             .replace(/&#39;|&#x27;/gi, "'").replace(/&quot;/gi, '"')
             .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&'));
     };
+}());
+/* PVE Toolkit Core: follow a native PVE task until it ends. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     function nativeTaskIdentity(node, upid) {
         if (typeof upid !== 'string' || upid.length > 512) { return null; }
         var match = /^UPID:([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?):([0-9A-Fa-f]{8}):([0-9A-Fa-f]{8,9}):([0-9A-Fa-f]{8}):([^:\s/]+):([^:\s/]*):([^:\s/]+):$/.exec(upid);
@@ -201,6 +206,12 @@
             poll();
         });
     };
+}());
+/* PVE Toolkit Core: helpers for views, the window with details and number formats. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.modules = S.modules || {};
     S.order = S.order || [];
     S.alive = function (c) { return c && !c.destroyed && !c.destroying && !c.isDestroyed; };
@@ -257,6 +268,17 @@
         while (value >= 1024 && i < units.length - 1) { value /= 1024; i += 1; }
         return (value >= 100 || i === 0 ? value.toFixed(0) : value.toFixed(1)) + ' ' + units[i];
     };
+    S.formatBits = function (bps) {
+        var value=S.number(bps),units=['bit/s','Kbit/s','Mbit/s','Gbit/s','Tbit/s'],i=0;
+        while(value>=1000&&i<units.length-1){value/=1000;i+=1;}
+        return (value>=100||i===0?value.toFixed(0):value.toFixed(2))+' '+units[i];
+    };
+}());
+/* PVE Toolkit Core: calls to the native PVE API: limits, repeats and answers. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.compact = function (params) {
         var out = {};
         Ext.Object.each(params || {}, function (k, v) {
@@ -435,6 +457,11 @@
             failure: function (r) { if (fail) { fail(r); } }
         });
     };
+}());
+/* PVE Toolkit Core: which nodes of the cluster are online. */
+(function () {
+    'use strict';
+    var S = window.PVEToolkit;
     S.clusterNodeStates = {};
     S.clusterNodeRows = [];
     S.clusterNodeStatesAt = 0;
@@ -529,6 +556,11 @@
         var state = S.clusterNodeStates && S.clusterNodeStates[node];
         return !!(state && state.online);
     };
+}());
+/* PVE Toolkit Core: save an answer or a text as a file. */
+(function () {
+    'use strict';
+    var S = window.PVEToolkit;
     S.query = function (params) {
         var parts = [];
         Ext.Object.each(params || {}, function (k, v) {
@@ -555,6 +587,12 @@
         try { return S.navigateDownload(node, endpoint, params); }
         catch (error) { if (onError) { onError(error); } return false; }
     };
+}());
+/* PVE Toolkit Core: icons, colours and bars for a state. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.statusHtml = function (kind, text) {
         return '<div class="pvetk-suite-status pvetk-suite-status-' + S.escape(kind || 'info') + '">' + S.escape(pvetkGettext(text || '')) + '</div>';
     };
@@ -584,6 +622,12 @@
         var pct = Math.max(0, Math.min(100, S.number(value)));
         return '<div class="pvetk-suite-gauge-card"><div class="pvetk-suite-gauge" style="--pvetk-value:' + pct.toFixed(1) + '"><div><b>' + S.formatPct(pct) + '</b><span>' + S.escape(title) + '</span></div></div><small>' + S.escape(detail || '') + '</small></div>';
     };
+}());
+/* PVE Toolkit Core: register the modules and load their scripts. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.registerModule = function (meta) {
         if (!meta || !meta.id || typeof meta.makeConfig !== 'function') { return; }
         if (!S.modules[meta.id]) { S.order.push(meta.id); }
@@ -654,8 +698,6 @@
             ok(loaded);
         }, fail);
     };
-
-
     S.registerModule({
         id:'initiator', title: pvetkGettext('Storage inventory'), iconCls:'fa fa-exchange', order:10,
         description:'Read-only native SAN observation. Use native PVE views for management.',
@@ -685,7 +727,12 @@
             return {xtype:'tabpanel',border:false,activeTab:0,items:[tab('overview'),tab('host'),tab('vms')]};
         }
     });
-
+}());
+/* PVE Toolkit Core: which modules each node has. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.moduleInventory = {};
     S.moduleInventoryData = {};
     S.moduleInventoryAt = {};
@@ -766,6 +813,12 @@
             }, cb);
         });
     };
+}());
+/* PVE Toolkit Core: one snapshot of the cluster: resources, modules and problems. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     // One problem. "next" adds what the overview shows with it: "node" (one
     // name or several), "advice" (what to do) and "open", the place to go to:
     // {select: id in the PVE resource tree, tab: tab of a node page} or
@@ -928,13 +981,18 @@
             });
         }, fail);
     };
+    S.severityCounts = function (alerts) {
+        var counts={critical:0,warning:0,info:0,total:0};
+        Ext.Array.each(alerts || [], function(a){counts.total+=1;if(counts[a.severity]!==undefined){counts[a.severity]+=1;}});
+        return counts;
+    };
+}());
+/* PVE Toolkit Core: charts from the RRD data of PVE. */
+(function () {
+    'use strict';
+    var S = window.PVEToolkit;
     S.base64Json = function (value) {
         return window.btoa(unescape(encodeURIComponent(JSON.stringify(value || []))));
-    };
-    S.formatBits = function (bps) {
-        var value=S.number(bps),units=['bit/s','Kbit/s','Mbit/s','Gbit/s','Tbit/s'],i=0;
-        while(value>=1000&&i<units.length-1){value/=1000;i+=1;}
-        return (value>=100||i===0?value.toFixed(0):value.toFixed(2))+' '+units[i];
     };
     S.loadNodeRrd = function (node, timeframe, cb, fail) {
         S.clusterApi('/nodes/'+encodeURIComponent(node)+'/rrddata'+S.query({timeframe:timeframe,cf:'AVERAGE'}), cb, fail);
@@ -998,11 +1056,12 @@
         var grid=[],i;for(i=0;i<=4;i+=1){var y=padT+(i/4)*innerH,val=100-i*25;grid.push('<line x1="'+padL+'" y1="'+y+'" x2="'+(w-padR)+'" y2="'+y+'" class="pvetk-suite-chart-grid"/><text x="4" y="'+(y+4)+'">'+val+'%</text>');}
         return '<div class="pvetk-suite-history"><div class="pvetk-suite-chart-legend"><span><i class="cpu"></i>CPU</span><span><i class="ram"></i>Memory</span><span class="pvetk-suite-muted">'+S.escape(note||'RRD AVERAGE')+' · Gaps mean unavailable samples</span></div><svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="RRD CPU and memory history">'+grid.join('')+'<path d="'+path('cpu')+'" class="pvetk-suite-chart-line cpu" stroke-linecap="round"/><path d="'+path('mem')+'" class="pvetk-suite-chart-line ram" stroke-linecap="round"/><text x="'+padL+'" y="'+(h-6)+'">'+S.escape(label(first))+'</text><text text-anchor="end" x="'+(w-padR)+'" y="'+(h-6)+'">'+S.escape(label(last))+'</text></svg></div>';
     };
-    S.severityCounts = function (alerts) {
-        var counts={critical:0,warning:0,info:0,total:0};
-        Ext.Array.each(alerts || [], function(a){counts.total+=1;if(counts[a.severity]!==undefined){counts[a.severity]+=1;}});
-        return counts;
-    };
+}());
+/* PVE Toolkit Core: cards that load a module or a script when they are opened. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.alertRowsHtml = function (alerts, limit) {
         var rows=[];
         Ext.Array.each((alerts || []).slice(0, limit || 8), function(a){
@@ -1062,30 +1121,12 @@
             catch(error){me.showAssetError(PVEToolkitI18n.format('Unable to open {0}: {1}',[me.assetTitle||'PVE Toolkit',error.message]));}
         }
     });
-
-    // Observation-first workspace: values are not readiness or write admission.
-    S.workspaceSummary = function (scope, snapshot, count, origin) {
-        function metric(value) {
-            return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
-                ? S.formatPct(value) : pvetkGettext('Unknown');
-        }
-        function card(label, value) {
-            return '<div class="pvt-workspace-metric"><span>' + S.escape(pvetkGettext(label)) +
-                '</span><strong>' + S.escape(value) + '</strong></div>';
-        }
-        var coverage = Number.isSafeInteger(snapshot.observedNodes) && snapshot.observedNodes >= 0 &&
-            Array.isArray(snapshot.nodes) && snapshot.observedNodes <= snapshot.nodes.length
-            ? snapshot.observedNodes + ' / ' + snapshot.nodes.length : pvetkGettext('Unknown');
-        var observations = Number.isSafeInteger(count) && count >= 0 ? count : pvetkGettext('Unknown');
-        return '<div class="pvt-workspace-header"><div><strong>PVE Toolkit</strong>' +
-            '<span>' + S.escape(scope) + (origin ? ' · ' + S.escape(pvetkGettext('Opened from node')) + ': ' + S.escape(origin) : '') +
-            '</span></div><span class="pvt-workspace-version">' + S.escape(S.version) + '</span></div>' +
-            '<div class="pvt-workspace-state">' + S.escape(pvetkGettext('Observation status')) + ': ' +
-            S.escape(pvetkGettext(snapshot.state || 'Unknown')) + '</div><div class="pvt-workspace-metrics">' +
-            card('Nodes observed', coverage) + card('Requires attention', observations) + card('CPU', metric(snapshot.cpu)) +
-            card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
-    };
-
+}());
+/* PVE Toolkit Core: load the page of the optional UPS package. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     // The optional UPS tab is offered only for a ready node-local package.
     S.upsReady = function (ups) {
         return !!(ups && ups.installed === true && ups.ready === true &&
@@ -1157,6 +1198,34 @@
                 panel.insertNodes([S.upsMenuItem(node, clusterScope)]);
             }
         });
+    };
+}());
+/* PVE Toolkit Core: the overview page. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
+    // Observation-first workspace: values are not readiness or write admission.
+    S.workspaceSummary = function (scope, snapshot, count, origin) {
+        function metric(value) {
+            return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+                ? S.formatPct(value) : pvetkGettext('Unknown');
+        }
+        function card(label, value) {
+            return '<div class="pvt-workspace-metric"><span>' + S.escape(pvetkGettext(label)) +
+                '</span><strong>' + S.escape(value) + '</strong></div>';
+        }
+        var coverage = Number.isSafeInteger(snapshot.observedNodes) && snapshot.observedNodes >= 0 &&
+            Array.isArray(snapshot.nodes) && snapshot.observedNodes <= snapshot.nodes.length
+            ? snapshot.observedNodes + ' / ' + snapshot.nodes.length : pvetkGettext('Unknown');
+        var observations = Number.isSafeInteger(count) && count >= 0 ? count : pvetkGettext('Unknown');
+        return '<div class="pvt-workspace-header"><div><strong>PVE Toolkit</strong>' +
+            '<span>' + S.escape(scope) + (origin ? ' · ' + S.escape(pvetkGettext('Opened from node')) + ': ' + S.escape(origin) : '') +
+            '</span></div><span class="pvt-workspace-version">' + S.escape(S.version) + '</span></div>' +
+            '<div class="pvt-workspace-state">' + S.escape(pvetkGettext('Observation status')) + ': ' +
+            S.escape(pvetkGettext(snapshot.state || 'Unknown')) + '</div><div class="pvt-workspace-metrics">' +
+            card('Nodes observed', coverage) + card('Requires attention', observations) + card('CPU', metric(snapshot.cpu)) +
+            card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
     };
 
     // The overview reads its data again after this time. Data that could not
@@ -1312,7 +1381,12 @@
             });
         }
     });
-
+}());
+/* PVE Toolkit Core: add the Toolkit pages to the menus of PVE. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+    var S = window.PVEToolkit;
     S.installMenu = function () {
         if(!window.PVE || !PVE.panel || !PVE.panel.Config){return;}
         var proto=PVE.panel.Config.prototype;if(proto.pveToolkitMenuPatched){return;}var original=proto.initComponent;
@@ -1349,7 +1423,6 @@
         proto.pveToolkitMenuPatched=true;
     };
 }());
-
 /* Problems inside the modules for the tab "Requires attention" of the
  * overview: UPS, SR-IOV and Time Sync.
  *

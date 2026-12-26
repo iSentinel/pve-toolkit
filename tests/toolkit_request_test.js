@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const root = path.join(__dirname, '../source/pve9');
-const core = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-toolkit/ui/suite-core.js'), 'utf8');
+const core = require('./core_ui_source');
 const vnvmeCore = fs.readFileSync(path.join(root,
     'pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src/00-core.js'), 'utf8');
 const sriovApi = fs.readFileSync(path.join(root,

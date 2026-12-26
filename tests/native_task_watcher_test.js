@@ -1,12 +1,9 @@
 /* Test the shared read-only native PVE task observer. */
 'use strict';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
-const share = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share');
-const core = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-core.js'), 'utf8');
+const core = require('./core_ui_source');
 const upid = 'UPID:pve01:00000001:100000002:00000003:pvetoolkittimesync:101:operator@pam!test:';
 const identity = {upid,node:'pve01',pid:1,pstart:0x100000002,starttime:3,type:'pvetoolkittimesync',id:'101',user:'operator@pam'};
 function fixture() {

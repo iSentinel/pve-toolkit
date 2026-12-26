@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.test_ups_enroll import SECOND, FolderTest, answer, run
-from tools.ups_runtime import ups_history, ups_schedule
+from tools.ups_runtime import ups_database, ups_history, ups_schedule
 
 ROOT = Path(__file__).resolve().parents[1]
 UNITS = "usr/lib/systemd/system"
@@ -159,10 +159,10 @@ class ScheduleTests(FolderTest):
     def test_open_check(self) -> None:
         """A running check is accepted, an interrupted one is explained."""
         self.enroll()
-        with closing(ups_history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             ups_history.set_owner_state(db, "pending",
                                         datetime.now(timezone.utc))
-        with ups_history.locked(self.path):  # a collector is at work
+        with ups_database.locked(self.path):  # a collector is at work
             self.assertEqual(self.schedule("--enable")[0], 0)
         self.systemd.changes.clear()
         status, result = self.schedule("--enable")

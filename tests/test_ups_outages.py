@@ -14,7 +14,8 @@ from sqlite3 import Connection
 from unittest.mock import patch
 
 from tests.test_ups_enroll import FolderTest, answer, run
-from tools.ups_runtime import ups_api, ups_collect, ups_history, ups_outages
+from tools.ups_runtime import ups_api, ups_collect, ups_database, ups_history
+from tools.ups_runtime import ups_outages, ups_timeline
 from tools.ups_runtime import ups_journal, ups_upsmon
 from tools.ups_runtime import ups_observation as ups
 
@@ -35,7 +36,7 @@ class LogTest(FolderTest):
 
     def history(self, path: Path, enrolled: str = "first") -> Connection:
         """Open a new history that belongs to one enrollment."""
-        db = self.enterContext(closing(ups_history.connect(path, True)))
+        db = self.enterContext(closing(ups_database.connect(path, True)))
         with db:
             db.execute("INSERT INTO enrollment VALUES "
                        "('lab', 'unverified:', ?, NULL, NULL)", (enrolled,))
@@ -552,12 +553,12 @@ class ThinTests(LogTest):
         for second in range(0, 601, 10):
             self.reading(second, "battery")
             ups_history.thin(self.db)
-        rows = ups_history.timeline(self.db)
+        rows = ups_timeline.timeline(self.db)
         seconds = [(datetime.fromisoformat(row["time"]) - START).seconds
                    for row in rows]
         self.assertEqual(seconds, list(range(0, 601, 60)))
         self.assertEqual(
-            ups_history.battery_summary(rows)["observed_seconds"], 600)
+            ups_timeline.battery_summary(rows)["observed_seconds"], 600)
         # The log has counted every reading, also the dropped ones.
         self.assertEqual(self.lines(), [(600, None, False, 65)])
 
@@ -567,7 +568,7 @@ class ThinTests(LogTest):
         for number, scenario in enumerate(states):
             self.reading(number * 10, scenario)
             ups_history.thin(self.db)
-        self.assertEqual(len(ups_history.timeline(self.db)), len(states))
+        self.assertEqual(len(ups_timeline.timeline(self.db)), len(states))
 
 
 class CollectorTests(FolderTest):
