@@ -500,7 +500,9 @@ __PACKAGE__->register_method({
     returns => _object_return(),
     code => sub {
         my ($param) = @_;
-        my $report = PVE::VirtualNVMe::Activation::operation_report($param->{vmid});
+        # One review supplies the record and its outcome, so they always match.
+        my $review = PVE::VirtualNVMe::Recovery::review($param->{vmid}, \&_verify_vm);
+        my $report = $review->{record};
         my $status = eval {
             PVE::QemuConfig->load_config($report->{vmid});
             PVE::QemuServer::check_running($report->{vmid}) ? 'running' : 'stopped';
@@ -514,7 +516,7 @@ __PACKAGE__->register_method({
         # VM.Audit is not authority to disclose another actor's task or host paths.
         my %safe = map { $_ => $report->{$_} } qw(vmid state blocked read_only
             can_clear transfer_allowed vm_status sampled_at record_sha256);
-        $safe{outcome} = PVE::VirtualNVMe::Recovery::review($param->{vmid}, \&_verify_vm)->{outcome};
+        $safe{outcome} = $review->{outcome};
         $safe{reason} = $report->{blocked}
             ? 'Recovery observation held or unavailable. Review native tasks with appropriate permissions.'
             : 'No persistent operation marker observed. Transfer and release remain held.';

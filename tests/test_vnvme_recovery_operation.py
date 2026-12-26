@@ -19,6 +19,11 @@ our %vm = (config => {digest => 'a' x 40}, running => 0, worker => 0, tasks => [
 our $verify_error = '';
 our $verified = 0;
 our $quorate = 1;
+# The tests also run without the rights to inspect other processes of the host.
+# Show only this process, and the processes that a test adds.
+our $proc = "$ARGV[0]-proc";
+{ my ($parent) = $proc =~ m!(.+)/!; mkdir($_) for ($parent, $proc, "$proc/$$"); }
+$PVE::VirtualNVMe::Recovery::PROC = $proc;
 *PVE::VirtualNVMe::Activation::assert_mutation_admitted = sub { 1 };
 *PVE::Cluster::check_cfs_is_mounted = sub { 1 };
 *PVE::Cluster::check_cfs_quorum = sub { $quorate or die "no quorum\n" };
@@ -128,11 +133,65 @@ if (!$pid) {
     exec('sh', '-c', 'echo ready >&' . fileno($signal) . '; sleep 5') if fcntl($signal, 2, 0);
 }
 readline($ready);
+symlink("/proc/$pid", "$proc/$pid") or die $!;
 my $alive = outcome();
 kill('KILL', -$pid); waitpid($pid, 0);
 print encode_json({alive => $alive, ended => outcome()});
 ''')
         self.assertEqual(result, {'alive': 'blocked', 'ended': 'unchanged'})
+
+    def test_uninspectable_process_blocks(self):
+        """Only a process that has surely ended may be skipped."""
+        result = self.perl(r'''
+my $operation = begin(); my %seen;
+sub reason { my $r = PVE::VirtualNVMe::Recovery::review(101, \&verify); "$r->{outcome} $r->{reason}" }
+rmdir("$proc/$$"); $seen{incomplete} = reason();
+mkdir("$proc/$$"); mkdir("$proc/999999999");
+$seen{ended} = reason();
+symlink('environ', "$proc/999999999/environ");
+$seen{open_error} = reason();
+unlink("$proc/999999999/environ"); mkdir("$proc/999999999/environ");
+$seen{read_error} = reason();
+$PVE::VirtualNVMe::Recovery::PROC = "$proc/missing";
+$seen{no_list} = reason();
+print encode_json(\%seen);
+''')
+        self.assertEqual(result['ended'], 'unchanged ')
+        self.assertIn('blocked the check failed: the list', result['incomplete'])
+        self.assertIn('cannot be listed', result['no_list'])
+        for name in ('open_error', 'read_error'):
+            self.assertRegex(result[name], 'blocked .*cannot be inspected')
+
+    def test_process_without_environment_is_skipped(self):
+        """The kernel reports kernel threads and exited tasks with ESRCH."""
+        result = self.perl(r'''
+$PVE::VirtualNVMe::Recovery::PROC = '/proc';
+pipe(my $ready, my $signal);
+my $pid = fork();
+if (!$pid) { close($ready); POSIX::_exit(0) }
+close($signal); readline($ready); select(undef, undef, undef, 0.1);
+# Only root may ask about a task that has ended but still has an entry.
+my $zombie = $> ? '' : PVE::VirtualNVMe::Recovery::_process_environment($pid) // '';
+waitpid($pid, 0);
+my $gone = PVE::VirtualNVMe::Recovery::_process_environment($pid) // '';
+print encode_json([$zombie, $gone]);
+''')
+        self.assertEqual(result, ['', ''])
+
+    def test_status_and_outcome_describe_one_record(self):
+        """A record replaced during the check never gets a clean outcome."""
+        result = self.perl(r'''
+begin(); my $first = sha(); $vm{config} = {digest => 'b' x 40};
+*PVE::API2::VirtualNVMe::_verify_vm = sub {
+    unlink("$ARGV[0]/101.json"); begin('attach', 'vnvmeattach'); 1;
+};
+my $data = $PVE::RESTHandler::methods{virtual_nvme_recovery_status}->{code}->(
+    {vmid => 101, node => 'node1'})->{data};
+print encode_json({outcome => $data->{outcome}, vm => $data->{vm_status}, first => $data->{record_sha256} eq $first ? 1 : 0,
+    replaced => sha() ne $first ? 1 : 0});
+''')
+        self.assertEqual(result, {'outcome': 'blocked', 'vm': 'stopped', 'first': 1,
+                                  'replaced': 1})
 
     def test_release_needs_the_exact_record_and_a_clean_result(self):
         result = self.perl(r'''

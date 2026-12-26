@@ -13,7 +13,8 @@ use strict;
 use warnings;
 
 use Digest::SHA qw(sha256_hex);
-use Fcntl qw(O_WRONLY O_CREAT O_EXCL O_NOFOLLOW);
+use Errno ();
+use Fcntl qw(O_RDONLY O_WRONLY O_CREAT O_EXCL O_NOFOLLOW);
 use JSON::PP;
 
 use PVE::Cluster;
@@ -26,6 +27,7 @@ use PVE::VirtualNVMe::Activation;
 
 my $SCHEMA = $PVE::VirtualNVMe::Activation::RECORD_SCHEMA;
 my $OPERATION_ENV = $PVE::VirtualNVMe::Activation::OPERATION_ENV;
+our $PROC = '/proc'; # Tests use another folder.
 
 sub _record_path {
     my ($vmid) = @_;
@@ -82,23 +84,37 @@ sub begin_operation {
     return { operation_id => $record->{operation_id}, config => $config };
 }
 
+# Read the start environment of a process. Returns nothing if the process has
+# ended or is a kernel thread. Any other error leaves the answer open, so it
+# stops the check.
+sub _process_environment {
+    my ($pid) = @_;
+    my $raw = '';
+    if (sysopen(my $fh, "$PROC/$pid/environ", O_RDONLY)) {
+        while (1) {
+            my $count = sysread($fh, $raw, 65536, length($raw));
+            return $raw if defined($count) && $count == 0;
+            next if defined($count) || $!{EINTR};
+            last;
+        }
+    }
+    return if $!{ENOENT} || $!{ESRCH};
+    die "process $pid cannot be inspected: $!\n";
+}
+
 # Find processes started by the operation, also those in another session.
 sub _operation_processes {
     my ($operation_id) = @_;
     my $needle = "$OPERATION_ENV=$operation_id";
+    opendir(my $dh, $PROC) or die "processes cannot be listed: $!\n";
+    my @pids = grep { /\A[0-9]+\z/ } readdir($dh);
+    closedir($dh);
+    # The list always contains this process. Otherwise it is not complete.
+    die "the list of processes is not complete\n" if !grep { $_ == $$ } @pids;
     my @found;
-    for my $path (glob('/proc/[0-9]*/environ')) {
-        my ($pid) = $path =~ m!/([0-9]+)/!;
-        next if $pid == $$;
-        open(my $fh, '<:raw', $path) or next; # The process has already ended.
-        local $/ = "\0";
-        while (defined(my $entry = <$fh>)) {
-            chomp($entry);
-            next if $entry ne $needle;
-            push @found, $pid;
-            last;
-        }
-        close($fh);
+    for my $pid (grep { $_ != $$ } @pids) {
+        my $environment = _process_environment($pid) // next;
+        push @found, $pid if grep { $_ eq $needle } split(/\0/, $environment);
     }
     return @found;
 }
@@ -135,9 +151,20 @@ sub _check_obstacle {
 # VM configuration is the same as before), consistent (it changed, and every
 # Virtual NVMe disk is complete), inconsistent (needs manual repair).
 # $verify runs the read-only "verify" command and dies if it finds an error.
+# The returned record and outcome always belong together.
 sub review {
     my ($vmid, $verify, $own_upid) = @_;
     my $report = PVE::VirtualNVMe::Activation::operation_report($vmid);
+    my $result = _review_record($report, $verify, $own_upid);
+    return $result if !$report->{blocked};
+    my $current = PVE::VirtualNVMe::Activation::operation_report($vmid);
+    return $result if ($current->{record_sha256} // '') eq ($report->{record_sha256} // '');
+    return { %$result, outcome => 'blocked', reason => 'the record changed during the check' };
+}
+
+sub _review_record {
+    my ($report, $verify, $own_upid) = @_;
+    my $vmid = $report->{vmid};
     my $result = { record => $report, outcome => 'none', reason => '' };
     return $result if !$report->{blocked};
 

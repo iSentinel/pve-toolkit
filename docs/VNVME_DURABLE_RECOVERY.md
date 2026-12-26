@@ -168,7 +168,10 @@ refuses every change, also `begin_operation`, `finish_operation` and
   `PVE_TOOLKIT_VNVME_OPERATION`. The guards in Perl and Python let only this
   operation continue. The same variable finds child processes that left the
   process group. PVE tasks hide their environment, so they are looked up in
-  the task list of PVE.
+  the task list of PVE. If a process cannot be inspected, the record stays;
+  only ended processes and kernel threads are skipped.
+- One check reads one record. If the record changes meanwhile, the outcome is
+  `blocked`.
 - The state of the VM decides about the release, not the end of the task.
 - There is no expiry time. A slow worker keeps its record.
 
@@ -202,6 +205,8 @@ directory storage was used.
   without other cluster members can lose its last writes.
 - The same cases on lab nodes, with block storage (LVM, SAN) and with a
   running `pvedaemon`; revoked permissions and a changed volume.
+- Inspection of all processes of a lab node by `pvedaemon`: a process that
+  refuses it keeps the record.
 - Move and migration: the result must also be checked for ordinary disks and
   on the target node. Commands are limited to 60 seconds, which is too short
   for copying large disks.
