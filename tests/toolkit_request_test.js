@@ -151,6 +151,31 @@ test('another node and changes do not wait for the reads', () => {
     assert.deepEqual(requests.slice(4).map(lastPart), ['modules', 'performance-job-cancel']);
 });
 
+test('a node may have the name of a built-in object member', () => {
+    const {S, requests} = fixture();
+    S.loadInventory('constructor', () => {}, () => {});
+    startReads(S, 'constructor', 4);
+    startReads(S, 'pve1', 1);
+    assert.equal(requests[0].url, '/nodes/constructor/toolkit/modules');
+    assert.equal(requests.length, 5);
+    requests[1].success({result: {data: {}}});
+    assert.equal(lastPart(requests[5]), 'read-3');
+});
+
+test('a late second answer to a refused attempt is ignored', () => {
+    const {S, requests, waits} = busyFixture();
+    const answered = startReads(S, 'pve1', 6);
+    requests[0].failure(BUSY);
+    waits[0].run();
+    requests[0].success({result: {data: {}}});
+    assert.deepEqual(answered, []);
+    assert.equal(requests.length, 5);
+    requests[4].success({result: {data: {}}});
+    assert.deepEqual(answered, [0]);
+    assert.equal(requests.length, 6);
+    assert.equal(S.nodeReads.pve1.running, 4);
+});
+
 test('a refused read keeps its place until it is answered', () => {
     const {S, requests, waits} = busyFixture();
     startReads(S, 'pve1', 5);

@@ -252,7 +252,8 @@
     };
     // How many reads all open views together may have running on one node.
     S.readLimit = 4;
-    S.nodeReads = {};
+    // No inherited names, because a node may be called "constructor".
+    S.nodeReads = Object.create(null);
     // Start a read now, or as soon as an earlier read from the same node has
     // ended. "start" gets a function that it calls when the read has ended.
     S.queueRead = function (node, start) {
@@ -295,6 +296,7 @@
                 success: function (response) { finish(options.success, response); },
                 failure: function (response) {
                     if (!ended && left > 0 && S.refusedAsBusy(response)) {
+                        ended = true;
                         left -= 1;
                         window.clearTimeout(guard);
                         window.setTimeout(function () { send(done); }, 1000 + Math.random() * 2000);
@@ -609,7 +611,7 @@
     S.moduleInventory = {};
     S.moduleInventoryData = {};
     S.moduleInventoryAt = {};
-    S.moduleInventoryWaiters = {};
+    S.moduleInventoryWaiters = Object.create(null);
     S.moduleInventoryTtl = 3000;
     S.invalidateModuleInventory = function (node) {
         if (node) {
