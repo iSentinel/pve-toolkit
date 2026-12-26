@@ -85,7 +85,7 @@
             store: store, border: false,
             columns: [
                 { text: 'PF', dataIndex: 'pf_pci', width: 120, renderer: Ext.String.htmlEncode },
-                { text: pvetkGettext('Interface'), dataIndex: 'pf_iface', width: 105, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
+                { text: pvetkGettext('Interface'), dataIndex: 'pf_iface', width: 120, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
                 { text: pvetkGettext('PF PHC'), dataIndex: 'pf_phc_device', width: 85, hidden:true,
                     renderer: function (v) { return Ext.String.htmlEncode(v || '-'); } },
                 { text: 'HW TS', dataIndex: 'pf_ptp_hw_tx', width: 75, hidden:true,
@@ -101,7 +101,7 @@
                 { text: pvetkGettext('VF PHC'), dataIndex: 'vf_phc_device', width: 105, hidden:true,
                     renderer: vfPhcRenderer },
                 { text: pvetkGettext('Driver'), dataIndex: 'driver', width: 85, renderer:function(v){return Ext.String.htmlEncode(String(v||'-'));} },
-                { text: pvetkGettext('VMs'), dataIndex: 'vmid', flex:1, minWidth:160, renderer: ownerRenderer },
+                { text: pvetkGettext('VMs'), dataIndex: 'vmid', flex:1, minWidth:160, cellWrap:true, renderer: ownerRenderer },
                 { text: pvetkGettext('Guest Hardware PHC'), dataIndex: 'guest_phcs', flex:1, minWidth:200, cellWrap:true,
                     renderer: guestPhcRenderer },
                 { text: pvetkGettext('Assignment(s)'), dataIndex: 'hostpci', width:220, hidden:true,

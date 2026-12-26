@@ -79,7 +79,7 @@
             columns: [
                 { text: pvetkGettext('Card'), dataIndex: 'card_id', width: 90 },
                 { text: pvetkGettext('Firmware PCI'), dataIndex: 'firmware_pci', width: 125 },
-                { text: pvetkGettext('PFs / interfaces'), dataIndex: 'pfs', width: 190, renderer: pfsRenderer },
+                { text: pvetkGettext('PFs / interfaces'), dataIndex: 'pfs', width: 205, renderer: pfsRenderer },
                 { text: pvetkGettext('FW version'), dataIndex: 'identity', width: 140,
                     renderer: identityField('firmware_version') },
                 { text: 'PSID', dataIndex: 'identity', width: 150,

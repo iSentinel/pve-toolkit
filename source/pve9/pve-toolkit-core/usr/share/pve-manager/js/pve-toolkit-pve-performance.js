@@ -19,6 +19,8 @@
             renderer: reason ? reasonCell : key === 'status' ? stateCell : cell};
     }
     function grid(title, fields, columns, id) { return Ext.create('Ext.grid.Panel', {title: tr(title), itemId: id, border: false, store: {fields: fields}, columns: columns, viewConfig: {emptyText: tr('No records available.'), deferEmptyText: false}}); }
+    // A note above a table. Being a panel, it gets the background of the PVE theme.
+    function topNote(config) { return Ext.create('Ext.panel.Panel', Ext.apply({region: 'north', border: false, bodyPadding: 10}, config)); }
     function status(panel, message) { if (!S.alive(panel)) { return; } panel.update('<div role="status" aria-live="polite">' + S.escape(message) + '</div>'); }
     function error(response) { return S.apiErrorMessage(response, tr('Unavailable')); }
     function metric(value, formatter) { return S.rrdNumber(value) === null ? tr('Unknown') : formatter(value); }
@@ -142,7 +144,7 @@
         extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitResources', border: false, layout: 'border',
         initComponent: function () {
             var me = this; me.request = 0; me.pending = false;
-            me.summary = Ext.create('Ext.Component', {region: 'north', padding: 10});
+            me.summary = topNote({});
             me.historyNode = Ext.create('Ext.form.field.ComboBox', {fieldLabel: tr('History'), labelWidth: 60, width: 260, editable: false, queryMode: 'local', valueField: 'value', displayField: 'text', value: me.nodename || 'cluster', store: {fields: ['value', 'text'], data: [{value: me.nodename || 'cluster', text: me.nodename || tr('Datacenter')}]}, listeners: {change: function () { if (me.snapshot) { me.loadHistory(); } }}});
             me.timeframe = Ext.create('Ext.form.field.ComboBox', {fieldLabel: tr('Time range'), labelWidth: 80, width: 220, editable: false, queryMode: 'local', value: 'hour', store: [['hour', tr('1 hour')], ['day', tr('1 day')], ['week', tr('1 week')], ['month', tr('1 month')], ['year', tr('1 year')]], listeners: {change: function () { if (me.snapshot) { me.loadHistory(); } }}});
             me.nodesGrid = grid('Nodes', ['node', 'status', 'cpu', 'memory', 'used', 'total', 'raw'], [col('Node', 'node'), col('Status', 'status'), col('CPU', 'cpu'), col('Memory', 'memory'), col('Used', 'used'), col('Capacity', 'total')], 'resourcesNodes');
@@ -151,7 +153,7 @@
             me.historyGrid = grid('Measurements', ['time', 'cpu', 'memory'], [{text: tr('Time'), dataIndex: 'time', flex: 2, renderer: function (v) { return S.escape(Ext.Date.format(new Date(v * 1000), 'Y-m-d H:i:s')); }}, col('CPU', 'cpu'), col('Memory', 'memory')], 'resourcesMeasurements');
             me.historyBox = Ext.create('Proxmox.widget.RRDChart', {height: 260, unit: 'percent', fields: ['cpu', 'mem'], fieldTitles: ['CPU', tr('Memory')], noTool: true, store: {fields: ['time', 'cpu', 'mem']}, axes: [{type: 'numeric', position: 'left', grid: true, minimum: 0, maximum: 100}, {type: 'time', position: 'bottom', fields: ['time']}]});
             me.historyNote = Ext.create('Ext.Component', {padding: 10});
-            me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, items: [me.nodesGrid, me.storageGrid, me.vmGrid, {xtype: 'panel', title: tr('RRD history'), layout: 'border', items: [{xtype: 'panel', region: 'north', height: 320, layout: {type: 'vbox', align: 'stretch'}, items: [me.historyNote, me.historyBox]}, Ext.apply(me.historyGrid, {region: 'center'})]}]});
+            me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, items: [me.nodesGrid, me.storageGrid, me.vmGrid, {xtype: 'panel', title: tr('RRD history'), scrollable: 'y', layout: {type: 'vbox', align: 'stretch'}, items: [{xtype: 'panel', border: false, height: 320, layout: {type: 'vbox', align: 'stretch'}, items: [me.historyNote, me.historyBox]}, Ext.apply(me.historyGrid, {flex: 1, minHeight: 200})]}]});
             Ext.Array.each([me.nodesGrid, me.storageGrid, me.vmGrid], function (g) { g.on('itemdblclick', function (view, record) { details('Details', (me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter')), record.data); }); g.on('itemkeydown', function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { details('Details', me.nodename ? tr('Node') + ': ' + me.nodename : tr('Datacenter'), record.data); } }); });
             me.refresh = Ext.create('Ext.button.Button', {text: tr('Refresh'), iconCls: 'fa fa-refresh', handler: function () { me.reload(); }});
             me.tbar = {enableOverflow: true, items: [me.refresh, me.historyNode, me.timeframe]}; me.items = [me.summary, me.tabs];
@@ -186,7 +188,7 @@
         extend: 'Ext.panel.Panel', alias: 'widget.pveToolkitNetwork', border: false, layout: 'border',
         initComponent: function () {
             var me = this; me.request = 0;
-            me.note = Ext.create('Ext.Component', {region: 'north', padding: 10});
+            me.note = topNote({});
             me.nodes = grid('Nodes', ['node', 'status', 'reason', 'raw'], [col('Node', 'node'), col('Status', 'status'), col('Reason', 'reason', 3)], 'networkNodes');
             me.links = grid('Interfaces', ['node', 'ifname', 'address', 'operstate', 'driver', 'mtu', 'rdma_capability', 'default_route', 'reason', 'raw'], [col('Node', 'node', 1, 130), col('Interface', 'ifname', 1, 100), col('Address', 'address', 2, 140), col('Link', 'operstate'), col('Driver', 'driver', 1, 110), col('MTU', 'mtu', 1, 65), col('RDMA', 'rdma_capability', 1, 135), col('Default route', 'default_route', 1, 175), col('Reason', 'reason', 2)], 'networkLinks');
             me.rdma = grid('RDMA', ['node', 'ifname', 'address', 'rdma_device', 'rdma_port', 'gid_index', 'rdma_state', 'driver', 'mtu', 'raw'], [col('Node', 'node', 1, 130), col('Interface', 'ifname', 1, 100), col('Address', 'address', 2, 140), col('RDMA device', 'rdma_device', 1, 140), col('Port', 'rdma_port', 1, 65), col('GID', 'gid_index', 1, 65), col('Status', 'rdma_state'), col('Driver', 'driver', 1, 110), col('MTU', 'mtu', 1, 65)], 'networkRDMA');
@@ -330,7 +332,7 @@
             me.raw = rawField(); me.resultGrid = grid('Results', ['metric', 'value'], [col('Metric', 'metric', 2), col('Value', 'value')], 'benchmarkResults'); me.measurementNote = Ext.create('Ext.Component', {dock: 'bottom', padding: 8, hidden: true, ariaRole: 'status'}); me.resultGrid.addDocked(me.measurementNote); me.nodeResults = grid('Nodes', ['node', 'status', 'reason'], [col('Node', 'node'), col('Status', 'status'), col('Reason', 'reason', 3)], 'benchmarkNodes');
             me.note = Ext.create('Ext.Component', {padding: 10});
             me.result = Ext.create('Ext.tab.Panel', {region: 'center', items: [me.resultGrid, me.nodeResults, {xtype: 'panel', title: tr('Technical details'), layout: 'anchor', bodyPadding: 10, items: [technical(me.raw)]}]});
-            me.optionsBox = Ext.create('Ext.panel.Panel', {region: 'north', layout: 'anchor', height: 270, scrollable: true, items: [me.note, me.options]});
+            me.optionsBox = Ext.create('Ext.panel.Panel', {region: 'north', layout: 'anchor', height: '55%', scrollable: true, items: [me.note, me.options]});
             me.testBtn = Ext.create('Ext.button.Button', {text: tr(me.rdmaMode ? 'Run RDMA test' : 'Run iperf3 test'), iconCls: 'fa fa-play', disabled: true, handler: function () { me.runTest(); }});
             me.cancelBtn = Ext.create('Ext.button.Button', {text: tr('Cancel test'), iconCls: 'fa fa-stop', disabled: true, handler: function () { S.cancelPerformanceJob(me); }});
             me.reloadBtn = Ext.create('Ext.button.Button', {text: tr('Reload interfaces'), handler: function () { me.loadInterfaces(true); }});
@@ -370,7 +372,7 @@
         initComponent: function () {
             var me = this; me.request = 0; me.node = nodeCombo(me.nodename);
             me.path = Ext.create('Ext.form.field.Text', {fieldLabel: tr('Path'), width: 300, value: '/', allowBlank: false});
-            me.note = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status'});
+            me.note = topNote({ariaRole: 'status'});
             me.raw = rawField(); me.grid = grid('Results', ['metric', 'value'], [col('Metric', 'metric'), col('Value', 'value', 2)]);
             me.items = [me.note, {xtype: 'panel', region: 'center', layout: 'border', items: [Ext.apply(me.grid, {region: 'center'}), {xtype: 'panel', region: 'south', height: 210, collapsible: true, collapsed: true, title: tr('Technical details'), items: [me.raw]}]}];
             me.testBtn = Ext.create('Ext.button.Button', {text: tr('Run test'), disabled: true, handler: function () { me.runTest(); }});
@@ -418,7 +420,7 @@
             me.path = Ext.create('Ext.form.field.Text', {fieldLabel: tr('Path'), width: 240, value: '/'});
             me.depth = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Depth'), labelWidth: 55, width: 115, value: 2, minValue: 1, maxValue: 5, allowDecimals: false});
             me.top = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Top'), labelWidth: 55, width: 125, value: 25, minValue: 5, maxValue: 100, allowDecimals: false});
-            me.note = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status'});
+            me.note = topNote({ariaRole: 'status'});
             me.fileGrid = grid('Disk usage', ['path', 'bytes', 'category', 'reason', 'raw'], [col('Path', 'path', 3), {text: tr('Size'), dataIndex: 'bytes', flex: 1, renderer: function (v) { return metric(v, S.formatBytes); }}, col('Type', 'category'), col('Reason', 'reason', 2)], 'diskEntries');
             me.raw = rawField();
             me.cancelBtn = Ext.create('Ext.button.Button', {text: tr('Cancel'), tooltip: tr('Start, status and cancellation require Sys.Modify on the selected node'), disabled: true, handler: function () { S.cancelPerformanceJob(me); }});

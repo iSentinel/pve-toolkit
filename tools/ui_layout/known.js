@@ -5,20 +5,21 @@
  */
 'use strict';
 
-// Does the entry "known" describe this problem on this page? "page" is a part
-// of the page name, so one entry can cover a page of the node and the cluster.
-function matches(known, page, problem) {
-    return page.includes(known.page) && known.rule === problem.rule && known.place === problem.place;
+// Does the entry "known" describe this problem? "look" and "page" are parts of
+// the names, so "1280" covers all small windows, and one entry can cover a page
+// of the node and the cluster. An empty "look" stands for every look.
+function matches(known, {look, page, problem}) {
+    return look.includes(known.look) && page.includes(known.page) && known.rule === problem.rule && known.place === problem.place;
 }
 
-// Split "found" ([{page, problem}]) into new and known problems. "gone" lists
+// Split "found" ([{look, page, problem}]) into new and known problems. "gone" lists
 // the entries that matched nothing: somebody repaired them.
 function compare(found, known) {
-    const isKnown = ({page, problem}) => known.some(entry => matches(entry, page, problem));
+    const isKnown = item => known.some(entry => matches(entry, item));
     return {
         fresh: found.filter(item => !isKnown(item)),
         known: found.filter(isKnown),
-        gone: known.filter(entry => !found.some(({page, problem}) => matches(entry, page, problem))),
+        gone: known.filter(entry => !found.some(item => matches(entry, item))),
     };
 }
 

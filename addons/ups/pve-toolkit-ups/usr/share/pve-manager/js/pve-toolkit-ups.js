@@ -306,7 +306,7 @@
     // "formats" may name a function that writes the values of a column.
     function grid(title, fields, data, encode, formats = {}) {
         const columns = Object.entries(fields).map(([name, text]) => ({
-            text, dataIndex: name, flex: WIDTHS[name] || 1,
+            text, dataIndex: name, flex: WIDTHS[name] || 1, cls: 'pvetk-wrapped-title',
             minWidth: MIN_WIDTHS[name] || 108, cellWrap: true,
             renderer: value => encode(value == null ? '—' : (formats[name] || String)(value)),
         }));
@@ -578,7 +578,7 @@
         const tab = grid(t(TREND_TITLES[period]), {time: t('From'), coverage: t('Time with readings'), ...names},
             rows, encode, {coverage: percent});
         return {...tab, itemId: 'upsTrend-' + period, dockedItems: [{xtype: 'component',
-            itemId: 'upsTrendCharts-' + period, dock: 'top', padding: 12, maxHeight: 360, scrollable: 'y',
+            itemId: 'upsTrendCharts-' + period, dock: 'top', padding: 12, maxHeight: 320, scrollable: 'y',
             html: trendSummary(data, period, t, encode),
             listeners: {afterrender: view => trendHover(view.getEl().dom, read, t)}}]};
     };

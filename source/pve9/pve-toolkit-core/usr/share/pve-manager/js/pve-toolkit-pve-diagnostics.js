@@ -39,9 +39,9 @@
                 region: 'center', store: me.store,
                 viewConfig: {deferEmptyText: false, enableTextSelection: true,
                     emptyText: gettext('No observations in this view. This does not establish cluster health.')},
-                columns: [{text: gettext('Severity'), dataIndex: 'severity', width: 130, renderer: translated},
+                columns: [{text: gettext('Severity'), dataIndex: 'severity', width: 150, renderer: translated},
                     {text: gettext('Source'), dataIndex: 'source', width: 150, renderer: translated},
-                    {text: gettext('Resource'), dataIndex: 'resource', flex: 1, renderer: render},
+                    {text: gettext('Resource'), dataIndex: 'resource', flex: 1, cellWrap: true, renderer: render},
                     {text: gettext('Message'), dataIndex: 'message', flex: 2, cellWrap: true, renderer: translated},
                     {text: gettext('Value'), dataIndex: 'value', width: 125, renderer: translated}]
             });
