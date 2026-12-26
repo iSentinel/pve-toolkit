@@ -24,6 +24,9 @@ const CASES = [
     // Out of the browser window.
     ['cut-off', box('position:absolute;top:595px'), box('position:absolute;top:500px')],
     ['overlap', box('height:4px') + box('', 'Second line'), box('') + box('', 'Second line')],
+    // The second text goes on below the first one without touching it.
+    ['overlap', box('height:4px') + box('', 'Second line'),
+        box('width:200px', '<b>Kernel:</b> <code>root=/dev/example quiet iommu=pt intel_iommu=on</code>')],
     ['low-table', table(20), table(60)],
     // A table that is cut has no room; one below the scroll position has.
     ['low-table', `<div style="height:20px;overflow:hidden">${table(60)}</div>`,
