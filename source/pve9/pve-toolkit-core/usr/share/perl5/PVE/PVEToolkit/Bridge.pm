@@ -22,7 +22,7 @@ use IO::Handle;
 use IO::Select;
 use JSON::PP;
 use Socket qw(AF_UNIX SOCK_STREAM pack_sockaddr_un);
-use Time::HiRes qw(sleep time);
+use Time::HiRes qw(sleep time clock_gettime CLOCK_MONOTONIC);
 
 use PVE::Exception qw(raise);
 use PVE::JSONSchema qw(get_standard_option);
@@ -44,6 +44,19 @@ my $NO_ANSWER = "Toolkit service did not answer in time. The action may still "
 # Largest accepted answer, in bytes.
 our $MAX_RESPONSE = 8 * 1024 * 1024;
 
+# Seconds a pvedaemon worker may spend on Toolkit calls that waited for it
+# together. A worker handles one call at a time and cannot look at its other
+# connections meanwhile. It closes a connection on which nothing was read for
+# 5 seconds (timeout in PVE/APIServer/AnyEvent.pm), and that call, also one of
+# PVE itself, is lost with HTTP 596.
+our $BATCH_LIMIT = 4.5;
+# The browser repeats a call that got this answer (refusedAsBusy in
+# suite-core.js), so it must only be used when nothing was started. No line
+# break at the end: the translation compares the whole text.
+my $BUSY = "This node is busy with other Toolkit requests; nothing was started. Try again in a few seconds.";
+# Start of the current batch of calls (undef: none) and its longest call.
+my ($batch_start, $batch_longest);
+
 my $JSON = JSON::PP->new->canonical->utf8;
 
 # Privilege checks for each access level, in the native permission syntax.
@@ -58,6 +71,39 @@ my %ACCESS = (
     'vm-write' => ['and', $NODE_WRITE,
         ['perm', '/vms/{vmid}', ['VM.Config.HWType']]],
 );
+
+# Start or join the batch of calls that this worker handles without a pause.
+# The first call always runs. A later one is refused when it would probably
+# exceed the limit, judged by the longest call so far. The refusal takes no
+# time, so the connections behind it are answered before they are closed.
+sub _join_batch {
+    my $now = clock_gettime(CLOCK_MONOTONIC);
+    if (!defined($batch_start)) {
+        ($batch_start, $batch_longest) = ($now, 0);
+        # Runs as soon as the worker looks at its connections again.
+        AnyEvent::postpone(sub { undef $batch_start });
+    } elsif ($now - $batch_start + $batch_longest > $BATCH_LIMIT) {
+        raise($BUSY, code => 503);
+    }
+    return $now;
+}
+
+# Wrap the code of an API method so that many calls at once cannot make the
+# worker lose requests. Command line tools have no event loop and no limit.
+sub limited {
+    my ($code) = @_;
+    return sub {
+        my ($param) = @_;
+        return $code->($param) if !AnyEvent->can('postpone');
+        my $started = _join_batch();
+        my $result = eval { $code->($param) };
+        my $error = $@;
+        my $spent = clock_gettime(CLOCK_MONOTONIC) - $started;
+        $batch_longest = $spent if $spent > $batch_longest;
+        die $error if $error;
+        return $result;
+    };
+}
 
 # Turn one parameter into the JSON type the service expects.
 # Booleans become true/false, integers become numbers and parameters listed
@@ -224,12 +270,12 @@ sub _register_route {
         permissions => { check => $access },
         parameters => _parameters($spec),
         returns => { type => 'object', additionalProperties => 1 },
-        code => sub {
+        code => limited(sub {
             my ($param) = @_;
             my $request = build_request($spec, $param);
             $request->{userid} = PVE::RPCEnvironment::get()->get_user();
             return call($socket_path, $request);
-        },
+        }),
     });
 }
 

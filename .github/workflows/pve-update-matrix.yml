@@ -1,6 +1,7 @@
 # Checks the Toolkit patches against the PVE packages in the public Proxmox
 # repository. "files" unpacks many versions; "dpkg" updates a real PVE
-# installation in a container. See tools/README.md.
+# installation in a container; "load" sends many requests at once to the web
+# server of PVE. See tools/README.md.
 name: PVE update matrix
 
 on:
@@ -8,7 +9,10 @@ on:
     paths:
       - '.github/workflows/pve-update-matrix.yml'
       - 'source/pve9/pve-toolkit-core/**'
+      - 'tests/fixtures/api_worker.pl'
+      - 'tests/test_api_load.py'
       - 'tests/test_pve_update_matrix.py'
+      - 'tools/api_load_check.py'
       - 'tools/integration_package_provenance.py'
       - 'tools/pve_dpkg_update_check.py'
       - 'tools/pve_package_source.py'
@@ -83,3 +87,31 @@ jobs:
           path: ${{ runner.temp }}/results/pve-dpkg-update.json
           retention-days: 30
           if-no-files-found: ignore
+
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Send many requests to the web server of PVE in a container
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONPATH=.:tools:tests \
+            debian:13 sh -euc '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends ca-certificates gpgv \
+                python3-loguru python3-pytest libanyevent-http-perl libcrypt-ssleay-perl \
+                libclone-perl libdevel-cycle-perl libfilesys-df-perl libhttp-message-perl \
+                libio-socket-ssl-perl libjson-perl liblinux-inotify2-perl libnet-dbus-perl \
+                libnet-ip-perl libnetaddr-ip-perl libstring-shellquote-perl \
+                libyaml-libyaml-perl >/dev/null
+              python3 -B tools/pve_package_source.py /tmp/debs
+              for name in http-server common; do
+                dpkg-deb -x /tmp/debs/libpve-$name-perl_*.deb /tmp/pve
+              done
+              export PVE_HTTP_TEST_PERL=/tmp/pve/usr/share/perl5
+              python3 -B -m pytest -p no:cacheprovider -q -rs tests/test_api_load.py
+              python3 -B tools/api_load_check.py $PVE_HTTP_TEST_PERL
+              python3 -B tools/api_load_check.py $PVE_HTTP_TEST_PERL --clients 16 --call-seconds 2'

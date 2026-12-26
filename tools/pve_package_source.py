@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the PVE packages that pve_update_matrix.py checks.
+"""Download the PVE packages for pve_update_matrix.py and api_load_check.py.
 
 The list of packages comes from the public Proxmox VE repository. It is
 used only when its signature matches the Proxmox release key pinned below,
@@ -50,13 +50,14 @@ class Wanted:
 
 # Toolkit needs pve-manager 9.3 or newer. The 9.2 versions are here only
 # because they show how the patched files change from one update to the next.
-# The last two packages hold files that only old Toolkit releases patched,
-# so their newest version is enough.
+# The other packages hold files that only old Toolkit releases patched, or
+# are the web server that api_load_check.py runs, so the newest is enough.
 PACKAGES = {
     'pve-manager': Wanted('9.2', '10.0'),
     'qemu-server': Wanted('9.2', '10.0'),
     'libpve-storage-perl': Wanted('9.0', '10.0', newest_only=True),
     'libpve-http-server-perl': Wanted('6.0', '7.0', newest_only=True),
+    'libpve-common-perl': Wanted('9.0', '10.0', newest_only=True),
 }
 
 

@@ -163,6 +163,30 @@ package versions. It never holds passwords, tickets or token secrets.
 Needs root on a PVE 9.3 node, Python 3.11 or newer and `python3-loguru`.
 Offline tests: `tests/test_lab_acl_matrix.py`.
 
+## Load on the PVE API
+
+`api_load_check.py` sends requests from many clients at once to the web
+server of PVE and counts the lost ones. The server runs from its unpacked
+packages on 127.0.0.1, with the request limit of the Toolkit. No node is
+needed. Why requests can get lost: docs/NATIVE_API_INTEGRATION.md, "Many
+requests at once".
+
+```
+python3 -B tools/pve_package_source.py /tmp/pve-debs
+for name in http-server common; do
+  dpkg-deb -x /tmp/pve-debs/libpve-$name-perl_*.deb /tmp/pve
+done
+python3 -B tools/api_load_check.py /tmp/pve/usr/share/perl5
+```
+
+It prints one line for 2, 8 and 16 clients: `answered`, `refused` (HTTP 503,
+"try again") and `lost`. `--call-seconds 2` stands for a slow node and
+`--limit 0` shows the behaviour without the limit. `--help` lists the rest.
+Exit codes: 0 nothing lost, 1 a request was lost, 2 the tool could not run.
+
+Needs Python 3.11 or newer, `loguru` and the Perl packages listed in the job
+"load" of `.github/workflows/pve-update-matrix.yml`.
+
 ## PVE update matrix
 
 Three scripts check that the Toolkit patches fit different versions of the

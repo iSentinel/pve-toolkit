@@ -60,3 +60,58 @@ test('legacy endpoint names are gone from Core', () => {
     assert.ok(!core.includes("'/scan/'"));
     assert.ok(!core.includes("'pve-toolkit-modules'"));
 });
+
+// The answer of a busy node, like limited() in Bridge.pm sends it.
+const BUSY = {status: 200, result: {success: 0, status: 503,
+    message: 'This node is busy with other Toolkit requests; nothing was started. Try again in a few seconds.'}};
+
+// The same page with a clock that the test moves by hand.
+function busyFixture() {
+    const page = fixture();
+    const waits = [];
+    page.window.setTimeout = (run, delay) => { waits.push({run, delay}); };
+    return {...page, waits};
+}
+
+test('a call refused by a busy node is sent again', async () => {
+    const {S, requests, waits} = busyFixture();
+    const promise = S.toolkitRequest('pve1', 'timesync/status');
+    requests[0].failure(BUSY);
+    assert.ok(waits[0].delay >= 1000 && waits[0].delay <= 3000);
+    waits[0].run();
+    assert.equal(requests[1].url, requests[0].url);
+    requests[1].success({result: {data: {data: 1}}});
+    assert.deepEqual({...(await promise)}, {data: 1});
+});
+
+test('a node that stays busy is reported after two more attempts', () => {
+    const {S, requests, waits} = busyFixture();
+    const failures = [];
+    S.api('pve1', 'ups', 'GET', {}, null, response => failures.push(response));
+    requests[0].failure(BUSY);
+    waits[0].run();
+    requests[1].failure(BUSY);
+    waits[1].run();
+    assert.equal(failures.length, 0);
+    requests[2].failure(BUSY);
+    assert.deepEqual(failures, [BUSY]);
+    assert.equal(waits.length, 2);
+});
+
+test('other errors are not repeated', () => {
+    const {S, requests, waits} = busyFixture();
+    const failures = [];
+    for (const [status, message] of [[503, 'Toolkit service is not running on this node'],
+        [504, 'Toolkit service did not answer in time'], [596, 'Broken pipe'], [500, BUSY.result.message]]) {
+        S.api('pve1', 'sriov/apply', 'POST', {}, null, response => failures.push(response));
+        requests.at(-1).failure({status, result: {message}});
+    }
+    assert.equal(failures.length, 4);
+    assert.equal(waits.length, 0);
+});
+
+test('the page knows the message of Bridge.pm', () => {
+    const bridge = fs.readFileSync(path.join(root,
+        'pve-toolkit-core/usr/share/perl5/PVE/PVEToolkit/Bridge.pm'), 'utf8');
+    assert.ok(bridge.includes(BUSY.result.message));
+});

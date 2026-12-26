@@ -20,6 +20,7 @@ use PVE::RPCEnvironment;
 use PVE::AccessControl;
 use PVE::INotify;
 use PVE::ProcFSTools;
+use PVE::PVEToolkit::Bridge;
 
 use base qw(PVE::RESTHandler);
 
@@ -40,6 +41,15 @@ my @OPTIONAL_MODULES = (
     ['virtual-nvme', 'PVE/API2/VirtualNVMe.pm', 'PVE::API2::VirtualNVMe'],
 );
 our @REGISTERED_MODULES;
+
+# Every method registered on this class, also the one of the UPS package,
+# gets the limit that keeps a busy API worker from losing requests.
+sub register_method {
+    my ($class, $info) = @_;
+    $info->{code} = PVE::PVEToolkit::Bridge::limited($info->{code})
+        if $info->{protected} && $info->{code};
+    return $class->SUPER::register_method($info);
+}
 
 # Attach every installed optional module below /nodes/{node}/toolkit.
 sub _register_optional_modules {

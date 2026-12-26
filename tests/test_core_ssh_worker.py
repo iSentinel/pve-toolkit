@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 API = next((ROOT / 'source').rglob('API2/PVEToolkit.pm'))
 HARNESS = r'''
 BEGIN {
-    for my $module (qw(PVE/Cluster PVE/RPCEnvironment PVE/AccessControl PVE/INotify PVE/ProcFSTools PVE/Tools PVE/JSONSchema PVE/RESTHandler)) {
+    for my $module (qw(PVE/Cluster PVE/RPCEnvironment PVE/AccessControl PVE/INotify PVE/ProcFSTools PVE/Tools PVE/JSONSchema PVE/RESTHandler
+        PVE/PVEToolkit/Bridge)) {
         $INC{"$module.pm"}=1;
     }
     package PVE::Tools;
@@ -20,6 +21,7 @@ BEGIN {
     sub get_standard_option { {}; }
     package PVE::RESTHandler;
     sub register_method { $main::methods{$_[1]->{name}}=$_[1]; }
+    package PVE::PVEToolkit::Bridge; sub limited { return $_[0]; }
     package PVE::INotify; sub nodename { 'node1' }
     package PVE::ProcFSTools; sub read_proc_starttime { 123 }
     package PVE::Cluster;

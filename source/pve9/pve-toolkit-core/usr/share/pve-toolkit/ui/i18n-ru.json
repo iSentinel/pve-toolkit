@@ -1625,6 +1625,7 @@
   "This action irreversibly removes filesystem, partition-table and LVM signatures from this remote LUN. All cluster nodes must be online; mounted, referenced, degraded or PV/VG-owned devices are refused.": "Действие необратимо удаляет сигнатуры файловой системы, таблицы разделов и LVM с этого удалённого LUN. Все узлы кластера должны быть доступны. Смонтированные, используемые, деградировавшие устройства и устройства в PV/VG блокируются.",
   "This guide does not change trust, certificates, node membership or VM configuration.": "Это только инструкция: она не меняет доверие SSH, сертификаты, состав кластера и настройки ВМ.",
   "This is a check of settings and worst case times. Nothing is changed. Try a real shutdown before you rely on it.": "Проверяются только настройки и наибольшее возможное время, ничего не меняется. Прежде чем полагаться на результат, проведите настоящее выключение.",
+  "This node is busy with other Toolkit requests; nothing was started. Try again in a few seconds.": "Узел занят другими запросами Toolkit, ничего не запущено. Повторите через несколько секунд.",
   "This node has more UPSes than it needs and shuts down only when too few are left": "У узла больше ИБП, чем ему нужно: он выключится, только когда их останется слишком мало",
   "This node is not ready to be shut down in a power cut": "Узел не готов к выключению при отключении питания",
   "This node is set up as a secondary of a UPS on another system": "Этот узел настроен как ведомый: ИБП подключён к другой системе",
