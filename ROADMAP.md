@@ -746,6 +746,10 @@ remaining safety gates before adding new management functions.
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
 - [x] DEV-04: RESUME.md describes the state after PR 44 and
   docs/FRESH_STATE_REVIEW.md no longer says that installation is held.
+- [x] DEV-06, first part: one status format for the overview, Diagnostics,
+  Time Sync, Storage inventory and the UPS pages (docs/PRODUCT_DESIGN.md,
+  "Status format"). Offline evidence only, no lab run. Open: SR-IOV, the
+  performance pages and Virtual NVMe.
 - [ ] DEV-05/06: smaller source modules, common
   severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers

@@ -99,7 +99,7 @@
             var me = this; if (!record) { return; }
             var raw = record.get('raw') || {}, reason = record.get('reason') || record.get('message') || '';
             S.showOperationalReport({title: pvetkGettext('Details'), scope: me.scopeText() + ' / ' + (record.get('node') || pvetkGettext('Unknown')),
-                summary: me.sampleAt !== null && performance.now() - me.sampleAt < S.overviewStaleMs ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
+                summary: S.isFresh(me.sampleAt, S.overviewStaleMs) ? record.get('state') || record.get('severity') : pvetkGettext('Stale'),
                 rows: [{node: record.get('node') || '', object: record.get('module') || record.get('storage') || record.get('object') || record.get('node'), status: record.get('state') || record.get('severity'), message: reason}], details: raw});
         },
         // Runs every second. A page that nobody sees asks nothing; it reads
@@ -113,8 +113,8 @@
         // not read the same text again after every refresh.
         updateFreshness: function () {
             var me = this; if (me.sampleAt === null) { return; }
-            var stale = performance.now() - me.sampleAt >= S.overviewStaleMs;
-            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(pvetkGettext(stale ? 'Stale snapshot. Refresh to verify current state.' : me.freshText)) + '</div></div>';
+            var stale = !S.isFresh(me.sampleAt, S.overviewStaleMs);
+            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(stale ? S.staleText() : pvetkGettext(me.freshText)) + '</div></div>';
             if (html !== me.shownHtml) { me.shownHtml = html; me.summary.update(html); }
         },
         // An empty list of problems must not look healthy without the data.
@@ -173,7 +173,7 @@
             if (!keep) { me.clearPage(pvetkGettext('Loading')); me.tabs.setLoading(true); S.invalidateModuleInventory(); }
             function finish() { if (!S.alive(me) || generation !== me.generation) { return false; } me.pending = false; me.finishedAt = performance.now(); me.refreshButton.setDisabled(false); me.tabs.setLoading(false); return true; }
             S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
-                if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.apiErrorMessage(error, pvetkGettext('Cluster resources unavailable'))); }
+                if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.failure(error, pvetkGettext('Cluster resources unavailable')).text); }
             }, function (inventories, done) {
                 S.loadModuleProblems(inventories, me.clusterScope ? null : me.nodename, done);
             });

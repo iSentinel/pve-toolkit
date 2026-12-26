@@ -861,6 +861,20 @@
         return {clear, refresh};
     };
 
+    // Why a node gave no data, by HTTP status.
+    const REFUSALS = {
+        400: 'The UPS package on this node is older and gives no summary',
+        403: 'You have no permission to read this node',
+        501: 'The UPS package is not installed on this node',
+    };
+
+    // Name the reason of a failed request. Core knows the timeouts.
+    function refusal(suite, response) {
+        const {reason, text} = suite.failure(response);
+        return REFUSALS[suite.apiStatus(response)] ||
+            (['timeout', 'unreachable'].includes(reason) ? text : null);
+    }
+
     function request(suite, node, params = {}, timeout = 10000) {
         return new Promise((resolve, reject) => {
             suite.api(node, 'ups', 'GET', params, resolve, reject, timeout);
@@ -1059,11 +1073,12 @@
             }
             try {
                 await update(ticket, keep);
-            } catch {
+            } catch (response) {
                 if (ticket === generation && suite.alive(body)) {
                     resetDevices(picker, notice);
-                    blank('No answer: the node cannot be reached, access is denied or the UPS package was removed.',
-                        'error');
+                    blank(refusal(suite, response) ||
+                        'No answer: the node cannot be reached, access is denied or the UPS package was removed.',
+                    'error');
                 }
             } finally {
                 if (ticket === generation) {
@@ -1122,12 +1137,6 @@
     const CLUSTER_WIDTHS = {
         ups: 80, place: 100, state: 155, charge: 85, runtime: 85, powers: 110,
         node: 100, powered: 180, service: 320,
-    };
-    // Why a node gave no summary, by HTTP status.
-    const REFUSALS = {
-        400: 'The UPS package on this node is older and gives no summary',
-        403: 'You have no permission to read this node',
-        501: 'The UPS package is not installed on this node',
     };
 
     function oneReading(report, node, device) {
@@ -1337,7 +1346,7 @@
             const report = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
             if (report) {return {node, report: keepReadings(report, before), problem: null};}
         } catch (response) {
-            problem = REFUSALS[suite.apiStatus(response)];
+            problem = refusal(suite, response);
         }
         return {node, report: null, problem: problem || 'The node gives no usable answer'};
     }
@@ -1478,8 +1487,11 @@
         async function download() {
             if (saving || !canSave()) {return;}
             saving = true;
-            if (running || due()) {await load();}
-            saving = false;
+            try {
+                if (running || due()) {await load();}
+            } finally {
+                saving = false;
+            }
             if (!canSave()) {return;}
             suite.downloadText('ups-cluster-summary.json', JSON.stringify(clusterCounts(answers, finished), null, 2));
         }

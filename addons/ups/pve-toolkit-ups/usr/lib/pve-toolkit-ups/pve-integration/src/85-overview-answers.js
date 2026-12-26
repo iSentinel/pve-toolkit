@@ -19,7 +19,7 @@
             const report = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
             if (report) {return {node, report: keepReadings(report, before), problem: null};}
         } catch (response) {
-            problem = REFUSALS[suite.apiStatus(response)];
+            problem = refusal(suite, response);
         }
         return {node, report: null, problem: problem || 'The node gives no usable answer'};
     }

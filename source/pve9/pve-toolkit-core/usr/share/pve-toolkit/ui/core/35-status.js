@@ -32,4 +32,49 @@
         var pct = Math.max(0, Math.min(100, S.number(value)));
         return '<div class="pvetk-suite-gauge-card"><div class="pvetk-suite-gauge" style="--pvetk-value:' + pct.toFixed(1) + '"><div><b>' + S.formatPct(pct) + '</b><span>' + S.escape(title) + '</span></div></div><small>' + S.escape(detail || '') + '</small></div>';
     };
+
+    // The status format of all pages. It has three separate parts:
+    //   severity: "ok", "warning" or "critical", the worst thing that was found;
+    //   coverage: "complete", "partial" or "none", how much could be read;
+    //   the age of the data, see isFresh() and staleTimer().
+    // Missing data is never healthy, and it never hides a critical problem.
+    S.overallState = function (severity, coverage) {
+        if (severity === 'critical') { return 'Degraded'; }
+        if (coverage !== 'partial' && coverage !== 'complete') { return 'Unknown'; }
+        if (severity === 'warning') { return 'Action required'; }
+        if (coverage === 'partial') { return 'Partial'; }
+        return severity === 'ok' ? 'Healthy' : 'Unknown';
+    };
+    // Pages that are refreshed by hand call their data old after this time.
+    S.staleMs = 300000;
+    // "sampledAt" is the value of performance.now() when the data was read,
+    // or null without data.
+    S.isFresh = function (sampledAt, maxAgeMs) {
+        return sampledAt !== null && performance.now() - sampledAt < maxAgeMs;
+    };
+    // Returns a function. Call it with true when new data is shown: onStale()
+    // runs once the data is too old. Call it with false when the data is gone.
+    S.staleTimer = function (panel, onStale) {
+        var timer = null;
+        return function (hasData) {
+            window.clearTimeout(timer);
+            timer = hasData ? window.setTimeout(function () { if (S.alive(panel)) { onStale(); } }, S.staleMs) : null;
+        };
+    };
+    S.staleText = function () { return pvetkGettext('Stale snapshot. Refresh to verify current state.'); };
+    // Why a request gave no data: the colour of the message and its text. A
+    // user without the permission cannot repair anything, so that is no error.
+    S.failure = function (response, fallback) {
+        var status = S.apiStatus(response), nested = response && response.response;
+        if (status === 401 || status === 403) {
+            return {reason: 'forbidden', kind: 'info', text: pvetkGettext('You have no permission to read this node')};
+        }
+        if (response && response.timedout || nested && nested.timedout || status === 504 || status === 596) {
+            return {reason: 'timeout', kind: 'warning', text: pvetkGettext('The node did not answer in time')};
+        }
+        if (status === 595) {
+            return {reason: 'unreachable', kind: 'warning', text: pvetkGettext('The node cannot be reached')};
+        }
+        return {reason: 'failed', kind: 'error', text: S.apiErrorMessage(response, fallback)};
+    };
 }());

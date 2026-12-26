@@ -59,9 +59,8 @@
     // The row of a node without a module list. A user without the permission
     // cannot repair anything, so "forbidden" is not a problem of the node.
     S.failedInventory = function (node, response) {
-        var forbidden = S.apiStatus(response) === 403;
-        return {node: node, api: false, core: '', modules: {}, forbidden: forbidden,
-            error: forbidden ? pvetkGettext('You have no permission to read this node') : S.apiErrorMessage(response, 'Suite API unavailable')};
+        var failure = S.failure(response, 'Suite API unavailable');
+        return {node: node, api: false, core: '', modules: {}, forbidden: failure.reason === 'forbidden', error: failure.text};
     };
     S.loadClusterInventories = function (nodes, cb) {
         S.loadClusterNodeStates(function (states) {

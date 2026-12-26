@@ -5,16 +5,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const status = require('./status_runtime');
 const asset = path.join(__dirname, '../source/pve9/pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit-pve-diagnostics.js');
 const code = fs.readFileSync(asset, 'utf8');
 
 function fixture() {
+    const timers = status();
     const requests = [], legacy = [], classes = {};
-    const S = {api: (...args) => legacy.push(args)};
+    const S = {...timers, api: (...args) => legacy.push(args)};
     vm.runInNewContext(code, {window: {PVEToolkit: S, gettext: x => x},
         Ext: {define: (name, definition) => { classes[name] = definition; }, Array:{filter:(rows,fn)=>rows.filter(fn)}},
         Proxmox: {Utils: {API2Request: options => requests.push(options), setErrorMask() {}}}});
-    return {S, requests, legacy, classes};
+    return {S, requests, legacy, classes, timers: timers.timers};
 }
 function entry(overrides = {}) {
     return {t: 1795881997000000, p: 6, id: 'pvedaemon', msg: 'synthetic log', ...overrides};
@@ -127,6 +129,21 @@ test('partial or failed observations do not indicate cluster health', () => {
     assert.equal(legacy.length, 0);
 });
 
+test('an old alert list is marked, a list that is gone is not', () => {
+    const {panel, snapshots, summaries, rows, timers} = alertsFixture();
+    panel.reload();
+    assert.equal(timers.size, 0);
+    snapshots[0].success({complete: true, alerts: [{message: 'fixture'}]});
+    [...timers.values()][0]();
+    assert.equal(summaries.at(-1).state, 'warning');
+    assert.match(summaries.at(-1).message, /Stale snapshot/);
+    assert.equal(rows.length, 1);
+    panel.reload();
+    snapshots[1].failure({status: 596});
+    assert.match(summaries.at(-1).message, /did not answer in time/);
+    assert.equal(timers.size, 0);
+});
+
 test('obsolete alert snapshots cannot overwrite current or destroyed views', () => {
     const {panel, snapshots, rows, summaries} = alertsFixture();
     panel.reload();
@@ -165,7 +182,6 @@ function logsFixture() {
     S.alive=panel=>!panel.destroyed;
     S.loadDiagnosticLogs=(node,source,success,failure)=>pending.push({source,success,failure});
     S.statusHtml=(state,message)=>({state,message});
-    S.apiErrorMessage=()=> 'Denied';
     S.logBadgeKind=()=> 'info';
     S.downloadText=(...args)=>downloads.push(args);
     const panel=Object.assign({},result.classes['PVEToolkit.Logs'], {
@@ -183,9 +199,11 @@ test('log filters cannot hide pending or unavailable observations',()=>{
     const {panel,pending,summaries,downloads}=logsFixture();
     panel.reloadLogs(); panel.applyLogFilters(); panel.downloadVisibleLog();
     assert.equal(summaries.at(-1).state,'loading'); assert.equal(downloads.length,0);
-    pending[0].failure({status:403}); panel.applyLogFilters(); panel.downloadVisibleLog();
+    pending[0].failure({status:500}); panel.applyLogFilters(); panel.downloadVisibleLog();
     assert.equal(summaries.at(-1).state,'error'); assert.equal(panel.logDownloadBtn.disabled,true);
     pending[0].success([{raw:'late'}]); assert.equal(summaries.at(-1).state,'error');
+    panel.reloadLogs(); pending[1].failure({status:403});
+    assert.equal(summaries.at(-1).state,'info'); assert.match(summaries.at(-1).message,/no permission/);
 });
 test('valid empty logs differ from unavailable; only current filtered records can be exported',()=>{
     const {panel,pending,summaries,downloads}=logsFixture();

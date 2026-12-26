@@ -134,6 +134,35 @@ native snapshot/clone/migration limitations. Existing backend authorizations
 remain necessary. This is a first observation slice, not an authorization or
 full dialog redesign. No live backing volume, VM or browser acceptance.
 
+## Status format
+
+The functions are in `ui/core/35-status.js` of the Core package. A status has
+three separate parts:
+
+| Part | Values | Function |
+| --- | --- | --- |
+| Severity: the worst problem found | `ok`, `warning`, `critical` | `S.overallState` |
+| Coverage: how much could be read | `complete`, `partial`, `none` | `S.overallState` |
+| Age of the data | fresh or stale | `S.isFresh`, `S.staleTimer` |
+
+- "Healthy" needs severity `ok`, complete coverage and fresh data.
+- Missing data never hides a critical problem.
+- Pages without automatic refresh mark their data as stale after five minutes.
+
+`S.failure` gives the reason of a failed request and the text for the user:
+
+| Reason | HTTP status | Shown as |
+| --- | --- | --- |
+| `forbidden` | 401, 403 | information, the user cannot repair it |
+| `timeout` | 504, 596 or a timeout in the browser | warning |
+| `unreachable` | 595 | warning |
+| `failed` | all others | error with the message of the API |
+
+Used by the overview, Diagnostics (alerts, doctor, logs), Time Sync overview,
+Storage inventory and the UPS pages. Storage inventory and the UPS pages keep
+their own colours. SR-IOV, the performance pages and Virtual NVMe do not use
+it yet.
+
 ## Diagnostics visible log observations
 
 Filters only apply to a successful current log observation. Pending/unavailable
