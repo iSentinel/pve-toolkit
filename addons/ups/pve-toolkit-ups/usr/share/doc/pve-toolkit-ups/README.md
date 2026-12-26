@@ -618,8 +618,18 @@ the UPS is not confirmed and shows this command, which confirms it:
 usr/bin/pve-toolkit-ups enroll --ups lab --resume
 ```
 
-This reads the UPS once. The enrolled UPS closes the check and
-collection continues; a different UPS blocks the history.
+Resume first checks the enrollment and the sources of the saved samples.
+It then reads the UPS once. A usable reading with the enrolled identity
+closes the check. The next regular collection saves the next sample.
+An empty answer, a driver still starting (`WAIT`) or stale data (`STALE`)
+cannot confirm the owner. Retry after the driver has recovered. A different
+identity, or a usable reading missing the enrolled identity, blocks the
+history. A device enrolled without a serial number remains unverified.
+
+The timer never confirms an interrupted check by itself. A power failure
+and a failed attempt to save a device change can leave the same open
+check. Even if the original UPS answers again, a timer cannot tell which
+happened. Verify the physical connection before running the command.
 
 Every report states the owner separately from the readings.
 `owner_state` is `confirmed` (enrolled with a serial number, no open

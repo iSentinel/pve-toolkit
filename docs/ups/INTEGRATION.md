@@ -105,6 +105,21 @@ Other devices can be polled independently. The lock coordinates
 collectors. Do not schedule separate manual history writers in parallel.
 The GET route remains read-only and does not require an active timer.
 
+### Recovery after a collector stops
+
+An unfinished owner check survives loss of the process lock. The timer
+keeps returning `UNCONFIRMED` until an operator verifies the connection
+and runs `pve-toolkit-ups enroll --ups NAME --resume`. A failed attempt to
+record a different UPS can leave the same marker as an interrupted read.
+This is why the timer cannot clear the marker when the old device returns.
+
+Run `python3 -B -m unittest tests.test_ups_enroll.IdentityTests` to check
+recovery. One child process receives SIGKILL inside a simulated NUT query
+while holding the lock on a temporary history. The test checks that the
+next collection makes no query, that the API withholds the reading and
+that a successful resume preserves the saved samples. This exercises
+process interruption only. A physical loss of power remains untested.
+
 ### One collector per UPS
 
 Each UPS has exactly one collector and one history owner: the

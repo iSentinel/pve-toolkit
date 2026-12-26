@@ -6,7 +6,9 @@ by fixed answers, so no host service is contacted.
 
 import io
 import json
+import signal
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,6 +25,22 @@ from tools.ups_runtime.ups_report import render
 FIRST = b"device.mfr: Maker\ndevice.model: M1\ndevice.serial: SN-0001\n"
 SECOND = b"device.mfr: Maker\ndevice.model: M1\ndevice.serial: SN-0002\n"
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+# Only this child process stops. Its private history has a committed
+# pending check and the collector still holds the write lock.
+_STOP_IN_QUERY = """
+import os, signal, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from tools.ups_runtime import ups_api, ups_collect, ups_observation
+
+def stop(name):
+    os.kill(os.getpid(), signal.SIGKILL)
+
+ups_api.DIRECTORY = Path(sys.argv[2])
+ups_observation.query = stop
+ups_collect.collect("lab")
+"""
 
 
 def answer(identity: bytes = FIRST, scenario: str = "online") -> bytes:
@@ -218,6 +236,108 @@ class IdentityTests(FolderTest):
         """Run "enroll --ups lab --resume"."""
         return run(ups_enroll.main, "--ups", "lab", "--resume")
 
+    def interrupt(self) -> None:
+        """Stop an open check without letting the collector close it."""
+        with patch.object(history, "record", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.collect()
+        self.query.reset_mock()
+
+    def test_killed_collector(self) -> None:
+        """The lock is released on SIGKILL but the pending marker survives."""
+        before = self.rows()
+        root = Path(__file__).resolve().parents[1]
+        done = subprocess.run(
+            [sys.executable, "-IB", "-c", _STOP_IN_QUERY, str(root),
+             str(self.folder)], capture_output=True, timeout=10)
+        self.assertEqual(done.returncode, -signal.SIGKILL, done.stderr)
+        self.query.reset_mock()
+        self.assertEqual(self.collect()[1]["result"], "UNCONFIRMED")
+        self.query.assert_not_called()
+        report = ups_reader.read_window(self.path, "pve1", "lab")
+        self.assertTrue(report["current_reading_withheld"])
+        self.assertEqual(report["owner_state"], "unconfirmed")
+        self.assertEqual(self.resume()[0], 0)
+        self.query.assert_called_once_with("lab")
+        self.assertEqual(self.rows(), before)
+        self.assertEqual(self.collect()[0], 0)
+        self.assertEqual(len(self.rows()), len(before) + 1)
+
+    def test_resume_needs_a_reading(self) -> None:
+        """A missing or stale answer neither confirms nor replaces the UPS."""
+        self.interrupt()
+        before = self.rows()
+        for raw in (b"", FIRST, b"ups.status: WAIT\n",
+                    b"device.model: M1\nups.status: WAIT\n",
+                    FIRST + b"ups.status: STALE\n",
+                    FIRST + b"ups.status: WAIT\n",
+                    FIRST + b"ups.status: OL OB\n"):
+            with self.subTest(size=len(raw)):
+                self.query.return_value = raw
+                self.assertEqual(self.resume()[0], 1)
+                self.assertEqual(self.collect()[1]["result"], "UNCONFIRMED")
+                self.assertEqual(self.rows(), before)
+        self.query.return_value = answer()
+        self.assertEqual(self.resume()[0], 0)
+
+    def test_resume_changed_serial_while_starting(self) -> None:
+        """An explicit serial change still blocks a starting driver."""
+        self.interrupt()
+        self.query.return_value = SECOND + b"ups.status: WAIT\n"
+        self.assertEqual(self.resume()[0], 1)
+        self.query.return_value = answer()
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+
+    def test_resume_without_identity_needs_a_reading(self) -> None:
+        """An empty reply cannot confirm a driver with no identity fields."""
+        self.path.unlink()
+        self.query.return_value = answer(b"")
+        status, _ = run(ups_enroll.main, "--ups", "lab",
+                        "--accept-unverified")
+        self.assertEqual(status, 0)
+        self.interrupt()
+        self.query.return_value = b""
+        self.assertEqual(self.resume()[0], 1)
+        self.query.return_value = answer(b"")
+        self.assertEqual(self.resume()[0], 0)
+        report = ups_reader.read_window(self.path, "pve1", "lab")
+        self.assertEqual(report["owner_state"], "unverified")
+        self.assertFalse(report["owner_ready"])
+
+    def test_resume_refuses_damaged_owner(self) -> None:
+        """Bad owner data fails before any NUT call and stays pending."""
+        self.interrupt()
+        for bad in ("broken", b"not text"):
+            with closing(history.connect(self.path, True)) as db, db:
+                db.execute("UPDATE enrollment SET fingerprint = ?", (bad,))
+            original = self.path.read_bytes()
+            status, result = self.resume()
+            self.assertEqual((status, result["result"]), (1, "FAIL"))
+            self.assertEqual(self.collect()[1]["result"], "FAIL")
+            self.query.assert_not_called()
+            self.assertEqual(self.path.read_bytes(), original)
+
+    def test_resume_refuses_mixed_sources(self) -> None:
+        """A foreign source prevents confirmation before contacting NUT."""
+        self.interrupt()
+        with closing(history.connect(self.path, True)) as db, db:
+            db.execute("UPDATE samples SET source = 'nut:another'")
+        original = self.path.read_bytes()
+        self.assertEqual(self.resume()[0], 1)
+        self.query.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_resume_missing_identity_blocks_valid_reading(self) -> None:
+        """A working driver that lost the enrolled identity still blocks."""
+        self.interrupt()
+        self.query.return_value = answer(b"")
+        self.assertEqual(self.resume()[0], 1)
+        self.query.reset_mock()
+        self.query.return_value = answer()
+        self.assertEqual(self.resume()[0], 1)
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+        self.query.assert_not_called()
+
     def test_failed_block_is_not_forgotten(self) -> None:
         """If saving the block fails, the next run still saves nothing."""
         self.query.return_value = answer(SECOND)
@@ -239,9 +359,7 @@ class IdentityTests(FolderTest):
 
     def test_resume_same_ups(self) -> None:
         """Resume with the enrolled UPS lets collection continue."""
-        with patch.object(history, "record", side_effect=KeyboardInterrupt):
-            with self.assertRaises(KeyboardInterrupt):
-                self.collect()
+        self.interrupt()
         self.assertEqual(self.resume(), (0, {"result": "PASS",
                                              "resumed": "lab"}))
         self.assertEqual(self.collect(), (0, {"result": "PASS",
@@ -250,9 +368,7 @@ class IdentityTests(FolderTest):
 
     def test_resume_other_ups(self) -> None:
         """Resume with a different UPS blocks the history."""
-        with patch.object(history, "record", side_effect=KeyboardInterrupt):
-            with self.assertRaises(KeyboardInterrupt):
-                self.collect()
+        self.interrupt()
         self.query.return_value = answer(SECOND)
         self.assertEqual(self.resume()[0], 1)
         self.query.return_value = answer()
@@ -272,8 +388,10 @@ class IdentityTests(FolderTest):
         """The enrolled UPS keeps recording, also in other field names."""
         old_names = FIRST.replace(b"device.", b"ups.")
         self.query.return_value = answer(old_names, "battery")
-        self.assertEqual(self.collect(), (0, {"result": "PASS",
-                                              "recorded": True}))
+        with patch.object(ups_collect, "read_again_soon") as schedule:
+            self.assertEqual(self.collect(), (0, {"result": "PASS",
+                                                  "recorded": True}))
+        schedule.assert_called_once_with("lab")
 
     def test_unavailable_is_still_recorded(self) -> None:
         """A missing reading cannot be checked and is saved as missing."""
