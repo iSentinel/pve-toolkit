@@ -40,11 +40,12 @@ Run the installer of the newer build in the same way. Add `--dry-run` to see wha
 | --- | --- |
 | `install` | The package is not installed yet |
 | `upgrade OLD -> NEW` | The node has an older build |
-| `replace ..., same version with other files` | Same version, but files or package scripts differ. The installer replaces the package by itself |
+| `replace ..., same version with other files` | Same version, but files or package scripts differ. The installer replaces this package by itself and leaves unchanged ones alone |
+| `install ... again, as requested` | The package is unchanged, but you added `--reinstall` |
 | `no change` | The node has exactly this package. Edited settings files do not count as a difference |
 | `downgrade NEW -> OLD` | The node has a newer build. The installer stops unless you add `--allow-downgrades` |
 
-`--reinstall` replaces all selected packages, also unchanged ones. Without the installer APT compares version numbers only: use `apt-get install --reinstall ./package.deb` for a package of the same version and `--allow-downgrades` to go back.
+`--reinstall` replaces all selected packages, also unchanged ones. After an interrupted run the installer first says that dpkg unpacks and configures all selected packages again. Without the installer APT compares version numbers only: use `apt-get install --reinstall ./package.deb` for a package of the same version and `--allow-downgrades` to go back.
 
 Use the same build on all nodes of a cluster.
 

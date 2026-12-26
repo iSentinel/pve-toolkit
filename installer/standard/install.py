@@ -86,7 +86,7 @@ def _recovery_commands(paths: list[str]) -> list[list[str]]:
     Only the Suite packages are configured, never other packages that
     happen to wait for configuration (``dpkg --configure -a`` would).
     """
-    packages = [Path(path).name.split('_', 1)[0] for path in paths]
+    packages = [_package_name(path) for path in paths]
     return [['dpkg', '--unpack', *paths], ['dpkg', '--configure', *packages]]
 
 
@@ -617,16 +617,26 @@ def _list_modules(manifest: dict) -> None:
         print(f"{name}: Core + " + ", ".join(modules))
 
 
-def _apt_command(args, paths: list[str], reinstall: bool = False) -> list[str]:
-    """Build the APT install command for the given DEB paths."""
+def _apt_command(args, paths: list[str], plan: dict[str, str]) -> list[str]:
+    """Build the APT install command for the planned changes.
+
+    The option --reinstall applies to every package of the command. So when
+    only a rebuilt package needs it, unchanged packages are left out.
+    """
     command = ["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"]
     if args.yes:
         command.append("-y")
-    if args.reinstall or reinstall:
+    if args.reinstall or "rebuild" in plan.values():
         command.append("--reinstall")
+        paths = [path for path in paths if plan[_package_name(path)] != "none"]
     if args.allow_downgrades:
         command.append("--allow-downgrades")
     return command + paths
+
+
+def _package_name(path: str) -> str:
+    """Return the package name from the file name of a DEB."""
+    return Path(path).name.split('_', 1)[0]
 
 
 # Folder that holds the installed files; tests use another one.
@@ -677,7 +687,7 @@ def _is_rebuilt(package: str, deb: str) -> bool:
                for name, content in files.items())
 
 
-def _planned_change(package: str, version: str, deb: str) -> tuple[str, str]:
+def _planned_change(package: str, version: str, deb: str, args) -> tuple[str, str]:
     """Compare one DEB with the node: return the kind of change and a text."""
     installed = installed_package_version(package)
     if installed is None:
@@ -685,28 +695,32 @@ def _planned_change(package: str, version: str, deb: str) -> tuple[str, str]:
     if installed == version:
         if _is_rebuilt(package, deb):
             return 'rebuild', f'replace {version}, same version with other files'
+        if args.reinstall:
+            return 'reinstall', f'install {version} again, as requested'
         return 'none', f'no change, {version} is installed'
     kind = 'upgrade' if _version_can_repair(version, installed) else 'downgrade'
     return kind, f'{kind} {installed} -> {version}'
 
 
-def _plan_changes(paths: list[str], args) -> bool:
-    """Print what changes for each package; return True if APT must reinstall.
+def _plan_changes(paths: list[str], args, recovery: bool = False) -> dict[str, str]:
+    """Print what changes and return the kind of change of each package.
 
     APT compares version numbers only and would skip a rebuilt package of
     the same version. Going back to an older version needs a clear request.
     """
-    kinds = set()
+    plan = {}
+    if recovery:
+        print("An interrupted run is repaired first: dpkg unpacks and "
+              "configures all selected packages again.")
     print("Planned changes:")
     for path in paths:
         package, version, _arch = Path(path).name.split('_')
-        kind, text = _planned_change(package, version, path)
-        kinds.add(kind)
+        plan[package], text = _planned_change(package, version, path, args)
         print(f"  {package}: {text}", flush=True)
-    if 'downgrade' in kinds and not args.allow_downgrades:
+    if 'downgrade' in plan.values() and not args.allow_downgrades:
         raise RuntimeError('this installer has older packages than the node; '
                            'add --allow-downgrades to go back to them')
-    return 'rebuild' in kinds
+    return plan
 
 
 def _dry_run(root: Path, manifest: dict, selected: list[str], args) -> int:
@@ -716,7 +730,7 @@ def _dry_run(root: Path, manifest: dict, selected: list[str], args) -> int:
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
     print("Selected modules: " + ", ".join(selected))
-    command = _apt_command(args, paths, _plan_changes(paths, args))
+    command = _apt_command(args, paths, _plan_changes(paths, args, recovery))
     print("Host prerequisite prompts are skipped in --dry-run mode.")
     if recovery:
         for step in _recovery_commands(paths):
@@ -958,9 +972,9 @@ def _clear_receipt() -> None:
 
 
 def _apt_install(manifest: dict, selected: list[str], paths: list[str], args,
-                 reinstall: bool) -> None:
+                 plan: dict[str, str]) -> None:
     """Install the staged DEBs with APT; print the package states on failure."""
-    command = _apt_command(args, paths, reinstall)
+    command = _apt_command(args, paths, plan)
     print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
     print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; "
           "keep this terminal open.", flush=True)
@@ -981,7 +995,7 @@ def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> N
     verify_deb_metadata(list(packages))
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
-    reinstall = _plan_changes(list(packages), args)
+    plan = _plan_changes(list(packages), args, recovery)
     _admit_state_dir()
     if recovery:
         _require_receipt(_load_receipt(), manifest, packages)
@@ -994,7 +1008,7 @@ def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> N
     _remove_other_staged(nonce)
     if recovery:
         _recover_interrupted_suite(staged)
-    _apt_install(manifest, selected, staged, args, reinstall)
+    _apt_install(manifest, selected, staged, args, plan)
     _clear_receipt()
 
 

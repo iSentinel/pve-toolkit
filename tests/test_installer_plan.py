@@ -70,34 +70,40 @@ class PlanTests(unittest.TestCase):
         self.installed = version
 
     def plan(self, deb, *options):
-        """Return (printed text, whether APT has to reinstall)."""
+        """Return (printed text, kind of change)."""
         args = self.module.build_parser(MANIFEST).parse_args(['--all', *options])
         shown = io.StringIO()
         with contextlib.redirect_stdout(shown):
             result = self.module._plan_changes([deb], args)
-        return shown.getvalue(), result
+        return shown.getvalue(), result[CORE]
 
     def test_first_install(self):
-        text, reinstall = self.plan(self.deb(NEW, {'usr/a': '1'}))
+        text, kind = self.plan(self.deb(NEW, {'usr/a': '1'}))
         self.assertIn(f'{CORE}: install {NEW}', text)
-        self.assertFalse(reinstall)
+        self.assertEqual(kind, 'install')
 
     def test_later_build_is_an_upgrade(self):
         self.install(OLD, {'usr/a': '1'})
-        text, reinstall = self.plan(self.deb(NEW, {'usr/a': '2'}))
+        text, kind = self.plan(self.deb(NEW, {'usr/a': '2'}))
         self.assertIn(f'upgrade {OLD} -> {NEW}', text)
-        self.assertFalse(reinstall)
+        self.assertEqual(kind, 'upgrade')
 
     def test_same_package_is_left_alone(self):
         self.install(OLD, {'usr/a': '1'})
-        text, reinstall = self.plan(self.deb(OLD, {'usr/a': '1'}))
+        text, kind = self.plan(self.deb(OLD, {'usr/a': '1'}))
         self.assertIn('no change', text)
-        self.assertFalse(reinstall)
+        self.assertEqual(kind, 'none')
+
+    def test_requested_reinstall_is_announced(self):
+        self.install(OLD, {'usr/a': '1'})
+        text, kind = self.plan(self.deb(OLD, {'usr/a': '1'}), '--reinstall')
+        self.assertIn(f'install {OLD} again, as requested', text)
+        self.assertEqual(kind, 'reinstall')
 
     def test_edited_settings_are_not_a_rebuild(self):
         self.install(OLD, {'usr/a': '1'})
         (self.module.SYSTEM_ROOT / 'etc/toolkit.conf').write_text('edited')
-        self.assertFalse(self.plan(self.deb(OLD, {'usr/a': '1'}))[1])
+        self.assertEqual(self.plan(self.deb(OLD, {'usr/a': '1'}))[1], 'none')
 
     def test_same_version_with_other_content_is_replaced(self):
         self.install(OLD, {'usr/a': '1', 'usr/b': '1'})
@@ -108,9 +114,9 @@ class PlanTests(unittest.TestCase):
                  'script': self.deb(OLD, {'usr/a': '1', 'usr/b': '1'}, script)}
         for name, deb in cases.items():
             with self.subTest(name):
-                text, reinstall = self.plan(deb)
+                text, kind = self.plan(deb)
                 self.assertIn('same version with other files', text)
-                self.assertTrue(reinstall)
+                self.assertEqual(kind, 'rebuild')
 
     def test_going_back_needs_a_clear_request(self):
         self.install(NEW, {'usr/a': '2'})
@@ -124,20 +130,30 @@ class PlanTests(unittest.TestCase):
 class AptCommandTests(unittest.TestCase):
     """Options that the installer passes to APT."""
 
-    def command(self, *options, rebuilt=False):
+    PATHS = ['/x/core_1_all.deb', '/x/sriov_1_all.deb', '/x/storage_2_all.deb']
+
+    def command(self, *options, core='none', sriov='none', storage='none'):
+        """Return the options and packages after "install"."""
         module = load()
         args = module.build_parser(MANIFEST).parse_args(['--all', '--yes', *options])
-        return module._apt_command(args, ['./a.deb'], rebuilt)
+        plan = {'core': core, 'sriov': sriov, 'storage': storage}
+        command = module._apt_command(args, self.PATHS, plan)
+        return command[command.index('install') + 1:]
 
     def test_plain_install(self):
-        self.assertEqual(self.command()[-3:], ['install', '-y', './a.deb'])
+        self.assertEqual(self.command(storage='upgrade'), ['-y', *self.PATHS])
 
-    def test_reinstall_for_a_rebuild_or_on_request(self):
-        for command in (self.command('--reinstall'), self.command(rebuilt=True)):
-            self.assertEqual(command[-2:], ['--reinstall', './a.deb'])
+    def test_rebuild_leaves_unchanged_packages_alone(self):
+        self.assertEqual(self.command(sriov='rebuild', storage='upgrade'),
+                         ['-y', '--reinstall', *self.PATHS[1:]])
+
+    def test_requested_reinstall_covers_all_packages(self):
+        self.assertEqual(self.command('--reinstall', core='reinstall',
+                                      sriov='rebuild', storage='reinstall'),
+                         ['-y', '--reinstall', *self.PATHS])
 
     def test_downgrade_only_on_request(self):
-        self.assertNotIn('--allow-downgrades', self.command(rebuilt=True))
+        self.assertNotIn('--allow-downgrades', self.command(sriov='rebuild'))
         self.assertIn('--allow-downgrades', self.command('--allow-downgrades'))
 
 

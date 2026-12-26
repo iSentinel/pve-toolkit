@@ -318,7 +318,7 @@ class ReceiptTests(unittest.TestCase):
                 patch.object(module, '_dpkg_inventory', return_value={}), \
                 patch.object(module, '_recover_interrupted_suite',
                              side_effect=lambda p: calls.append('recover')), \
-                patch.object(module, '_plan_changes', return_value=False), \
+                patch.object(module, '_plan_changes', return_value={}), \
                 patch.object(module, '_apt_install', side_effect=apt):
             try:
                 module._run_transaction(self.root, MANIFEST, ['virtual-nvme'], None)
