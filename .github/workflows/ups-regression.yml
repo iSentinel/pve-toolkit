@@ -25,14 +25,26 @@ jobs:
           python-version: '3.13'
       - name: Install pinned test dependencies
         run: python -m pip install --disable-pip-version-check loguru==0.7.3 pytest==8.4.2
-      - name: Test UPS summary and observations
+      - name: Test all offline UPS Python contracts and Perl route
         run: |
-          PYTHONPATH=.:tools python -m pytest -p no:cacheprovider -q \
-            tests/test_ups_summary.py tests/test_ups_observation.py \
-            tests/test_ups_history.py tests/test_ups_contract.py \
-            tests/test_ups_translation.py
+          PYTHONPATH=.:tools python -B -m pytest -p no:cacheprovider -q -rs tests/test_ups_*.py | tee "$RUNNER_TEMP/ups-python.log"
+        shell: bash
       - name: Test UPS browser contracts
+        if: ${{ !cancelled() }}
+        shell: bash
         run: |
           node --version
-          node --test tests/ups_cluster_ui_test.js tests/ups_view_ui_test.js \
-            tests/ups_contract_ui_test.js
+          node --test --test-reporter=tap tests/ups_*_test.js | tee "$RUNNER_TEMP/ups-browser.log"
+      - name: Record coverage for this checkout
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### UPS regression on $GITHUB_SHA"
+            echo 'Native ACL and registration require extracted PVE libraries. Hardware acceptance is separate.'
+            echo '~~~'
+            for suite in python browser; do
+              echo "$suite"
+              grep -E '^# (tests|pass|fail|skipped|cancelled|todo) |[0-9]+ (passed|failed|skipped|errors?)' "$RUNNER_TEMP/ups-$suite.log" || echo "No test totals available"
+            done
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
