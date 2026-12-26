@@ -139,7 +139,7 @@
             Ext.Array.each(snapshot.storageObservations, function (row) {
                 var inv = snapshot.inventory[row.node], available = row.status === 'available' && inv && inv.api;
                 visibility.push({id: row.id, node: row.node, kind: available ? 'success' : row.status === 'unavailable' ? 'critical' : 'muted', storage: row.storage || row.id, state: pvetkGettext(available ? 'Available' : row.status === 'unavailable' ? 'Unavailable' : 'Unknown'),
-                    size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
+                    size: S.rrdNumber(row.maxdisk) > 0 ? S.formatBytes(row.maxdisk) : S.isConnectionStorage(row) ? '—' : pvetkGettext('Unknown'), reason: pvetkGettext(available ? 'Reported availability; not an I/O test' : 'Storage or node observation is unavailable'), raw: row});
             });
             me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
             me.down('#overviewStorage').store.loadData(visibility);
@@ -175,7 +175,7 @@
             S.loadSnapshot(function (snapshot) { if (finish()) { me.renderPage(snapshot); } }, function (error) {
                 if (finish()) { me.clearPage(pvetkGettext('Unavailable') + ': ' + S.failure(error, pvetkGettext('Cluster resources unavailable')).text); }
             }, function (inventories, done) {
-                S.loadModuleProblems(inventories, me.clusterScope ? null : me.nodename, done);
+                S.loadProblems(inventories, me.clusterScope ? null : me.nodename, done);
             });
         }
     });
