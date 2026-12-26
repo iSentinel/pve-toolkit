@@ -6,6 +6,7 @@
  * "ui_layout_check.js" in tools/README.md.
  */
 'use strict';
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {parseArgs} = require('node:util');
@@ -77,6 +78,23 @@ function problemsNow() {
         .flatMap(item => window.layoutProblems(item.el.dom));
 }
 
+// Check keyboard access and the actual file with the synthetic cluster from
+// answers.js. Two of its three nodes answer and share one local UPS.
+async function checkUpsDownload(page, language) {
+    const name = language === 'ru' ? 'Сохранить сводку' : 'Export observation report';
+    const button = page.getByRole('button', {name});
+    await page.waitForFunction(() => window.layoutWalk.card().down('#upsClusterDownload')?.disabled === false);
+    const [file] = await Promise.all([page.waitForEvent('download'), button.press('Enter')]);
+    assert.equal(file.suggestedFilename(), 'ups-cluster-summary.json');
+    const data = JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
+    assert.deepEqual(data, {
+        schema: 'ups-cluster-counts-v1', refreshed_at: new Date(data.refreshed_at).toISOString(),
+        nodes: {total: 3, answered: 2, upsmon_running: 1},
+        sources: {total: 2, online: 1, battery: 0, bypass: 0, off: 0, unknown: 0,
+            unavailable: 1, warning: 0, critical: 0},
+    });
+}
+
 // Visit all pages in one look. Return {pages, found: [{look, page, problem}]}.
 async function checkLook(browser, options, look) {
     const name = lookName(look), found = [];
@@ -92,6 +110,14 @@ async function checkLook(browser, options, look) {
             pages += 1;
             (await page.evaluate(problemsNow)).forEach(add);
             await picture(title);
+            if (title === 'datacenter pve-toolkit-ups') {
+                try {
+                    await checkUpsDownload(page, look.language);
+                    console.log('PASS UPS keyboard download ' + name);
+                } catch (error) {
+                    fail('UPS keyboard download failed: ' + error.message.split('\n')[0]);
+                }
+            }
         });
     } catch (error) {
         // Without any page the check itself is broken, not a Toolkit page.

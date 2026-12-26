@@ -80,6 +80,32 @@ only if no data is missing and upsmon runs on every node. What the page can and 
 UPSes of a cluster" in the
 [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md#all-upses-of-a-cluster).
 
+### Save a cluster summary
+
+Choose **Export observation report** in the Datacenter toolbar, or focus
+the button and press Enter. The browser saves `ups-cluster-summary.json`.
+The button is disabled during refresh and when no node has returned a
+usable summary. After 30 seconds or a backward clock change the page
+refreshes first. Closing or hiding the page cancels a pending download.
+
+The file uses `ups-cluster-counts-v1`. It contains the browser time of the
+last completed refresh in UTC and the following counts.
+
+- `nodes` gives the total, the number that answered and the number reporting
+  `upsmon_running`. If fewer nodes answered than the total, the list of
+  power sources may be incomplete.
+- `sources` counts each known UPS once, including a shared UPS. The power
+  modes and `unavailable` add up to the total. An expired or withheld
+  reading, a missing reading or an unrecognized mode counts as unavailable.
+  The separate `warning` and `critical` counts can overlap the power modes.
+  For example, a UPS on battery with low charge counts as both `battery`
+  and `critical`.
+
+The browser builds the file locally. It omits names, addresses, ports,
+serial numbers, individual measurements, free text and the links between
+nodes and power sources. Review the timestamp and cluster counts before
+sharing them. The private history exports on a node are unchanged.
+
 ```sh
 python3 -B -m tools.ups_runtime.ups_summary --help
 python3 -B -m unittest tests.test_ups_summary
