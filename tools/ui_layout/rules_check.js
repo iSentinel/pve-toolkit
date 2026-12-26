@@ -33,6 +33,8 @@ const CASES = [
     ['no-background', `<div class="x-border-layout-ct" style="background:#ccc">${box('')}</div>`,
         `<div class="x-border-layout-ct" style="background:#ccc">${box('background:#fff')}</div>`],
     ['raw-markup', box('', '&lt;b&gt;text&lt;/b&gt;'), box('', 'a &lt; b and set SIZE=&lt;count&gt;')],
+    // A lone opening sign, next to a placeholder that is meant to be read.
+    ['raw-markup', box('', 'Status: &lt;b&gt;ready'), box('', 'SIZE=&lt;count&gt; PCI=&lt;device&gt;')],
     ['raw-markup', box('', '&amp;lt;count&amp;gt;'), box('', 'R&amp;D')],
     ['error-shown', '<div class="pvetk-suite-status-error">No answer</div>', '<div>Ready</div>'],
     // Only what the user can see counts.

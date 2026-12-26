@@ -739,7 +739,10 @@ remaining safety gates before adding new management functions.
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
   on small test packages; the lab run is NOT_RUN.
-- [ ] DEV-09: responsive native browser regression.
+- [ ] DEV-09: the check "Page layout" opens all pages in the real PVE web
+  interface with made-up data, in two languages, themes and window sizes
+  (tools/README.md, "ui_layout_check.js"). The mistakes that it found are
+  repaired. Open: run on the lab.
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
