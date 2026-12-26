@@ -21,7 +21,7 @@ BEGIN {
     sub get_standard_option { {}; }
     package PVE::RESTHandler;
     sub register_method { $main::methods{$_[1]->{name}}=$_[1]; }
-    package PVE::PVEToolkit::Bridge; sub limited { return $_[0]; }
+    package PVE::PVEToolkit::Bridge; sub limit_protected { return $_[0]; }
     package PVE::INotify; sub nodename { 'node1' }
     package PVE::ProcFSTools; sub read_proc_starttime { 123 }
     package PVE::Cluster;

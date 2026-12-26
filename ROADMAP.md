@@ -730,12 +730,14 @@ remaining safety gates before adding new management functions.
   common severity/coverage/freshness contract. RESUME.md describes the
   state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
   text.
-- [ ] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
+- [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web
   server in a container and offline browser tests. Lab run on 2026-12-26 at
   2640a97: nothing lost, but the older build lost nothing in that run
-  either. Open: one queue for all open views, Virtual NVMe routes.
+  either. The Virtual NVMe routes have the same limit, and all open views
+  share one queue for each node; offline tests only, the lab run of these
+  two is NOT_RUN.
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT

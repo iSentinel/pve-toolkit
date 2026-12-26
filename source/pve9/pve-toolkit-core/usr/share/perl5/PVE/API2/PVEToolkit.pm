@@ -46,9 +46,8 @@ our @REGISTERED_MODULES;
 # gets the limit that keeps a busy API worker from losing requests.
 sub register_method {
     my ($class, $info) = @_;
-    $info->{code} = PVE::PVEToolkit::Bridge::limited($info->{code})
-        if $info->{protected} && $info->{code};
-    return $class->SUPER::register_method($info);
+    return $class->SUPER::register_method(
+        PVE::PVEToolkit::Bridge::limit_protected($info));
 }
 
 # Attach every installed optional module below /nodes/{node}/toolkit.

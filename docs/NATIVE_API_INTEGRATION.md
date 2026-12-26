@@ -141,9 +141,8 @@ always runs. A later one is answered with HTTP 503 ("busy, nothing was
 started, try again") if it would probably take longer than what is left. As
 soon as the worker looks at its connections again, the count starts anew.
 
-- It covers all SR-IOV and Time Sync routes and all protected routes of the
-  class `PVE::API2::PVEToolkit`, which includes the UPS route. The Virtual
-  NVMe routes have their own class and are not covered yet.
+- It covers all SR-IOV, Time Sync and Virtual NVMe routes and all protected
+  routes of the class `PVE::API2::PVEToolkit`, which includes the UPS route.
 - Nothing is stored or shared between users, and every call that runs has
   passed the permission check of PVE as before.
 - A single call longer than 5 seconds, or calls of PVE itself, can still
@@ -151,6 +150,11 @@ soon as the worker looks at its connections again, the count starts anew.
 - The Toolkit pages repeat a refused call by themselves, up to two times
   after 1 to 3 seconds. This is safe for every call, because a refused one
   was never started. Other errors are not repeated.
+- All views that are open in one browser tab share one queue for each node
+  (`nodeRequest()` in `suite-core.js`): at most four reads run at the same
+  time and the others wait. Changes and cancellations do not wait. Several
+  browser tabs or users do not know of each other; the limit on the node
+  covers them.
 - No PVE file is patched for this. A script that calls the API should wait
   for a few seconds after a 503 and repeat the request.
 

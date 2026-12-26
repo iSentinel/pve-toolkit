@@ -220,7 +220,7 @@
     };
 
     V.request = function (cfg) {
-        Proxmox.Utils.API2Request(cfg);
+        window.PVEToolkit.nodeRequest(cfg);
     };
 
     V.compactParams = function (params) {

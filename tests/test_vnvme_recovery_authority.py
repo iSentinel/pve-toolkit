@@ -17,6 +17,7 @@ BEGIN {
     $INC{'PVE/Tools.pm'}=1;
     $INC{'PVE/JSONSchema.pm'}=1;
     $INC{'PVE/RESTHandler.pm'}=1;
+    $INC{'PVE/PVEToolkit/Bridge.pm'}=1;
     $INC{'PVE/VirtualNVMe/Log.pm'}=1;
     $INC{'PVE/VirtualNVMe/Bundle.pm'}=1;
     package PVE::Tools;
@@ -48,6 +49,8 @@ BEGIN {
     sub get_standard_option { return {}; }
     package PVE::RESTHandler;
     our %methods; sub register_method { $methods{$_[1]->{name}}=$_[1]; }
+    package PVE::PVEToolkit::Bridge;
+    our @limited; sub limit_protected { push @limited, $_[0]->{name}; return $_[0]; }
     package PVE::VirtualNVMe::Log;
     use Exporter 'import'; our @EXPORT_OK=qw(log_event log_path read_recent_logs);
     sub log_event {}
@@ -175,6 +178,14 @@ print encode_json({errors=>\@errors,other=>$other});
 ''')
         self.assertTrue(all('needs recovery' in e for e in result['errors']))
         self.assertEqual(result['other']['activated'], 0)
+
+    def test_every_method_keeps_a_busy_api_worker_from_losing_requests(self):
+        result = self.perl(r'''
+print encode_json([[sort keys %PVE::RESTHandler::methods],
+    [sort @PVE::PVEToolkit::Bridge::limited]]);
+''')
+        self.assertIn('virtual_nvme_layout', result[0])
+        self.assertEqual(result[0], result[1])
 
     def test_metadata_does_not_advertise_held_transfer(self):
         result = self.perl(r'''

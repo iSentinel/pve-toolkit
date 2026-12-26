@@ -12,7 +12,7 @@ const attention = fs.readFileSync(path.join(share, 'pve-toolkit/ui/suite-attenti
 const generated = fs.readFileSync(path.join(share, 'pve-manager/js/pve-toolkit.js'), 'utf8');
 function fixture(document) {
     const classes = {};
-    const window = {};
+    const window = {setTimeout() {}, clearTimeout() {}};
     const deferred = [];
     const Ext = {define: (name, definition) => { classes[name] = definition; },
         Array: {each: (rows, callback) => rows.forEach(callback)},

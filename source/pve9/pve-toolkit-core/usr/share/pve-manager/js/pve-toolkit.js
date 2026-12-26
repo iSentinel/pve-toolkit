@@ -326,23 +326,59 @@
         return S.apiStatus(response) === 503 &&
             /busy with other Toolkit requests; nothing was started/.test(message || '');
     };
+    // How many reads all open views together may have running on one node.
+    S.readLimit = 4;
+    S.nodeReads = {};
+    // Start a read now, or as soon as an earlier read from the same node has
+    // ended. "start" gets a function that it calls when the read has ended.
+    S.queueRead = function (node, start) {
+        var queue = S.nodeReads[node] = S.nodeReads[node] || {running: 0, waiting: []};
+        function next() {
+            while (queue.running < S.readLimit && queue.waiting.length) {
+                queue.running += 1;
+                queue.waiting.shift()();
+            }
+        }
+        queue.waiting.push(function () {
+            var ended = false;
+            start(function () {
+                if (ended) { return; } ended = true;
+                queue.running -= 1;
+                next();
+            });
+        });
+        next();
+    };
     // Send a call to the native API and repeat it after 1 to 3 seconds while
     // the node is busy. The random part keeps open pages from asking together.
+    // Reads wait for their turn. Other calls, such as a change or a cancel,
+    // start at once.
     S.nodeRequest = function (options) {
         var left = S.busyRetries;
-        function send() {
+        function send(done) {
+            // PVE reports nothing when an answer is not JSON, for example the
+            // sign-in page of a proxy. Such a read must not keep its place.
+            var guard = window.setTimeout(done, (options.timeout || 30000) + 5000);
+            function finish(report, response) {
+                window.clearTimeout(guard);
+                done();
+                if (report) { report(response); }
+            }
             Proxmox.Utils.API2Request(Object.assign({}, options, {
+                success: function (response) { finish(options.success, response); },
                 failure: function (response) {
                     if (left > 0 && S.refusedAsBusy(response)) {
                         left -= 1;
-                        window.setTimeout(send, 1000 + Math.random() * 2000);
+                        window.clearTimeout(guard);
+                        window.setTimeout(function () { send(done); }, 1000 + Math.random() * 2000);
                         return;
                     }
-                    options.failure(response);
+                    finish(options.failure, response);
                 }
             }));
         }
-        send();
+        if (options.method === 'GET') { S.queueRead(options.url.split('/')[2], send); }
+        else { send(function () {}); }
     };
     // Call a module method of the native node API and return a Promise.
     // "path" is relative to /nodes/{node}/toolkit/, e.g. 'sriov/status'.
@@ -3653,7 +3689,7 @@ if(window.PVEToolkit){window.PVEToolkit.registerModule({id:'sriov',title: 'SR-IO
 
 
 /* PVE_TOOLKIT GENERATED VIRTUAL NVME BEGIN */
-/* source SHA256: 5c5fa56dce48047c4aa76a21e9c65d408d5fabceca03a6566b4b764632d144b1 */
+/* source SHA256: 1e4b04e37f0ed5edd0a54b53a9ccf752f91922156fd73e3071868dc4dd20f4ef */
 window.PVEToolkitVirtualNVMe = window.PVEToolkitVirtualNVMe || {};
 window.PVEToolkitVirtualNVMe.packageVersion = "0.1.0-1+pve9";
 window.PVEToolkitVirtualNVMe.version = "0.1.0";
@@ -3803,7 +3839,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
     };
 
     V.request = function (cfg) {
-        Proxmox.Utils.API2Request(cfg);
+        window.PVEToolkit.nodeRequest(cfg);
     };
 
     V.compactParams = function (params) {
