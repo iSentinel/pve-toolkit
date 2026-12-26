@@ -88,6 +88,13 @@ jobs:
               python3 -B -m pytest -p no:cacheprovider -q -rs \
                 tests/test_ups_api.py tests/test_ups_integration.py' \
             | tee "$RUNNER_TEMP/ups.log"
+      - name: Fail when a native test was skipped
+        run: |
+          # This job exists to run every test, so a skip is a failure.
+          if grep -E '^SKIPPED|[0-9]+ skipped' "$RUNNER_TEMP/ups.log"; then
+            echo 'A native UPS test was skipped.' >&2
+            exit 1
+          fi
       - name: Show the totals and the skipped tests
         if: ${{ !cancelled() }}
         run: |
