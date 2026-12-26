@@ -709,6 +709,12 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
+- [x] UPS-08 preparation: the planned UPS (APC Smart-UPS 1400INET on a
+  USB to serial cable) is read by the NUT driver `apcsmart`. The driver
+  was run against a pretend UPS (SIMULATED, 2026-12-26): values, states,
+  serial number, enrollment, a silent line and the port check PASS
+  without code changes (docs/ups/LAB.md). The real unit and cable are
+  NOT_RUN.
 
 ## Product development review, 2026-12-26
 
