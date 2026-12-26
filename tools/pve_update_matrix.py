@@ -142,7 +142,8 @@ class Node:
             problems += self._differences(first, 'changed by a repeat install')
             shutil.rmtree(self.core.BACKUP_ROOT, ignore_errors=True)
             self.core.remove_all()
-            problems += self._differences(self.stock, 'not restored by removal')
+            problems += self._differences(
+                self.stock, 'not restored by removal')
             self._install()
             problems += self._differences(first, 'differs after reinstall')
         except (OSError, RuntimeError) as exc:

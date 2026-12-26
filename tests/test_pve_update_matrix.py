@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from integration_package_provenance import OWNERS
+import pve_dpkg_update_check as dpkg_check
 import pve_package_source as source
 import pve_update_matrix as matrix
 from test_backup_guard import STOCK_VZDUMP
@@ -140,6 +141,35 @@ class Download(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, 'checksum'):
                         source.signed_indexes('x')
+
+
+class DpkgCheck(unittest.TestCase):
+    """Rules of the container check that need no container."""
+
+    def test_refuses_to_run_outside_a_container(self):
+        with patch.object(dpkg_check, 'CONTAINER_MARKS', ()), patch.object(
+                dpkg_check, 'run') as run, patch('sys.argv', ['x', 'a.deb']):
+            self.assertEqual(dpkg_check.main(), 2)
+        run.assert_not_called()
+
+    def test_patched_files_match_the_integration(self):
+        core = matrix.load_integration(Path(self.enterContext(
+            tempfile.TemporaryDirectory())))
+        current = {path.name for path in (core.UI, core.NODES, core.QEMU,
+                                          core.VZDUMP)}
+        self.assertEqual({Path(path).name for path in dpkg_check.PATCHED},
+                         current)
+        self.assertLessEqual(set(dpkg_check.PATCHED), set(OWNERS))
+
+    def test_missing_patch_is_reported(self):
+        """The state after an update when the dpkg trigger did not run."""
+        failed = subprocess.CompletedProcess([], 1, '', 'marker drift')
+        with patch.object(dpkg_check, 'run', return_value=failed), \
+                patch.object(dpkg_check, 'checksums', return_value={}), \
+                patch.object(dpkg_check, 'changed_files', return_value=set()):
+            problems = dpkg_check.check_patched()
+        self.assertIn('marker drift', problems[0])
+        self.assertEqual(len(problems), 3)
 
 
 if __name__ == '__main__':

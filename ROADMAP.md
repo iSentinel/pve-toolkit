@@ -718,8 +718,11 @@ remaining safety gates before adding new management functions.
 
 - [ ] DEV-01: functional CI for Python, JS, Perl routes, generated assets
   and reproducible packages; distinguish privacy, offline and lab evidence.
-- [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
-  negotiation; retain mutation HOLD until durable recovery qualification.
+- [x] DEV-02: native PVE update matrix in its own daily GitHub check
+  (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
+  pve-manager 9.3 version so far; later ones are picked up by the check.
+- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
+  until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
   common severity/coverage/freshness contract.
 - [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
