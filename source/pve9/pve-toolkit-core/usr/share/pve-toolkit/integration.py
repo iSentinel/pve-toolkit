@@ -603,7 +603,9 @@ def _snapshot(paths: tuple[Path, ...]) -> Path:
         for index, path in enumerate(paths):
             copy = target / f"{index}.bak"
             shutil.copy2(path, copy)
-            rows.append({"path": str(path), "copy": copy.name, "sha256": _digest(path)})
+            # Hash the copy, so the manifest describes the saved bytes even
+            # when something else changes the PVE file at the same moment.
+            rows.append({"path": str(path), "copy": copy.name, "sha256": _digest(copy)})
         payload = {"version": VERSION, "files": rows}
         (target / "manifest.json").write_text(json.dumps(payload, indent=2) + "\n")
     except Exception:
@@ -612,12 +614,55 @@ def _snapshot(paths: tuple[Path, ...]) -> Path:
     return target
 
 
-def _restore(snapshot: Path) -> None:
-    """Restore every file captured in one rollback snapshot."""
+def _snapshot_rows(snapshot: Path) -> list[tuple[Path, Path]]:
+    """Read one snapshot and return its (saved copy, PVE file) pairs.
+
+    The manifest is not trusted blindly. A row is refused when its path
+    is not one of the patched PVE files, when its copy is not a plain
+    numbered file inside the snapshot, or when the saved bytes no longer
+    match the digest written at snapshot time.
+    """
     data = json.loads((snapshot / "manifest.json").read_text())
+    allowed = set(_patched_files())
+    pairs = []
     for row in data["files"]:
-        source, target = snapshot / row["copy"], Path(row["path"])
-        shutil.copy2(source, target)
+        target, name = Path(row["path"]), str(row["copy"])
+        if target not in allowed or not re.fullmatch(r"[0-9]{1,3}\.bak", name):
+            raise RuntimeError(f"unexpected entry in the snapshot {snapshot}")
+        if _digest(snapshot / name) != row["sha256"]:
+            raise RuntimeError(f"the saved copy of {target} in {snapshot} "
+                               "does not match its recorded digest")
+        pairs.append((snapshot / name, target))
+    return pairs
+
+
+def _replace_with_copy(copy: Path, target: Path) -> None:
+    """Put one saved copy in place of a PVE file in a single step.
+
+    The bytes go to a temporary file next to the target first, so a
+    crash never leaves a half-written PVE file behind.
+    """
+    info = target.stat()
+    temporary = target.with_name(f".{target.name}.restore{os.getpid()}")
+    try:
+        shutil.copy2(copy, temporary)
+        os.chown(temporary, info.st_uid, info.st_gid)
+        with temporary.open("rb") as handle:
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+        _fsync_directory(target.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _restore(snapshot: Path) -> None:
+    """Restore every file captured in one rollback snapshot.
+
+    All rows are checked before the first file is replaced, so a damaged
+    snapshot changes nothing.
+    """
+    for copy, target in _snapshot_rows(snapshot):
+        _replace_with_copy(copy, target)
 
 
 def _perl_check(path: Path) -> None:

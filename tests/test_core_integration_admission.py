@@ -114,6 +114,57 @@ class SnapshotTests(unittest.TestCase):
                 self.snapshot.rmdir()
 
 
+class RestoreTests(unittest.TestCase):
+    """A rollback checks its snapshot and replaces whole files."""
+
+    def setUp(self):
+        self.module = load('integration')
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        folder = Path(self.temp.name)
+        self.files = (folder / 'first.pm', folder / 'second.pm')
+        for path in self.files:
+            path.write_text('stock ' + path.name)
+        for name, value in (('BACKUP_ROOT', folder / 'backups'),
+                            ('_patched_files', lambda: self.files)):
+            patcher = patch.object(self.module, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.snapshot = self.module._snapshot(self.files)
+        for path in self.files:
+            path.write_text('patched')
+
+    def manifest(self):
+        """Return the manifest path and its decoded content."""
+        path = self.snapshot / 'manifest.json'
+        return path, json.loads(path.read_text())
+
+    def test_restore_puts_saved_bytes_back(self):
+        self.module._restore(self.snapshot)
+        for path in self.files:
+            self.assertEqual(path.read_text(), 'stock ' + path.name)
+        names = sorted(item.name for item in self.files[0].parent.iterdir())
+        self.assertEqual(names, ['backups', 'first.pm', 'second.pm'])
+
+    def test_changed_copy_restores_nothing(self):
+        (self.snapshot / '1.bak').write_text('damaged')
+        with self.assertRaisesRegex(RuntimeError, 'recorded digest'):
+            self.module._restore(self.snapshot)
+        self.assertEqual(self.files[0].read_text(), 'patched')
+
+    def test_foreign_path_or_copy_name_is_refused(self):
+        path, data = self.manifest()
+        for key, value in (('path', '/etc/example.invalid'),
+                           ('copy', '../first.pm')):
+            with self.subTest(key=key):
+                changed = json.loads(json.dumps(data))
+                changed['files'][0][key] = value
+                path.write_text(json.dumps(changed))
+                with self.assertRaisesRegex(RuntimeError, 'unexpected entry'):
+                    self.module._restore(self.snapshot)
+                self.assertEqual(self.files[1].read_text(), 'patched')
+
+
 class DeferredMainTests(unittest.TestCase):
     """deferred_refresh.py dispatches each option to one function."""
 
