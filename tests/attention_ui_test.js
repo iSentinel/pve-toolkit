@@ -17,7 +17,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // for one path, or a number for an HTTP error.
 function load(answers = () => 595) {
     const asked = [];
-    const window = {};
+    const window = {setTimeout() {}, clearTimeout() {}};
     const Ext = {define() {}, isArray: Array.isArray, String: {htmlEncode: String},
         Array: {each: (rows, fn) => rows.forEach(fn), map: (rows, fn) => rows.map(fn), filter: (rows, fn) => rows.filter(fn)},
         Object: {each: (object, fn) => Object.keys(object).forEach(key => fn(key, object[key])), getKeys: Object.keys}};

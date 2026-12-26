@@ -7,13 +7,15 @@ const vm = require('node:vm');
 const test = require('node:test');
 const root = path.join(__dirname, '../source/pve9');
 const core = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-toolkit/ui/suite-core.js'), 'utf8');
+const vnvmeCore = fs.readFileSync(path.join(root,
+    'pve-toolkit-vnvme/usr/lib/pve-toolkit-vnvme/pve-integration/src/00-core.js'), 'utf8');
 const sriovApi = fs.readFileSync(path.join(root,
     'pve-toolkit-sriov/usr/lib/pve-toolkit-sriov/pve-integration/src/10-api.js'), 'utf8');
 
 // Load Core with a fake API2Request that records every call.
 function fixture() {
     const requests = [];
-    const window = {};
+    const window = {setTimeout() {}, clearTimeout() {}};
     const Ext = {define() {}, Object: {each(object, fn) { Object.keys(object).forEach(k => fn(k, object[k])); }}};
     const context = vm.createContext({window, Ext, gettext: v => v,
         Proxmox: {Utils: {API2Request: r => requests.push(r)}}});
@@ -65,12 +67,15 @@ test('legacy endpoint names are gone from Core', () => {
 const BUSY = {status: 200, result: {success: 0, status: 503,
     message: 'This node is busy with other Toolkit requests; nothing was started. Try again in a few seconds.'}};
 
-// The same page with a clock that the test moves by hand.
+// The same page with a clock that the test moves by hand. "waits" are the
+// pauses before a call is repeated, "guards" the limits for a missing answer.
 function busyFixture() {
     const page = fixture();
-    const waits = [];
-    page.window.setTimeout = (run, delay) => { waits.push({run, delay}); };
-    return {...page, waits};
+    const waits = [], guards = [];
+    page.window.setTimeout = (run, delay) => {
+        (delay > 3000 ? guards : waits).push({run, delay});
+    };
+    return {...page, waits, guards};
 }
 
 test('a call refused by a busy node is sent again', async () => {
@@ -114,4 +119,94 @@ test('the page knows the message of Bridge.pm', () => {
     const bridge = fs.readFileSync(path.join(root,
         'pve-toolkit-core/usr/share/perl5/PVE/PVEToolkit/Bridge.pm'), 'utf8');
     assert.ok(bridge.includes(BUSY.result.message));
+});
+
+// Start reads of one node from several views and return their short names.
+function startReads(S, node, count) {
+    const answered = [];
+    for (let number = 0; number < count; number += 1) {
+        S.api(node, 'read-' + number, 'GET', {}, () => answered.push(number), () => answered.push(-number));
+    }
+    return answered;
+}
+const lastPart = request => request.url.split('/').at(-1);
+
+test('reads of all views share one queue for each node', () => {
+    const {S, requests} = fixture();
+    const answered = startReads(S, 'pve1', 6);
+    assert.deepEqual(requests.map(lastPart), ['read-0', 'read-1', 'read-2', 'read-3']);
+    requests[2].success({result: {data: {}}});
+    assert.equal(lastPart(requests[4]), 'read-4');
+    requests[0].failure({status: 500, result: {}});
+    assert.equal(lastPart(requests[5]), 'read-5');
+    requests.slice(3).forEach(request => request.success({result: {data: {}}}));
+    assert.deepEqual(answered, [2, -0, 3, 4, 5]);
+});
+
+test('another node and changes do not wait for the reads', () => {
+    const {S, requests} = fixture();
+    startReads(S, 'pve1', 5);
+    S.api('pve2', 'modules', 'GET', {});
+    S.api('pve1', 'performance-job-cancel', 'POST', {});
+    assert.deepEqual(requests.slice(4).map(lastPart), ['modules', 'performance-job-cancel']);
+});
+
+test('a node may have the name of a built-in object member', () => {
+    const {S, requests} = fixture();
+    S.loadInventory('constructor', () => {}, () => {});
+    startReads(S, 'constructor', 4);
+    startReads(S, 'pve1', 1);
+    assert.equal(requests[0].url, '/nodes/constructor/toolkit/modules');
+    assert.equal(requests.length, 5);
+    requests[1].success({result: {data: {}}});
+    assert.equal(lastPart(requests[5]), 'read-3');
+});
+
+test('a late second answer to a refused attempt is ignored', () => {
+    const {S, requests, waits} = busyFixture();
+    const answered = startReads(S, 'pve1', 6);
+    requests[0].failure(BUSY);
+    waits[0].run();
+    requests[0].success({result: {data: {}}});
+    assert.deepEqual(answered, []);
+    assert.equal(requests.length, 5);
+    requests[4].success({result: {data: {}}});
+    assert.deepEqual(answered, [0]);
+    assert.equal(requests.length, 6);
+    assert.equal(S.nodeReads.pve1.running, 4);
+});
+
+test('a refused read keeps its place until it is answered', () => {
+    const {S, requests, waits} = busyFixture();
+    startReads(S, 'pve1', 5);
+    requests[0].failure(BUSY);
+    assert.equal(requests.length, 4);
+    waits[0].run();
+    assert.equal(lastPart(requests[4]), 'read-0');
+    requests[4].success({result: {data: {}}});
+    assert.equal(lastPart(requests[5]), 'read-4');
+});
+
+test('a read without a usable answer fails and gives its place back once', () => {
+    const {S, requests, guards} = busyFixture();
+    const failures = [];
+    S.api('pve1', 'modules', 'GET', {}, () => assert.fail(), response => failures.push(response));
+    startReads(S, 'pve1', 6);
+    assert.equal(guards[0].delay, 35000);
+    guards[0].run();
+    assert.equal(S.apiErrorMessage(failures[0]), 'Invalid server response');
+    assert.equal(requests.length, 5);
+    requests[0].success({result: {data: {}}});
+    assert.equal(requests.length, 5);
+    assert.equal(failures.length, 1);
+});
+
+test('Virtual NVMe pages use the shared queue', () => {
+    const {window, requests, context} = fixture();
+    vm.runInContext(vnvmeCore, context);
+    const V = window.PVEToolkitVirtualNVMe;
+    for (let number = 0; number < 5; number += 1) {
+        V.request({url: V.apiUrl('pve1', 'layout'), method: 'GET', failure() {}, success() {}});
+    }
+    assert.equal(requests.length, 4);
 });

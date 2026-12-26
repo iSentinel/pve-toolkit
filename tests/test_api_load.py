@@ -85,7 +85,9 @@ class ProtectedMethods(unittest.TestCase):
         rows = perl(r'''
             use JSON::PP;
             use PVE::RESTHandler;
-            sub PVE::PVEToolkit::Bridge::limited { return 'limited' }
+            use PVE::PVEToolkit::Bridge;
+            no warnings 'redefine';
+            *PVE::PVEToolkit::Bridge::limited = sub { return 'limited' };
             package Root; our @ISA = ('PVE::RESTHandler');
         ''' + method + r'''
             package main;

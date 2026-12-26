@@ -105,6 +105,14 @@ sub limited {
     };
 }
 
+# Give an API method the limit if pvedaemon runs it. The API classes of the
+# Toolkit call this for every method they register.
+sub limit_protected {
+    my ($info) = @_;
+    $info->{code} = limited($info->{code}) if $info->{protected} && $info->{code};
+    return $info;
+}
+
 # Turn one parameter into the JSON type the service expects.
 # Booleans become true/false, integers become numbers and parameters listed
 # in "lists" are split on commas or spaces into an array.

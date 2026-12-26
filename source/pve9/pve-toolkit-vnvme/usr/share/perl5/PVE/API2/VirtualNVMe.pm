@@ -17,6 +17,7 @@ use PVE::RESTHandler;
 use PVE::SSHInfo;
 use PVE::RPCEnvironment;
 use PVE::Storage;
+use PVE::PVEToolkit::Bridge;
 use PVE::VirtualNVMe::Capture qw(capture_command);
 use PVE::VirtualNVMe::Activation;
 use PVE::VirtualNVMe::Recovery;
@@ -33,6 +34,14 @@ my $PROTOCOL = 1;
 our $LOG_CONTEXT = {};
 our $BUSY_CONTEXT;
 my $registered = 0;
+
+# Every method gets the limit that keeps a busy API worker from losing
+# requests. A refused call has started nothing.
+sub register_method {
+    my ($class, $info) = @_;
+    return $class->SUPER::register_method(
+        PVE::PVEToolkit::Bridge::limit_protected($info));
+}
 
 sub _failed_helper_checks {
     my ($decoded) = @_;
