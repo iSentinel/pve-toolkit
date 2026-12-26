@@ -17,7 +17,6 @@ from .capabilities import inspect_capabilities
 from .system import CommandError, run
 
 VMID_RE = re.compile(r"^[1-9][0-9]{1,8}$")
-MODES = {"auto", "vmclock", "kvm", "hardware", "ntp"}
 VMCLOCK_RE = re.compile(r"(?:^|\s)-device\s+(?:['\"])?vmclock(?:[,\s'\"]|$)")
 PVE_NODE_ROOT = Path("/etc/pve/nodes")
 QEMU_RUN_ROOT = Path("/run/qemu-server")
@@ -326,14 +325,6 @@ def _recommended_mode(data: dict[str, Any]) -> str:
     return "ntp"
 
 
-def _auto_mode(data: dict[str, Any]) -> str:
-    if data.get("vmclock_configured") and data.get("ptp_vmclock_available"):
-        return "vmclock"
-    if data.get("ptp_kvm_available"):
-        return "kvm"
-    return "ntp"
-
-
 def _sync_healthy(data: dict[str, Any]) -> bool:
     """Return true only when the configured PHC is usable by active chrony."""
     if not data.get("managed_mode"):
@@ -462,18 +453,6 @@ def _vm_config(vmid: int) -> dict[str, str]:
     return config
 
 
-def _assert_linux_vm(vmid: int, *, require_running: bool) -> None:
-    if not _is_linux(_vm_config(vmid).get("ostype", "")):
-        raise RuntimeError("Time source configuration is supported only for Linux VMs.")
-    if require_running and not _vm_running(vmid):
-        raise RuntimeError("VM must be running for guest configuration through QEMU Guest Agent.")
-
-
-def _vm_running(vmid: int) -> bool:
-    result = run(["qm", "status", str(vmid)], check=False, timeout=5)
-    return result.returncode == 0 and result.stdout.strip() == "status: running"
-
-
 def _is_linux(ostype: str) -> bool:
     """Return true only for Proxmox Linux ostype values, not unknown/other."""
     return str(ostype).strip().lower() in {"l24", "l26"}
@@ -500,13 +479,6 @@ def _virtual_name(name: str, module: str) -> bool:
     value = f"{name} {module}".lower()
     tokens = ("ptp_kvm", "ptp_vmclock", "kvm virtual ptp", "virtual machine", "vmclock")
     return any(token in value for token in tokens)
-
-
-def _validate_mode(mode: str) -> str:
-    value = str(mode or "auto").strip().lower()
-    if value not in MODES:
-        raise ValueError(f"Unsupported time source mode: {value}")
-    return value
 
 
 def _validate_vmid(vmid: int) -> None:

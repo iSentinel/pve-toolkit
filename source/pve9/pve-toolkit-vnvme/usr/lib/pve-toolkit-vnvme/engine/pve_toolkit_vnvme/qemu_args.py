@@ -274,9 +274,6 @@ class NvmeController:
         )
 
 
-MANAGED_NS_KEYS = {'lbads', 'logical_block_size', 'physical_block_size'}
-
-
 @dataclass
 class NvmeNamespace:
     """Represents a -device nvme-ns,... entry."""
@@ -471,54 +468,9 @@ class VMArgs:
                 d.params.aio = inferred.aio
         return vm
 
-    def set_block_size(self, lbads: int,
-                       indices: list[int] | None = None) -> 'VMArgs':
-        """Set logical/physical_block_size from an lbads exponent.
 
-        indices: list of nvme indices to update; None = all namespaces.
-        """
-        bs = str(2 ** lbads)
-        vm = deepcopy(self)
-        for ns in vm.namespaces:
-            if indices is None or ns.nvme_index in indices:
-                ns.logical_block_size = bs
-                ns.physical_block_size = bs
-                ns.lbads_legacy = ''  # strip any leftover legacy param
-        return vm
 
-    def set_4k(self, indices: list[int] | None = None) -> 'VMArgs':
-        """Upgrade 512B namespaces to 4K. Only changes namespaces currently at 512B."""
-        vm = deepcopy(self)
-        for ns in vm.namespaces:
-            if indices is not None and ns.nvme_index not in indices:
-                continue
-            current = ns.logical_block_size or '512'
-            if current in ('512', ''):
-                ns.logical_block_size = '4096'
-                ns.physical_block_size = '4096'
-                ns.lbads_legacy = ''
-        return vm
 
-    def strip_controller_flag(self, flag: str) -> 'VMArgs':
-        """Remove a flag from all NvmeController entries (e.g. 'use-intel-id', 'ocp')."""
-        vm = deepcopy(self)
-        for ctrl in vm.controllers:
-            if flag == 'use-intel-id':
-                ctrl.use_intel_id = False
-            elif flag == 'ocp':
-                ctrl.ocp = False
-            else:
-                ctrl.extra.pop(flag, None)
-        return vm
-
-    def strip_block_size_params(self) -> 'VMArgs':
-        """Remove all block-size params (logical/physical_block_size, lbads) from namespaces."""
-        vm = deepcopy(self)
-        for ns in vm.namespaces:
-            ns.logical_block_size = ''
-            ns.physical_block_size = ''
-            ns.lbads_legacy = ''
-        return vm
 
     def replace_drive_path(self, drive_id: str, new_path: str,
                            new_params: DriveParams | None = None) -> 'VMArgs':
@@ -543,9 +495,6 @@ class VMArgs:
         """Return True when any drive misses required parameters."""
         return any(not d.is_complete() for d in self.drives)
 
-    def block_sizes(self) -> list[str]:
-        """Return unique effective block sizes across all namespaces."""
-        return sorted({ns.effective_block_size for ns in self.namespaces})
 
     def layout(self) -> list[dict[str, object]]:
         """Return structured layout (used by show action)."""

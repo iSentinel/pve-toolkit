@@ -176,11 +176,6 @@ def _decode_record(raw: bytes) -> dict[str, Any]:
     return row
 
 
-def read_record(fd: int, task_id: str) -> dict[str, Any]:
-    """Read at most one MiB plus an oversize sentinel from the private store."""
-    return _decode_record(_read_record_bytes(fd, task_id, MAX_BYTES + 1))
-
-
 def validate_upid(upid: str, node: str, userid: str, vmid: str) -> None:
     """Validate the exact native worker identity and its expected scope."""
     if not isinstance(upid, str) or len(upid) > 512:

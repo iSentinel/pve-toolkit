@@ -2,7 +2,7 @@
 
 - Proxmox VE 9.3 is the development and qualification baseline; other releases require explicit capability and compatibility validation. No other hypervisors.
 - Native PVE UI, API, ACL, tasks, RRD, notifications and APT first. Standard Linux facilities next. Document necessity, licensing and security for external dependencies.
-- Five standard packages; QA and pve-toolkit-ups are the only optional add-ons. UPS may be installed and removed on lab nodes for testing, also without a physical UPS; it is not published. No vendor-specific integration anywhere in the product. Preserve generic storage safety concepts only after rights and dependency review.
+- Five standard packages; QA and pve-toolkit-ups are the only optional add-ons. UPS may be installed and removed on lab nodes for testing, also without a physical UPS; it is not published. No vendor-specific integration anywhere in the product, with one exception accepted by the owner on 2026-12-26: pve-toolkit-sriov is written for Mellanox/NVIDIA ConnectX adapters, because their SR-IOV setup needs the firmware tools of that family. Preserve generic storage safety concepts only after rights and dependency review.
 - English code and technical documentation. PEP 8, typed public APIs, docstrings and functions up to 40 lines. Preserve existing behavior unless explicitly migrated.
 - Offline tests by default; do not touch live workloads. Preserve active storage and data. Explicit approval for disruptive operations.
 - Idempotent unattended CLI, help, stable exit codes, dry-run, bounded timeouts, clear PASS/FAIL, structured evidence and reproducible DEBs.
