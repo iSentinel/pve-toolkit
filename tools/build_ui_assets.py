@@ -97,7 +97,14 @@ TIMESYNC_FILES = (
     "40-vms.js",
     "50-logs.js",
 )
-VNVME_FILES = ("00-core.js", "10-vm-tab.js", "90-register.js")
+VNVME_FILES = (
+    "00-core.js",
+    "10-requests.js",
+    "20-disk-windows.js",
+    "30-move-windows.js",
+    "40-vm-tab.js",
+    "90-register.js",
+)
 VNVME_BEGIN = "/* PVE_TOOLKIT GENERATED VIRTUAL NVME BEGIN */\n"
 VNVME_END = "/* PVE_TOOLKIT GENERATED VIRTUAL NVME END */\n"
 TIMESYNC_HEADER = (

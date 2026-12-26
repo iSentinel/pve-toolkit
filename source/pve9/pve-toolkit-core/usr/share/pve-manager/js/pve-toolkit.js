@@ -3987,7 +3987,7 @@ if(window.PVEToolkit){window.PVEToolkit.registerModule({id:'sriov',title: 'SR-IO
 
 
 /* PVE_TOOLKIT GENERATED VIRTUAL NVME BEGIN */
-/* source SHA256: 3206def5ef46c543b93f8a1c31dc26b67e6f5e271128fc249b1ba02d7577fa45 */
+/* source SHA256: 8c9c9fe463207c57344b75d2cf63e347050d78cfb0de3d1ec78c0f4785856022 */
 window.PVEToolkitVirtualNVMe = window.PVEToolkitVirtualNVMe || {};
 window.PVEToolkitVirtualNVMe.packageVersion = "0.1.0-1+pve9";
 window.PVEToolkitVirtualNVMe.version = "0.1.0";
@@ -4239,18 +4239,18 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
         proto.virtualNvmePatched = true;
     };
 }());
-/* PVE Virtual NVMe Manager - VM tab and dialogs. */
+/* PVE Virtual NVMe Manager - requests and answers of the module API. */
 (function () {
     'use strict';
     function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
 
     var V = window.PVEToolkitVirtualNVMe;
 
-    function boolValue(value) {
+    V.boolValue = function (value) {
         return value ? 1 : 0;
-    }
+    };
 
-    function layoutPayload(response, vmid) {
+    V.layoutPayload = function (response, vmid) {
         var result = response && response.result && response.result.data;
         var payload = result && result.data;
         if (!result || result.status !== 'ok' || result.action !== 'layout' || String(result.vmid) !== String(vmid)
@@ -4263,15 +4263,15 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             seen.add(row.index); return true;
         })) { return null; }
         return payload;
-    }
+    };
 
-    function recoveryReport(report, vmid) {
+    V.recoveryReport = function (report, vmid) {
         return report && String(report.vmid) === String(vmid) && report.read_only === true
             && typeof report.blocked === 'boolean' && (report.blocked || report.state === 'clear')
             && ['running', 'stopped', 'unknown'].indexOf(report.vm_status) >= 0 ? report : null;
-    }
+    };
 
-    function observationHeader(view, status, message) {
+    V.observationHeader = function (view, status, message) {
         var unknown = pvetkGettext('Unknown');
         var metrics = [['VM state', PVEToolkitI18n.state(status || 'unknown')], ['Namespaces reported', view.layoutReady ? view.store.getCount() : unknown],
             ['Operation lock', view.isOperationStateFresh() ? (view.operationRecovery.blocked ? pvetkGettext('Blocked') : pvetkGettext('None')) : unknown]];
@@ -4280,13 +4280,13 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             + '<div class="pvt-workspace-metrics">' + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
                 + V.escape(pvetkGettext(row[0])) + '</span><strong>' + V.escape(row[1]) + '</strong></div>').join('') + '</div>'
             + '<p class="pvt-workspace-freshness">' + message + '</p>';
-    }
+    };
 
-    function selectedRecord(grid) {
+    V.selectedRecord = function (grid) {
         return grid.getSelectionModel().getSelection()[0] || null;
-    }
+    };
 
-    function handlePluginFailure(view, response, title) {
+    V.handlePluginFailure = function (view, response, title) {
         if (V.isPluginMissing(response)) {
             if (view && view.markPluginUnavailable) {
                 view.markPluginUnavailable(response);
@@ -4297,9 +4297,9 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             Ext.Msg.alert(title, V.errorText(response));
         }
         return false;
-    }
+    };
 
-    function taskRequest(view, action, params) {
+    V.taskRequest = function (view, action, params) {
         var mutations = {
             'create-unused': true,
             attach: true,
@@ -4322,7 +4322,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 if (view && view.loadVmState) {
                     view.loadVmState();
                 }
-                handlePluginFailure(view, response, 'Virtual NVMe');
+                V.handlePluginFailure(view, response, 'Virtual NVMe');
             },
             success: function (response) {
                 V.showTask(response.result.data, function () {
@@ -4332,15 +4332,15 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 });
             }
         });
-    }
+    };
 
-    function resultRequest(view, action, title, callback) {
+    V.resultRequest = function (view, action, title, callback) {
         V.request({
             url: V.apiUrl(view.node, action),
             method: 'GET',
             params: { vmid: view.vmid },
             failure: function (response) {
-                handlePluginFailure(view, response, title);
+                V.handlePluginFailure(view, response, title);
             },
             success: function (response) {
                 if (callback) {
@@ -4355,8 +4355,14 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 });
             }
         });
-    }
+    };
+}());
+/* PVE Virtual NVMe Manager - windows for one Virtual NVMe disk. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
 
+    var V = window.PVEToolkitVirtualNVMe;
 
     Ext.define('PVE.virtualnvme.DetachWindow', {
         extend: 'Ext.window.Window',
@@ -4412,10 +4418,10 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             var removeDisk = !!me.down('#deleteBacking').getValue();
             var run = function () {
                 me.close();
-                taskRequest(me.view, 'detach', {
+                V.taskRequest(me.view, 'detach', {
                     index: record.get('index'),
                     slot: record.get('slot') || undefined,
-                    delete_backing: boolValue(removeDisk)
+                    delete_backing: V.boolValue(removeDisk)
                 });
             };
 
@@ -4540,15 +4546,15 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             values.storage = values.hdstorage;
             values.size_gib = values.disksize;
             values.format = values.diskformat;
-            values.attach = boolValue(form.findField('attach').getValue());
-            values.use_intel_id = boolValue(form.findField('use_intel_id').getValue());
-            values.ocp = boolValue(form.findField('ocp').getValue());
+            values.attach = V.boolValue(form.findField('attach').getValue());
+            values.use_intel_id = V.boolValue(form.findField('use_intel_id').getValue());
+            values.ocp = V.boolValue(form.findField('ocp').getValue());
             delete values.hdstorage;
             delete values.disksize;
             delete values.diskformat;
             delete values.hdimage;
             me.close();
-            taskRequest(me.view, 'create-unused', values);
+            V.taskRequest(me.view, 'create-unused', values);
         }
     });
 
@@ -4657,7 +4663,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 method: 'GET',
                 params: { vmid: me.view.vmid },
                 failure: function (response) {
-                    if (handlePluginFailure(me.view, response, null)) {
+                    if (V.handlePluginFailure(me.view, response, null)) {
                         me.close();
                         return;
                     }
@@ -4679,10 +4685,10 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 return;
             }
             values = form.getValues();
-            values.use_intel_id = boolValue(form.findField('use_intel_id').getValue());
-            values.ocp = boolValue(form.findField('ocp').getValue());
+            values.use_intel_id = V.boolValue(form.findField('use_intel_id').getValue());
+            values.ocp = V.boolValue(form.findField('ocp').getValue());
             me.close();
-            taskRequest(me.view, 'attach', values);
+            V.taskRequest(me.view, 'attach', values);
         }
     });
 
@@ -4752,13 +4758,20 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             }
             values = form.getValues();
             ['use_intel_id', 'ocp'].forEach(function (name) {
-                values[name] = boolValue(form.findField(name).getValue());
+                values[name] = V.boolValue(form.findField(name).getValue());
             });
             values.index = me.record.get('index');
             me.close();
-            taskRequest(me.view, 'set-params', values);
+            V.taskRequest(me.view, 'set-params', values);
         }
     });
+}());
+/* PVE Virtual NVMe Manager - windows to move disks and the VM. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var V = window.PVEToolkitVirtualNVMe;
 
     Ext.define('PVE.virtualnvme.MoveStorageWindow', {
         extend: 'Ext.window.Window',
@@ -4806,10 +4819,10 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             if (!form.findField('all_devices').getValue() && me.record) {
                 values.index = me.record.get('index');
             }
-            values.include_standard = boolValue(form.findField('include_standard').getValue());
+            values.include_standard = V.boolValue(form.findField('include_standard').getValue());
             delete values.all_devices;
             me.close();
-            taskRequest(me.view, 'move-storage', values);
+            V.taskRequest(me.view, 'move-storage', values);
         }
     });
 
@@ -4877,7 +4890,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                         method: 'POST',
                         params: Ext.apply({ vmid: me.view.vmid }, V.approvedMutationParams('migrate-node', values)),
                         failure: function (response) {
-                            handlePluginFailure(me.view, response, pvetkGettext('Virtual NVMe migration'));
+                            V.handlePluginFailure(me.view, response, pvetkGettext('Virtual NVMe migration'));
                         },
                         success: function (response) {
                             V.showTask(response.result.data);
@@ -4886,6 +4899,13 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 });
         }
     });
+}());
+/* PVE Virtual NVMe Manager - the tab of the VM. */
+(function () {
+    'use strict';
+    function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
+
+    var V = window.PVEToolkitVirtualNVMe;
 
     Ext.define('PVE.virtualnvme.View', {
         extend: 'Ext.grid.Panel',
@@ -4981,15 +5001,15 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 }
             }, '-', {
                 text: pvetkGettext('Activate backing'), itemId: 'activateBtn', disabled: true, iconCls: 'fa fa-bolt', handler: function () {
-                    taskRequest(me, 'activate', {});
+                    V.taskRequest(me, 'activate', {});
                 }
             }, {
                 text: pvetkGettext('Preflight'), itemId: 'preflightBtn', iconCls: 'fa fa-check-square-o', handler: function () {
-                    resultRequest(me, 'preflight', pvetkGettext('Virtual NVMe preflight'));
+                    V.resultRequest(me, 'preflight', pvetkGettext('Virtual NVMe preflight'));
                 }
             }, {
                 text: pvetkGettext('Verify'), itemId: 'verifyBtn', iconCls: 'fa fa-search', handler: function () {
-                    resultRequest(me, 'verify', pvetkGettext('Virtual NVMe verification'));
+                    V.resultRequest(me, 'verify', pvetkGettext('Virtual NVMe verification'));
                 }
             }, {
                 text: pvetkGettext('Repair preview'), itemId: 'repairBtn', disabled: true, iconCls: 'fa fa-wrench', handler: function () { me.previewRepair(); }
@@ -5057,7 +5077,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 message = '<b>' + V.escape(pvetkGettext('Recovery verification required')) + '</b> · ' +
                     V.escape(PVEToolkitI18n.diagnostic((me.operationRecovery || {}).reason) || me.recoveryError || pvetkGettext('Refresh operation status before changing disks.'));
             }
-            message = observationHeader(me, status, message) +
+            message = V.observationHeader(me, status, message) +
                 '<div>' + pvetkGettext('Mutation held pending durable recovery qualification.') + '</div>';
             var stateInfo = me.down('#vmStateInfo');
             var ids = [
@@ -5085,7 +5105,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
         },
 
         setOperationRecovery: function (report) {
-            this.operationRecovery = recoveryReport(report, this.vmid);
+            this.operationRecovery = V.recoveryReport(report, this.vmid);
             this.operationRecoveryAt = this.operationRecovery ? window.performance.now() : 0;
         },
 
@@ -5105,7 +5125,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
             function finish(report, response) {
                 if (me.destroyed || me.destroying) { return; }
                 if (!me.operationProbePending || generation !== me.recoveryGeneration) { return; }
-                report = recoveryReport(report, me.vmid);
+                report = V.recoveryReport(report, me.vmid);
                 me.operationProbePending = false;
                 me.recoveryError = report ? '' : pvetkGettext('Recovery observation unavailable or invalid.');
                 me.setOperationRecovery(report);
@@ -5191,7 +5211,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
                 failure: failed,
                 success: function (response) {
                     if (!current()) { return; }
-                    var payload = layoutPayload(response, me.vmid);
+                    var payload = V.layoutPayload(response, me.vmid);
                     if (!payload) { failed(null); return; }
                     me.setLoading(false); me.layoutPending = false;
                     me.pluginUnavailable = false; me.layoutReady = true;
@@ -5209,7 +5229,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
 
         detachSelected: function () {
             var me = this;
-            var record = selectedRecord(me);
+            var record = V.selectedRecord(me);
             if (!record) {
                 Ext.Msg.alert('Virtual NVMe', pvetkGettext('Select a virtual NVMe device first.'));
                 return;
@@ -5230,7 +5250,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
 
         moveStorage: function () {
             var me = this;
-            var record = selectedRecord(me);
+            var record = V.selectedRecord(me);
             if (record && !record.get('slot')) {
                 Ext.Msg.alert('Virtual NVMe',
                     PVEToolkitI18n.html('{0} is an orphan and is not linked to an unusedN volume. Remove/recover the orphan first. To move all VM disks, clear the selection and use Move VM Storage again.', ['nvme' + record.get('index')]));
@@ -5241,7 +5261,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
 
         editSelected: function () {
             var me = this;
-            var record = selectedRecord(me);
+            var record = V.selectedRecord(me);
             if (!record) {
                 Ext.Msg.alert('Virtual NVMe', pvetkGettext('Select a virtual NVMe device first.'));
                 return;
@@ -5251,7 +5271,7 @@ window.PVEToolkitVirtualNVMe.version = "0.1.0";
 
         previewRepair: function () {
             var me = this;
-            resultRequest(me, 'repair-preview', pvetkGettext('Repair preview'), function (result) {
+            V.resultRequest(me, 'repair-preview', pvetkGettext('Repair preview'), function (result) {
                 var count = (result.changes || []).length;
                 if (!count) {
                     Ext.Msg.alert(pvetkGettext('Repair preview'), pvetkGettext('No repairable issues found.'));
