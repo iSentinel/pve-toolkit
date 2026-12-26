@@ -90,6 +90,8 @@ Private development only. Lab installation and removal of the five standard pack
 - [x] Grouped regression against H3E: 808 Python tests across 100 files, 625 subtests, 99 JavaScript tests; affected common group rerun after style cleanup; runtime trees unchanged.
 - [ ] Stage 96B-H3: narrow support archive manifest, allowlisted summaries, aggregate bounds, retention ownership and no automatic historical cleanup. Initial source review completed; see docs/SUPPORT_ARCHIVE_REVIEW.md.
 - [ ] Reduce remaining PVE-owned integration hooks; authenticate pristine package inputs, verify explicit ownership and deterministic patch/rollback without changing foreign state.
+  - [x] The number of patched PVE files is at the accepted minimum (checked in the code on 2026-12-26): `index.html.tpl`, `Nodes.pm`, `Qemu.pm` and `VZDump/QemuServer.pm`, each with a dpkg trigger. `Storage/Scan.pm` and `APIServer/AnyEvent.pm` are only cleaned of blocks that old releases left. A further cut needs a native PVE hook that can refuse an operation; none exists in PVE 9.3 (docs/NATIVE_API_INTEGRATION.md).
+  - [ ] Still open: authenticated pristine package inputs and the rollback review of Stage 96B-H1.
 - [ ] Design separately authorized, bounded support archive collection and retention; current visible observation exports are not support bundles.
 - [ ] Complete QA disposable-resource admission and qualification workflow without relying on historical reports.
 - [ ] Stage 96B-I1: initial QA disposable-resource admission review completed; define exact pinned resource/approval and bounded retained receipt models, separate inventory from authorization, corroborate topology. See docs/QA_DISPOSABLE_ADMISSION_REVIEW.md.
