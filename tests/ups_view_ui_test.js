@@ -829,6 +829,11 @@ test('the charts are filled later and read less often than the readings', async 
     await settle();
     assert.equal(month().store.data.length, 3);
     assert.equal(count(), 2);
+    // A new rolling window keeps the same hour selected.
+    const old = {dataset: {trend: 'load_percent', start: '0'}, valueAsNumber: 715};
+    const next = {dataset: {start: '3600000', step: '3600000'}, focus() {this.focused = true;}};
+    const dom = {querySelector: selector => selector.endsWith(':focus') ? old : next};
+    tab.body.children[0].month.getEl = () => ({dom});
     tab.timers.get(1)();
     await settle();
     assert.equal(count(), 2);
@@ -836,6 +841,8 @@ test('the charts are filled later and read less often than the readings', async 
     tab.timers.get(1)();
     await settle();
     assert.equal(count(), 3);
+    assert.equal(next.valueAsNumber, 714);
+    assert.ok(next.focused);
     tab.panel.listeners.beforedestroy();
 });
 
@@ -937,4 +944,40 @@ test('a node without an own UPS still shows the shutdown check', async () => {
     tab.timers.get(1)();
     await settle();
     assert.equal(tab.body.children[0], page);
+});
+
+test('keyboard controls describe gaps and restore the selection after hover', () => {
+    for (const period of ['month', 'year']) {
+        const data = trend(period);
+        const dock = window.upsTrendTab(period, () => data, x => x === 'Load' ? 'Нагрузка' : x, String).dockedItems[0];
+        assert.equal(dock.html.match(/type="range"/g).length, 4);
+        assert.doesNotMatch(dock.html, /data-trend="output_volts"/);
+        assert.match(dock.html, /aria-label="Нагрузка" aria-valuetext="[^"]+20 %/);
+        const handlers = {};
+        const cursor = {setAttribute(key, value) {this[key] = value;}, removeAttribute(key) {delete this[key];}};
+        const label = {};
+        const card = {querySelector: selector => selector === '[data-value]' ? label : cursor};
+        const max = data.coverage_percent.length - 1;
+        const input = {dataset: {trend: 'load_percent'}, valueAsNumber: max, max,
+            closest: selector => selector.startsWith('input') ? input : card,
+            setAttribute(key, value) {this[key] = value;}};
+        const dom = {addEventListener(type, handler) {handlers[type] = handler;}, querySelector: () => input};
+        dock.listeners.afterrender({getEl: () => ({dom})});
+        handlers.focusin({target: input});
+        assert.match(label.textContent, /20 % \(0 % – 130 %\)/);
+        input.valueAsNumber--;
+        handlers.input({target: input});
+        assert.match(input['aria-valuetext'], /No readings/);
+        const selected = cursor.d;
+        card.querySelector = selector => selector.startsWith('input') ? input : selector === '[data-value]' ? label : cursor;
+        const chart = {closest: () => card, getBoundingClientRect: () => ({left: 0, width: 200})};
+        handlers.mousemove({target: {closest: () => chart}, clientX: 200});
+        assert.match(label.textContent, /20 %/);
+        assert.notEqual(cursor.d, selected);
+        handlers.mouseleave();
+        assert.equal(cursor.d, selected);
+        assert.equal(label.textContent, input['aria-valuetext']);
+        handlers.focusout();
+        assert.equal(cursor.d, undefined);
+    }
 });

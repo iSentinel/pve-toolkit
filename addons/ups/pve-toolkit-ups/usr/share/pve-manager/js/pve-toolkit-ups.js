@@ -525,28 +525,64 @@
             line.join(' ') + '"/><path data-cursor="1" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/></svg>' +
             '<div style="' + row + '"><span>' + encode(format(bottom)) + '</span></div>' +
             '<div style="' + row + '"><span>' + encode(trendTime(data, 0)) + '</span><span>' +
-            encode(trendTime(data, mean.length)) + '</span></div>';
+            encode(trendTime(data, mean.length)) + '</span></div>' +
+            '<input type="range" style="width:100%;margin:0" data-trend="' + name + '" min="0" max="' +
+            (mean.length - 1) + '" value="' + (mean.length - 1) + '" data-start="' + Date.parse(data.start) +
+            '" data-step="' + data.step_seconds * 1000 + '" aria-label="' + encode(t(TREND_METRICS[name].title)) +
+            '" aria-valuetext="' + encode(pointText(data, name, mean.length - 1, t)) + '">';
     }
 
-    // Show the values under the mouse in the line below the title.
-    function trendHover(dom, read, t) {
-        const reset = () => dom.querySelectorAll('[data-cursor]').forEach(path => {
-            path.removeAttribute('d');
-            path.closest('.pvetk-suite-module-card').querySelector('[data-value]').textContent = '\u00a0';
-        });
-        dom.addEventListener('mouseleave', reset);
-        dom.addEventListener('mousemove', event => {
+    function pointText(data, name, index, t) {
+        return trendTime(data, index) + ': ' + (trendValue(data, name, index, t) || t('No readings'));
+    }
+
+    // Keep the keyboard selection independent of a temporary mouse preview.
+    function trendControls(dom, read, t) {
+        let current;
+        function show(control, preview) {
             const data = read();
+            const card = control?.closest('.pvetk-suite-module-card');
+            if (current && current !== card) {
+                current.querySelector('[data-cursor]').removeAttribute('d');
+                current.querySelector('[data-value]').textContent = '\u00a0';
+            }
+            current = card;
+            if (!card || !data) {return;}
+            const index = preview ?? control.valueAsNumber;
+            const text = pointText(data, control.dataset.trend, index, t);
+            if (preview === undefined) {control.setAttribute('aria-valuetext', text);}
+            const x = 1000 * (index + 0.5) / data.coverage_percent.length;
+            card.querySelector('[data-cursor]').setAttribute('d', 'M' + x + ' 0V100');
+            card.querySelector('[data-value]').textContent = text;
+        }
+        const focused = () => dom.querySelector('input[data-trend]:focus');
+        for (const type of ['focusin', 'input']) {
+            dom.addEventListener(type, event => show(event.target.closest('input[data-trend]')));
+        }
+        dom.addEventListener('focusout', () => show(null));
+        dom.addEventListener('mouseleave', () => show(focused()));
+        dom.addEventListener('mousemove', event => {
             const chart = event.target.closest?.('svg[data-metric]');
-            reset();
-            if (!data || !chart) {return;}
+            if (!chart) {show(focused()); return;}
             const box = chart.getBoundingClientRect();
-            const count = data.coverage_percent.length;
-            const index = Math.min(count - 1, Math.max(0, Math.floor(count * (event.clientX - box.left) / box.width)));
-            chart.querySelector('[data-cursor]').setAttribute('d', 'M' + 1000 * (index + 0.5) / count + ' 0V100');
-            chart.closest('.pvetk-suite-module-card').querySelector('[data-value]').textContent =
-                trendTime(data, index) + ': ' + (trendValue(data, chart.dataset.metric, index, t) || t('No readings'));
+            if (!box.width) {return;}
+            const control = chart.closest('.pvetk-suite-module-card').querySelector('input[data-trend]');
+            const count = Number(control.max) + 1;
+            show(control, Math.min(count - 1, Math.max(0, Math.floor(count * (event.clientX - box.left) / box.width))));
         });
+    }
+
+    // Follow the selected hour/day as the rolling window advances.
+    function updateCharts(component, html) {
+        const dom = component.getEl?.()?.dom;
+        const old = dom?.querySelector('input[data-trend]:focus');
+        component.update(html);
+        if (!old) {return;}
+        const next = dom.querySelector('input[data-trend="' + old.dataset.trend + '"]');
+        if (!next) {return;}
+        const shift = (Number(next.dataset.start) - Number(old.dataset.start)) / Number(next.dataset.step);
+        next.valueAsNumber = Math.round(old.valueAsNumber - shift);
+        next.focus({preventScroll: true});
     }
 
     function trendSummary(data, period, t, encode) {
@@ -580,7 +616,7 @@
         return {...tab, itemId: 'upsTrend-' + period, dockedItems: [{xtype: 'component',
             itemId: 'upsTrendCharts-' + period, dock: 'top', padding: 12, maxHeight: 320, scrollable: 'y',
             html: trendSummary(data, period, t, encode),
-            listeners: {afterrender: view => trendHover(view.getEl().dom, read, t)}}]};
+            listeners: {afterrender: view => trendControls(view.getEl().dom, read, t)}}]};
     };
 
     // Plain words for every answer of the shutdown check, and what to do
@@ -735,7 +771,9 @@
     function paint(tab, config) {
         tab.getStore().loadData(config.store.data);
         for (const {itemId, html} of config.dockedItems || []) {
-            tab.down('#' + itemId).update(html);
+            const component = tab.down('#' + itemId);
+            if (itemId.startsWith('upsTrendCharts-')) {updateCharts(component, html);}
+            else {component.update(html);}
         }
     }
 
