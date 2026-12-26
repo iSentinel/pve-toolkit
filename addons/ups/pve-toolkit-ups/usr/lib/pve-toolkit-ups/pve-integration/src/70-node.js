@@ -1,3 +1,17 @@
+    // Why a node gave no data, by HTTP status.
+    const REFUSALS = {
+        400: 'The UPS package on this node is older and gives no summary',
+        403: 'You have no permission to read this node',
+        501: 'The UPS package is not installed on this node',
+    };
+
+    // Name the reason of a failed request. Core knows the timeouts.
+    function refusal(suite, response) {
+        const {reason, text} = suite.failure(response);
+        return REFUSALS[suite.apiStatus(response)] ||
+            (['timeout', 'unreachable'].includes(reason) ? text : null);
+    }
+
     function request(suite, node, params = {}, timeout = 10000) {
         return new Promise((resolve, reject) => {
             suite.api(node, 'ups', 'GET', params, resolve, reject, timeout);
@@ -196,11 +210,12 @@
             }
             try {
                 await update(ticket, keep);
-            } catch {
+            } catch (response) {
                 if (ticket === generation && suite.alive(body)) {
                     resetDevices(picker, notice);
-                    blank('No answer: the node cannot be reached, access is denied or the UPS package was removed.',
-                        'error');
+                    blank(refusal(suite, response) ||
+                        'No answer: the node cannot be reached, access is denied or the UPS package was removed.',
+                    suite.failure(response).kind);
                 }
             } finally {
                 if (ticket === generation) {

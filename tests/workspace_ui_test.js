@@ -457,8 +457,12 @@ test('a critical problem decides the state also when data is missing', () => {
     // A warning does not hide that data is missing.
     const warning = {...readyInventory, problems: [S.alert('warning', 'Time Sync', 'a', 'No time source can be used')]};
     assert.deepEqual(state([onlineNode, second], [warning, forbidden]), ['Partial', 'warning']);
-    // Without any answer the state stays "Unavailable", which is red too.
+    // Without any answer the state stays "Unavailable". It is red too, and
+    // the critical problem stays in the list.
     assert.deepEqual(state([{...onlineNode, status: 'offline'}], []), ['Unavailable', 'critical']);
+    const silent = S.buildSnapshot([{...onlineNode, status: 'offline'}, localStorage], []);
+    assert.deepEqual([silent.severity, silent.coverage], ['critical', 'none']);
+    assert.equal(S.severityCounts(silent.alerts).critical, 1);
 });
 
 test('a page is opened on the wanted tab the way PVE does it', () => {

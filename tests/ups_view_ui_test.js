@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const status = require('./status_runtime');
 const window = {setTimeout, clearTimeout};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../addons/ups/pve-toolkit-ups/usr/share/pve-manager/js/pve-toolkit-ups.js'),
     'utf8'), {window});
@@ -747,18 +748,32 @@ function openTab(answers, clock = Date) {
         static now() {return clock.now();}
     }});
     const requests = [];
-    const suite = {alive: item => Boolean(item) && !item.destroyed,
+    const suite = {...status(),
         statusHtml: (kind, text) => kind + ': ' + text,
         api(node, route, method, params, ok, fail) {
             requests.push([node, route, method, params.report || params.device || 'list']);
             const data = answers(params.device, params.report);
-            if (data) {ok(data);} else {fail(new Error('refused'));}
+            if (typeof data === 'number') {fail({status: data});}
+            else if (data) {ok(data);} else {fail(new Error('refused'));}
         }};
     const panel = context.PVEToolkitUPS.create('a', suite, String);
     const [picker, body, notice] = Ext.made;
     return {context, timers, requests, panel, picker, body, notice};
 }
 const settle = () => new Promise(done => {setTimeout(done, 5);});
+
+test('the node tab names the reason when a node gives no data', async () => {
+    const reasons = {403: /^info: You have no permission/, 501: /^error: The UPS package is not installed/,
+        595: /^warning: The node cannot be reached/, 596: /^warning: The node did not answer in time/,
+        500: /^error: No answer: the node cannot be reached, access is denied/};
+    for (const [code, text] of Object.entries(reasons)) {
+        const tab = openTab(() => Number(code));
+        tab.panel.listeners.afterrender();
+        await settle();
+        assert.match(tab.body.children[0].html, text);
+        tab.panel.listeners.beforedestroy();
+    }
+});
 
 test('the node tab refreshes itself in place and stops when it is closed', async () => {
     const list = {schema: 'ups-devices-v1', node: 'a', devices: ['lab'], unavailable: 0};

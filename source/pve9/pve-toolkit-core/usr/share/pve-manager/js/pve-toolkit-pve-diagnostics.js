@@ -63,15 +63,20 @@
         },
         reload: function() {
             var me = this, request = me.alertRequest = (me.alertRequest || 0) + 1;
+            me.shown = me.shown || S.staleTimer(me, function() {
+                me.summary.update(S.statusHtml('warning', S.staleText()));
+            });
+            me.shown(false);
             me.allAlerts = [];
             me.store.removeAll();
             me.grid.setLoading(true);
             me.summary.update(S.statusHtml('loading', gettext('Evaluating visible cluster observations...')));
             function current() { return S.alive(me) && request === me.alertRequest; }
-            function failed() {
+            function failed(response) {
                 if (!current()) { return; }
                 me.grid.setLoading(false);
-                me.summary.update(S.statusHtml('warning', gettext('Observation unavailable. Cluster health is unknown.')));
+                me.summary.update(S.statusHtml('warning', gettext('Observation unavailable. Cluster health is unknown.') +
+                    (response ? ' ' + S.failure(response, '').text : '')));
             }
             S.loadSnapshot(function(snapshot) {
                 if (!current()) { return; }
@@ -82,6 +87,7 @@
                 me.allAlerts = snapshot.alerts;
                 me.applyFilters();
                 me.grid.setLoading(false);
+                me.shown(true);
                 me.summary.update(S.statusHtml('info', gettext(snapshot.complete === true ?
                     'Current observations within available API visibility; no history is written.' :
                     'Incomplete observation; no history is written. Missing entries do not establish health.')));
@@ -215,11 +221,12 @@
             me.downloadBtn=Ext.create('Ext.button.Button',{text:gettext('Download JSON'),iconCls:'fa fa-download',disabled:true,handler:function(){me.downloadJson();}});
             me.tbar=[{text:gettext('SSH trust'),iconCls:'fa fa-key',handler:function(){var row=me.grid.getSelectionModel().getSelection()[0],node=row&&row.get('node')||me.nodename;if(node){Ext.create('PVEToolkit.SSHTrust',{nodename:node}).show();}}},{text:gettext('Run doctor'),iconCls:'fa fa-stethoscope',handler:function(){me.reload(true);}},me.downloadBtn,me.helpBtn];me.items=[me.note,me.grid];me.listeners={afterrender:function(){me.reload(false);},beforedestroy:function(){me.doctorRequest++;}};Ext.panel.Panel.prototype.initComponent.call(me);
         },
-        loadNode:function(node,done,force){S.loadDoctorNode(node,!!force,function(data){var summary=data.summary||{},api=data.api||{},qa=data.qa_support||{},failures=data.failures||[],first=failures.length?failures[0]:{};done({node:node,ok:data.ok===true&&api.available===true&&summary.errors===0&&summary.warnings===0,state:summary.errors>0?'Failed':(summary.warnings>0?'Warning':(data.ok===true&&api.available===true&&summary.errors===0&&summary.warnings===0?'Healthy':'Unknown')),core:data.core_version||'',api:!!api.available,packages:summary.configured_packages||0,errors:summary.errors||0,warnings:summary.warnings||0,qa:qa.state||'Unknown',detail:first.message||api.error||(qa.warnings||[]).join('; ')||'',help:first.help||qa.help||'',raw:data});},function(r){done({node:node,ok:false,state:'Unavailable',core:'Unavailable',api:false,packages:0,errors:1,warnings:0,detail:S.apiErrorMessage(r,gettext('Doctor API unavailable')),help:'',raw:{node:node,ok:false,error:r&&r.result&&r.result.message||r&&r.htmlStatus||r&&r.statusText||'Doctor API unavailable',result:r&&r.result||null,status:r&&r.status||0,html_status:r&&r.htmlStatus||''}});});},
+        loadNode:function(node,done,force){S.loadDoctorNode(node,!!force,function(data){var summary=data.summary||{},api=data.api||{},qa=data.qa_support||{},failures=data.failures||[],first=failures.length?failures[0]:{};done({node:node,ok:data.ok===true&&api.available===true&&summary.errors===0&&summary.warnings===0,state:summary.errors>0?'Failed':(summary.warnings>0?'Warning':(data.ok===true&&api.available===true&&summary.errors===0&&summary.warnings===0?'Healthy':'Unknown')),core:data.core_version||'',api:!!api.available,packages:summary.configured_packages||0,errors:summary.errors||0,warnings:summary.warnings||0,qa:qa.state||'Unknown',detail:first.message||api.error||(qa.warnings||[]).join('; ')||'',help:first.help||qa.help||'',raw:data});},function(r){done({node:node,ok:false,state:'Unavailable',core:'Unavailable',api:false,packages:0,errors:1,warnings:0,detail:S.failure(r,gettext('Doctor API unavailable')).text,help:'',raw:{node:node,ok:false,error:r&&r.result&&r.result.message||r&&r.htmlStatus||r&&r.statusText||'Doctor API unavailable',result:r&&r.result||null,status:r&&r.status||0,html_status:r&&r.htmlStatus||''}});});},
         showTroubleshooting:function(){var me=this,row=me.grid.getSelectionModel().getSelection()[0];if(!row||!row.get('help')){return;}Ext.Msg.show({title:gettext('Troubleshooting'),msg:'<b>'+S.escape(S.diagnostic(row.get('detail')||gettext('Doctor failure')))+'</b><br><span class="pvetk-suite-mono">'+S.escape(row.get('help'))+'</span>',buttons:Ext.Msg.OK,width:720});},
-        finishObservation:function(rows){var me=this;rows.sort(function(a,b){return a.node.localeCompare(b.node);});me.rows=rows;me.store.loadData(rows,false);me.grid.setLoading(false);me.downloadBtn.setDisabled(!rows.length);var healthy=rows.filter(function(row){return row.ok===true;}).length;me.note.update(S.statusHtml(!rows.length?'warning':healthy===rows.length?'success':'warning',rows.length?PVEToolkitI18n.format('Cluster via node {0}: {1} node(s), {2} healthy, {3} require attention.',[me.nodename,rows.length,healthy,rows.length-healthy]):PVEToolkitI18n.format('Cluster via node {0}: no nodes returned; state is unknown.',[me.nodename])));},
+        finishObservation:function(rows){var me=this;me.shown(rows.length>0);rows.sort(function(a,b){return a.node.localeCompare(b.node);});me.rows=rows;me.store.loadData(rows,false);me.grid.setLoading(false);me.downloadBtn.setDisabled(!rows.length);var healthy=rows.filter(function(row){return row.ok===true;}).length;me.note.update(S.statusHtml(!rows.length?'warning':healthy===rows.length?'success':'warning',rows.length?PVEToolkitI18n.format('Cluster via node {0}: {1} node(s), {2} healthy, {3} require attention.',[me.nodename,rows.length,healthy,rows.length-healthy]):PVEToolkitI18n.format('Cluster via node {0}: no nodes returned; state is unknown.',[me.nodename])));},
         reload:function(force){
             var me=this,request=++me.doctorRequest,current=function(){return S.alive(me)&&request===me.doctorRequest;};
+            me.shown=me.shown||S.staleTimer(me,function(){me.note.update(S.statusHtml('warning',S.staleText()));});me.shown(false);
             me.rows=[];me.store.removeAll();me.helpBtn.setDisabled(true);me.downloadBtn.setDisabled(true);Proxmox.Utils.setErrorMask(me.grid,false);
             me.note.update(S.statusHtml('loading',PVEToolkitI18n.format('Cluster via node {0}: checking current node results. Previous results were cleared.',[me.nodename])));
             me.grid.setLoading(gettext('Running suite doctor...'));
@@ -227,7 +234,7 @@
                 if(!current()){return;}var pending=nodeRows.length,rows=[];if(!pending){me.finishObservation([]);return;}
                 function complete(row){if(!current()){return;}rows.push(row);if(!--pending){me.finishObservation(rows);}}
                 Ext.Array.each(nodeRows,function(row){if(!(states[row.node]||{}).online){complete({node:row.node,ok:false,state:'Unavailable',core:'Offline',api:false,packages:0,errors:0,warnings:1,detail:'Offline / temporarily unavailable',raw:{node:row.node,ok:false,offline:true}});return;}me.loadNode(row.node,complete,force);});
-            },function(r){if(current()){me.grid.setLoading(false);var message=S.apiErrorMessage(r,gettext('Unable to list nodes'));me.note.update(S.statusHtml('warning',gettext('Cluster')+' · '+message));Proxmox.Utils.setErrorMask(me.grid,message);}});
+            },function(r){if(current()){me.grid.setLoading(false);var message=S.failure(r,gettext('Unable to list nodes')).text;me.note.update(S.statusHtml('warning',gettext('Cluster')+' · '+message));Proxmox.Utils.setErrorMask(me.grid,message);}});
         },
         downloadJson:function(){var me=this,payload={suite_version:S.suiteVersion,core_version:S.version,generated:new Date().toISOString(),nodes:Ext.Array.map(me.rows||[],function(r){return r.raw;})};S.downloadText('pve-toolkit-doctor-'+me.nodename+'.json',JSON.stringify(payload,null,2)+'\n');}
     });
@@ -443,8 +450,8 @@
             },function(r){
                 if(!S.alive(me)||generation!==me.logGeneration||me.logState!=='pending'){return;}
                 me.logState='unavailable';me.grid.setLoading(false);me.allLogRows=[];me.store.removeAll();me.detailBtn.setDisabled(true);me.logDownloadBtn.setDisabled(true);me.reportDownloadBtn.setDisabled(true);
-                var message=S.apiErrorMessage(r)||pvetkGettext('Logs unavailable');
-                me.summaryBox.update(S.statusHtml('error',pvetkGettext('Node')+': '+me.nodename+' · '+source+' · '+message));Proxmox.Utils.setErrorMask(me.grid,message);
+                var failure=S.failure(r,pvetkGettext('Logs unavailable')),message=failure.text;
+                me.summaryBox.update(S.statusHtml(failure.kind,pvetkGettext('Node')+': '+me.nodename+' · '+source+' · '+message));Proxmox.Utils.setErrorMask(me.grid,message);
             });
         },
         currentLogScope:function(){

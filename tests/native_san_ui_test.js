@@ -5,11 +5,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const status = require('./status_runtime');
 const asset = path.join(__dirname, '../source/pve9/pve-toolkit-storage/usr/share/pve-manager/js/pve-toolkit-storage.js');
 const source = fs.readFileSync(asset, 'utf8');
 const fragment = source.slice(source.indexOf('    // Native SAN observation:'), source.lastIndexOf('}());'));
 
 function fixture(node = 'pve-01', caps = {}) {
+    const shared = status();
     let panelClass;
     const requests = [];
     const rows = new Map();
@@ -20,7 +22,7 @@ function fixture(node = 'pve-01', caps = {}) {
         Ext: {define: (name, definition) => { panelClass = definition; },
             state: {Manager: {get: () => caps, getProvider: () => provider}}},
         Proxmox: {Utils: {API2Request: options => requests.push(options)}},
-        window: {PVEToolkit: {registerModule: module => registered.push(module)}},
+        window: {PVEToolkit: {...shared, registerModule: module => registered.push(module)}},
         gettext: text => text,
         pvetkGettext: text => text,
     });
@@ -31,11 +33,12 @@ function fixture(node = 'pve-01', caps = {}) {
             data.forEach(row => rows.set(row.id, Object.assign(row, {set: patch => Object.assign(row, patch)})));
         },
         getById: id => rows.get(id),
+        each: run => rows.forEach(row => run({...row, get: key => row[key]})),
         add: data => data.forEach(row => rows.set(row.id, row)),
     };
     const panel = Object.assign({}, panelClass, {nodename: node, getStore: () => store,
         up: xtype => xtype === 'pveStdWorkspace' ? {selectById: id => navigation.push(['select', id])} : null});
-    return {panel, requests, rows, registered, navigation};
+    return {panel, requests, rows, registered, navigation, timers: shared.timers};
 }
 function respond(request, data) { request.success({result: {data}}); }
 
@@ -414,16 +417,33 @@ test('a node that does not answer is a warning, a refused request is not', () =>
     requests[3].failure({status: 200, result: {success: 0, status: 500, message: 'private'}});
     requests[5].failure({status: 200, result: {success: 0, status: 403, message: 'private'}});
     requests[6].failure({status: 501});
+    requests[7].failure({status: 403});
+    assert.equal(rows.get('storage_config').value, 'No permission');
     for (const id of ['luns', 'nvmeof', 'iscsi']) {
         assert.equal(rows.get(id).state, 'Unavailable');
         assert.equal(rows.get(id).value, 'No answer');
         assert.equal(panel.rowClass({get: () => rows.get(id).level}), 'proxmox-warning-row');
     }
     assert.equal(rows.get('multipath').state, 'Unavailable');
-    assert.equal(rows.get('multipath').value, '—');
+    assert.equal(rows.get('multipath').value, 'No permission');
     assert.equal(panel.rowClass({get: () => rows.get('multipath').level}), '');
     assert.equal(panel.rowClass({get: () => rows.get('plugins').level}), '');
     assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('rows older than five minutes are marked and keep their values', () => {
+    const {panel, requests, rows, timers} = fixture();
+    panel.refreshSan();
+    requests[6].success({result: {data: [{type: 'custom'}]}});
+    requests[7].failure({status: 596});
+    const value = rows.get('plugins').value;
+    [...timers.values()][0]();
+    for (const id of ['plugins', 'storage_config']) {
+        assert.deepEqual([rows.get(id).state, rows.get(id).level], ['Stale', 'neutral']);
+    }
+    assert.equal(rows.get('plugins').value, value);
+    panel.refreshSan();
+    assert.equal(rows.get('plugins').state, 'Loading...');
 });
 
 test('groups follow the order of the routes, SAN first', () => {

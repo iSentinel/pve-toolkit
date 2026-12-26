@@ -150,13 +150,18 @@
                 {advice: 'Install the same PVE Toolkit version on all nodes, then reload this page', open: {overview: 'overviewModules'}})); }
         });
         alerts.sort(function (a, b) { return S.severityRank[a.severity] - S.severityRank[b.severity]; });
-        // A critical problem comes before missing data: the state must not
-        // look better than the list below it.
-        var counts = S.severityCounts(alerts), state = !nodes.length ? 'Unknown' : !observedNodes && statesComplete ? 'Unavailable' :
-            counts.critical ? 'Degraded' : !observedNodes ? 'Unknown' :
-            observedNodes !== nodes.length || (unknownModules > 0 && readyNodes > 0) ? 'Partial' : unknownModules > 0 ? 'Unknown' : counts.warning ? 'Action required' : statesComplete ? 'Healthy' : 'Partial';
+        var counts = S.severityCounts(alerts), severity = counts.critical ? 'critical' : counts.warning ? 'warning' : 'ok';
+        var complete = nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 &&
+            statesComplete && cpuComplete && memComplete && diskComplete;
+        var coverage = complete ? 'complete' : !observedNodes || (unknownModules > 0 && !readyNodes) ? 'none' : 'partial';
+        // No node answered, although the user may read all of them. This state
+        // is as red as "Degraded", so it does not hide a critical problem.
+        var silent = nodes.length > 0 && !observedNodes && statesComplete;
+        // Data of a whole node is missing: the state says this before a warning.
+        var nodeMissing = observedNodes !== nodes.length || unknownModules > 0;
+        var state = silent ? 'Unavailable' : S.overallState(severity === 'warning' && nodeMissing ? 'ok' : severity, coverage);
         return {resources: resources || [], nodes: nodes, vms: vms, storages: storages, storageObservations: observations,
-            inventories: inventories || [], inventory: inventory, san: san, alerts: alerts, state: state, observedNodes: observedNodes, readyNodes: readyNodes, complete: nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 && statesComplete && cpuComplete && memComplete && diskComplete,
+            inventories: inventories || [], inventory: inventory, san: san, alerts: alerts, state: state, severity: severity, coverage: coverage, complete: complete, observedNodes: observedNodes, readyNodes: readyNodes,
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
             ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
             storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
