@@ -901,25 +901,25 @@
                 url: V.apiBase(me.node),
                 method: 'GET',
                 failure: function (response) {
+                    if (me.destroyed || me.destroying) { return; }
                     var cmp = me.down('#versionInfo');
                     if (V.isPluginMissing(response)) {
                         me.markPluginUnavailable(response);
                         return;
                     }
-                    if (cmp && !me.destroyed && !me.destroying) {
+                    if (cmp) {
                         cmp.update('<b>PVE Virtual NVMe Manager</b> · package ' +
                             V.escape(V.packageVersion || V.version) + ' · API unavailable');
                     }
                 },
                 success: function (response) {
+                    if (me.destroyed || me.destroying) { return; }
                     var meta = response.result.data || {};
                     var cmp = me.down('#versionInfo');
                     var apiVersion = meta.api_version || meta.version || '?';
                     var engineVersion = meta.engine_version || '?';
                     var mismatch = apiVersion !== V.version || engineVersion !== V.version;
-                    if (!cmp || me.destroyed || me.destroying) {
-                        return;
-                    }
+                    if (!cmp) { return; }
                     cmp.update('<b>PVE Virtual NVMe Manager</b> · package ' +
                         V.escape(V.packageVersion || V.version) + ' · API ' +
                         V.escape(apiVersion) + ' · engine ' + V.escape(engineVersion) +

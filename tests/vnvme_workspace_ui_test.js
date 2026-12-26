@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, '../source/pve9/pve-toolkit-
 function fixture() {
     const definitions = {}, requests = [], alerts = [], components = {};
     const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const V = {request: config => requests.push(config), apiUrl: (node, route) => route, escape, isPluginMissing: () => false};
+    const V = {request: config => requests.push(config), apiBase: () => 'virtual-nvme', apiUrl: (node, route) => route, escape, isPluginMissing: () => false};
     const Ext = {define: (name, config) => {definitions[name] = config;}, Msg: {alert: (...args) => alerts.push(args)}};
     vm.runInNewContext(i18n + source, {window:{PVEToolkitVirtualNVMe:V,performance:{now:()=>100}}, Ext, gettext:v=>v});
     const view = Object.assign({}, definitions['PVE.virtualnvme.View'], {node:'pve01', vmid:101, rendered:true,
@@ -60,6 +60,14 @@ test('layout text is encoded and missing LBA is not rendered as a byte size', ()
     assert.equal(columns.find(c=>c.dataIndex==='logical_block_size').renderer(null),'Unknown');
     assert.equal(columns.find(c=>c.dataIndex==='logical_block_size').renderer(4096),'4096 B');
     assert.equal(view.toolbarItems().find(c=>c.itemId==='activateBtn').disabled,true);
+});
+test('a version answer after the view was closed is ignored', () => {
+    const {view, requests} = fixture();
+    view.loadMetadata();
+    view.destroyed = true;
+    view.down = () => assert.fail('a closed view has no parts');
+    requests[0].success({result: {data: {}}});
+    requests[0].failure({});
 });
 test('generated Core asset contains the tested Virtual NVMe fragment', () => {
     const generated = fs.readFileSync(path.join(__dirname,'../source/pve9/pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js'),'utf8');

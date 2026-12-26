@@ -155,6 +155,9 @@ soon as the worker looks at its connections again, the count starts anew.
   time and the others wait. Changes and cancellations do not wait. Several
   browser tabs or users do not know of each other; the limit on the node
   covers them.
+- An answer that is not JSON, for example the sign-in page of a proxy, is
+  shown as an invalid server response 5 seconds after the time limit of the
+  call. PVE itself reports nothing in this case.
 - No PVE file is patched for this. A script that calls the API should wait
   for a few seconds after a 503 and repeat the request.
 
@@ -192,6 +195,17 @@ UPS and a new connection for each request (2026-12-26). "Before" is commit
 - 17056 short requests to PVE itself ran next to the "after" runs. All were
   answered.
 - NOT_RUN: an overloaded host, and "before" on node B.
+
+Commit 5811805 with the shared queue and the Virtual NVMe limit on node A of
+the same lab (2026-12-26):
+
+- 1200 reads of a Virtual NVMe layout with 16 and 32 at once: all answered,
+  none lost. None was refused either, so the limit of these routes was not
+  reached there. A unit test shows that every route has it.
+- Six views in one browser tab, opened quickly one after the other: at most 4
+  reads at once, before the change 6. All views loaded.
+- NOT_RUN: the message for an answer that is not JSON was added after this
+  run and has only offline tests.
 
 ## API layout
 

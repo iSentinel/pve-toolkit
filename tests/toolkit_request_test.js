@@ -162,14 +162,18 @@ test('a refused read keeps its place until it is answered', () => {
     assert.equal(lastPart(requests[5]), 'read-4');
 });
 
-test('a read without a usable answer gives its place back once', () => {
+test('a read without a usable answer fails and gives its place back once', () => {
     const {S, requests, guards} = busyFixture();
-    startReads(S, 'pve1', 7);
+    const failures = [];
+    S.api('pve1', 'modules', 'GET', {}, () => assert.fail(), response => failures.push(response));
+    startReads(S, 'pve1', 6);
     assert.equal(guards[0].delay, 35000);
     guards[0].run();
+    assert.equal(S.apiErrorMessage(failures[0]), 'Invalid server response');
     assert.equal(requests.length, 5);
     requests[0].success({result: {data: {}}});
     assert.equal(requests.length, 5);
+    assert.equal(failures.length, 1);
 });
 
 test('Virtual NVMe pages use the shared queue', () => {

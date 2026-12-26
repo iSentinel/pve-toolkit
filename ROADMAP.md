@@ -736,8 +736,7 @@ remaining safety gates before adding new management functions.
   server in a container and offline browser tests. Lab run on 2026-12-26 at
   2640a97: nothing lost, but the older build lost nothing in that run
   either. The Virtual NVMe routes have the same limit, and all open views
-  share one queue for each node; offline tests only, the lab run of these
-  two is NOT_RUN.
+  share one queue for each node (lab run at 5811805).
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT

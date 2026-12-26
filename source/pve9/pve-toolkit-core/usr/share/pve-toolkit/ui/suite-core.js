@@ -264,9 +264,7 @@
             }
         }
         queue.waiting.push(function () {
-            var ended = false;
             start(function () {
-                if (ended) { return; } ended = true;
                 queue.running -= 1;
                 next();
             });
@@ -280,18 +278,23 @@
     S.nodeRequest = function (options) {
         var left = S.busyRetries;
         function send(done) {
-            // PVE reports nothing when an answer is not JSON, for example the
-            // sign-in page of a proxy. Such a read must not keep its place.
-            var guard = window.setTimeout(done, (options.timeout || 30000) + 5000);
+            var ended = false;
             function finish(report, response) {
+                if (ended) { return; } ended = true;
                 window.clearTimeout(guard);
                 done();
                 if (report) { report(response); }
             }
+            // PVE reports nothing when an answer is not JSON, for example the
+            // sign-in page of a proxy. Report it here, so that no page waits
+            // forever and a read does not keep its place.
+            var guard = window.setTimeout(function () {
+                finish(options.failure, {status: 200, htmlStatus: pvetkGettext('Invalid server response')});
+            }, (options.timeout || 30000) + 5000);
             Proxmox.Utils.API2Request(Object.assign({}, options, {
                 success: function (response) { finish(options.success, response); },
                 failure: function (response) {
-                    if (left > 0 && S.refusedAsBusy(response)) {
+                    if (!ended && left > 0 && S.refusedAsBusy(response)) {
                         left -= 1;
                         window.clearTimeout(guard);
                         window.setTimeout(function () { send(done); }, 1000 + Math.random() * 2000);
