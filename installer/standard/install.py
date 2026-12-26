@@ -6,6 +6,7 @@ import argparse
 from contextlib import contextmanager
 import fcntl
 import hashlib
+import io
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 from pathlib import Path
 import uuid
@@ -576,8 +578,13 @@ def build_parser(manifest: dict) -> argparse.ArgumentParser:
     parser.add_argument(
         '--reinstall',
         action='store_true',
-        help='Also replace packages that are already installed in the same '
-             'version (needed for a rebuilt package with an unchanged version)',
+        help='Replace all selected packages, also unchanged ones. Packages with '
+             'the same version but other files are always replaced',
+    )
+    parser.add_argument(
+        '--allow-downgrades',
+        action='store_true',
+        help='Allow going back to an older build of the packages',
     )
     parser.add_argument('--text-menu', action='store_true', help='Force the built-in text menu')
     parser.add_argument('--remove', action='store_true',
@@ -610,44 +617,106 @@ def _list_modules(manifest: dict) -> None:
         print(f"{name}: Core + " + ", ".join(modules))
 
 
-def _apt_command(args, paths: list[str]) -> list[str]:
+def _apt_command(args, paths: list[str], reinstall: bool = False) -> list[str]:
     """Build the APT install command for the given DEB paths."""
     command = ["apt-get", "-o", f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}", "install"]
     if args.yes:
         command.append("-y")
-    if getattr(args, "reinstall", False):
+    if args.reinstall or reinstall:
         command.append("--reinstall")
+    if args.allow_downgrades:
+        command.append("--allow-downgrades")
     return command + paths
 
 
-def _same_version_packages(manifest: dict, selected: list[str]) -> list[str]:
-    """Return selected packages already installed in the carried version."""
-    candidates = _candidate_package_versions(manifest, selected).values()
-    return [package for package, version in candidates
-            if installed_package_version(package) == version]
+# Folder that holds the installed files; tests use another one.
+SYSTEM_ROOT = Path('/')
+# dpkg keeps the scripts and the file list of installed packages here.
+DPKG_INFO = Path('/var/lib/dpkg/info')
+# Control files that dpkg stores unchanged under PACKAGE.NAME.
+CONTROL_FILES = ('preinst', 'postinst', 'prerm', 'postrm', 'triggers', 'conffiles')
 
 
-def _note_same_version(manifest: dict, selected: list[str], args) -> None:
-    """Tell the operator that APT keeps packages of an unchanged version.
+def _deb_files(option: str, deb: str) -> dict[str, bytes | None]:
+    """Read one part of a DEB: path without "./" -> content, None for folders."""
+    result = subprocess.run(['dpkg-deb', option, deb], capture_output=True,
+                            check=True, timeout=60)
+    with tarfile.open(fileobj=io.BytesIO(result.stdout)) as archive:
+        return {member.name.removeprefix('.').removeprefix('/'):
+                archive.extractfile(member).read() if member.isfile() else None
+                for member in archive}
 
-    APT compares version numbers only. A rebuilt package with the same
-    version is skipped unless ``--reinstall`` is given.
+
+def _same_content(path: Path, content: bytes) -> bool:
+    """Return True if the installed file has exactly this content."""
+    try:
+        return path.read_bytes() == content
+    except OSError:
+        return False
+
+
+def _is_rebuilt(package: str, deb: str) -> bool:
+    """Tell whether a DEB differs from the installed package of this version.
+
+    Compares all files, the file list and the package scripts. Settings
+    files (conffiles) are left out, because the administrator may edit them.
     """
-    same = _same_version_packages(manifest, selected)
-    if same and not getattr(args, "reinstall", False):
-        print("Note: already installed in this version and kept as they are: "
-              + ", ".join(same) + ". Add --reinstall to replace them with "
-              "the packages of this installer.", flush=True)
+    files = _deb_files('--fsys-tarfile', deb)
+    control = _deb_files('--ctrl-tarfile', deb)
+    settings = (control.get('conffiles') or b'').decode().split()
+    for name in CONTROL_FILES:
+        installed = DPKG_INFO / f'{package}.{name}'
+        content = control.get(name)
+        if installed.exists() if content is None else not _same_content(installed, content):
+            return True
+    listed = (DPKG_INFO / f'{package}.list').read_text().splitlines()
+    if {line.strip('/.') for line in listed} != {name.strip('/.') for name in files}:
+        return True
+    return any(content is not None and '/' + name not in settings
+               and not _same_content(SYSTEM_ROOT / name, content)
+               for name, content in files.items())
+
+
+def _planned_change(package: str, version: str, deb: str) -> tuple[str, str]:
+    """Compare one DEB with the node: return the kind of change and a text."""
+    installed = installed_package_version(package)
+    if installed is None:
+        return 'install', f'install {version}'
+    if installed == version:
+        if _is_rebuilt(package, deb):
+            return 'rebuild', f'replace {version}, same version with other files'
+        return 'none', f'no change, {version} is installed'
+    kind = 'upgrade' if _version_can_repair(version, installed) else 'downgrade'
+    return kind, f'{kind} {installed} -> {version}'
+
+
+def _plan_changes(paths: list[str], args) -> bool:
+    """Print what changes for each package; return True if APT must reinstall.
+
+    APT compares version numbers only and would skip a rebuilt package of
+    the same version. Going back to an older version needs a clear request.
+    """
+    kinds = set()
+    print("Planned changes:")
+    for path in paths:
+        package, version, _arch = Path(path).name.split('_')
+        kind, text = _planned_change(package, version, path)
+        kinds.add(kind)
+        print(f"  {package}: {text}", flush=True)
+    if 'downgrade' in kinds and not args.allow_downgrades:
+        raise RuntimeError('this installer has older packages than the node; '
+                           'add --allow-downgrades to go back to them')
+    return 'rebuild' in kinds
 
 
 def _dry_run(root: Path, manifest: dict, selected: list[str], args) -> int:
-    """Print the exact APT install command without changing the host."""
+    """Print the changes and the exact APT command without changing the host."""
     print("Verifying installer payload...", flush=True)
     paths = package_paths(root, manifest, selected)
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
-    command = _apt_command(args, paths)
     print("Selected modules: " + ", ".join(selected))
+    command = _apt_command(args, paths, _plan_changes(paths, args))
     print("Host prerequisite prompts are skipped in --dry-run mode.")
     if recovery:
         for step in _recovery_commands(paths):
@@ -888,10 +957,10 @@ def _clear_receipt() -> None:
     _remove_other_staged(None)
 
 
-def _apt_install(manifest: dict, selected: list[str], paths: list[str], args) -> None:
+def _apt_install(manifest: dict, selected: list[str], paths: list[str], args,
+                 reinstall: bool) -> None:
     """Install the staged DEBs with APT; print the package states on failure."""
-    command = _apt_command(args, paths)
-    _note_same_version(manifest, selected, args)
+    command = _apt_command(args, paths, reinstall)
     print(f"Installing: {', '.join(selected) or 'Core only'} (Core is always included)", flush=True)
     print(f"APT will wait up to {APT_LOCK_TIMEOUT}s for package-manager locks; "
           "keep this terminal open.", flush=True)
@@ -912,6 +981,7 @@ def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> N
     verify_deb_metadata(list(packages))
     _host_storage_preflight()
     recovery = check_dpkg_state(manifest, selected)
+    reinstall = _plan_changes(list(packages), args)
     _admit_state_dir()
     if recovery:
         _require_receipt(_load_receipt(), manifest, packages)
@@ -924,7 +994,7 @@ def _run_transaction(root: Path, manifest: dict, selected: list[str], args) -> N
     _remove_other_staged(nonce)
     if recovery:
         _recover_interrupted_suite(staged)
-    _apt_install(manifest, selected, staged, args)
+    _apt_install(manifest, selected, staged, args, reinstall)
     _clear_receipt()
 
 

@@ -123,6 +123,46 @@ native API answer. If the service is not running the API answers 503.
 Code: `PVE/PVEToolkit/Bridge.pm` (Perl client and route registration) and
 `pve_toolkit_bridge.py` (Python server), both in Core.
 
+### Many requests at once
+
+`pvedaemon` has three workers. A worker handles one call at a time and does
+not look at its other connections meanwhile. It accepts all waiting
+connections at once, handles the ones whose request has arrived, one after
+the other, and then closes every connection on which nothing was read for 5
+seconds. So a request that arrives a moment after its connection is lost
+when the calls before it take longer than that. `pveproxy` reports this as
+error 596. The request can belong to any page of PVE, not only to Toolkit.
+This explains the 2 of 1600 requests lost in the lab with 16 shutdown checks
+at once.
+
+`limited()` in `PVE/PVEToolkit/Bridge.pm` therefore limits how long Toolkit
+calls that waited together may take: 4.5 seconds in total. The first call
+always runs. A later one is answered with HTTP 503 ("busy, nothing was
+started, try again") if it would probably take longer than what is left. As
+soon as the worker looks at its connections again, the count starts anew.
+
+- It covers all SR-IOV and Time Sync routes and all protected routes of the
+  class `PVE::API2::PVEToolkit`, which includes the UPS route. The Virtual
+  NVMe routes have their own class and are not covered yet.
+- Nothing is stored or shared between users, and every call that runs has
+  passed the permission check of PVE as before.
+- A single call longer than 5 seconds, or calls of PVE itself, can still
+  delay a worker too long. The limit cannot prevent that.
+- No PVE file is patched for this. A script that calls the API should wait
+  for a few seconds after a 503 and repeat the request.
+
+Measured with the web server of libpve-http-server-perl 6.0.7 in a local
+container, not on a node (2026-12-26, three workers, 40 seconds each;
+`tools/api_load_check.py`):
+
+| Clients | One call | Without the limit | With the limit |
+| --- | --- | --- | --- |
+| 8 | 0.55 s | 224 answered, 0 lost | 224 answered, 0 refused, 0 lost |
+| 16 | 0.55 s | 232 answered, 2 lost | 229 answered, 11 refused, 0 lost |
+| 32 | 0.55 s | 247 answered, 4 lost | 241 answered, 74 refused, 0 lost |
+| 8 | 2 s | 63 answered, 2 lost | 63 answered, 11 refused, 0 lost |
+| 16 | 2 s | 69 answered, 5 lost | 66 answered, 50 refused, 0 lost |
+
 ## API layout
 
 | Path | Class | Package |

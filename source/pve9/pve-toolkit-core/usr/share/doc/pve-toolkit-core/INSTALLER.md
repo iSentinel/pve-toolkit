@@ -9,28 +9,44 @@ The five standard packages may be installed and removed on lab nodes; they are n
 On a Debian machine with `dpkg-deb`, from the source checkout:
 
 ```sh
-python3 tools/private_build_check.py --root . --output /tmp/pve-toolkit-debs
+python3 tools/private_build_check.py --root . --output /tmp/pve-toolkit-debs --installer /tmp/pve-toolkit-installer
 ```
 
-The tool builds every package twice, checks that both builds are identical and keeps the five standard packages in the output folder. Exit code 0 means all packages were built and are reproducible.
+The tool builds every package twice and checks that both builds are identical. `--output` keeps the five standard packages in a folder. `--installer` creates a new folder with `install.sh`, the packages and their checksums. Use one of them or both. Exit code 0 means all packages were built and are reproducible.
+
+The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. So APT sees a build of a later commit as an upgrade. Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
 
 ## Install on a lab node
 
 Copy the files to the node and run as root:
 
 ```sh
-apt-get install ./pve-toolkit-core_0.1.0-1+pve9_all.deb \
-    ./pve-toolkit-storage_0.1.0-1+pve9_all.deb \
-    ./pve-toolkit-sriov_0.1.0-1+pve9_all.deb \
-    ./pve-toolkit-timesync_0.1.0-1+pve9_all.deb \
-    ./pve-toolkit-vnvme_0.1.0-1+pve9_all.deb
+apt-get install ./pve-toolkit-core_*_all.deb \
+    ./pve-toolkit-storage_*_all.deb \
+    ./pve-toolkit-sriov_*_all.deb \
+    ./pve-toolkit-timesync_*_all.deb \
+    ./pve-toolkit-vnvme_*_all.deb
 ```
 
 Core is required; the other four are optional. Before anything is unpacked, the Core `preinst` checks that the node runs Debian 13 and Proxmox VE 9.3 or a later 9.x, that `/` has at least 1 GiB free and that the PVE files Core patches have a normal size. These checks also apply to a direct `dpkg -i`.
 
-`installer/standard/install.py --all --yes` does the same install with more checks: it verifies the DEB checksums, copies the DEBs to a new `/var/lib/pve-toolkit-installer/staged-<run id>` folder (root only), checks each copy against the verified checksum and its control fields again, and writes `/var/lib/pve-toolkit-installer/receipt.json` before the first package change. Copies, receipt and their folders are synced with fsync, and a new receipt replaces the old one only after it is synced. On a file system that honours fsync, an interrupted run therefore leaves either the old or the new receipt; this is not a guarantee against every kind of power loss or disk fault. A receipt that is missing, unreadable, not private to root or not in the exact expected format stops the installer. In that case, look at `dpkg --audit`; if only Toolkit packages are listed, run `dpkg --configure -a` and then the installer again. If dpkg is interrupted, the next installer run resumes only when the receipt names the same packages, versions and files; otherwise it stops and asks you to check `dpkg --audit`. Only one installer runs at a time. Other APT or dpkg commands started at the same time are not blocked by the installer; dpkg's own lock covers them. The package scripts patch the PVE files listed in `docs/NATIVE_API_INTEGRATION.md`, then reload `pvedaemon` and `pveproxy` once APT has finished. After a PVE package update, dpkg triggers apply the patches again.
+`./install.sh --all --yes` in the installer folder does the same install with more checks: it verifies the DEB checksums, copies the DEBs to a new `/var/lib/pve-toolkit-installer/staged-<run id>` folder (root only), checks each copy against the verified checksum and its control fields again, and writes `/var/lib/pve-toolkit-installer/receipt.json` before the first package change. Copies, receipt and their folders are synced with fsync, and a new receipt replaces the old one only after it is synced. On a file system that honours fsync, an interrupted run therefore leaves either the old or the new receipt; this is not a guarantee against every kind of power loss or disk fault. A receipt that is missing, unreadable, not private to root or not in the exact expected format stops the installer. In that case, look at `dpkg --audit`; if only Toolkit packages are listed, run `dpkg --configure -a` and then the installer again. If dpkg is interrupted, the next installer run resumes only when the receipt names the same packages, versions and files; otherwise it stops and asks you to check `dpkg --audit`. Only one installer runs at a time. Other APT or dpkg commands started at the same time are not blocked by the installer; dpkg's own lock covers them. The package scripts patch the PVE files listed in `docs/NATIVE_API_INTEGRATION.md`, then reload `pvedaemon` and `pveproxy` once APT has finished. After a PVE package update, dpkg triggers apply the patches again.
 
-APT compares version numbers only. When a package is already installed in the same version, for example after a rebuild of the same source version, APT keeps the installed one and the installer prints a note. Add `--reinstall` to the installer, or use `apt-get install --reinstall ./package.deb`, to replace it.
+## Update or go back
+
+Run the installer of the newer build in the same way. Add `--dry-run` to see what would change without changing anything. For each package it prints one of these lines:
+
+| Line | Meaning |
+| --- | --- |
+| `install` | The package is not installed yet |
+| `upgrade OLD -> NEW` | The node has an older build |
+| `replace ..., same version with other files` | Same version, but files or package scripts differ. The installer replaces the package by itself |
+| `no change` | The node has exactly this package. Edited settings files do not count as a difference |
+| `downgrade NEW -> OLD` | The node has a newer build. The installer stops unless you add `--allow-downgrades` |
+
+`--reinstall` replaces all selected packages, also unchanged ones. Without the installer APT compares version numbers only: use `apt-get install --reinstall ./package.deb` for a package of the same version and `--allow-downgrades` to go back.
+
+Use the same build on all nodes of a cluster.
 
 ## Check
 

@@ -3,8 +3,10 @@
 
 By default no package file is kept. With ``--output DIR`` the first build of
 each standard package is copied to DIR under its normal Debian file name, so
-it can be installed on a lab node. Publication stays on hold (see
-PUBLICATION_HOLD).
+it can be installed on a lab node. ``--installer DIR`` creates a folder with
+the installer and these packages. Kept packages have the time of the commit in
+their version, so APT sees a later build as an upgrade. Publication stays on
+hold (see PUBLICATION_HOLD).
 """
 import argparse
 import hashlib
@@ -17,8 +19,10 @@ import tempfile
 
 if __package__:
     from .package_contract import describe, TARGET_VERSION
+    from .package_release import build_version, set_version, write_installer
 else:
     from package_contract import describe, TARGET_VERSION
+    from package_release import build_version, set_version, write_installer
 
 EPOCH = '1795824000'
 SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
@@ -82,22 +86,23 @@ def package_mode(path: Path) -> int:
     return 0o644
 
 
-def prepare(package: Path, target: Path) -> None:
-    """Copy inputs and normalize mode/mtime in temporary staging only."""
+def prepare(package: Path, target: Path, version: str = TARGET_VERSION) -> None:
+    """Copy inputs, set the version and normalize mode/mtime in staging only."""
     shutil.copytree(package, target)
+    set_version(target / 'DEBIAN/control', version)
     for path in [target, *target.rglob('*')]:
         path.chmod(package_mode(path))
         os.utime(path, (int(EPOCH), int(EPOCH)))
 
 
-def build(package: Path, directory: Path) -> dict:
+def build(package: Path, directory: Path, version: str = TARGET_VERSION) -> dict:
     """Build and inspect archive metadata, without running package scripts."""
     staged = directory / 'tree'
-    prepare(package, staged)
+    prepare(package, staged, version)
     archive = directory / 'private.deb'
     run(['/usr/bin/dpkg-deb', '--root-owner-group', '--uniform-compression',
          '-Zxz', '-z6', '--threads-max=1', '--build', str(staged), str(archive)])
-    for field, expected in [('Package', package.name), ('Version', TARGET_VERSION),
+    for field, expected in [('Package', package.name), ('Version', version),
                             ('Architecture', 'all')]:
         got = run(['/usr/bin/dpkg-deb', '-f', str(archive), field]).decode().strip()
         if got != expected:
@@ -114,12 +119,13 @@ def build(package: Path, directory: Path) -> dict:
             'bytes': archive.stat().st_size}
 
 
-def deb_name(package: Path) -> str:
+def deb_name(package: Path, version: str = TARGET_VERSION) -> str:
     """Return the Debian file name, for example pve-toolkit-core_0.1.0-1+pve9_all.deb."""
-    return f'{package.name}_{TARGET_VERSION}_all.deb'
+    return f'{package.name}_{version}_all.deb'
 
 
-def check(root: Path, output: Path | None = None) -> dict:
+def check(root: Path, output: Path | None = None,
+          version: str = TARGET_VERSION) -> dict:
     """Compare two isolated builds of every package.
 
     When ``output`` is given, the first archive of each standard package is
@@ -134,34 +140,58 @@ def check(root: Path, output: Path | None = None) -> dict:
         package = root / row['scope'] / row['source']
         validate_tree(package)
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
-            first = build(package, Path(a))
-            second = build(package, Path(b))
+            first = build(package, Path(a), version)
+            second = build(package, Path(b), version)
             keep = output is not None and row['scope'] == STANDARD_SCOPE
             if keep and first == second:
                 output.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(Path(a) / 'private.deb', output / deb_name(package))
+                shutil.copyfile(Path(a) / 'private.deb', output / deb_name(package, version))
         results.append({'package': package.name, **first,
                         'reproducible': first == second})
     return {'packages': results, 'reproducible': all(r['reproducible'] for r in results),
             'epoch': EPOCH, 'builder': run(['/usr/bin/dpkg-deb', '--version']).decode().splitlines()[0],
-            'publication_allowed': False,
+            'version': version, 'publication_allowed': False,
             'archives_retained': output is not None}
 
 
-def main() -> int:
-    """Report build results; exit 0 only when every package is reproducible."""
+def run_check(root: Path, output: Path | None, installer: Path | None) -> dict:
+    """Build all packages; keep the DEB files or a complete installer."""
+    if not output and not installer:
+        return check(root)
+    version = build_version(root)
+    if not installer:
+        return check(root, output, version)
+    with tempfile.TemporaryDirectory() as folder:
+        packages = output or Path(folder)
+        result = check(root, packages, version)
+        if result['reproducible']:
+            write_installer(root, packages, installer, version)
+    return result
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True,
                         help='source checkout that contains PUBLICATION_HOLD')
     parser.add_argument('--output', type=Path,
                         help='keep the built DEB files in this folder')
-    args = parser.parse_args()
-    output = args.output.resolve() if args.output else None
+    parser.add_argument('--installer', type=Path,
+                        help='create this folder with install.sh and the packages')
+    return parser
+
+
+def main() -> int:
+    """Report build results; exit 0 only when every package is reproducible."""
+    args = build_parser().parse_args()
+    output, installer = (path.resolve() if path else None
+                         for path in (args.output, args.installer))
     try:
-        result = check(args.root.resolve(), output)
-    except (OSError, ValueError, subprocess.SubprocessError):
+        result = run_check(args.root.resolve(), output, installer)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
         print(json.dumps({'reproducible': False, 'error': 'private build check failed',
-                          'publication_allowed': False}))
+                          'detail': detail, 'publication_allowed': False}))
         return 2
     print(json.dumps(result, indent=2))
     return 0 if result['reproducible'] else 2

@@ -727,8 +727,15 @@ remaining safety gates before adding new management functions.
   common severity/coverage/freshness contract. RESUME.md describes the
   state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
   text.
-- [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
-  responsive native browser regression.
+- [ ] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
+  HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
+  once"). Checked with the real PVE web server in a container. Open: repeat
+  the request in the browser, one queue for all open views, run on the lab.
+- [x] DEV-08: kept packages have the commit time in their version. The
+  installer shows the change of each package, replaces a rebuilt one by
+  itself and goes back only on request (Core INSTALLER.md). Checked with APT
+  on small test packages; the lab run is NOT_RUN.
+- [ ] DEV-09: responsive native browser regression.
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,

@@ -44,5 +44,9 @@ looks for private data only (docs/PRIVACY_AUDIT.md).
 - Native UPS permissions and route registration (`test_native_acl`,
   `test_native`): need Perl modules extracted from PVE packages, given
   with `PVE_UPS_TEST_PERL`. See docs/ups/INTEGRATION.md.
+- Many requests at once to the real PVE web server (`RealServer` in
+  `test_api_load.py`): need two unpacked PVE packages, given with
+  `PVE_HTTP_TEST_PERL`. The check "PVE update matrix" runs them. See
+  tools/README.md, "Load on the PVE API".
 - The secret scan in `test_privacy_audit.py`: needs gitleaks. The privacy
   workflow runs it.
