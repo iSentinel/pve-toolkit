@@ -758,7 +758,10 @@ remaining safety gates before adding new management functions.
   definitions moved without a change into 11 files perf_*.py, one for each
   task (state files, processes, network, RDMA, listeners, jobs and others).
 - [x] DEV-05, third part: the Virtual NVMe engine (Python) and its browser
-  file are split the same way. Open: VirtualNVMe.pm, the native API part.
+  file are split the same way.
+- [x] DEV-05, fourth part: VirtualNVMe.pm keeps the API methods. The subs
+  moved without a change to Helper.pm, Access.pm, Worker.pm and Move.pm in
+  PVE/VirtualNVMe. Move and migration are not checked on a lab node.
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
   Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only

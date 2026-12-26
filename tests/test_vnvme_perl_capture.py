@@ -82,14 +82,14 @@ class PerlCaptureTests(unittest.TestCase):
 
     def test_mutation_unknown_prevents_rollback(self):
         result = self.api(r'''
-            local $PVE::API2::VirtualNVMe::BUSY_CONTEXT={started=>1};
+            local $PVE::VirtualNVMe::Helper::BUSY_CONTEXT={started=>1};
             no warnings 'redefine';
-            local *PVE::API2::VirtualNVMe::capture_command=sub { die "capture deadline exceeded\n" };
+            local *PVE::VirtualNVMe::Helper::capture_command=sub { die "capture deadline exceeded\n" };
             eval { PVE::API2::VirtualNVMe::_run_helper('attach','--vmid','101') };
             my $failure=$@;
             eval { PVE::API2::VirtualNVMe::_rollback_all_disk_moves(101,[],[]) };
             print encode_json({failure=>$failure, rollback=>"$@",
-                unknown=>$PVE::API2::VirtualNVMe::BUSY_CONTEXT->{native_unknown}});
+                unknown=>$PVE::VirtualNVMe::Helper::BUSY_CONTEXT->{native_unknown}});
         ''')
         self.assertIn('outcome unknown', result['failure'])
         self.assertIn('rollback refused', result['rollback'])
@@ -98,7 +98,7 @@ class PerlCaptureTests(unittest.TestCase):
     def test_readonly_preview(self):
         result = self.api(r'''
             no warnings 'redefine';
-            local *PVE::API2::VirtualNVMe::capture_command=sub { die "capture deadline exceeded\n" };
+            local *PVE::VirtualNVMe::Helper::capture_command=sub { die "capture deadline exceeded\n" };
             eval { PVE::API2::VirtualNVMe::_run_helper('repair','--vmid','101') };
             print encode_json({error=>"$@"});
         ''')
@@ -107,7 +107,7 @@ class PerlCaptureTests(unittest.TestCase):
     def test_invalid_version_refused(self):
         result = self.api(r'''
             no warnings 'redefine';
-            local *PVE::API2::VirtualNVMe::capture_command=sub { return {status=>0,stdout=>"0.1.0\nextra",stderr=>''} };
+            local *PVE::VirtualNVMe::Helper::capture_command=sub { return {status=>0,stdout=>"0.1.0\nextra",stderr=>''} };
             print encode_json({version=>PVE::API2::VirtualNVMe::_helper_version()});
         ''')
         self.assertEqual(result['version'], 'unknown')
