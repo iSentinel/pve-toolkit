@@ -229,14 +229,27 @@ test('the overview asks for the SAN paths once and joins them with the modules',
         assert.equal(S.scopeSnapshot(result, 'a').alerts.length, result.alerts.length);
         return [result.state, result.complete, ...result.alerts.map(row => row.message)];
     }
-    assert.deepEqual(snapshot({nodes: {}, luns: []}), ['Healthy', true]);
-    assert.deepEqual(snapshot({luns: [lun('x', {a: paths('failed', 0)})]}),
+    const nodes = {a: {state: 'ok', time: 1}};
+    assert.deepEqual(snapshot({nodes, luns: []}), ['Healthy', true]);
+    // multipath-tools is not needed on a node without a SAN.
+    assert.deepEqual(snapshot({nodes: {a: {state: 'unavailable'}}, luns: []}), ['Healthy', true]);
+    assert.deepEqual(snapshot({nodes, luns: [lun('x', {a: paths('failed', 0)})]}),
         ['Degraded', true, 'No path to this SAN volume works']);
     // No permission or an older PVE is missing data, not a problem.
     assert.deepEqual(snapshot(403), ['Partial', false]);
     assert.deepEqual(snapshot(501), ['Partial', false]);
-    for (const broken of [500, null, {}, {luns: [null]}, {luns: [{wwid: 'x'}]}, {luns: [lun('x', {a: {}})]}]) {
-        assert.deepEqual(snapshot(broken), ['Action required', true, 'The state of the SAN paths cannot be read']);
+    // The node or the volume has no report: nothing to list, but not healthy.
+    for (const san of [{nodes: {}, luns: []}, {nodes: {a: {state: 'no-report'}}, luns: []}, {nodes, luns: [lun('x', {})]}]) {
+        assert.deepEqual(snapshot(san), ['Partial', false]);
+    }
+    assert.deepEqual(snapshot({nodes, luns: [lun('x', {a: {state: 'unknown'}})]}),
+        ['Action required', false, 'The paths to this SAN volume are not known']);
+    // A volume that only another node needs says nothing about this node.
+    assert.deepEqual(snapshot({nodes, luns: [lun('x', {b: {state: 'unknown'}})]}), ['Healthy', true]);
+    for (const broken of [500, null, {}, {nodes}, {luns: []}, {nodes: [], luns: []}, {nodes: 'a', luns: []}, {nodes, luns: [null]},
+        {nodes, luns: [{wwid: 'x'}]}, {nodes, luns: [{wwid: '', nodes: {}}]}, {nodes, luns: [lun('x', {a: {}})]},
+        ...['text', [], [{state: 'optimal'}], 1, null, {a: null}, {a: 'optimal'}].map(value => ({nodes, luns: [lun('x', value)]}))]) {
+        assert.deepEqual(snapshot(broken), ['Action required', false, 'The state of the SAN paths cannot be read']);
     }
 });
 
@@ -263,7 +276,7 @@ test('a storage without paths is listed once, also after PVE gives it up', () =>
     const row = (node, storage, changes) => ({type: 'storage', id: `storage/${node}/${storage}`, node, storage, status: 'available',
         shared: 1, disk: 1, maxdisk: 10, plugintype: 'lvm', ...changes});
     const build = (state, ...storages) => S.buildSnapshot([...nodes, ...storages], [inventory('a', {}), inventory('b', {})],
-        {luns: [lun('lvm', {a: paths(state, 0), b: paths('optimal', 2)}, {'multipath-storage': 'iscsi'})]});
+        {nodes: {a: {state: 'ok'}, b: {state: 'ok'}}, luns: [lun('lvm', {a: paths(state, 0), b: paths('optimal', 2)}, {'multipath-storage': 'iscsi'})]});
     const gone = [row('a', 'lvm', {status: 'unknown'}), row('b', 'lvm'), row('b', 'iscsi', {plugintype: 'iscsi', disk: 0, maxdisk: 0}),
         row('a', 'iscsi', {status: 'unknown', plugintype: 'iscsi'}), row('a', 'own', {status: 'unknown', shared: 0})];
     const messages = snapshot => Array.from(snapshot.alerts, alert => [alert.resource, alert.node]);

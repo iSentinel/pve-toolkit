@@ -100,8 +100,9 @@
         // The line about the paths already names it, so it is not listed twice.
         var lost = san ? S.lostSanStorages(san) : {};
         if (san) {
-            alerts = alerts.concat(S.sanProblems(san, Ext.Array.map(Ext.Array.filter(nodes, function (node) { return !down[node.node]; }), function (node) { return node.node; })));
-            if (san.unchecked) { statesComplete = false; }
+            var reachable = Ext.Array.map(Ext.Array.filter(nodes, function (node) { return !down[node.node]; }), function (node) { return node.node; });
+            alerts = alerts.concat(S.sanProblems(san, reachable));
+            if (S.sanIncomplete(san, reachable)) { statesComplete = false; }
         }
         // Keep all per-node observations. Deduplicate only the capacity total.
         var storages = [], shared = {};

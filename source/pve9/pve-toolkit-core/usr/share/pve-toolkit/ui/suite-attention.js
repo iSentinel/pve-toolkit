@@ -153,16 +153,21 @@
         next();
     }
 
+    // A list of nodes with one report each, as PVE gives it.
+    function nodeReports(value) {
+        return !!value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(function (report) {
+            return !!report && typeof report === 'object' && typeof report.state === 'string';
+        });
+    }
+
     // Ask PVE for the paths to the SAN volumes of all nodes. PVE collects them
     // on every node, usually every 10 seconds, so nothing is scanned here.
     S.loadSanStatus = function (done) {
         S.clusterApi('/cluster/san/status', function (data) {
-            var valid = Array.isArray(data.luns) && data.luns.every(function (lun) {
-                return lun && typeof lun.wwid === 'string' && lun.nodes && Object.values(lun.nodes).every(function (report) {
-                    return report && typeof report.state === 'string';
-                });
+            var valid = nodeReports(data.nodes) && Array.isArray(data.luns) && data.luns.every(function (lun) {
+                return !!lun && typeof lun.wwid === 'string' && lun.wwid !== '' && nodeReports(lun.nodes);
             });
-            done(valid ? {luns: data.luns} : {failed: S.apiErrorMessage({result: {message: 'Invalid server response'}}, 'No answer')});
+            done(valid ? {luns: data.luns, nodes: data.nodes} : {failed: S.apiErrorMessage({result: {message: 'Invalid server response'}}, 'No answer')});
         }, function (response) {
             // No permission, or a PVE release without this list: data is
             // missing, but there is nothing to repair.
@@ -205,6 +210,20 @@
             });
         });
         return Object.values(groups).map(function (group) { return sanLine(group.code, group.object, group.rows); });
+    };
+
+    // Whether something about the paths on these nodes is not known. This is
+    // separate from the list of problems: a problem can be fully known, and
+    // missing data must not look healthy when no problem is listed.
+    S.sanIncomplete = function (san, nodes) {
+        if (san.unchecked || san.failed) { return true; }
+        return nodes.some(function (node) { return !san.nodes[node] || san.nodes[node].state === 'no-report'; }) ||
+            san.luns.some(function (lun) {
+                // Without any report nobody can say which nodes need the volume.
+                return !Object.keys(lun.nodes).length || nodes.some(function (node) {
+                    return lun.nodes[node] && !['optimal', 'degraded', 'failed', 'missing'].includes(lun.nodes[node].state);
+                });
+            });
     };
 
     // The storages that cannot work on a node, because a volume of them has no

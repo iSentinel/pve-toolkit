@@ -339,9 +339,9 @@ const PVE = {
     '/cluster/tasks': [], '/access/domains': [{realm: 'pam', type: 'pam'}], '/version': {version: '9.3.1', release: '9.3'},
     '/cluster/options': {'allowed-tags': []}, '/cluster/ha/status/current': [], '/cluster/multipath/wwid': [], '/storage': STORAGES,
     '/plugins/storage/plugin': PLUGINS,
-    '/cluster/san/status': {nodes: {}, luns: [{wwid: '3600000000000000000000000000000001', explicit: 1, state: 'degraded',
+    '/cluster/san/status': {nodes: Object.fromEntries(NODES.map(node => [node, {state: 'ok', time: now()}])), luns: [{wwid: '3600000000000000000000000000000001', explicit: 1, state: 'degraded',
         'used-by-storage': 'production-volume-01',
-        nodes: Object.fromEntries(NODES.map(node => [node.node || node, {state: 'degraded', 'paths-active': 1, 'paths-total': 2, 'paths-expected': 2}]))}]},
+        nodes: Object.fromEntries(NODES.map(node => [node, {state: 'degraded', 'paths-active': 1, 'paths-total': 2, 'paths-expected': 2}]))}]},
 };
 
 function answer(method, path, query) {

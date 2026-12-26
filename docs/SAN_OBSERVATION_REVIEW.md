@@ -39,6 +39,9 @@ in 894088e. A guest disk directly on an NVMe-oF volume gives `use-reported:
 true`. Without any path, multipath queues for a limited time only: the test VM
 on LVM got disk errors after 76 s, but no wrong data.
 
+After these runs the overview got stricter with incomplete answers about the
+paths (missing reports make it "Partial"). Offline tests; lab NOT_RUN.
+
 Not proved by this lab: speed, controllers and failover of a real storage
 system, unequal iSCSI paths (ALUA), Fibre Channel and RDMA.
 
