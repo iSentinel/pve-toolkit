@@ -281,9 +281,7 @@ test('a due refresh replaces the old data before download and never reuses it af
     const {download} = page.panel;
     page.clock.now += 30000;
     denied = true;
-    const pending = download.handler();
-    assert.equal(download.disabled, true);
-    await Promise.all([pending, download.handler()]);
+    await Promise.all([download.handler(), download.handler()]);
     assert.equal(download.disabled, true);
     assert.equal(page.asked.length, 2);
     assert.equal(page.saved.length, 0);
@@ -295,6 +293,27 @@ test('a due refresh replaces the old data before download and never reuses it af
     await download.handler();
     assert.equal(download.disabled, true);
     assert.equal(page.saved.length, 0);
+});
+
+test('an automatic refresh keeps the export button and its keyboard focus', async () => {
+    const page = openPage([{node: 'lab', status: 'online'}], (node, now) => summary(node, [device(node, 'rack', now)]));
+    page.panel.listeners.afterrender();
+    await settle();
+    const {download} = page.panel;
+    const changes = [];
+    download.setDisabled = value => changes.push(value);
+    page.clock.now += 30000;
+    page.tick();
+    // ExtJS moves the focus away from a button that is switched off.
+    assert.ok(!changes.includes(true));
+    // A click now waits for the new readings. A second click adds no file.
+    await Promise.all([download.handler(), download.handler()]);
+    assert.ok(!changes.includes(true));
+    assert.equal(page.asked.length, 2);
+    assert.equal(page.saved.length, 1);
+    assert.equal(JSON.parse(page.saved[0].text).refreshed_at, new Date(page.clock.now).toISOString());
+    await download.handler();
+    assert.equal(page.saved.length, 2);
 });
 
 test('a delayed download stops if the page closes or becomes hidden', async () => {
