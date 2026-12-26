@@ -9,12 +9,12 @@ from pathlib import Path
 
 def observe() -> dict:
     """Wait for the actual collector to record both attempts."""
-    from pve_toolkit_ups import ups_history
+    from pve_toolkit_ups import ups_database, ups_timeline
 
     folder = Path("/var/lib/pve-toolkit-ups")
-    with closing(ups_history.connect(folder / "lab.db", False)) as db:
+    with closing(ups_database.connect(folder / "lab.db", False)) as db:
         for _ in range(100):
-            rows = ups_history.timeline(db)
+            rows = ups_timeline.timeline(db)
             if len(rows) >= 3:
                 break
             time.sleep(1)

@@ -11,6 +11,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from tools.ups_runtime import ups_database, ups_timeline
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 from tools.ups_runtime.ups_report import render
@@ -40,12 +41,12 @@ class ContractTests(unittest.TestCase):
     def produced(self) -> dict:
         """Build one report with this module's own producer."""
         with tempfile.TemporaryDirectory() as folder, closing(
-                history.connect(Path(folder) / "lab.db", True)) as db:
+                ups_database.connect(Path(folder) / "lab.db", True)) as db:
             history.append(db, "nut:lab", NOW,
                            ups.snapshot(ups.simulate("online")),
                            acquired=("boot-a", 100.0))
-            rows = history.timeline(db)
-            return history.report(rows, NOW, history.owner_findings(db))
+            rows = ups_timeline.timeline(db)
+            return ups_timeline.report(rows, NOW, history.owner_findings(db))
 
     def test_same_fields(self) -> None:
         """Every v1 case uses exactly the fields this module sends."""

@@ -18,7 +18,7 @@ from unittest.mock import patch
 from loguru import logger
 
 from . import ups_nut_lab as lab
-from .ups_runtime import ups_history as history
+from .ups_runtime import ups_database, ups_timeline
 from .ups_runtime import ups_observation as ups
 
 # These replies are sent only to our own pseudoterminal. No path is accepted.
@@ -92,7 +92,7 @@ def exercise(folder: Path, port: VirtualPort,
              children: list[subprocess.Popen]) -> dict:
     """Observe actual driver staleness, then validate a recovered reading."""
     with (patch.object(lab.ups_api, "DIRECTORY", folder),
-          closing(history.connect(folder / "lab.db", True)) as db):
+          closing(ups_database.connect(folder / "lab.db", True)) as db):
         first = lab.observe(db, "online", children)
         port.verify(children[0])
         port.silent.set()
@@ -111,7 +111,7 @@ def exercise(folder: Path, port: VirtualPort,
                 raise RuntimeError("invalid serial measurements")
         return {"result": "PASS", "states": ["online", "driver_stale",
                                              "online"],
-                "samples": len(history.timeline(db)), "hardware": False,
+                "samples": len(ups_timeline.timeline(db)), "hardware": False,
                 "driver_holds_virtual_port": True}
 
 
@@ -152,7 +152,7 @@ def reconnect_driver(stack: ExitStack, original: ExitStack, folder: Path,
     replacement = VirtualPort(stack)
     original.close()
     with (patch.object(lab.ups_api, "DIRECTORY", folder),
-          closing(history.connect(folder / "lab.db", False)) as db):
+          closing(ups_database.connect(folder / "lab.db", False)) as db):
         lost = lab.observe(db, "driver_disconnected", [server])
         if lost["snapshot"] is not None:
             raise RuntimeError("disconnected driver returned measurements")
@@ -161,7 +161,7 @@ def reconnect_driver(stack: ExitStack, original: ExitStack, folder: Path,
         replacement.verify(driver)
         if "communication_restored" not in last["events"]:
             raise RuntimeError("missing driver recovery event")
-        return len(history.timeline(db))
+        return len(ups_timeline.timeline(db))
 
 
 def run(root: Path, modules: Path | None = None,

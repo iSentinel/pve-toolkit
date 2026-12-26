@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from . import ups_history, ups_journal
+from . import ups_database, ups_history, ups_journal
 from .ups_store import Format, Sample, connect, enrollment, saved_samples
 from .ups_store import seconds_between
 
@@ -276,7 +276,7 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
         events = ups_journal.read(name, settled(next(iter(pairs.values()))),
                                  found[-1].stamp) if pairs else []
         # The journal may need more time than one database operation may.
-        ups_history.limit_time(db, ups_history.QUERY_SECONDS)
+        ups_database.limit_time(db, ups_database.QUERY_SECONDS)
         for sample in found:
             last = add(db, last, sample)
             if sample.stamp in pairs:

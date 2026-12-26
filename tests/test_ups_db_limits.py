@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.ups_runtime import ups_database, ups_timeline
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 
@@ -25,7 +26,7 @@ class DatabaseLimitTests(unittest.TestCase):
         """Create one valid history with a single sample."""
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = folder / "lab.db"
-        with closing(history.connect(self.path, True)) as db:
+        with closing(ups_database.connect(self.path, True)) as db:
             history.append(db, "nut:lab", START, None, "driver_stale")
 
     def change(self, statement: str) -> None:
@@ -38,12 +39,12 @@ class DatabaseLimitTests(unittest.TestCase):
         for writable in (False, True):
             with self.subTest(writable=writable), \
                     self.assertRaises(ValueError):
-                history.connect(self.path, writable, create=False).close()
+                ups_database.connect(self.path, writable, create=False).close()
 
     def test_valid_history_opens(self) -> None:
         """The normal schema, with the optional error table, is accepted."""
-        with closing(history.connect(self.path, False)) as db:
-            self.assertEqual(len(history.timeline(db)), 1)
+        with closing(ups_database.connect(self.path, False)) as db:
+            self.assertEqual(len(ups_timeline.timeline(db)), 1)
 
     def test_extra_objects(self) -> None:
         """Extra tables, indexes, views and triggers are refused."""
@@ -123,15 +124,15 @@ class DatabaseLimitTests(unittest.TestCase):
 
     def test_oversized_history(self) -> None:
         """A large history file is refused before it is read."""
-        os.truncate(self.path, history.MAX_FILE_BYTES + 1)
+        os.truncate(self.path, ups_database.MAX_FILE_BYTES + 1)
         self.assert_refused()
 
     def test_oversized_journal(self) -> None:
         """A journal above the allowed size is refused and kept."""
-        journal = self.make_journal(history.MAX_JOURNAL_BYTES + 1)
+        journal = self.make_journal(ups_database.MAX_JOURNAL_BYTES + 1)
         self.assert_refused()
         self.assertEqual(journal.stat().st_size,
-                         history.MAX_JOURNAL_BYTES + 1)
+                         ups_database.MAX_JOURNAL_BYTES + 1)
 
     def test_shared_journal(self) -> None:
         """A journal that others may read or write is refused."""
@@ -143,10 +144,10 @@ class DatabaseLimitTests(unittest.TestCase):
     def test_growth_is_capped(self) -> None:
         """Writes that would grow the file past the limit fail."""
         reading = ups.snapshot(ups.simulate("online"))
-        with patch.object(history, "MAX_FILE_BYTES", 8 * 4096), \
-                closing(history.connect(self.path, True)) as db, \
+        with patch.object(ups_database, "MAX_FILE_BYTES", 8 * 4096), \
+                closing(ups_database.connect(self.path, True)) as db, \
                 self.assertRaises(sqlite3.OperationalError):
-            for second in range(1, history.KEEP):
+            for second in range(1, ups_database.KEEP):
                 history.append(db, "nut:lab",
                                START + timedelta(seconds=second), reading)
         self.assertLessEqual(self.path.stat().st_size, 8 * 4096)
@@ -155,16 +156,16 @@ class DatabaseLimitTests(unittest.TestCase):
         """A database operation that runs too long is aborted."""
         endless = ("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL "
                    "SELECT x + 1 FROM n) SELECT count(*) FROM n")
-        with closing(history.connect(self.path, False)) as db:
-            history.limit_time(db, 0.05)
+        with closing(ups_database.connect(self.path, False)) as db:
+            ups_database.limit_time(db, 0.05)
             with self.assertRaises(sqlite3.OperationalError):
                 db.execute(endless).fetchone()
 
     def test_each_task_gets_its_own_time(self) -> None:
         """Reading and writing restart the time limit."""
-        with closing(history.connect(self.path, True)) as db, \
-                patch.object(history, "limit_time") as limit:
-            history.timeline(db)
+        with closing(ups_database.connect(self.path, True)) as db, \
+                patch.object(ups_database, "limit_time") as limit:
+            ups_timeline.timeline(db)
             history.append(db, "nut:lab", START + timedelta(seconds=1), None)
         self.assertEqual(limit.call_count, 2)
 

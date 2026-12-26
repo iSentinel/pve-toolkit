@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
+from tools.ups_runtime import ups_database
 from tools.ups_runtime import ups_history as history
 from tools.ups_runtime import ups_observation as ups
 from tools.ups_runtime import ups_reader as reader
@@ -19,7 +20,7 @@ class LocalReaderTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "private.db"
-        self.db = history.connect(self.path, True)
+        self.db = ups_database.connect(self.path, True)
         self.addCleanup(self.db.close)
         self.acl = Mock(return_value=True)
         self.reader = reader.LocalReader("pve1", {"lab": self.path}, self.acl)
@@ -41,7 +42,7 @@ class LocalReaderTests(unittest.TestCase):
 
     def test_denied(self) -> None:
         """Never open history without an explicit boolean grant."""
-        with patch.object(history, "connect") as connect:
+        with patch.object(ups_database, "connect") as connect:
             for answer in (None, False, 1, "yes"):
                 self.acl.return_value = answer
                 with self.assertRaises(PermissionError):
@@ -57,7 +58,7 @@ class LocalReaderTests(unittest.TestCase):
 
     def test_bad_target(self) -> None:
         """Never read another node or accept paths as device names."""
-        with patch.object(history, "connect") as connect:
+        with patch.object(ups_database, "connect") as connect:
             with self.assertRaises(PermissionError):
                 self.reader.read("pve2", "lab")
             for name in ("../lab", "lab@remote", "unknown"):

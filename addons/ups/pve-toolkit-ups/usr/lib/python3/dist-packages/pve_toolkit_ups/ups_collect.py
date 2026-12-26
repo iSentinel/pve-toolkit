@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from loguru import logger
 
-from . import ups_api, ups_history, ups_observation, ups_outages
+from . import ups_api, ups_database, ups_history, ups_observation, ups_outages
 from . import ups_trends
 
 # This timer starts the collector once, 10 seconds after it was started.
@@ -31,7 +31,7 @@ def verify_stream(db: sqlite3.Connection, name: str, *,
     a pending history, and it must find an unfinished check.
     """
     db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 8192)
-    if db.execute("PRAGMA user_version").fetchone()[0] != ups_history.VERSION:
+    if db.execute("PRAGMA user_version").fetchone()[0] != ups_database.VERSION:
         raise ValueError("UPS history is not enrolled for this device")
     owners = db.execute("SELECT device, fingerprint, blocked, pending "
                         "FROM enrollment LIMIT 2").fetchall()
@@ -49,8 +49,8 @@ def verify_stream(db: sqlite3.Connection, name: str, *,
     if pending and not resuming:
         raise ups_history.OwnerUnconfirmed("earlier check unfinished")
     rows = db.execute("SELECT source FROM samples LIMIT ?",
-                      (ups_history.KEEP + 1,)).fetchall()
-    if not rows or len(rows) > ups_history.KEEP:
+                      (ups_database.KEEP + 1,)).fetchall()
+    if not rows or len(rows) > ups_database.KEEP:
         raise ValueError("expected a populated UPS history")
     if any(source != f"nut:{name}" for source, in rows):
         raise ValueError("unexpected UPS history source")
@@ -113,9 +113,9 @@ def collect(name: str) -> dict | None:
         raise ValueError("UPS history not registered")
     # Each device has its own lock, so separate devices stay independent
     # even when their timers coincide.
-    with ups_history.locked(path):
-        ups_history.require_current(path)
-        with closing(ups_history.connect(path, True, create=False)) as db:
+    with ups_database.locked(path):
+        ups_database.require_current(path)
+        with closing(ups_database.connect(path, True, create=False)) as db:
             expected = verify_stream(db, name)
             # Saved before the query, cleared with its result.
             ups_history.set_owner_state(db, "pending",

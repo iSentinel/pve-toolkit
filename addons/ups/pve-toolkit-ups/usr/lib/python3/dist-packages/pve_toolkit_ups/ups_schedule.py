@@ -22,7 +22,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from . import ups_api, ups_collect, ups_history
+from . import ups_api, ups_collect, ups_database, ups_history
 from . import ups_observation as ups
 
 TIMER = "pve-toolkit-ups-collect@{}.timer"
@@ -57,9 +57,9 @@ def require_enrolled(name: str, folder: Path) -> None:
     if path is None:
         raise ValueError(f"UPS is not enrolled; run 'pve-toolkit-ups "
                          f"enroll --ups {name}' first")
-    ups_history.require_current(path)
+    ups_database.require_current(path)
     try:
-        with closing(ups_history.connect(path, False)) as db:
+        with closing(ups_database.connect(path, False)) as db:
             ups_collect.verify_stream(db, name)
     except ups_history.OwnerUnconfirmed:
         if ups_history.pending_finding(path) == "owner_unconfirmed":
