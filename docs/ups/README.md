@@ -84,9 +84,10 @@ UPSes of a cluster" in the
 
 Choose **Export observation report** in the Datacenter toolbar, or focus
 the button and press Enter. The browser saves `ups-cluster-summary.json`.
-The button is disabled during refresh and when no node has returned a
-usable summary. After 30 seconds or a backward clock change the page
-refreshes first. Closing or hiding the page cancels a pending download.
+The button is disabled as long as no node has returned a usable summary.
+During a refresh it waits for the new readings and then saves one file.
+After 30 seconds or a backward clock change the page refreshes first.
+Closing or hiding the page cancels a pending download.
 
 The file uses `ups-cluster-counts-v1`. It contains the browser time of the
 last completed refresh in UTC and the following counts.

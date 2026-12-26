@@ -1446,19 +1446,14 @@
     // tick() only when it is time, and updates readings that became too old.
     function clusterSession(suite, t, panel) {
         let answers = [];
-        let busy = false;
+        let running = null;
+        let saving = false;
         let finished = 0;
         const show = clusterRenderer(suite, panel);
-        const ready = () => !busy && answers.some(row => row.report);
+        const ready = () => answers.some(row => row.report);
         const due = () => Date.now() < finished || Date.now() - finished >= CLUSTER_REFRESH_MS;
         const canSave = () => ready() && suite.alive(panel) && !root.document?.hidden;
-        const updateButton = () => {
-            if (suite.alive(panel)) {panel.down('#upsClusterDownload').setDisabled(!ready());}
-        };
-        async function load() {
-            if (busy) {return;}
-            busy = true;
-            updateButton();
+        async function refresh() {
             try {
                 answers = await askCluster(suite, answers);
                 show(root.upsClusterRows(answers, t));
@@ -1466,18 +1461,25 @@
                 answers = [];
                 show({units: [], nodes: [], status: {kind: 'error', text: t('The nodes of the cluster cannot be read')}});
             }
-            busy = false;
             finished = Date.now();
-            updateButton();
+            // The button stays as it is while the nodes are read: a button
+            // that is switched off loses the keyboard focus.
+            if (suite.alive(panel)) {panel.down('#upsClusterDownload').setDisabled(!ready());}
+        }
+        function load() {
+            running = running || refresh().finally(() => {running = null;});
+            return running;
         }
         function tick() {
-            if (busy || root.document?.hidden) {return;}
+            if (running || root.document?.hidden) {return;}
             if (answers.length) {show(root.upsClusterRows(answers, t));}
             if (due()) {load();}
         }
         async function download() {
-            if (!canSave()) {return;}
-            if (due()) {await load();}
+            if (saving || !canSave()) {return;}
+            saving = true;
+            if (running || due()) {await load();}
+            saving = false;
             if (!canSave()) {return;}
             suite.downloadText('ups-cluster-summary.json', JSON.stringify(clusterCounts(answers, finished), null, 2));
         }
