@@ -16,7 +16,7 @@ Private development only. Lab installation and removal of the five standard pack
 
 ## Safety and native integration
 - [x] Stage 96B-A: implement bounded Perl capture and offline unknown-outcome/rollback guards; see docs/VNVME_CAPTURE_BOUNDARY.md.
-- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty.
+- [ ] Complete Stage 96B: Bound Virtual NVMe Perl `_run_helper`, `_helper_version`, `_run_logged` before line accumulation; qualify nested process cleanup, explicit deadlines and cancellation. Propagate unknown mutation outcomes; no automatic replay, rollback or recovery release on uncertainty. In the code all three helpers use the bounded capture (60 s, 2 MiB; 5 s for the version) and report an unknown outcome; the qualification on a lab node is what remains.
 - [x] Stage 96B-B1: match native worker SIGQUIT cancellation; verify fresh read-only cgroup observation (read-only mount, containment not verified). Complete grouped regression.
 - [x] Native task first slice: verify installed PVE 9.3.1 source contracts; bind Virtual NVMe callback UPID to process, owner and VM; refresh ACL and placement, recheck backing access; validate task status owner in UI. See docs/NATIVE_TASK_REVIEW.md.
 - [x] Stage 96B-B2: bind Core directed SSH worker to native UPID, process, caller and fresh node/peer ACL; reconcile current and historical worker types in deferred refresh. Offline tests passed.
@@ -724,12 +724,12 @@ remaining safety gates before adding new management functions.
 - [x] DEV-02: native PVE update matrix in its own daily GitHub check
   (docs/NATIVE_API_INTEGRATION.md, "Update matrix"). The repository has one
   pve-manager 9.3 version so far; later ones are picked up by the check.
-- [ ] DEV-03: Virtual NVMe capability negotiation; retain mutation HOLD
-  until durable recovery qualification.
-- [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
-  common severity/coverage/freshness contract. RESUME.md describes the
-  state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
-  text.
+- [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
+  mutation stays on HOLD until durable recovery is qualified on lab nodes.
+- [x] DEV-04: RESUME.md describes the state after PR 42 and
+  docs/FRESH_STATE_REVIEW.md no longer says that installation is held.
+- [ ] DEV-05/06: smaller source modules, common
+  severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web
