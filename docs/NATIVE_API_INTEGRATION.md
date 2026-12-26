@@ -362,6 +362,5 @@ Not tested: browser UI rendering.
   the lab later (2026-12-15 and 2026-12-17); see ROADMAP.md.
 * Browser UI rendering was tested on a lab node on 2026-12-23; see
   `docs/LAB_QUALIFICATION_2026-12-23.md` for the open REVIEW items.
-* `PVE::API2::VirtualNVMe::register_into_nodes()` is unused legacy code.
 * The snapshot and clone refusal text mentions "Offline transfers", which
   does not fit these actions.

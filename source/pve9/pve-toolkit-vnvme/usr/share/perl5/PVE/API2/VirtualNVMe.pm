@@ -33,7 +33,6 @@ my $VERSION = '0.1.0';
 my $PROTOCOL = 1;
 our $LOG_CONTEXT = {};
 our $BUSY_CONTEXT;
-my $registered = 0;
 
 # Every method gets the limit that keeps a busy API worker from losing
 # requests. A refused call has started nothing.
@@ -1712,17 +1711,6 @@ __PACKAGE__->register_method({
     },
 });
 
-sub register_into_nodes {
-    return if $registered;
-    require PVE::API2::Nodes;
-    PVE::API2::Nodes::Nodeinfo->register_method({
-        subclass => __PACKAGE__,
-        path => 'virtual-nvme',
-    });
-    $registered = 1;
-}
-
 # Core registers this class below /nodes/<node>/toolkit/virtual-nvme.
-# register_into_nodes() remains for explicit legacy recovery only.
 
 1;

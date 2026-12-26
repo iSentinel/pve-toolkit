@@ -1,6 +1,6 @@
 # PVE Toolkit 0.1.0 — checkpoint, 2026-12-26
 
-State of `stage96bb3` after pull requests 1 to 44 (28 was closed without
+State of `stage96bb3` after pull requests 1 to 45 (28 was closed without
 merging).
 
 - The five standard packages and the optional UPS package may be installed
@@ -45,14 +45,13 @@ Merged since 2026-12-15:
 Next, without hardware (details: ROADMAP.md, "Product development
 review"):
 
-1. Translate the last texts, remove unused code and reduce the patches of
-   PVE files.
-2. Run the two skipped native UPS tests on GitHub (UPS-02).
-3. Smaller source modules and one status contract for all pages (DEV-05,
+1. Smaller source modules and one status contract for all pages (DEV-05,
    DEV-06).
-4. Repeat on the lab: the corrected time of short power cuts, Virtual NVMe
+2. The unused-code scan of the SR-IOV package and of the QA add-on, and
+   the code that only tests call.
+3. Repeat on the lab: the corrected time of short power cuts, Virtual NVMe
    recovery, the UPS script comparison between nodes.
-5. The release audits of source and packages.
+4. The release audits of source and packages.
 
 Hardware (owner, 2026-12-26): the physical UPS, an APC Smart-UPS 1400INET,
 is tested when its cable arrives, a USB to serial cable with the APC wiring
