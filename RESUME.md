@@ -1,7 +1,7 @@
 # PVE Toolkit 0.1.0 — checkpoint, 2026-12-26
 
-State of `stage96bb3` at `1b66c3d`, after pull requests 1 to 42 (28 was
-closed without merging). Pull requests 43 and 44 are open.
+State of `stage96bb3` after pull requests 1 to 44 (28 was closed without
+merging).
 
 - The five standard packages and the optional UPS package may be installed
   on lab nodes. Publication, the optional QA package and QA campaign
@@ -54,11 +54,16 @@ review"):
    recovery, the UPS script comparison between nodes.
 5. The release audits of source and packages.
 
-Waits for hardware: a physical UPS, an SR-IOV adapter, a SAN with several
-paths, and a lab where nodes and power may be cut.
+Hardware (owner, 2026-12-26): the physical UPS, an APC Smart-UPS 1400INET,
+is tested when its cable arrives, a USB to serial cable with the APC wiring
+940-0024C. An SR-IOV or RDMA adapter is not expected soon, so emulation on
+the lab is tried instead. A SAN with several paths is built on the lab from
+test VMs with targets. A lab where nodes and power may be cut is still
+needed for quorum and power-loss tests.
 
 Waits for a decision of the owner: whether the UPS collector may continue
-by itself after a sudden stop (PR 44), how recipients get the source code
+by itself after a sudden stop (PR 44 only checks the reading before a
+resume by hand), how recipients get the source code
 (PRV-8), and the open REVIEW items of the lab run of 2026-12-23. Of
 these, `--reinstall`, status 400 for VM ID mistakes and the SR-IOV button
 hint are done (PR 16). The rest is listed in
