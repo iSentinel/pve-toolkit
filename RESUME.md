@@ -125,3 +125,11 @@ the optional QA package and QA campaign admission stay on hold.
 
 The lab repeat of install, refresh, PVE update and purge with the
 committed entry points was done on 2026-12-15 (ROADMAP.md).
+
+## Page layout check, 2026-12-26
+
+`tools/ui_layout_check.js` opens all Toolkit pages in a browser, inside the
+real PVE 9.3.1 web interface with made-up data, and reports layout mistakes.
+The GitHub check "Page layout" runs it for changed pages and every day. The
+mistakes found so far are listed in `tools/ui_layout/known.json`; the pages
+themselves were not changed. A run on a lab node is NOT_RUN.

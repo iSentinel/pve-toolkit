@@ -38,6 +38,58 @@ script, so that browsers prefer the new catalog over an older copy.
 
 Needs Python 3.9 or newer and the `loguru` package.
 
+## ui_layout_check.js
+
+Opens every page, tab and main window of the Toolkit in a real browser and
+looks for layout mistakes. The real PVE web interface runs from its unpacked
+packages; all data is made up (`ui_layout/answers.js`). No PVE node is used.
+Each page is checked in Russian and English, in the light and the dark theme
+and in windows of 1280x800 and 1920x1080 pixels.
+
+```
+sudo apt install fonts-font-awesome fonts-liberation
+npm install --prefix /tmp/browser playwright@1.63.0
+/tmp/browser/node_modules/.bin/playwright install --with-deps chromium
+export NODE_PATH=/tmp/browser/node_modules
+python3 -B tools/pve_package_source.py --ui /tmp/ui-debs
+for deb in /tmp/ui-debs/*.deb; do dpkg-deb -x "$deb" /tmp/ui-pve; done
+node tools/ui_layout_check.js --packages /tmp/ui-pve --output /tmp/layout
+```
+
+`/tmp/layout` then holds a screenshot of every page and `report.json`.
+`--help` lists all options. Exit codes: 0 no new problems, 1 new problems,
+2 the check could not run.
+
+| Rule | What is wrong |
+| --- | --- |
+| `cut-off` | A text or field does not fit, and neither a scroll bar nor a tooltip shows the rest |
+| `overlap` | Two texts cover each other |
+| `low-table` | A table with data shows less than about two rows |
+| `no-background` | A text stands on the grey that PVE paints between panels |
+| `pale-text` | The colour of a text is too close to its background |
+| `raw-markup` | Signs such as `<b>` or `&lt;` are visible |
+| `error-shown` | A page shows an error message |
+| `error` | A script failed, a file or sample answer is missing, or a page did not open |
+
+**A new problem is reported.** Look at the screenshot and repair the page.
+`ui_layout/known.json` lists the problems that are not repaired yet, each with
+a reason. They do not fail the check. After a repair the tool prints
+`REPAIRED?` for the entry; delete it, so that the problem cannot come back
+unnoticed.
+
+**A page asks for new data.** The tool prints `no sample answer for ...`. Add
+the answer to `ui_layout/answers.js`, with long names, because short ones hide
+texts that are cut off.
+
+**A page or window is new.** Tabs are found by themselves. A new entry in a
+PVE menu and a new window are added to the lists at the top of
+`ui_layout/walk.js`.
+
+`ui_layout/rules_check.js` proves with small test pages that every rule finds
+a mistake and accepts a good page. The GitHub check "Page layout" runs both
+scripts for changed pages and once a day, always with the newest PVE packages.
+The sample data cannot show how a page behaves on a real node.
+
 ## lab_acl_matrix.py
 
 Checks on a **lab** node that every route below `/nodes/{node}/toolkit`

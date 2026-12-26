@@ -38,6 +38,8 @@ and every pull request. A pull request is tested as merged into its base.
 The page of each run shows the totals, the commit and every skipped Python
 test with its reason. `.github/workflows/privacy-audit.yml` is separate and
 looks for private data only (docs/PRIVACY_AUDIT.md).
+`.github/workflows/ui-layout.yml` opens the pages in a real browser and checks
+their layout (tools/README.md, "ui_layout_check.js").
 
 ## Tests that are skipped
 

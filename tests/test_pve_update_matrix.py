@@ -124,6 +124,14 @@ class Download(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no suitable'):
             source.select([], 'pve-manager', source.PACKAGES['pve-manager'])
 
+    def test_ui_option_gets_the_web_interface(self):
+        for options, packages in (([], source.PACKAGES),
+                                  (['--ui'], source.UI_PACKAGES)):
+            with patch('sys.argv', ['x', 'folder', *options]), patch.object(
+                    source, 'download', return_value=[]) as download:
+                self.assertEqual(source.main(), 0)
+            self.assertIs(download.call_args.args[2], packages)
+
     def test_changed_index_is_refused(self):
         """The list must have the checksum from the signed Release file."""
         good = gzip.compress(b'Package: pve-manager\n')
