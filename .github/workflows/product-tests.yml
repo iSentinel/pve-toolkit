@@ -1,0 +1,103 @@
+# Offline tests of the whole product: Python, Perl, browser code and packages.
+# Never installs PVE, contacts a node or touches hardware. See tests/README.md.
+name: Product tests
+
+on:
+  # A pull request is tested as merged into its base, a push as it is.
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+# Read-only: no job needs to write to the repository.
+permissions:
+  contents: read
+
+env:
+  # The tests check that the source folders hold no Python cache files.
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONPATH: '.:tools'
+
+defaults:
+  run:
+    # This shell also reports a failure on the left side of a pipe.
+    shell: bash
+
+jobs:
+  python-perl:
+    name: Python and Perl
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install pinned test packages
+        run: python -m pip install --disable-pip-version-check -r tests/requirements.txt
+      - name: Run all Python tests, which also start the Perl tests
+        run: |
+          perl -e 'print "Perl $^V\n"'
+          python -m pytest -p no:cacheprovider -q -rs tests \
+            source/pve9/pve-toolkit-timesync/usr/share/doc/pve-toolkit-timesync/tests \
+            | tee "$RUNNER_TEMP/python.log"
+      - name: Show the totals and the skipped tests
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Python and Perl on $GITHUB_SHA"
+            echo '~~~'
+            grep -E '^SKIPPED|^[0-9]+ (passed|failed|skipped|errors?)' "$RUNNER_TEMP/python.log" || echo 'No totals available'
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  browser:
+    name: Browser code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run all JavaScript tests
+        run: |
+          node --version
+          node --test --test-reporter=tap tests/*_test.js | tee "$RUNNER_TEMP/browser.log"
+      - name: Show the totals
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Browser code on $GITHUB_SHA"
+            echo '~~~'
+            grep -E '^# (tests|pass|fail|cancelled|skipped|todo) ' "$RUNNER_TEMP/browser.log" || echo 'No totals available'
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  packages:
+    name: Generated files and packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install pinned test packages
+        run: python -m pip install --disable-pip-version-check -r tests/requirements.txt
+      - name: Check that the generated browser files are up to date
+        run: python tools/build_ui_assets.py --check
+      - name: Build every package twice and compare
+        if: ${{ !cancelled() }}
+        run: python tools/private_build_check.py --root .
+      - name: Compare the package contents with the source
+        if: ${{ !cancelled() }}
+        run: python tools/private_payload_audit.py --root .

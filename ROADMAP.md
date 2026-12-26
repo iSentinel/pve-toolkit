@@ -682,8 +682,6 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   node, missing readings, clock set back, removal during a reading,
   upgrade, permissions on both nodes and the tab after a real sign-in PASS.
   A physical UPS is NOT_RUN.
-- [x] Notice power cuts shorter than the time between two readings (up to
-  a minute) from the messages of upsmon in the journal. Offline tests.
 - [x] Check whether NUT can shut the node down in a power cut: upsmon, its
   sign-in and role, battery time against the slowest shutdown, and HA.
   Read-only command, API report and tab. Offline tests and a run with
@@ -703,15 +701,8 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   driver and expired readings at c256e67 only): browser in both languages,
   battery and mains, stopped upsmon, missing and older package, a node
   that was really shut down PASS. A physical UPS is NOT_RUN.
-- [x] Hourly values for charts of a month and a year. Offline tests and a
-  local browser check (ExtJS 6.2).
-- [x] Notification rules in the web dialog after a real sign-in, on two PVE
-  9.3.1 nodes with a simulated UPS (2026-12-26, commit be18b0c): regex,
-  inverted and severity rules, rules for `ups` and `event` made with
-  `pvesh`, one message for each change, dry run PASS. The same run checked
-  the changes of PR 27: PASS except for an old UPS line in Overview after
-  the permission for a node was taken away and given back. Fixed, the
-  repeat on the lab is NOT_RUN.
+- Short power cuts, charts of a month and a year, and notification rules
+  are listed once, as UPS-03, UPS-05 and UPS-06 below.
 - [ ] Unplug and reconnect a physical UPS: the history must stay and the
   current readings must clear. Verify device ownership. NOT_RUN, waits
   for hardware. Release remains on hold.
@@ -722,12 +713,17 @@ See [the product and engineering review](docs/reviews/PRODUCT_DEVELOPMENT_2026-1
 Prioritize native-first operations, exact-candidate functional CI and the
 remaining safety gates before adding new management functions.
 
-- [ ] DEV-01: functional CI for Python, JS, Perl routes, generated assets
-  and reproducible packages; distinguish privacy, offline and lab evidence.
+- [x] DEV-01: functional CI for Python, JS, Perl routes, generated assets
+  and reproducible packages, separate from the privacy audit; see
+  tests/README.md. On 2232802, 1877 Python and 225 browser tests passed and
+  seven packages were reproducible. Two native UPS tests are skipped
+  (UPS-02). Offline evidence only, no lab run.
 - [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
   negotiation; retain mutation HOLD until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
-  common severity/coverage/freshness contract.
+  common severity/coverage/freshness contract. RESUME.md describes the
+  state after PR 27; docs/FRESH_STATE_REVIEW.md still has old install-hold
+  text.
 - [ ] DEV-07/08/09: API concurrency/refresh budget, package revision and
   responsive native browser regression.
 - [x] UPS-01: summary integrity and local shutdown status. Offline
@@ -735,6 +731,18 @@ remaining safety gates before adding new management functions.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
   298 Python and 57 browser tests passed. Native ACL and registration
   still require trusted extracted PVE libraries. Recheck each candidate.
-- [ ] UPS-03–08: event-based short outages, shutdown readiness and power
-  dependencies, bounded history roll-ups, notification qualification,
-  accessible UI and dedicated physical UPS acceptance.
+- [x] UPS-03: power cuts shorter than the time between two readings, from
+  the messages of upsmon in the journal. Offline tests; the messages were
+  checked with a simulated UPS on PVE 9.3.1.
+- [x] UPS-04: tell whether a node with several UPSes can do without one, and
+  when not all nodes answered. Offline tests.
+- [x] UPS-05: hourly values for charts of 30 and 365 days. Offline tests and
+  a local browser check (ExtJS 6.2).
+- [x] UPS-06: notification rules in the web dialog after a real sign-in, on
+  two PVE 9.3.1 nodes with a simulated UPS (2026-12-26, commit be18b0c):
+  regex, inverted and severity rules, rules for `ups` and `event` made with
+  `pvesh`, one message for each change, dry run PASS. The same run checked
+  the changes of PR 27: PASS except for an old UPS line in Overview after
+  the permission for a node was taken away and given back. Fixed.
+- [ ] Lab run of UPS-03 to UPS-05 and of that fix. NOT_RUN.
+- [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance.
