@@ -713,8 +713,11 @@ See [the product and engineering review](docs/reviews/PRODUCT_DEVELOPMENT_2026-1
 Prioritize native-first operations, exact-candidate functional CI and the
 remaining safety gates before adding new management functions.
 
-- [ ] DEV-01: functional CI for Python, JS, Perl routes, generated assets
-  and reproducible packages; distinguish privacy, offline and lab evidence.
+- [x] DEV-01: functional CI for Python, JS, Perl routes, generated assets
+  and reproducible packages, separate from the privacy audit; see
+  tests/README.md. On 2232802, 1877 Python and 226 browser tests passed and
+  seven packages were reproducible. Two native UPS tests are skipped
+  (UPS-02). Offline evidence only, no lab run.
 - [ ] DEV-02/03: native PVE update matrix and Virtual NVMe capability
   negotiation; retain mutation HOLD until durable recovery qualification.
 - [ ] DEV-04/05/06: current checkpoint accuracy, smaller source modules,
