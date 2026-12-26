@@ -13,9 +13,11 @@ import importlib
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -143,6 +145,17 @@ class SocketRoundTrip(unittest.TestCase):
         self._start(os.geteuid() + 1)
         status, _payload = bridge.request(self.path, '/api/nodes/n1/v1/status')
         self.assertEqual(status, 403)
+
+    def test_a_slow_caller_reads_the_refusal(self):
+        """The service must not close before the caller has sent all."""
+        self._start(os.geteuid() + 1)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(5)
+            client.connect(self.path)
+            time.sleep(0.2)
+            client.sendall(_line())
+            with client.makefile('rb') as stream:
+                self.assertEqual(json.loads(stream.readline())['status'], 403)
 
     def test_refuses_to_replace_regular_file(self):
         Path(self.path).write_text('keep')
