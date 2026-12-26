@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import unittest
 
 from test_native_api_routes import perl
@@ -104,11 +105,19 @@ class RealServer(unittest.TestCase):
     """One worker of the real web server and one request that comes late."""
 
     def answers(self, limit):
-        """Connect six clients at once; the last one sends a bit later."""
-        delays = [0, 0, 0, 0, 0, 0.5]
+        """Connect six clients to a busy worker; the last one sends later.
+
+        The first request keeps the worker busy while the others connect, so
+        it always accepts them together. Without it, the result would depend
+        on how fast each client connects.
+        """
+        delays = [0, 0, 0, 0, 0, 1.5]
         with api_server(Path(PVE_LIB), Load(1.2, limit, workers=1)) as port, \
-                ThreadPoolExecutor(len(delays)) as pool:
-            return list(pool.map(lambda delay: ask(port, delay), delays))
+                ThreadPoolExecutor(len(delays) + 1) as pool:
+            first = pool.submit(ask, port, 0)
+            time.sleep(0.3)
+            others = list(pool.map(lambda delay: ask(port, delay), delays))
+            return [first.result(), *others]
 
     def test_waiting_request_is_lost_without_the_limit(self):
         self.assertIn('lost', self.answers(0))
