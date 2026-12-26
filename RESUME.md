@@ -132,4 +132,5 @@ committed entry points was done on 2026-12-15 (ROADMAP.md).
 real PVE 9.3.1 web interface with made-up data, and reports layout mistakes.
 The GitHub check "Page layout" runs it for changed pages and every day. The
 mistakes that it found first are repaired; `tools/ui_layout/known.json` lists
-what it accepts. A run on a lab node is NOT_RUN.
+what it accepts. The run on two lab nodes on 2026-12-26 found no text that is
+cut off or covered; what was NOT_RUN there is listed in ROADMAP.md, DEV-09.

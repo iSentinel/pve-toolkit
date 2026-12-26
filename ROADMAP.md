@@ -742,7 +742,16 @@ remaining safety gates before adding new management functions.
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
   on small test packages and on both lab nodes (2026-12-26, 2640a97):
   upgrade, unchanged, rebuilt Core, refused and allowed downgrade PASS.
-- [ ] DEV-09: responsive native browser regression.
+- [x] DEV-09: the check "Page layout" opens all pages in the real PVE web
+  interface with made-up data, in two languages, themes and window sizes
+  (tools/README.md, "ui_layout_check.js"). The mistakes that it found are
+  repaired. Lab run on 2026-12-26 at 2640a97: 76 views in four looks on
+  node A and in one look on node B, no text cut off, covered or unreadable,
+  no script errors. NOT_RUN: SR-IOV and RDMA tables with data and the
+  firmware window (no adapter), the Virtual NVMe table with data and its
+  Parameters and Detach windows (attach is refused), the Time Sync Configure
+  window (the server does not allow it), the details of "Requires attention"
+  (nothing to show).
 - [x] UPS-01: summary integrity and local shutdown status. Offline
   regression on 5c358f8 passed 59 Python and 57 browser tests.
 - [ ] UPS-02: all offline UPS suites run in Actions. On 4dfaa41,
