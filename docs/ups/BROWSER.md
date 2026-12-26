@@ -55,9 +55,19 @@ is not part of this test; tests/workspace_ui_test.js covers it with a
 stand-in. It also opens the tabs with the power cuts and the shutdown check
 and saves them as power-cuts.png and shutdown.png. It opens the charts of
 30 and 365 days with made-up values that contain a gap, checks the values
-under the mouse and the space left for the table, and saves them as
+under the mouse, keyboard selection and the space left for the table. It saves the charts as
 30-days.png and 365-days.png. The additional node-preview.png uses synthetic samples with
 times shifted to the test clock. No live PVE data is shown.
+
+### Inspect an interval with the keyboard
+
+Tab to a chart slider. Its name is the measurement. Left and Right move
+one hour on the 30-day tab or one day on the 365-day tab. Home and End
+select the first and last intervals. The accessible value gives the local
+time, mean and range, or “No readings” for a gap. Empty charts have no
+slider. During a refresh, the focused slider keeps the selected time
+while it remains in the window. Check the spoken values separately with
+a screen reader on the target browser.
 
 ## Page of the Datacenter
 

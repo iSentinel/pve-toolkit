@@ -224,6 +224,16 @@ async function checkCharts(page, panel, output) {
         await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2);
         await panel.getByText(/^\d{4}-\d\d-\d\d \d\d:\d\d: \d+ % \(\d+ % – \d+ %\)$/).waitFor();
         assert.equal(await panel.locator('svg[data-metric]:visible').count(), 5);
+        const slider = panel.getByRole('slider', {name: 'Load', exact: true});
+        await slider.press('Home');
+        assert.match(await slider.getAttribute('aria-valuetext'), /No readings/);
+        await slider.press('End');
+        const last = await slider.getAttribute('aria-valuetext');
+        assert.match(last, / %/);
+        await slider.press('ArrowLeft');
+        assert.notEqual(await slider.getAttribute('aria-valuetext'), last);
+        await slider.press('ArrowRight');
+        assert.equal(await slider.getAttribute('aria-valuetext'), last);
         const table = await panel.locator('.x-grid-view:visible').boundingBox();
         assert.ok(table.height >= 80, 'the table with the values is too low: ' + table.height);
         if (output) {await page.screenshot({path: path.join(output, name.replace(' ', '-') + '.png')});}
