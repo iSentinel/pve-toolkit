@@ -12,7 +12,8 @@ from pathlib import Path
 
 from tools.ups_runtime import ups_api, ups_history, ups_inventory
 from tools.ups_runtime import ups_observation, ups_outages, ups_reader
-from tools.ups_runtime import ups_report, ups_shutdown, ups_summary, ups_upsmon
+from tools.ups_runtime import ups_report, ups_shutdown, ups_summary
+from tools.ups_runtime import ups_trends, ups_upsmon
 
 ROOT = Path(__file__).resolve().parents[1]
 UPS = ROOT / "addons/ups/pve-toolkit-ups/usr/share"
@@ -45,6 +46,11 @@ class SharedLimitTests(unittest.TestCase):
                          ups_outages.WINDOW)
         self.assertEqual(int(_value(text, r"^my \$UNKNOWN_DEVICE = (\d+);")),
                          ups_api.UNKNOWN_DEVICE)
+        found = _value(text, r"^my %TREND_POINTS = \(([^)]+)\);")
+        points = {name: int(count) for name, count
+                  in re.findall(r"(\w+) => (\d+)", found)}
+        self.assertEqual(points, {name: count for name, (count, _)
+                                  in ups_trends.PERIODS.items()})
 
     def test_browser_view(self) -> None:
         """The browser view uses the same name rule and size limits."""

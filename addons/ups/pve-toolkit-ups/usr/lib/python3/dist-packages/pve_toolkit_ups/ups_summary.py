@@ -13,8 +13,10 @@ The result is one JSON line. "service" is an answer of the shutdown check,
 for example "upsmon_running"; the README explains these codes. "powered_by"
 names each UPS and where it is connected: "node" for a node of this
 cluster, otherwise "host" as written in the settings of upsmon. "port" is
-the port of the NUT server, or null for the usual one. The saved readings
-always come from the usual port of this node.
+the port of the NUT server, or null for the usual one. "power" is how much
+the UPS counts for upsmon, which shuts the node down when the UPSes that
+still work add up to less than "minimum_supplies". The saved readings always
+come from the usual port of this node.
 
 Exit codes: 0 the report is complete, 1 it failed, 2 wrong options.
 """
@@ -32,8 +34,6 @@ from . import ups_api, ups_shutdown, ups_upsmon
 
 # Proxmox VE keeps the names and addresses of all nodes in this file.
 MEMBERS = Path("/etc/pve/.members")
-# A NUT server uses this port if the settings name no other one.
-NUT_PORT = 3493
 # Longest time for the saved readings. The PVE route stops the whole
 # program after 4 seconds.
 READ_SECONDS = 2.0
@@ -70,14 +70,19 @@ def power_sources(node: str, monitors: list[ups_upsmon.Monitor]
     for monitor in monitors:
         _, host, port = ups_upsmon.SYSTEM.fullmatch(monitor.system).groups()
         host = None if monitor.local else plain(host)
-        port = int(port or NUT_PORT)
+        port = int(port or ups_upsmon.NUT_PORT)
         place = node if monitor.local else nodes.get(host)
         source = {"ups": monitor.name, "node": place,
                   "host": None if place else host,
-                  "port": None if port == NUT_PORT else port}
-        # Two names of the same server lead to the same UPS.
-        if source not in sources:
-            sources.append(source)
+                  "port": None if port == ups_upsmon.NUT_PORT else port}
+        # Two names of the same server lead to the same UPS. upsmon counts
+        # the power values of both.
+        same = next((row for row in sources
+                     if source.items() <= row.items()), None)
+        if same:
+            same["power"] += monitor.power
+        else:
+            sources.append({**source, "power": monitor.power})
     return sources
 
 
@@ -93,23 +98,24 @@ def summary_service(settings: ups_upsmon.Settings) -> str:
         return "no_monitor"
     if settings.minimum_supplies == 0:
         return "never_shuts_down"
-    total = sum(item.power for item in settings.monitors)
-    if settings.minimum_supplies > total:
+    if settings.minimum_supplies > settings.total_power():
         return "supplies_too_few"
     return code
 
 
 def service(node: str) -> dict:
     """Describe upsmon and the UPSes it watches for this node."""
+    nothing = {"minimum_supplies": None, "powered_by": []}
     try:
         settings = ups_upsmon.settings()
     except FileNotFoundError:
-        return {"service": "upsmon_missing", "powered_by": []}
+        return {"service": "upsmon_missing", **nothing}
     except (OSError, ValueError) as exc:
         logger.warning("Settings of upsmon unreadable ({})",
                        type(exc).__name__)
-        return {"service": "upsmon_unknown", "powered_by": []}
+        return {"service": "upsmon_unknown", **nothing}
     return {"service": summary_service(settings),
+            "minimum_supplies": settings.minimum_supplies,
             "powered_by": power_sources(node, settings.monitors)}
 
 

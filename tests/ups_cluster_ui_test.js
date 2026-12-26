@@ -66,6 +66,35 @@ test('UPSes of the same name on different NUT servers stay apart', () => {
     assert.deepEqual(plain(nodes.map(row => row.powered)), ['rack (a:3494)', 'rack (a), rack ([2001:db8::9]:3494)']);
 });
 
+test('the page says which nodes run on when a UPS fails', () => {
+    const {window} = load();
+    // Every source counts 1 unless "powers" says otherwise.
+    const node = (name, minimum, powers) => {
+        const report = summary(name, [], powers.map((_, i) => [['rack', 'desk'][i], 'a']));
+        report.minimum_supplies = minimum;
+        report.powered_by.forEach((row, i) => {row.power = powers[i];});
+        assert.ok(window.upsSummaryReport(report, name));
+        return answer(report);
+    };
+    const rows = (...answers) => {
+        const {units, nodes} = window.upsClusterRows(answers, String);
+        return [plain(units.map(row => row.powers)), plain(nodes.map(row => row.powered))];
+    };
+    assert.deepEqual(rows(node('a', 1, [1, 1]), node('b', 1, [1])), [
+        ['a (runs on without it), b', 'a (runs on without it)'],
+        ['rack (a), desk (a): any one of them may fail', 'rack (a)']]);
+    assert.deepEqual(rows(node('a', 2, [1, 1])), [['a', 'a'], ['rack (a), desk (a): not every one of them may fail']]);
+    assert.deepEqual(rows(node('a', 2, [2, 1])), [
+        ['a', 'a (runs on without it)'], ['rack (a), desk (a): not every one of them may fail']]);
+    // Such a node never shuts down by itself, so nothing is claimed.
+    assert.deepEqual(rows(node('a', 0, [1])), [['a'], ['rack (a)']]);
+    const offline = {node: 'c', report: null, problem: 'Node is offline'};
+    assert.deepEqual(rows(node('a', 1, [1]), offline)[0], ['a; not all nodes answered']);
+    for (const [minimum, power] of [[-1, 1], ['1', 1], [1, 0], [1, '1']]) {
+        assert.throws(() => node('a', minimum, [power]));
+    }
+});
+
 test('the line above the tables is green only if upsmon runs on every node', () => {
     const {window, clock} = load();
     const status = (...answers) => plain(window.upsClusterRows(answers, String).status);

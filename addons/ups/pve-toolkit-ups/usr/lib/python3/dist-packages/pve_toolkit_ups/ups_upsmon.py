@@ -10,6 +10,7 @@ import re
 import shlex
 import socket
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -20,6 +21,8 @@ from . import ups_observation as ups
 CONFIG = Path("/etc/nut/upsmon.conf")
 SYSTEMCTL_TIMEOUT = 1
 MAX_MONITORS = 16
+# A NUT server uses this port if the settings name no other one.
+NUT_PORT = 3493
 # upsmon runs in the first unit. The second one starts it with the node.
 SERVICE = "nut-monitor.service"
 BOOT = "nut.target"
@@ -32,6 +35,11 @@ PRIMARY = ("primary", "master")
 # Values that upsmon uses when the file does not name them.
 DEFAULTS = {"MINSUPPLIES": 1, "POLLFREQALERT": 5, "HOSTSYNC": 15,
             "FINALDELAY": 5}
+# The messages of upsmon that tell a power cut or a battery test, and
+# their usual texts. upsmon writes the UPS as named in MONITOR for %s.
+MESSAGES = {"ONBATT": "UPS %s on battery",
+            "ONLINE": "UPS %s on line power",
+            "CAL": "UPS %s: calibration in progress"}
 
 
 class Monitor(NamedTuple):
@@ -53,6 +61,26 @@ class Settings(NamedTuple):
     command: str
     # Longest time from a low battery to the start of the shutdown.
     notice_seconds: int
+
+    def total_power(self) -> int:
+        """Return the sum of the power values of all UPSes."""
+        return sum(monitor.power for monitor in self.monitors)
+
+    def spare_supplies(self) -> int:
+        """Return how many UPSes may fail before the node shuts down.
+
+        upsmon starts the shutdown when the power values of the others add
+        up to less than MINSUPPLIES. It counts for any of the UPSes, so the
+        ones with the highest values are taken away first.
+        """
+        left, spare = self.total_power(), 0
+        for power in sorted((monitor.power for monitor in self.monitors),
+                            reverse=True):
+            left -= power
+            if left < self.minimum_supplies:
+                break
+            spare += 1
+        return spare
 
 
 def is_local(host: str | None) -> bool:
@@ -98,16 +126,23 @@ def monitor(args: list[str]) -> Monitor | None:
                    args[4].casefold() in PRIMARY, int(args[1]))
 
 
-def parse(text: str) -> Settings:
-    """Read the settings. Like in upsmon the last value of a name counts."""
-    numbers, monitors, command = dict(DEFAULTS), {}, ""
+def statements(text: str) -> Iterator[list[str]]:
+    """Return the words of every line that can be read and is not empty."""
     for number, line in enumerate(text.splitlines(), 1):
         try:
-            name, *args = words(line) or [""]
+            found = words(line)
         except ValueError:
             # The line itself may hold a password, so it is not shown.
             logger.warning("Line {} of {} cannot be read", number, CONFIG)
             continue
+        if found:
+            yield found
+
+
+def parse(text: str) -> Settings:
+    """Read the settings. Like in upsmon the last value of a name counts."""
+    numbers, monitors, command = dict(DEFAULTS), {}, ""
+    for name, *args in statements(text):
         if name == "MONITOR":
             entry = monitor(args)
             if entry:
@@ -125,13 +160,53 @@ def parse(text: str) -> Settings:
                     command.strip(), notice)
 
 
-def settings() -> Settings:
+def config_text() -> str:
     """Read the settings file within a size limit."""
     with CONFIG.open("rb") as stream:
         data = stream.read(ups.LIMIT + 1)
     if len(data) > ups.LIMIT:
         raise ValueError("upsmon settings are too large")
-    return parse(data.decode("utf-8", "replace"))
+    return data.decode("utf-8", "replace")
+
+
+def settings() -> Settings:
+    """Return the settings that matter for a shutdown."""
+    return parse(config_text())
+
+
+def is_own(system: str, name: str) -> bool:
+    """Tell whether a MONITOR entry means this UPS on this node's server."""
+    found = SYSTEM.fullmatch(system)
+    return bool(found and found[1] == name
+                and int(found[3] or NUT_PORT) == NUT_PORT
+                and is_local(found[2]))
+
+
+def messages(name: str) -> dict[str, str]:
+    """Return what upsmon writes to the journal about one local UPS.
+
+    The keys are the full texts, the values the kinds from MESSAGES. The
+    result is empty if upsmon does not watch this UPS or if its messages
+    about power cuts are changed so that they cannot be recognized.
+    """
+    formats, systems, silent = dict(MESSAGES), [], set()
+    for statement, *args in statements(config_text()):
+        if statement == "MONITOR" and args and is_own(args[0], name):
+            systems.append(args[0])
+        kind = args[0].upper() if len(args) >= 2 else None
+        if kind not in MESSAGES:
+            continue
+        if statement == "NOTIFYMSG":
+            formats[kind] = args[1]
+        elif statement == "NOTIFYFLAG":
+            logged = "SYSLOG" in args[1].split("+")
+            (silent.discard if logged else silent.add)(kind)
+    known = {kind: text for kind, text in formats.items()
+             if "%s" in text and kind not in silent}
+    if not {"ONBATT", "ONLINE"} <= known.keys():
+        return {}
+    return {text.replace("%s", system): kind for system in systems
+            for kind, text in known.items()}
 
 
 def service() -> tuple[bool, bool, bool]:

@@ -17,6 +17,8 @@ my $NAME = '[A-Za-z0-9][A-Za-z0-9_.-]{0,63}';
 my $MAX_DEVICES = 16;
 my $MAX_SAMPLES = 120;
 my $MAX_OUTAGES = 500;
+# How many points the charts of these periods have.
+my %TREND_POINTS = (month => 720, year => 365);
 my $STATES = 'ok|busy|unreadable|not_checked';
 
 # Limits for one helper run: seconds until it is stopped, and the most
@@ -190,11 +192,11 @@ sub _node_report {
 }
 
 sub _read {
-    my ($node, $device, $outages) = @_;
+    my ($node, $device, $report) = @_;
     my @cmd = ('/usr/bin/python3', '-IB', '-m', 'pve_toolkit_ups.ups_api',
         '--node', $node);
     push @cmd, ('--device', $device) if defined($device);
-    push @cmd, '--outages' if $outages;
+    push @cmd, ('--report', $report) if $report ne 'history';
     # The helper prints exactly one JSON line.
     my $data = eval {
         my $out = _capture(\@cmd);
@@ -205,7 +207,9 @@ sub _read {
     # not a server fault: answer 404 instead of a general failure.
     raise("No UPS history with this name\n", code => 404)
         if defined($device) && $@ eq "unknown device\n";
-    my $schema = $outages ? 'ups-outages-v1'
+    my $outages = $report eq 'outages';
+    my $points = $TREND_POINTS{$report};
+    my $schema = $outages ? 'ups-outages-v1' : $points ? 'ups-trend-v1'
         : defined($device) ? 'ups-history-v1' : 'ups-devices-v1';
     die "UPS history unavailable\n" if $@ || ref($data) ne 'HASH'
         || ($data->{node} // '') ne $node || ($data->{schema} // '') ne $schema;
@@ -214,6 +218,11 @@ sub _read {
         die "Invalid UPS power cuts\n" if ($data->{device} // '') ne $device
             || ref($rows) ne 'ARRAY' || @$rows > $MAX_OUTAGES
             || grep { ref($_) ne 'HASH' } @$rows;
+    } elsif ($points) {
+        my $list = $data->{coverage_percent};
+        die "Invalid UPS chart values\n" if ($data->{device} // '') ne $device
+            || ($data->{period} // '') ne $report || ref($data->{metrics}) ne 'HASH'
+            || ref($list) ne 'ARRAY' || @$list != $points;
     } elsif (defined($device)) {
         my $rows = $data->{samples};
         die "Invalid UPS history\n" if ref($rows) ne 'ARRAY' || !@$rows
@@ -260,14 +269,14 @@ sub _history {
         die "Invalid UPS name\n" if !defined($device);
     }
     my $report = $param->{report} // 'history';
-    ($report) = $report =~ /\A(history|outages|shutdown|summary)\z/
+    ($report) = $report =~ /\A(history|outages|month|year|shutdown|summary)\z/
         or die "Invalid UPS report\n";
     my $whole_node = exists($NODE_REPORTS{$report});
     raise("The reports shutdown and summary take no UPS name, the others need one\n", code => 400)
         if exists($param->{report}) && $whole_node == defined($device);
     my $caller = _authorize($node);
     my $result = eval {
-        $whole_node ? _node_report($node, $report) : _read($node, $device, $report eq 'outages');
+        $whole_node ? _node_report($node, $report) : _read($node, $device, $report);
     };
     my $error = $@;
     # Check the caller again before any answer, also before an error.
@@ -279,7 +288,7 @@ sub _history {
 PVE::API2::PVEToolkit->register_method({
     name => 'pve_toolkit_ups_history', path => 'ups',
     method => 'GET', protected => 1, proxyto => 'node',
-    description => 'Read local UPS history or power cuts, list recorded UPS names'
+    description => 'Read local UPS history, power cuts or chart values, list recorded UPS names'
         . ', check whether the node is ready for a shutdown by NUT'
         . ' or sum up its UPSes for the whole cluster.',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
@@ -288,9 +297,9 @@ PVE::API2::PVEToolkit->register_method({
         device => { type => 'string', optional => 1, maxLength => 64,
             pattern => "^$NAME\$" },
         report => { type => 'string', optional => 1, default => 'history',
-            enum => ['history', 'outages', 'shutdown', 'summary'],
-            description => 'Recent readings or power cuts of the last year, both with a'
-                . ' device, or without one the shutdown check of the node or the summary'
+            enum => ['history', 'outages', 'month', 'year', 'shutdown', 'summary'],
+            description => 'Recent readings, power cuts of the last year or values for'
+                . ' charts of a month or a year, all with a device, or without one the shutdown check of the node or the summary'
                 . ' of its own UPSes and those that power it.' },
     } },
     returns => { type => 'object', additionalProperties => 1 },

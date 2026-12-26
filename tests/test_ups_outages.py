@@ -4,6 +4,7 @@ The NUT client and systemctl are replaced by stand-ins. Times are fixed
 values, so nothing has to wait and no host service is contacted.
 """
 
+import json
 import subprocess
 import unittest
 from contextlib import closing
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 from tests.test_ups_enroll import FolderTest, answer, run
 from tools.ups_runtime import ups_api, ups_collect, ups_history, ups_outages
+from tools.ups_runtime import ups_journal, ups_upsmon
 from tools.ups_runtime import ups_observation as ups
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -26,6 +28,8 @@ class LogTest(FolderTest):
         """Start with an empty history in the private folder."""
         super().setUp()
         self.folder.mkdir(mode=0o700)
+        self.config = self.folder.parent / "upsmon.conf"
+        self.enterContext(patch.object(ups_upsmon, "CONFIG", self.config))
         self.db = self.history(self.path)
         self.log = self.folder / "outages/lab.db"
 
@@ -230,6 +234,194 @@ class PowerCutTests(LogTest):
                          [1, 1])
 
 
+class ShortCutTests(LogTest):
+    """Power cuts between two readings, as reported by upsmon."""
+
+    def setUp(self) -> None:
+        """Let upsmon watch the UPS and collect its messages in a list."""
+        super().setUp()
+        self.config.write_text(
+            "MONITOR lab@localhost 1 observer secret primary\n")
+        self.journal: list[str] = []
+        self.calls = self.enterContext(patch.object(
+            ups_journal.subprocess, "run", side_effect=self.journalctl))
+
+    def journalctl(self, *_args: object,
+                   **_options: object) -> subprocess.CompletedProcess:
+        """Answer every call with all messages, also those of other times."""
+        return subprocess.CompletedProcess([], 0, "\n".join(self.journal), "")
+
+    def say(self, second: float, text: str, boot: str = "boota") -> None:
+        """Write one message into the journal, like upsmon does."""
+        wall = int((START + timedelta(seconds=second)).timestamp() * 1e6)
+        self.journal.append(json.dumps({
+            "MESSAGE": text, "_BOOT_ID": boot,
+            "__REALTIME_TIMESTAMP": str(wall),
+            "__MONOTONIC_TIMESTAMP": str(int((1000 + second) * 1e6))}))
+
+    def cut(self, first: float, last: float) -> None:
+        """Let upsmon report one power cut."""
+        self.say(first, "UPS lab@localhost on battery")
+        self.say(last, "UPS lab@localhost on line power")
+
+    def test_between_readings(self) -> None:
+        """Each short power cut gets a line, and repeating adds none."""
+        self.reading(0, "online")
+        self.cut(20, 28)
+        self.cut(40, 45)
+        self.reading(60, "online")
+        for _ in range(2):
+            ups_outages.update(self.folder, "lab", self.db)
+        self.reading(120, "online")
+        self.assertEqual(self.lines(), [(5, 17, True, None),
+                                        (8, 28, True, None)])
+        self.assertEqual(self.report()["outages"][1]["started"],
+                         "2026-01-01T00:00:20.000000+00:00")
+        self.assertTrue(self.report()["short_cuts_seen"])
+
+    def test_seen_by_a_reading(self) -> None:
+        """A power cut that a reading saw is not counted a second time."""
+        self.reading(0, "online")
+        self.cut(55, 72)
+        self.reading(60, "battery")
+        self.reading(70, "online")
+        self.reading(130, "online")
+        self.assertEqual(self.lines(), [(0, 70, True, 65)])
+
+    def test_end_from_the_reading(self) -> None:
+        """A reading on mains power ends what upsmon has not ended yet."""
+        self.reading(0, "online")
+        self.cut(55, 62)
+        self.reading(60, "online")
+        self.reading(120, "online")
+        self.assertEqual(self.lines(), [(5, 60, True, None)])
+
+    def test_message_right_before_a_reading(self) -> None:
+        """It counts with the next reading, so no line is made too early."""
+        self.reading(0, "online")
+        self.say(59.9, "UPS lab@localhost on battery")
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [])
+        self.reading(120, "battery")
+        self.reading(130, "online")
+        self.assertEqual(self.lines(), [(0, 70, True, 65)])
+
+    def test_missing_readings_between(self) -> None:
+        """upsmon also tells what happened while the readings failed."""
+        self.reading(0, "online")
+        self.reading(60, None)
+        self.cut(70, 170)
+        self.reading(180, None)
+        self.reading(240, "online")
+        self.assertEqual(self.lines(), [(100, 170, True, None)])
+
+    def test_battery_test_between(self) -> None:
+        """A calibration starts with the same message as a power cut."""
+        self.reading(0, "online")
+        self.say(20, "UPS lab@localhost on battery")
+        self.say(20, "UPS lab@localhost: calibration in progress")
+        self.say(40, "UPS lab@localhost on line power")
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [])
+
+    def test_node_went_down(self) -> None:
+        """After a reboot only the start and a later reading are known."""
+        self.reading(0, "online")
+        self.say(20, "UPS lab@localhost on battery")
+        self.reading(300, "online", boot="boot-b")
+        self.assertEqual(self.lines(), [(0, None, True, None)])
+
+    def test_twice_the_same_message(self) -> None:
+        """A repeated or unmatched message changes nothing."""
+        self.reading(0, "online")
+        self.say(5, "UPS lab@localhost on line power")
+        self.say(20, "UPS lab@localhost on battery")
+        self.cut(25, 30)
+        self.say(31, "UPS lab@localhost on line power")
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [(10, 25, True, None)])
+
+    def test_other_messages(self) -> None:
+        """Other UPSes, other texts and unreadable text are left out."""
+        self.reading(0, "online")
+        self.say(10, "UPS desk@localhost on battery")
+        self.say(11, "UPS lab@localhost battery is low")
+        self.journal.append('{"MESSAGE": [255, 0]}')
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [])
+
+    def test_unreadable_journal(self) -> None:
+        """Without the journal the readings are logged as usual."""
+        self.calls.side_effect = subprocess.TimeoutExpired("journalctl", 3)
+        for second, scenario in ((0, "online"), (60, "online"),
+                                 (120, "battery"), (130, "online")):
+            self.reading(second, scenario)
+        self.assertEqual(self.lines(), [(0, 70, True, 65)])
+
+    def test_journal_call(self) -> None:
+        """Only messages of the service upsmon since the last reading."""
+        self.reading(0, "online")
+        self.calls.assert_not_called()
+        self.reading(60, "online")
+        command = self.calls.call_args.args[0]
+        first = int(START.timestamp())
+        self.assertIn("_SYSTEMD_UNIT=nut-monitor" + ".service", command)
+        self.assertIn(f"--since=@{first}", command)
+        self.assertIn(f"--until=@{first + 61}", command)
+
+    def test_not_watched(self) -> None:
+        """Without upsmon the journal is not read and the report says so."""
+        self.config.unlink()
+        self.reading(0, "online")
+        self.cut(20, 28)
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [])
+        self.assertFalse(self.report()["short_cuts_seen"])
+        self.calls.assert_not_called()
+
+
+class MessageTests(unittest.TestCase):
+    """Which messages of upsmon mean a power cut of a UPS."""
+
+    def messages(self, text: str) -> dict[str, str]:
+        """Return the known messages for the given settings."""
+        with patch.object(ups_upsmon, "config_text", return_value=text):
+            return ups_upsmon.messages("lab")
+
+    def test_usual_texts(self) -> None:
+        """The UPS is written as in MONITOR, also with a power value 0."""
+        self.assertEqual(
+            self.messages("MONITOR lab@127.0.0.1:3493 0 u p secondary\n"
+                          "MONITOR other 1 u p primary"),
+            {"UPS lab@127.0.0.1:3493 on battery": "ONBATT",
+             "UPS lab@127.0.0.1:3493 on line power": "ONLINE",
+             "UPS lab@127.0.0.1:3493: calibration in progress": "CAL"})
+
+    def test_own_texts(self) -> None:
+        """A changed text is recognized if it names the UPS."""
+        own = ('MONITOR lab 1 u p primary\n'
+               'NOTIFYMSG onbatt "%s runs on battery"\n')
+        self.assertIn("lab runs on battery", self.messages(own))
+        self.assertEqual(self.messages(own + "NOTIFYMSG ONLINE back"), {})
+
+    def test_not_in_the_journal(self) -> None:
+        """Messages that upsmon does not log cannot be used."""
+        own = "MONITOR lab 1 u p primary\nNOTIFYFLAG ONBATT "
+        for flags, known in (("SYSLOG+WALL", 3), ("WALL+EXEC", 0),
+                             ("IGNORE", 0)):
+            with self.subTest(flags=flags):
+                self.assertEqual(len(self.messages(own + flags)), known)
+        self.assertEqual(len(self.messages(
+            "MONITOR lab 1 u p primary\nNOTIFYFLAG CAL IGNORE")), 2)
+
+    def test_other_servers(self) -> None:
+        """A UPS of the same name on another server or port is not meant."""
+        for system in ("lab@192.0.2.7", "lab@localhost:3500", "other"):
+            with self.subTest(system=system):
+                self.assertEqual(
+                    self.messages(f"MONITOR {system} 1 u p primary"), {})
+
+
 class ReportTests(LogTest):
     """The report, its limits and unusable files."""
 
@@ -357,12 +549,13 @@ class CollectorTests(FolderTest):
         self.query.return_value = answer(scenario="battery")
         self.collect()
         options = ("--node", "pve1", "--device")
-        status, log = run(ups_api.main, *options, "lab", "--outages")
+        status, log = run(ups_api.main, *options, "lab", "--report",
+                          "outages")
         self.assertEqual((status, log["schema"], log["node"], log["device"],
                           len(log["outages"])),
                          (0, "ups-outages-v1", "pve1", "lab", 1))
         with self.assertRaises(ups_api.UnknownDevice):
-            ups_api.response("pve1", "other", True)
+            ups_api.response("pve1", "other", "outages")
 
 
 if __name__ == "__main__":
