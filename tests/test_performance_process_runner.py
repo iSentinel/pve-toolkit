@@ -1,8 +1,8 @@
 """Exercise the Performance process runner with disposable local children."""
 import ctypes
-import importlib.util
 import os
 from pathlib import Path
+import selectors
 import signal
 import subprocess
 import sys
@@ -13,10 +13,11 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'source/pve9/pve-toolkit-core/usr/share/pve-toolkit/performance.py'
-SPEC = importlib.util.spec_from_file_location('private_perf_runner', SOURCE)
-PERF = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(PERF)
+sys.path.insert(0, str(ROOT / 'source/pve9/pve-toolkit-core/usr/share/pve-toolkit'))
+
+import perf_jobs  # noqa: E402
+import perf_process  # noqa: E402
+import perf_state  # noqa: E402
 
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux process groups required')
@@ -25,16 +26,17 @@ class ProcessRunnerTests(unittest.TestCase):
 
     def test_normal_return_preserves_output_and_exit_code(self):
         """Normal output and leader exit code survive cleanup."""
-        result = PERF.run([sys.executable, '-c',
-                           'import sys; print("out"); print("err", file=sys.stderr); sys.exit(7)'], 3)
+        result = perf_process.run([sys.executable, '-c',
+                                   'import sys; print("out"); print("err", file=sys.stderr); sys.exit(7)'], 3)
         self.assertEqual((result.returncode, result.stdout, result.stderr),
                          (7, 'out\n', 'err\n'))
 
     def test_output_limit_stops_command(self):
         """Oversized output is rejected, not retained or truncated as success."""
-        with patch.object(PERF, 'MAX_COMMAND_OUTPUT', 4096), \
+        with patch.object(perf_process, 'MAX_COMMAND_OUTPUT', 4096), \
                 self.assertRaisesRegex(RuntimeError, 'output exceeded'):
-            PERF.run([sys.executable, '-c', 'import os,time; os.write(1,b"x"*8192); time.sleep(4)'], 3)
+            perf_process.run([sys.executable, '-c',
+                              'import os,time; os.write(1,b"x"*8192); time.sleep(4)'], 3)
 
     def test_cancellation_after_streams_close(self):
         """Cancellation remains observable even if the child closes both pipes."""
@@ -52,8 +54,8 @@ class ProcessRunnerTests(unittest.TestCase):
             worker.start()
             started = time.monotonic()
             try:
-                with self.assertRaises(PERF.BenchmarkCancelled):
-                    PERF.run([sys.executable, '-c', code, str(ready)], 4, cancel)
+                with self.assertRaises(perf_state.BenchmarkCancelled):
+                    perf_process.run([sys.executable, '-c', code, str(ready)], 4, cancel)
             finally:
                 worker.join(timeout=3)
             self.assertTrue(ready.exists())
@@ -80,10 +82,10 @@ class ProcessRunnerTests(unittest.TestCase):
             try:
                 args = [sys.executable, '-c', code, str(pidfile), 'yes' if closes_streams else 'no']
                 if closes_streams:
-                    self.assertEqual(PERF.run(args, 5).returncode, 0)
+                    self.assertEqual(perf_process.run(args, 5).returncode, 0)
                 else:
                     with self.assertRaises(subprocess.TimeoutExpired):
-                        PERF.run(args, 3)
+                        perf_process.run(args, 3)
                 pid = int(pidfile.read_text())
                 for _ in range(100):
                     ended, status = os.waitpid(pid, os.WNOHANG)
@@ -116,9 +118,9 @@ class ProcessRunnerTests(unittest.TestCase):
 
     def test_cleanup_uncertainty_is_not_cancellation(self):
         """Unverified cleanup produces an explicitly unknown outcome."""
-        with patch.object(PERF, '_execute_background_job',
-                          side_effect=PERF.ProcessCleanupUncertain('fixture')):
-            report = PERF.terminal_state({'status': 'running'})
+        with patch.object(perf_jobs, '_execute_background_job',
+                          side_effect=perf_process.ProcessCleanupUncertain('fixture')):
+            report = perf_jobs.terminal_state({'status': 'running'})
         self.assertEqual(report['status'], 'error')
         self.assertEqual(report['operation_outcome'], 'unknown')
         self.assertEqual(report['cleanup'], 'unverified')
@@ -129,9 +131,9 @@ class ProcessRunnerTests(unittest.TestCase):
             with self.subTest(streams=bool(streams)):
                 selector = MagicMock()
                 selector.__enter__.return_value.get_map.return_value = streams
-                with patch.object(PERF.selectors, 'DefaultSelector', return_value=selector), \
-                        patch.object(PERF.os, 'set_blocking'), \
-                        patch.object(PERF, '_execution_cancel_requested', return_value=True), \
-                        patch.object(PERF, '_leader_exited', return_value=True):
-                    with self.assertRaises(PERF.ExecutionStateUncertain):
-                        PERF._capture_command(MagicMock(), [], 1, time.monotonic() + 1, None)
+                with patch.object(selectors, 'DefaultSelector', return_value=selector), \
+                        patch.object(os, 'set_blocking'), \
+                        patch.object(perf_state, '_execution_cancel_requested', return_value=True), \
+                        patch.object(perf_process, '_leader_exited', return_value=True):
+                    with self.assertRaises(perf_state.ExecutionStateUncertain):
+                        perf_process._capture_command(MagicMock(), [], 1, time.monotonic() + 1, None)
