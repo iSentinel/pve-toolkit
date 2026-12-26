@@ -17,6 +17,11 @@
         });
     }
 
+    // The service sends NUM_OF_VFS as text, for example "8".
+    function firmwareVfs(value) {
+        return /^[0-9]{1,5}$/.test(String(value)) ? Number(value) : null;
+    }
+
     function planText(plan) {
         var actions = (plan.actions || []).map(function (item) {
             return '&bull; ' + Ext.String.htmlEncode(PVEToolkitI18n.diagnostic(item.description));
@@ -54,7 +59,7 @@
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Current firmware SR-IOV'),
                     value: !record.get('firmware_query_ok') ? pvetkGettext('Unknown') : pvetkGettext(record.get('firmware_sriov_enabled') ? 'Enabled' : 'Disabled') },
                 { xtype: 'displayfield', fieldLabel: pvetkGettext('Current FW NUM_OF_VFS'),
-                    value: !Number.isInteger(record.get('firmware_num_vfs')) ? pvetkGettext('Unknown') : record.get('firmware_num_vfs') },
+                    value: firmwareVfs(record.get('firmware_num_vfs')) === null ? pvetkGettext('Unknown') : firmwareVfs(record.get('firmware_num_vfs')) },
                 { xtype: 'checkbox', name: 'firmware_enabled',
                     fieldLabel: pvetkGettext('Firmware SR-IOV (next boot)'),
                     disabled: !record.get('firmware_sriov_supported'),
@@ -131,7 +136,7 @@
         });
         applyButton = win.down('#apply'); refreshButton = win.down('#reload');
         function live(generation) { return !win.destroyed && generation === state.generation; }
-        function fresh() { return state.loaded && performance.now() - state.sampled < 15000; }
+        function fresh() { return state.loaded && performance.now() - state.sampled < S.reviewWindowMs; }
         function update() {
             if (win.destroyed) { return; }
             applyButton.setDisabled(state.busy || !fresh() || !state.allowed || !form || !form.getForm().isValid());
@@ -195,7 +200,7 @@
                     if (answered) { return; } answered = true;
                     if (!live(generation)) { return; }
                     if (choice !== 'yes') { busy(false); return; }
-                    if (!fresh() || performance.now() - started >= 15000 || result.confirm_expires <= Date.now() / 1000) {
+                    if (!fresh() || performance.now() - started >= S.reviewWindowMs || result.confirm_expires <= Date.now() / 1000) {
                         failure(new Error(pvetkGettext('Adapter observation is stale. Reload before changing configuration.')), generation); return;
                     }
                     invalidate();
@@ -236,7 +241,8 @@
                 { text: 'HW TX/RX', dataIndex: 'ptp_capable', width: 95, renderer: function (v, m, r) { var tx = r.get('ptp_hw_tx'), rx = r.get('ptp_hw_rx'); return typeof tx === 'boolean' && typeof rx === 'boolean' ? (tx ? 'TX' : '-') + '/' + (rx ? 'RX' : '-') : encode(null); } },
                 { text: pvetkGettext('FW SR-IOV'), dataIndex: 'firmware_sriov_enabled', width: 150,
                     renderer: function (v, m, r) { return r.get('firmware_query_ok') !== true || typeof v !== 'boolean' ? encode(null) : encode(pvetkGettext(v ? 'Enabled' : 'Disabled')); } },
-                { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 185, renderer: count },
+                { text: pvetkGettext('FW NUM_OF_VFS'), dataIndex: 'firmware_num_vfs', width: 185,
+                    renderer: function (value) { return count(firmwareVfs(value)); } },
                 { text: pvetkGettext('Description'), dataIndex: 'description', flex: 1, minWidth: 200, cellWrap: true, renderer: function (v) { return Ext.String.htmlEncode(String(v || '')); } }
             ],
             tbar: {enableOverflow: true, items: [

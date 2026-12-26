@@ -12,13 +12,13 @@ from .state import PersistedAdapterConfig, remove_config, save_config
 @mutating
 def apply_plan(plan: AdapterPlan) -> ApplyResult:
     """Apply a plan exactly once without any interactive prompts."""
-    guard_write()
     kinds = {action.kind for action in plan.actions}
     if kinds & {"runtime-apply", "runtime-disable", "firmware-enable", "firmware-resize", "firmware-disable"}:
         from .vm_vf import running_vf_owners
         owners = running_vf_owners(plan.pci)
         if owners:
             raise RuntimeError("Cannot change SR-IOV configuration while VFs are used by running VMs")
+    guard_write()
     _apply_firmware(plan, kinds)
     config = _persist_if_needed(plan, kinds)
     runtime_applied = _apply_runtime_if_ready(plan, config, kinds)

@@ -257,3 +257,29 @@ so the real restore kept waiting after writing its intent.
   units, HA idle.
 - Still NOT_RUN by design: the final SIGKILL path for uninterruptible
   hardware I/O (not induced; see the stop-limit note above).
+
+## Changed rules after the run on an emulated adapter, 2026-12-26
+
+The run on a disposable node with two emulated Intel 82576 adapters (QEMU
+`igb`) showed that several rules of stages D1 and D3 locked out a node that
+was in a known state. They now depend on what was really written:
+
+- Boot restore stops the batch only after an uncertain outcome. A PF that
+  failed before its first write is reported and the next PF is restored.
+- The root-local intent is removed when the outcome is certain, also when it
+  is a failure. It stays after an interruption, an error after the first
+  write, and an unclear result. `apply` drops it when it failed before any
+  cooperating write.
+- A VERIFIED restore record of the same node no longer limits a later change
+  of the desired configuration. Records of another node and unfinished
+  records are refused as before.
+- `pve-toolkit-sriovd` starts while the boot restore runs. It no longer
+  remembers the intent it sees then; every change checks the intent again.
+- `pve-toolkit-sriovctl recovery --release --confirm` is the reviewed way to
+  remove an intent of a root-local change. It refuses while jobs, backup
+  restores or recovery notes are unresolved. Notes of web interface jobs have
+  no release command yet.
+- `pve-toolkit-sriovctl forget PCI --confirm` removes the saved settings of an
+  adapter that the node no longer has.
+- The native VM lock files are created by PVE with mode 0644 and are accepted.
+  Files that others may write are refused.

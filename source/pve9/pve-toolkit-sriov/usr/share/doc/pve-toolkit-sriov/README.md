@@ -39,6 +39,40 @@ journalctl -b -u pve-toolkit-sriov-restore
 Guests started by hand during boot, before the restore has finished, do
 not wait.
 
+## When the boot restore or a change fails
+
+An adapter that is missing, or that cannot be changed because a running VM
+uses it, is reported and skipped. The other adapters are still restored, and
+later changes stay possible.
+
+When a change was interrupted half way, for example by a power cut, its note
+stays on the node. New changes are then refused with "SR-IOV publication
+requires independent review". Look at the node first; this changes nothing:
+
+```sh
+pve-toolkit-sriovctl recovery
+journalctl -b -u pve-toolkit-sriov-restore
+```
+
+Compare the adapters with their saved settings. Then, as root, allow changes
+again and repeat the restore:
+
+```sh
+pve-toolkit-sriovctl recovery --release --confirm
+systemctl restart pve-toolkit-sriov-restore
+```
+
+The command releases only notes of the boot restore and of
+`pve-toolkit-sriovctl apply`. It refuses while a job of the web interface or
+a backup restore has no confirmed result.
+
+An adapter that was removed for good fails at every boot until its saved
+settings are removed too. The command refuses when the adapter is present:
+
+```sh
+pve-toolkit-sriovctl forget 02:00.0 --confirm
+```
+
 ## State folder
 
 Jobs, backups and recovery markers are kept in `/var/lib/pve-toolkit-sriov`.

@@ -211,8 +211,46 @@ def require_root_restore_scope() -> None:
     scope[1]()
 
 
+def _intent_guards(marker: Path, content: bytes) -> tuple:
+    """Return a check of the intent, a guard for writes and the write log."""
+    identity = _intent_identity(marker, content)
+    writes = []
+
+    def check():
+        writer_lock.require_default_lock_held()
+        if _intent_identity(marker, content) != identity:
+            raise JobPublicationError("Root-local intent changed; preserve evidence")
+
+    def guard():
+        check()
+        writes.append(True)
+
+    return check, guard, writes
+
+
+def _run_admitted(action: str, function: Callable, guards: tuple) -> dict:
+    """Run the operation; drop its intent when it failed before any write."""
+    check, guard, writes = guards
+    with writer_lock.execution_scope(guard):
+        check()
+        try:
+            result = function()
+        except Exception:
+            # Every cooperating write calls the guard first.
+            if action == "adapter-apply" and not writes:
+                check()
+                _finish_intent(writer_lock.PUBLICATION_MARKER)
+            raise
+        check()
+    return result
+
+
 def execute_root_local_intent(action: str, function: Callable[[], dict]) -> dict:
-    """Keep failed or replaced intent; recheck it before cooperating writes."""
+    """Run one admitted operation and keep its intent while in doubt.
+
+    The intent is removed after success, and after a failure that is known
+    to have left nothing half done. Otherwise it stays for a review.
+    """
     if action not in {"adapter-apply", "restore-all"}:
         raise ValueError("Unsupported root-local operation")
     writer_lock.require_default_lock_held()
@@ -220,35 +258,31 @@ def execute_root_local_intent(action: str, function: Callable[[], dict]) -> dict
     marker = writer_lock.PUBLICATION_MARKER
     content = f"root-local:{action}\n".encode("ascii")
     _begin_intent(marker, content)
-    identity = _intent_identity(marker, content)
-
-    def guard():
-        writer_lock.require_default_lock_held()
-        if _intent_identity(marker, content) != identity:
-            raise JobPublicationError("Root-local intent changed; preserve evidence")
-
-    token = _ROOT_INTENT.set((action, guard))
+    guards = _intent_guards(marker, content)
+    token = _ROOT_INTENT.set((action, guards[0]))
     try:
-        with writer_lock.execution_scope(guard):
-            guard()
-            result = function()
-            guard()
-        if not isinstance(result, dict) or type(result.get("ok")) is not bool:
-            raise JobPublicationError("Root-local outcome unconfirmed; intent retained")
-        if result["ok"]:
-            _finish_intent(marker)
-        return result
+        result = _run_admitted(action, function, guards)
     finally:
         _ROOT_INTENT.reset(token)
+    if not isinstance(result, dict) or type(result.get("ok")) is not bool:
+        raise JobPublicationError("Root-local outcome unconfirmed; intent retained")
+    if result["ok"] or result.get("outcome_uncertain") is False:
+        _finish_intent(marker)
+    return result
 
 
 def require_root_local_admission() -> None:
     """Check retained jobs under the caller's default node writer lock."""
+    writer_lock.require_default_lock_held()
+    writer_lock.require_clear_publication(writer_lock.PUBLICATION_MARKER)
+    require_no_unresolved_work()
+
+
+def require_no_unresolved_work() -> None:
+    """Refuse while jobs, restores or recovery notes are unresolved."""
     from .backups import BACKUP_DIR, transaction_completion_observation
     from .reboot_state import RECOVERY_MARKER
 
-    writer_lock.require_default_lock_held()
-    writer_lock.require_clear_publication(writer_lock.PUBLICATION_MARKER)
     # The state folder must match its install marker; see state_init.
     state_init.require_initialized(JOB_DIR.parent)
     with _job_directory(JOB_DIR) as fd:
@@ -302,9 +336,13 @@ class JobManager:
         self.uncertain_jobs: set[str] = set()
 
     def reconcile(self) -> None:
-        """Observe unresolved retained jobs without rewriting their evidence."""
+        """Observe unresolved retained jobs without rewriting their evidence.
+
+        A publication marker is not remembered here. At boot it may belong
+        to the restore that is still running. Each change checks it again.
+        """
         with self.lock:
-            if self._marker_present() or any(job.state in {"queued", "running", "interrupted"}
+            if any(job.state in {"queued", "running", "interrupted"}
                    for job in self._disk_jobs()):
                 self.publication_failed = True
                 logger.warning("SR-IOV retained jobs require independent review")

@@ -26,11 +26,11 @@ function fixture() {
 test('module call uses the native node path and form fields', async () => {
     const {S, requests} = fixture();
     const promise = S.toolkitRequest('pve 1', 'sriov/vms/101/sriov/plan', 'POST',
-        {vf_pcis: ['0000:01:00.1', '0000:01:00.2'], dry: true, empty: ''});
+        {vf_pcis: ['0000:01:00.1', '0000:01:00.2'], dry: true, reset: false, empty: ''});
     const request = requests[0];
     assert.equal(request.url, '/nodes/pve%201/toolkit/sriov/vms/101/sriov/plan');
     assert.equal(request.method, 'POST');
-    assert.deepEqual({...request.params}, {vf_pcis: '0000:01:00.1,0000:01:00.2', dry: true});
+    assert.deepEqual({...request.params}, {vf_pcis: '0000:01:00.1,0000:01:00.2', dry: 1, reset: 0});
     request.success({result: {data: {data: {ok: 1}, confirm_token: 'abc'}}});
     assert.deepEqual({...(await promise)}, {data: {ok: 1}, confirm_token: 'abc'});
 });

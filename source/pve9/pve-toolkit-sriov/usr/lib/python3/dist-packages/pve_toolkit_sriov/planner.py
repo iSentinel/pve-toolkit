@@ -21,9 +21,11 @@ def build_plan(request: AdapterRequest) -> AdapterPlan:
     _require_firmware_state(config)
     enabled = config.attributes.get("SRIOV_EN", "") in PVETK_SRIOV_ENABLED_VALUES
     firmware_vfs = config.attributes.get("NUM_OF_VFS", "")
-    desired_enabled, desired_vfs = _desired_firmware(request, maximum)
+    desired_enabled, desired_vfs = _desired_firmware(
+        request, maximum, firmware_vfs if enabled else "")
     _validate_firmware_request(request, config, desired_enabled, desired_vfs)
     _validate_runtime_request(request, desired_enabled, desired_vfs, maximum)
+    _require_reset_for_resize(request, current)
     prefix = _resolve_prefix(request, iface)
     actions, reboot = _plan_actions(request, enabled, firmware_vfs,
                                     desired_enabled, desired_vfs)
@@ -57,8 +59,21 @@ def _make_plan(request, firmware_pci, iface, current, maximum, config,
     )
 
 
-def _desired_firmware(request: AdapterRequest, maximum: int | None) -> tuple[bool, int]:
-    """Resolve explicit firmware controls or preserve legacy behavior."""
+def _require_reset_for_resize(request: AdapterRequest, current: int | None) -> None:
+    """Refuse a change that Linux rejects: another VF count without a reset."""
+    if current and request.vf_count not in (0, current) and not request.reset_vfs:
+        raise ValueError(
+            "Linux changes the number of active VFs only after a reset to 0. "
+            "Allow the VF reset or keep the current number.")
+
+
+def _desired_firmware(request: AdapterRequest, maximum: int | None,
+                      firmware_vfs: str = "") -> tuple[bool, int]:
+    """Resolve explicit firmware controls or keep a sufficient capacity.
+
+    Without an explicit number the current firmware capacity stays when it
+    is large enough, so that no reboot is needed.
+    """
     enabled = request.firmware_enabled
     if enabled is None:
         enabled = request.vf_count > 0
@@ -66,7 +81,8 @@ def _desired_firmware(request: AdapterRequest, maximum: int | None) -> tuple[boo
         return False, 0
     count = request.firmware_num_vfs
     if count is None:
-        count = request.vf_count if enabled else 0
+        capacity = int(firmware_vfs) if firmware_vfs.isdigit() else 0
+        count = max(request.vf_count, capacity)
     if enabled and count == 0:
         count = request.vf_count or maximum or 1
     return bool(enabled), int(count)
@@ -163,4 +179,5 @@ def revalidate_runtime_plan(plan: AdapterPlan) -> AdapterPlan:
         )
     current, maximum = get_sriov_limits(iface)
     validate_vf_count(plan.vf_count, maximum)
+    _require_reset_for_resize(plan, current)
     return replace(plan, current_vfs=current, max_vfs=maximum)

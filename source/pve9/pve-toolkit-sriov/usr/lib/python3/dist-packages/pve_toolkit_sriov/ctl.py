@@ -12,7 +12,9 @@ from .models import AdapterRequest, ApplyResult
 from .planner import build_plan
 from .preflight_core import inspect_preflight
 from .runtime import restore_all
-from . import state_init
+from . import intent_review, state_init
+from .discovery import get_netdevs
+from .state import load_config, remove_config
 from .jobs import execute_root_local_intent, require_root_local_admission
 from .writer_lock import mutation_lock
 
@@ -25,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("preflight", help="Inspect host readiness without changes")
     sub.add_parser("restore", help="Apply all persisted adapter configurations")
     _add_state_parser(sub)
+    _add_review_parsers(sub)
     show = sub.add_parser("show", help="Show one PCI adapter")
     show.add_argument("pci")
     plan = sub.add_parser("plan", help="Plan an adapter change")
@@ -48,6 +51,22 @@ def _add_state_parser(sub) -> None:
     state.add_argument(
         "--confirm", action="store_true",
         help="Required with --adopt to show the review was done")
+
+
+def _add_review_parsers(sub) -> None:
+    """Add the commands that resolve a failed or outdated configuration."""
+    recovery = sub.add_parser(
+        "recovery", help="Show or release a change that did not finish")
+    recovery.add_argument(
+        "--release", action="store_true",
+        help="Allow changes again after you reviewed the node (root)")
+    forget = sub.add_parser(
+        "forget", help="Remove the saved settings of an adapter that is gone")
+    forget.add_argument("pci")
+    for command in (recovery, forget):
+        command.add_argument(
+            "--confirm", action="store_true",
+            help="Required to show the review was done")
 
 
 def _add_request_args(parser: argparse.ArgumentParser) -> None:
@@ -83,6 +102,10 @@ def _dispatch(args: argparse.Namespace):
         return _restore_cli()
     if args.command == "state":
         return _state_cli(args)
+    if args.command == "recovery":
+        return _recovery_cli(args)
+    if args.command == "forget":
+        return _forget_cli(args)
     if args.command == "show":
         return adapter_to_dict(args.pci)
     request = AdapterRequest(
@@ -100,7 +123,35 @@ def _needs_root(args: argparse.Namespace) -> bool:
     """Return True for commands that change the node."""
     if args.command == "state":
         return args.initialize or args.adopt
-    return args.command in {"restore", "apply"}
+    if args.command == "recovery":
+        return args.release
+    return args.command in {"restore", "apply", "forget"}
+
+
+def _recovery_cli(args: argparse.Namespace) -> dict:
+    """Show the note of an unfinished change, or release it after a review."""
+    if not args.release:
+        return intent_review.observe()
+    if not args.confirm:
+        raise ValueError("--release needs --confirm after a review of the node")
+    return intent_review.release()
+
+
+def _forget_cli(args: argparse.Namespace) -> dict:
+    """Remove saved settings only when the node has no such adapter."""
+    if not args.confirm:
+        raise ValueError("forget needs --confirm")
+    pci = args.pci.lower().removeprefix("0000:")
+    with mutation_lock():
+        require_root_local_admission()
+        if load_config(pci) is None:
+            raise ValueError(f"No saved settings for adapter {pci}")
+        if get_netdevs(pci):
+            raise ValueError(f"Adapter {pci} is present; use 'apply {pci} --vfs 0'")
+        write_event("WARNING", "state.forget", "Saved adapter settings removed",
+                    pci=pci, source="cli")
+        remove_config(pci)
+    return {"ok": True, "pci": pci, "removed": True}
 
 
 def _state_cli(args: argparse.Namespace) -> dict:

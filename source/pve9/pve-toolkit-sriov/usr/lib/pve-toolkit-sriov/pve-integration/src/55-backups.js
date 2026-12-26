@@ -12,7 +12,7 @@
         var grid = Ext.create('Ext.grid.Panel', {border: false, store: store, flex: 1,
             viewConfig: {emptyText: pvetkGettext('No retained backups'), deferEmptyText: false},
             columns: [
-                {text: pvetkGettext('Created'), dataIndex: 'created_at', width: 220, renderer: encode},
+                {text: pvetkGettext('Created'), dataIndex: 'created_at', width: 220, renderer: function (value) { return encode(S.localTime(value)); }},
                 {text: pvetkGettext('Reason'), dataIndex: 'reason', width: 200, renderer: encode},
                 {text: pvetkGettext('User'), dataIndex: 'actor', width: 160, cellWrap: true, renderer: encode},
                 {text: pvetkGettext('Backup ID'), dataIndex: 'id', flex: 1, minWidth: 250, renderer: encode}
@@ -23,7 +23,7 @@
                 {text: pvetkGettext('Restore selected'), itemId: 'restore', disabled: true, iconCls: 'fa fa-undo', handler: restore}
             ]}});
         function live(generation) { return !panel.destroyed && generation === state.generation; }
-        function fresh() { return state.loaded && performance.now() - state.sampled < 15000; }
+        function fresh() { return state.loaded && performance.now() - state.sampled < S.reviewWindowMs; }
         function selected() { return grid.getSelectionModel().getSelection()[0]; }
         function update(message) {
             if (panel.destroyed) { return; }
@@ -37,7 +37,7 @@
         function invalidate(error) {
             state.loaded = false; state.allowed = false; state.busy = false;
             update(pvetkGettext('Check Jobs and reload before another action'));
-            S.msgAlert(pvetkGettext('Restore SR-IOV configuration'), encode(node) + ': ' + encode(S.errorText(error)));
+            S.msgAlert(pvetkGettext('Restore SR-IOV configuration'), node + ': ' + S.errorText(error));
         }
         function envelope(data) {
             return data && data.schema === 1 && data.node === node && data.read_only === true
@@ -83,7 +83,7 @@
             }).then(function (planned) {
                 if (!live(generation) || !scope) { return; }
                 if (!planned || planned.node !== node || planned.schema !== 1 || !fresh()
-                    || performance.now() - started >= 15000 || JSON.stringify(planned.data) !== JSON.stringify(scope)
+                    || performance.now() - started >= S.reviewWindowMs || JSON.stringify(planned.data) !== JSON.stringify(scope)
                     || !/^[A-Za-z0-9_-]{32}$/.test(planned.confirm_token || '') || !Number.isInteger(planned.confirm_expires)
                     || planned.confirm_expires <= Date.now()/1000) { throw new Error(pvetkGettext('State changed. Reload and review a new plan.')); }
                 var answered = false;
@@ -94,7 +94,7 @@
                         if (answered) { return; } answered = true;
                         if (!live(generation)) { return; }
                         if (answer !== 'yes') { state.busy = false; update(); return; }
-                        if (!fresh() || performance.now()-started >= 15000 || planned.confirm_expires <= Date.now()/1000
+                        if (!fresh() || performance.now()-started >= S.reviewWindowMs || planned.confirm_expires <= Date.now()/1000
                             || !selected() || selected().get('id') !== id) {
                             invalidate(new Error(pvetkGettext('State changed. Reload and review a new plan.'))); return;
                         }
@@ -108,7 +108,7 @@
                                     invalidate(new Error(finished.error || pvetkGettext('Host operation failed'))); return;
                                 }
                                 state.busy = false; reload();
-                                S.msgAlert(pvetkGettext('Restore SR-IOV configuration'), encode(node) + ': ' + encode(pvetkGettext('Completed. Review reboot requirements in readiness.')));
+                                S.msgAlert(pvetkGettext('Restore SR-IOV configuration'), node + ': ' + pvetkGettext('Completed. Review reboot requirements in readiness.'));
                             }, function (error) { if (live(generation)) { observer = null; invalidate(error); } });
                         }).catch(function (error) { if (live(generation)) { invalidate(error); } });
                     });

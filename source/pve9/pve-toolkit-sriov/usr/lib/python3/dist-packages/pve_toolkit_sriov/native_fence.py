@@ -11,6 +11,9 @@ class FenceError(RuntimeError):
 
 
 LOCK_DIR = Path("/var/lock/qemu-server")
+# Proxmox VE creates these files itself with mode 0644. Reading by others is
+# normal; only a file that others may write is refused.
+NATIVE_REFUSED_MODE = 0o022
 
 
 @contextmanager
@@ -21,7 +24,8 @@ def native_vm_fence(vmids, *, timeout=5):
     deadline = time.monotonic() + timeout
     try:
         for vmid in sorted(vmids):
-            fd = _open_lock(LOCK_DIR / f"lock-{vmid}.conf")
+            fd = _open_lock(LOCK_DIR / f"lock-{vmid}.conf",
+                            refused_mode=NATIVE_REFUSED_MODE)
             handles.append((LOCK_DIR / f"lock-{vmid}.conf", fd, os.fstat(fd)))
             _acquire(fd, deadline)
         yield Fence(handles)

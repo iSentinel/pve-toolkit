@@ -11,7 +11,7 @@
         'job-state-unavailable': 'The list of change jobs cannot be read.',
         'restore-transaction-completion-unconfirmed': 'An earlier restore is not confirmed as finished.',
         'publication-unconfirmed': 'The last job record is not confirmed as saved.',
-        'publication-intent-retained-or-unavailable': 'An unfinished job record is kept or cannot be read.',
+        'publication-intent-retained-or-unavailable': 'An earlier change did not finish. Run pve-toolkit-sriovctl recovery in the node shell.',
         'unresolved-jobs': 'Some change jobs have no confirmed result.',
         'job-capacity-reached': 'The job list is full.'
     };

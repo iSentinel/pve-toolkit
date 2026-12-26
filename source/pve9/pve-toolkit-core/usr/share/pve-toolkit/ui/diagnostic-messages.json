@@ -516,6 +516,20 @@
       "source": "remove safe boot-parameter duplicates"
     },
     {
+      "code": "sriov.change-unfinished",
+      "source": "SR-IOV publication requires independent review. Run 'pve-toolkit-sriovctl recovery' as root on this node."
+    },
+    {
+      "code": "sriov.adapter-missing",
+      "prefix": "Saved adapter ",
+      "source": "Saved adapter {0} is not available on this node. Bring it back, or remove its saved settings in the node shell with pve-toolkit-sriovctl forget.",
+      "suffix": " is not available on this node. Bring it back, or remove its saved settings in the node shell with pve-toolkit-sriovctl forget."
+    },
+    {
+      "code": "sriov.resize-needs-reset",
+      "source": "Linux changes the number of active VFs only after a reset to 0. Allow the VF reset or keep the current number."
+    },
+    {
       "code": "timesync.agent-privilege",
       "source": "Guest execution privilege is required to check agent readiness."
     },
