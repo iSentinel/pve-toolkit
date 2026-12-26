@@ -373,16 +373,21 @@
     root.upsOutageLog = function (log, node, device) {
         const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
         const amount = value => Number.isFinite(value) && value >= 0;
-        const limits = (least, most) => amount(least) && (most === null || most >= least);
+        const limits = (least, most) => amount(least) && (most === null || (amount(most) && most >= least));
+        const periods = Object.keys(PERIODS).map(Number);
         const ok = log && log.schema === 'ups-outages-v1' && log.node === node &&
             log.device === device && (log.since === null || time(log.since)) &&
             Array.isArray(log.outages) && log.outages.length <= MAX_OUTAGES &&
-            log.outages.every(row => time(row.started) && (row.ended === null || time(row.ended)) &&
+            log.outages.every(row => row && time(row.started) &&
+                (row.ended === null || (time(row.ended) && Date.parse(row.ended) >= Date.parse(row.started))) &&
                 limits(row.min_seconds, row.max_seconds) && typeof row.earlier_enrollment === 'boolean' &&
-                (row.lowest_charge_percent === null || amount(row.lowest_charge_percent))) &&
-            Array.isArray(log.totals) && log.totals.every(row => Object.hasOwn(PERIODS, row.days) &&
+                (row.lowest_charge_percent === null || (amount(row.lowest_charge_percent) && row.lowest_charge_percent <= 100))) &&
+            Array.isArray(log.totals) && log.totals.length === periods.length &&
+            periods.every(days => log.totals.some(row => row && row.days === days)) &&
+            log.totals.every(row => Number.isSafeInteger(row.count) &&
                 amount(row.count) && limits(row.min_seconds, row.max_seconds) &&
-                limits(row.longest_min_seconds, row.longest_max_seconds));
+                limits(row.longest_min_seconds, row.longest_max_seconds)) &&
+            log.totals.find(row => row.days === 30).count <= log.totals.find(row => row.days === 365).count;
         return ok ? log : null;
     };
 
@@ -933,7 +938,14 @@
             data.powered_by.every(row => row && name(row.ups) &&
                 (row.port === null || Number.isInteger(row.port) && row.port >= 0 && row.port < 100000) &&
                 (row.node === null ? text(row.host) : text(row.node) && row.host === null));
-        return ok ? data : null;
+        if (!ok) {return null;}
+        // Duplicate rows must not overwrite a critical reading or duplicate
+        // the power dependency of a node in the cluster tables.
+        const devices = new Set(data.devices.map(row => row.device));
+        const sources = new Set(data.powered_by.map(row =>
+            JSON.stringify([row.ups, row.node, row.host, row.port])));
+        return devices.size === data.devices.length &&
+            sources.size === data.powered_by.length ? data : null;
     };
 
     // The state of one enrolled UPS in one line and its current values.
@@ -1102,15 +1114,22 @@
     // Ask for the summary of a node for the overview. A new page has no
     // earlier reading, so it waits once for the check of the collector.
     async function overviewReport(suite, node, again = true) {
-        const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
-        if (!answer) {throw new Error('Invalid server response');}
-        const report = keepReadings(answer, overviewAnswers.get(node));
-        if (again && report.devices.some(checkRunning)) {
-            await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
-            return overviewReport(suite, node, false);
+        try {
+            const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+            if (!answer) {throw new Error('Invalid server response');}
+            const report = keepReadings(answer, overviewAnswers.get(node));
+            if (again && report.devices.some(checkRunning)) {
+                await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
+                return await overviewReport(suite, node, false);
+            }
+            overviewAnswers.set(node, report);
+            return report;
+        } catch (error) {
+            // A refused or invalid answer breaks continuity, including
+            // when the first subsequent collector check is still busy.
+            overviewAnswers.delete(node);
+            throw error;
         }
-        overviewAnswers.set(node, report);
-        return report;
     }
 
     // What the overview of the Toolkit lists about the UPSes of one node:
@@ -1125,7 +1144,7 @@
         }));
         // Without a UPS that powers the node, upsmon may be off on purpose.
         const {kind, service} = nodeRow(answer, t);
-        if (report.powered_by.length && kind === 'warning') {
+        if (report.powered_by.length && ['warning', 'muted'].includes(kind)) {
             const remedy = REMEDIES[report.service];
             rows.push({severity: 'warning', object: null, message: service, advice: remedy ? t(remedy) : look});
         }

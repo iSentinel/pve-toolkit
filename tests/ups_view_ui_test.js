@@ -559,7 +559,7 @@ function powerCuts() {
             {started: '2026-01-02T00:00:00Z', ended: '2026-01-02T00:12:34Z', min_seconds: 694,
                 max_seconds: 754, lowest_charge_percent: 41, earlier_enrollment: true},
         ],
-        totals: [total(30), {...total(365), count: 0}]};
+        totals: [total(30), total(365)]};
 }
 
 test('power cuts have their own tab with totals', () => {
@@ -572,7 +572,7 @@ test('power cuts have their own tab with totals', () => {
     ]);
     const text = tab.dockedItems[0].html;
     assert.match(text, /Last 30 days: 2 · Time on battery: measured 12 min · Longest: measured 12 min/);
-    assert.match(text, /Last 365 days: no power cuts recorded/);
+    assert.match(text, /Last 365 days: 2/);
     assert.match(text, /Recorded since: 2026-01-01 03:00:00/);
     assert.match(text, /between two readings/);
     assert.match(text, /estimated from readings/);
@@ -582,6 +582,17 @@ test('power cuts have their own tab with totals', () => {
     const empty = {...powerCuts(), since: null, outages: []};
     assert.match(view({...fixture(), outages: empty}).items[3].dockedItems[0].html,
         /starts with the next reading/);
+});
+
+test('a quiet month can still have earlier outages in the year', () => {
+    const log = powerCuts();
+    log.totals[0] = {days: 30, count: 0, min_seconds: 0, max_seconds: 0,
+        longest_min_seconds: 0, longest_max_seconds: 0};
+    log.totals.reverse();
+    const outages = window.upsOutageLog(log, 'a', 'lab');
+    const text = view({...fixture(), outages}).items[3].dockedItems[0].html;
+    assert.match(text, /Last 30 days: no power cuts recorded/);
+    assert.match(text, /Last 365 days: 2/);
 });
 
 test('the time on battery is shown with its limits', () => {
@@ -608,7 +619,17 @@ test('an unexpected log of power cuts is never shown', () => {
         log => {log.outages[1].max_seconds = 693;},
         log => {log.outages[1].earlier_enrollment = 1;},
         log => {log.outages = Array(501).fill(log.outages[0]);},
+        log => {log.outages[0] = null;},
+        log => {log.outages[1].ended = '2025-12-31T00:00:00Z';},
+        log => {log.outages[1].max_seconds = '754';},
+        log => {log.outages[1].lowest_charge_percent = 101;},
+        log => {log.totals[0] = null;},
+        log => {log.totals[0].count = 1.5;},
         log => {log.totals[0].days = 7;},
+        log => {log.totals[0].days = '30';},
+        log => {log.totals[1].days = 30;},
+        log => {log.totals.pop();},
+        log => {log.totals[1].count = 1;},
         log => {delete log.totals;},
     ]) {
         const log = powerCuts();

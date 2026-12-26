@@ -352,8 +352,8 @@ pve-toolkit-ups summary --dry-run
 ```
 
 `devices` holds the newest saved reading of each UPS enrolled on this node.
-`service` is one of the codes `upsmon_...` or `no_monitor` of the shutdown
-check. `powered_by` names the UPSes that upsmon watches here and where they
+`service` is a code of the shutdown check: `upsmon_...`, `no_monitor`,
+`settings_changed`, `never_shuts_down` or `supplies_too_few`. `powered_by` names the UPSes that upsmon watches here and where they
 are connected, with the port of the NUT server if it is not 3493. The
 command asks no UPS and no other system. Exit 0 means
 that the report is complete, exit 1 that it failed, exit 2 wrong options.
@@ -372,9 +372,10 @@ Limits:
   is shown a second time as "Other system".
 - A UPS on another system, for example a NAS, is listed by name only,
   because no readings of it are collected.
-- The line at the top warns if a UPS has a problem or if upsmon does not run
-  or does not start with a node that has a UPS. It is green only if every
-  node answered, every UPS is fine and upsmon runs on every node.
+- The line at the top warns if a UPS has a problem or if upsmon does not run,
+  does not start with a node that has a UPS, has unapplied settings, or
+  has an unsuitable MINSUPPLIES value. It is green only if every node
+  answered, every UPS is fine and no local service concern is reported.
 - Readings are collected only from the NUT server on port 3493 of a node.
   A UPS of another port is listed by name only.
 - "upsmon runs" does not mean that a shutdown would work. The tab

@@ -234,6 +234,17 @@ another one. `pve_toolkit_ups.ups_summary` reads only local files and the
 state of `nut-monitor.service` and `nut.target`. The shutdown check is not
 part of it, because that check may wait 2 seconds for a NUT server.
 
+The short report also carries local shutdown findings when the running
+service has older settings, MINSUPPLIES is zero or the configured power
+sum is insufficient. A known powered node with unreadable upsmon state
+requires attention in Overview. These checks do not verify NUT sign-in,
+battery endurance or guest shutdown: the detailed Shutdown tab is still
+required. The schema and read-only privilege are unchanged.
+
+The browser rejects repeated device names and repeated power sources.
+After a refused or malformed summary, Overview discards that node's
+cached readings; a later busy collector cannot restore them.
+
 - A UPS is known by its name, the node it is connected to and the port of
   the NUT server. Saved readings always belong to port 3493. The host in
   a `MONITOR` line is compared with the names and addresses of the nodes
@@ -352,7 +363,20 @@ reading. Closing the tab stops the requests and clears the data.
 
 ## Offline checks
 
-From the checkout root use the Python development environment.
+GitHub Actions runs all offline UPS suites and reports counts for the
+checkout SHA. The route fixture runs inside test_ups_api. Native ACL and
+registration require trusted extracted PVE libraries as described below.
+The package test builds and extracts a temporary DEB without installing it.
+
+To reproduce the offline run with Python 3.13, pytest 8.4.2, Loguru 0.7.3,
+Perl, dpkg-deb, systemctl and Node.js, run from the checkout root.
+
+```sh
+PYTHONPATH=.:tools python -B -m pytest -p no:cacheprovider -q -rs tests/test_ups_*.py
+node --test tests/ups_*_test.js
+```
+
+For a focused API and route check use the Python development environment.
 
 ```sh
 python3 -B -m unittest tests.test_ups_api tests.test_ups_reader
