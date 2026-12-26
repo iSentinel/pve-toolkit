@@ -291,7 +291,7 @@ A disposable PVE 9.3.1 virtual machine had two emulated Intel 82576 adapters
 parts are real. Two parts were replaced on this node only: the PCI name list
 called the adapter "Mellanox", so that the package accepts it, and a script
 stood in for `mstconfig`. All firmware results are therefore SIMULATED. The
-first run was at e6cda01, the repeats at 2b06db7, bacfdd2 and 69b9afc.
+first run was at e6cda01, the repeats at 2b06db7, bacfdd2, 69b9afc and 5b0f32d.
 
 PASS at the last repeat:
 
