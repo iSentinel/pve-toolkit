@@ -148,7 +148,8 @@ def short_cut(begun: ups_journal.Event, known: ups_journal.Event | None,
     there is none, or if the end is not from the same run of upsmon, the
     shortest time is 0: mains power may have returned in between.
     """
-    same = known is not None and known.run == end.run
+    # Without the run in the journal a restart cannot be ruled out.
+    same = known is not None and known.run and known.run == end.run
     least = steady(known, end) or 0 if same else 0
     most = steady(mains, end)
     return (begun.stamp, end.stamp, least,

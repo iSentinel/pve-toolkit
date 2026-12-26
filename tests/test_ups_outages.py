@@ -342,6 +342,14 @@ class ShortCutTests(LogTest):
         self.assertEqual(self.lines(), [(0, 31, True, None),
                                         (10, 41, True, None)])
 
+    def test_unknown_run_of_upsmon(self) -> None:
+        """A journal without the run does not rule out a restart."""
+        self.reading(0, "online")
+        self.say(10, "UPS lab@localhost on battery", run="")
+        self.say(30, "UPS lab@localhost on line power", run="")
+        self.reading(60, "online")
+        self.assertEqual(self.lines(), [(0, 31, True, None)])
+
     def test_no_contact_with_the_ups(self) -> None:
         """Mains power may have returned while the UPS did not answer."""
         for start, text in ((0, "Communications with UPS lab@localhost lost"),
