@@ -38,7 +38,10 @@ one exact commit. The files are built from that commit and nothing else.
 5. Install these files on the lab nodes, as an update and as a first
    installation.
 6. Create the tag `v<version>` on the commit and the release on GitHub with
-   the files and the text `docs/releases/<version>.md`.
+   the files and the text `docs/releases/<version>.md`. Write every paragraph
+   on one line there, because GitHub shows each line break. Make a draft
+   first, compare names, sizes and checksums of the files on GitHub, and only
+   then publish.
 
 The package version ends with the time of the commit. This time alone does
 not make every build an upgrade: two commits can have the same time, and the

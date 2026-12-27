@@ -10,10 +10,10 @@ The optional UPS package `pve-toolkit-ups` is installed separately, after the st
 deb=$(grep -o './pve-toolkit-ups_.*' SHA256SUMS)
 [ "$(grep -c ' ./pve-toolkit-ups_' SHA256SUMS)" = 1 ] &&
     grep -F "$deb" SHA256SUMS | sha256sum -c - &&
-    apt-get install "$deb"
+    apt-get -o DPkg::Lock::Timeout=600 install "$deb"
 ```
 
-It is installed only when `SHA256SUMS` names exactly one UPS package and its checksum is right. A package that you built yourself has no `SHA256SUMS`; install it with `apt-get install ./pve-toolkit-ups_*_all.deb`.
+It is installed only when `SHA256SUMS` names exactly one UPS package and its checksum is right. The command waits up to ten minutes if the first installer is still finishing its work. A package that you built yourself has no `SHA256SUMS`; install it with `apt-get install ./pve-toolkit-ups_*_all.deb`.
 
 ## Build the packages
 
@@ -77,4 +77,4 @@ apt-get purge pve-toolkit-storage pve-toolkit-sriov pve-toolkit-timesync \
     pve-toolkit-vnvme pve-toolkit-core
 ```
 
-Purge restores the patched PVE files to their original bytes and deletes the Toolkit state folders.
+Purge restores the patched PVE files to their original bytes and deletes logs and most state folders. `/etc/pve-toolkit`, `/var/lib/pve-toolkit-sriov` and `/var/lib/pve-toolkit-installer` can stay; delete them by hand when you do not need their settings and records any more.
