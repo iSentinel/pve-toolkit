@@ -296,10 +296,16 @@ def read_pairs(db: sqlite3.Connection, name: str, enrolled: str,
     if found is None:
         return None
     again = [pair for pair in pairs if settled(pair[0]) <= found.cut]
+    gone = found.kept
+    if again == pairs:
+        # Even the messages between the last two readings do not fit into
+        # one answer. A new try would end at the same message, so what came
+        # before it is lost, and the next try ends earlier.
+        again, gone = pairs[:-1], max(found.kept, found.cut)
     for before, now in pairs[len(again):]:
         first = settled(before)
-        if first < found.kept:
-            add_lost(db, enrolled, first, min(found.kept, settled(now)))
+        if first < gone:
+            add_lost(db, enrolled, first, min(gone, settled(now)))
         add_short_cuts(db, enrolled, short_cuts(found.events, before, now))
     return again
 

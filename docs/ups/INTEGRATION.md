@@ -202,7 +202,8 @@ the journal has one warning. The time without messages is saved in the table
 `unread` and read again after the next reading, also after a restart of the
 node. A power cut with the same enrollment and start is not added twice. An
 answer with 5000 lines is not complete: the newest part is used, and the
-earlier part is read next time. A time is lost for good (`lost`) if the
+earlier part is read next time. If not even the messages between two
+readings fit, what came before the newest 5000 is lost. A time is lost for good (`lost`) if the
 journal keeps nothing from it, if the readings around it have left the
 history (about a day), or after a new enrollment. The report lists all of
 this as `gaps`, and the browser names the newest three. Readings on battery

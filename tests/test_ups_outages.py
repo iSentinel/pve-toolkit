@@ -492,6 +492,7 @@ class ShortCutTests(LogTest):
         """What could not be read is made up for by the next reading."""
         for error in (subprocess.TimeoutExpired("journalctl", 3),
                       subprocess.CalledProcessError(1, "journalctl"),
+                      FileNotFoundError("journalctl"),
                       PermissionError()):
             with self.subTest(error=error):
                 start = START + timedelta(hours=len(self.lines()))
@@ -583,6 +584,42 @@ class ShortCutTests(LogTest):
                 self.assertEqual(self.gaps(), left)
         self.assertEqual(self.lines(), [(5, 21, True, None)] * 3)
         self.assertEqual(self.gaps(), [])
+
+    def test_too_many_messages_between_two_readings(self) -> None:
+        """What cannot be split is named as lost and not read forever.
+
+        The newest messages still count, also with equal times.
+        """
+        with patch.object(ups_journal, "MAX_LINES", 4):
+            self.reading(0, "online")
+            self.cut(5, 10)
+            for _ in range(4):
+                self.say(30, "UPS lab@localhost battery is low")
+            self.cut(40, 50)
+            self.reading(60, "online")
+            self.assertEqual(self.lines(), [(5, 51, True, None)])
+            self.assertEqual(self.gaps(), [(-1, 30, True)])
+            self.calls.reset_mock()
+            self.reading(120, "online")
+        # Only the new readings: one question for messages, one for the age.
+        self.assertEqual(self.calls.call_count, 2)
+        self.assertEqual(self.gaps(), [(-1, 30, True)])
+
+    def test_flood_after_a_failure(self) -> None:
+        """A flood between the last readings does not hide earlier ones."""
+        with patch.object(ups_journal, "MAX_LINES", 4):
+            self.reading(0, "online")
+            self.cut(10, 20)
+            self.fail(subprocess.TimeoutExpired("journalctl", 3))
+            self.reading(60, "online")
+            for _ in range(9):
+                self.say(90, "UPS lab@localhost battery is low")
+            self.reading(120, "online")
+            self.fail()
+            for second in (180, 240):
+                self.reading(second, "online")
+        self.assertEqual(self.lines(), [(5, 21, True, None)])
+        self.assertEqual(self.gaps(), [(59, 90, True)])
 
     def test_enrolled_again(self) -> None:
         """What belongs to an earlier enrollment is not tried again."""

@@ -101,6 +101,18 @@ def lines(options: list[str], stop: float) -> list[str]:
     return done.stdout.splitlines()
 
 
+def watched_messages(name: str) -> dict[str, str]:
+    """Return the messages about the UPS, or nothing without settings.
+
+    Only missing settings mean that upsmon is not used here. A missing
+    journalctl is a failure like any other.
+    """
+    try:
+        return ups_upsmon.messages(name)
+    except FileNotFoundError:
+        return {}
+
+
 def read(name: str, since: str, until: str, stop: float) -> Messages | None:
     """Return the messages about one UPS in a time span.
 
@@ -108,7 +120,7 @@ def read(name: str, since: str, until: str, stop: float) -> Messages | None:
     again later may help. Then only the readings tell about power cuts.
     """
     try:
-        kinds = ups_upsmon.messages(name)
+        kinds = watched_messages(name)
         if not kinds:
             return None
         found = lines(command(since, until), stop)
@@ -117,8 +129,6 @@ def read(name: str, since: str, until: str, stop: float) -> Messages | None:
         late = ups_upsmon.settings().alert_seconds
         events = [event(line, kinds, late) for line in found]
         cut = stamp(json.loads(found[0])) if len(found) >= MAX_LINES else ""
-    except FileNotFoundError:
-        return None
     except (OSError, ValueError, LookupError, TypeError,
             subprocess.SubprocessError) as exc:
         logger.warning("Messages of upsmon about {} not read ({})", name,
@@ -131,9 +141,8 @@ def read(name: str, since: str, until: str, stop: float) -> Messages | None:
 def watched(name: str) -> bool:
     """Tell whether the messages of upsmon about this UPS can be used."""
     try:
-        return bool(ups_upsmon.messages(name))
+        return bool(watched_messages(name))
     except (OSError, ValueError) as exc:
-        if not isinstance(exc, FileNotFoundError):
-            logger.warning("Settings of upsmon unreadable ({})",
-                           type(exc).__name__)
+        logger.warning("Settings of upsmon unreadable ({})",
+                       type(exc).__name__)
         return False
