@@ -460,7 +460,7 @@
         const amount = value => Number.isFinite(value) && value >= 0;
         const metric = value => value && ['low', 'mean', 'high'].every(key => list(value[key])) &&
             value.mean.every((mean, i) => mean === null ? value.low[i] === null && value.high[i] === null :
-                amount(value.low[i]) && value.low[i] <= mean && mean <= value.high[i] && amount(value.high[i]));
+                amount(mean) && amount(value.low[i]) && value.low[i] <= mean && mean <= value.high[i] && amount(value.high[i]));
         const ok = data && data.schema === 'ups-trend-v1' && data.node === node && data.device === device &&
             data.period === period && data.step_seconds === step && Number.isFinite(Date.parse(data.start)) &&
             list(data.coverage_percent) && data.coverage_percent.every(value => amount(value) && value <= 100) &&
@@ -530,11 +530,14 @@
             '<input type="range" style="width:100%;margin:0" data-trend="' + name + '" min="0" max="' +
             (mean.length - 1) + '" value="' + (mean.length - 1) + '" data-start="' + Date.parse(data.start) +
             '" data-step="' + data.step_seconds * 1000 + '" aria-label="' + encode(t(TREND_METRICS[name].title)) +
-            '" aria-valuetext="' + encode(pointText(data, name, mean.length - 1, t)) + '">';
+            '" aria-valuetext="' + encode(pointText(data, name, mean.length - 1, t, true)) + '">';
     }
 
-    function pointText(data, name, index, t) {
-        return trendTime(data, index) + ': ' + (trendValue(data, name, index, t) || t('No readings'));
+    function pointText(data, name, index, t, includeCoverage = false) {
+        const value = trendValue(data, name, index, t);
+        const coverage = value && includeCoverage ? '. ' + t('Time with readings') + ': ' +
+            percent(data.coverage_percent[index]) : '';
+        return trendTime(data, index) + ': ' + (value || t('No readings')) + coverage;
     }
 
     // Keep the keyboard selection independent of a temporary mouse preview.
@@ -550,8 +553,9 @@
             current = card;
             if (!card || !data) {return;}
             const index = preview ?? control.valueAsNumber;
-            const text = pointText(data, control.dataset.trend, index, t);
-            if (preview === undefined) {control.setAttribute('aria-valuetext', text);}
+            const name = control.dataset.trend;
+            const text = pointText(data, name, index, t);
+            if (preview === undefined) {control.setAttribute('aria-valuetext', pointText(data, name, index, t, true));}
             const x = 1000 * (index + 0.5) / data.coverage_percent.length;
             card.querySelector('[data-cursor]').setAttribute('d', 'M' + x + ' 0V100');
             card.querySelector('[data-value]').textContent = text;
@@ -592,7 +596,7 @@
         if (!data.since) {return encode(t('The values start with the next reading.'));}
         const cards = Object.entries(TREND_METRICS).map(([name, {title}]) =>
             '<div class="pvetk-suite-module-card" style="min-width:0;max-width:none">' + encode(t(title)) +
-            '<div data-value="1" style="font-size:12px;line-height:15px;min-height:30px">\u00a0</div>' + trendChart(data, name, t, encode) + '</div>').join('');
+            '<div data-value="1" aria-hidden="true" style="font-size:12px;line-height:15px;min-height:30px">\u00a0</div>' + trendChart(data, name, t, encode) + '</div>').join('');
         return encode(t('Recorded since') + ': ' + localTime(data.since)) + '<br>' +
             encode(t(period === 'month' ? 'Each point covers one hour.' : 'Each point covers 24 hours.') + ' ' +
                 t('The line is the mean, the band goes from the lowest to the highest value. A gap means that there are no readings.')) +
@@ -763,10 +767,10 @@
         ]};
     };
 
-    // Put a newer report of the same UPS into a view that is already open.
-    // The chosen tab, the sorting and the scroll position stay.
+    // Only repaint the tabs supplied by this reading. The charts and
+    // shutdown check have their own requests and keep their keyboard focus.
     function repaint(view, config) {
-        view.items.items.forEach((tab, index) => paint(tab, config.items[index]));
+        config.items.forEach((item, index) => paint(view.items.items[index], item));
     }
 
     function paint(tab, config) {
@@ -981,11 +985,11 @@
         const moreTabs = () => [...Object.keys(TREND_POINTS).map(trendTab), checkTab()];
         function display(config, message = 'No data to show for this UPS', kind = 'info') {
             if (!suite.alive(body)) {return;}
-            const full = config && {...config, items: [...config.items, ...moreTabs()]};
             if (config && view) {
-                repaint(view, full);
+                repaint(view, config);
                 return;
             }
+            const full = config && {...config, items: [...config.items, ...moreTabs()]};
             empty = null;
             body.removeAll(true);
             const shown = body.add(full || {xtype: 'component', padding: 16,
@@ -1354,26 +1358,38 @@
     // The check of the collector takes less than half a second.
     const CHECK_WAIT_MS = 1500;
 
-    // The newest answer of each node that the overview has asked for.
+    // Each request owns a distinct entry. Replacing or deleting the entry
+    // invalidates an older response and any retry still waiting on its timer.
     const overviewAnswers = new Map();
 
     // Ask for the summary of a node for the overview. A new page has no
     // earlier reading, so it waits once for the check of the collector.
-    async function overviewReport(suite, node, again = true) {
-        try {
-            const answer = root.upsSummaryReport(await request(suite, node, {report: 'summary'}), node);
+    async function overviewReport(suite, node) {
+        const entry = {report: overviewAnswers.get(node)?.report};
+        overviewAnswers.set(node, entry);
+        function checkCurrent() {
+            if (overviewAnswers.get(node) !== entry) {throw new Error('UPS overview request superseded');}
+        }
+        async function read() {
+            const data = await request(suite, node, {report: 'summary'});
+            checkCurrent();
+            const answer = root.upsSummaryReport(data, node);
             if (!answer) {throw new Error('Invalid server response');}
-            const report = keepReadings(answer, overviewAnswers.get(node));
-            if (again && report.devices.some(checkRunning)) {
+            return keepReadings(answer, entry.report);
+        }
+        try {
+            let report = await read();
+            if (report.devices.some(checkRunning)) {
                 await new Promise(resolve => {root.setTimeout(resolve, CHECK_WAIT_MS);});
-                return await overviewReport(suite, node, false);
+                checkCurrent();
+                report = await read();
             }
-            overviewAnswers.set(node, report);
+            checkCurrent();
+            entry.report = report;
             return report;
         } catch (error) {
-            // A refused or invalid answer breaks continuity, including
-            // when the first subsequent collector check is still busy.
-            overviewAnswers.delete(node);
+            // A late failure must not erase a newer reading.
+            if (overviewAnswers.get(node) === entry) {overviewAnswers.delete(node);}
             throw error;
         }
     }
@@ -1438,16 +1454,26 @@
         };
     }
 
-    // Keep table selection and scroll position when nothing has changed.
+    // A new charge value must not repeat the status announcement or
+    // disturb the selection in the nodes table. Remember successful paints.
     function clusterRenderer(suite, panel) {
-        let shown = '';
-        return rows => {
+        let status;
+        const shown = new Map();
+        function table(id, rows) {
             const text = JSON.stringify(rows);
-            if (text === shown || !suite.alive(panel)) {return;}
-            shown = text;
-            panel.down('#upsClusterStatus').update(suite.statusHtml(rows.status.kind, rows.status.text));
-            panel.down('#upsClusterUnits').getStore().loadData(rows.units);
-            panel.down('#upsClusterNodes').getStore().loadData(rows.nodes);
+            if (shown.get(id) === text) {return;}
+            panel.down(id).getStore().loadData(rows);
+            shown.set(id, text);
+        }
+        return rows => {
+            if (!suite.alive(panel)) {return;}
+            const html = suite.statusHtml(rows.status.kind, rows.status.text);
+            if (html !== status) {
+                panel.down('#upsClusterStatus').update(html);
+                status = html;
+            }
+            table('#upsClusterUnits', rows.units);
+            table('#upsClusterNodes', rows.nodes);
         };
     }
 
@@ -1511,6 +1537,7 @@
         const panel = Ext.create('Ext.panel.Panel', {
             border: false, layout: {type: 'vbox', align: 'stretch'}, items: [
                 {xtype: 'component', itemId: 'upsClusterStatus', margin: '12 12 0 12', maxHeight: 160,
+                    ariaRole: 'status', ariaAttributes: {'aria-live': 'polite', 'aria-atomic': 'true'},
                     scrollable: 'y', html: suite.statusHtml('info', 'Loading')},
                 {xtype: 'component', margin: 12, html: encode(t('This page only reads. The page "Power Management" of a node shows its history and checks the shutdown settings in detail.'))},
                 units, nodes],

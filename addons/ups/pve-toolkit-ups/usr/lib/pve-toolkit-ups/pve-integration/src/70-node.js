@@ -118,11 +118,11 @@
         const moreTabs = () => [...Object.keys(TREND_POINTS).map(trendTab), checkTab()];
         function display(config, message = 'No data to show for this UPS', kind = 'info') {
             if (!suite.alive(body)) {return;}
-            const full = config && {...config, items: [...config.items, ...moreTabs()]};
             if (config && view) {
-                repaint(view, full);
+                repaint(view, config);
                 return;
             }
+            const full = config && {...config, items: [...config.items, ...moreTabs()]};
             empty = null;
             body.removeAll(true);
             const shown = body.add(full || {xtype: 'component', padding: 16,

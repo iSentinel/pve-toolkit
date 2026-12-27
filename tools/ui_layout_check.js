@@ -95,9 +95,50 @@ async function checkUpsDownload(page, language) {
     });
 }
 
+// Check the roles exposed by the real ExtJS components in both languages.
+async function checkUpsAccess(page, title, language) {
+    const ru = language === 'ru';
+    if (title === 'datacenter pve-toolkit-ups') {
+        const status = page.getByRole('status').filter({hasText: 'pve-storage-02'});
+        await status.waitFor({state: 'visible'});
+        assert.equal(await status.getAttribute('aria-live'), 'polite');
+        assert.equal(await status.getAttribute('aria-atomic'), 'true');
+        return;
+    }
+    const slider = page.getByRole('slider', {name: ru ? 'Нагрузка' : 'Load', exact: true});
+    const coverage = ru ? 'Время с данными' : 'Time with readings';
+    await slider.press('Home');
+    const gap = await slider.getAttribute('aria-valuetext');
+    assert.ok(gap.endsWith(ru ? 'Нет опросов' : 'No readings'), gap);
+    await slider.press('End');
+    const last = await slider.getAttribute('aria-valuetext');
+    assert.ok(last.includes('34 %') && last.endsWith(coverage + ': 99.5 %'), last);
+    await slider.press('ArrowLeft');
+    assert.notEqual(await slider.getAttribute('aria-valuetext'), last);
+}
+
+async function checkUpsPage(page, title, look, fail) {
+    const name = lookName(look);
+    if (title === 'datacenter pve-toolkit-ups') {
+        try {
+            await checkUpsDownload(page, look.language);
+            console.log('PASS UPS keyboard download ' + name);
+        } catch (error) {
+            fail('UPS keyboard download failed: ' + error.message.split('\n')[0]);
+        }
+    }
+    try {
+        await checkUpsAccess(page, title, look.language);
+        console.log('PASS UPS accessibility ' + name + ' ' + title);
+    } catch (error) {
+        fail('UPS accessibility check failed: ' + error.message.split('\n')[0]);
+    }
+}
+
 // Visit all pages in one look. Return {pages, found: [{look, page, problem}]}.
 async function checkLook(browser, options, look) {
     const name = lookName(look), found = [];
+    const upsViews = new Set();
     let current = 'start', pages = 0;
     const add = problem => found.push({look: name, page: current, problem});
     const fail = text => add({rule: 'error', place: '', text, detail: ''});
@@ -110,15 +151,12 @@ async function checkLook(browser, options, look) {
             pages += 1;
             (await page.evaluate(problemsNow)).forEach(add);
             await picture(title);
-            if (title === 'datacenter pve-toolkit-ups') {
-                try {
-                    await checkUpsDownload(page, look.language);
-                    console.log('PASS UPS keyboard download ' + name);
-                } catch (error) {
-                    fail('UPS keyboard download failed: ' + error.message.split('\n')[0]);
-                }
+            if (title === 'datacenter pve-toolkit-ups' || /^node pve-toolkit-ups .*upsTrend-(month|year)$/.test(title)) {
+                upsViews.add(title);
+                await checkUpsPage(page, title, look, fail);
             }
         });
+        if (upsViews.size !== 3) {fail('Expected the UPS cluster and both chart tabs, visited ' + upsViews.size);}
     } catch (error) {
         // Without any page the check itself is broken, not a Toolkit page.
         if (!pages) { throw error; }

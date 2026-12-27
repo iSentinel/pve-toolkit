@@ -33,8 +33,10 @@ On a machine without IPv6 the 37 tests that read `/proc/self/net/tcp6` fail.
 
 ## On GitHub
 
-`.github/workflows/product-tests.yml` runs the same commands for every push
-and every pull request. A pull request is tested as merged into its base.
+`.github/workflows/product-tests.yml` runs the same commands for every
+pull request and for every push to `stage96bb3`. A pull request is tested as
+merged into its base. A branch without a pull request is not tested; start the
+workflow by hand on the "Actions" page for it.
 The page of each run shows the totals, the commit and every skipped Python
 test with its reason. `.github/workflows/privacy-audit.yml` is separate and
 looks for private data only (docs/PRIVACY_AUDIT.md).

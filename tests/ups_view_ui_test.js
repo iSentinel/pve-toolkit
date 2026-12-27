@@ -657,6 +657,7 @@ test('missing or unexpected values for the charts are never drawn', () => {
         data => {delete data.metrics.load_percent;}, data => {data.metrics.load_percent.low.pop();},
         data => {data.metrics.load_percent.low[364] = 21;}, data => {data.metrics.load_percent.high[364] = '9';},
         data => {data.metrics.load_percent.high[363] = 5;},
+        data => {data.metrics.load_percent.mean[364] = '20';}, data => {data.metrics.load_percent.mean[364] = true;},
     ]) {
         const data = trend('year');
         change(data);
@@ -849,13 +850,18 @@ test('the charts are filled later and read less often than the readings', async 
     const next = {dataset: {start: '3600000', step: '3600000'}, focus() {this.focused = true;}};
     const dom = {querySelector: selector => selector.endsWith(':focus') ? old : next};
     tab.body.children[0].month.getEl = () => ({dom});
+    let updates = 0;
+    tab.body.children[0].month.update = () => {updates++;};
     tab.timers.get(1)();
     await settle();
     assert.equal(count(), 2);
+    assert.equal(updates, 0);
+    assert.equal(next.focused, undefined);
     now += 300000;
     tab.timers.get(1)();
     await settle();
     assert.equal(count(), 3);
+    assert.equal(updates, 1);
     assert.equal(next.valueAsNumber, 714);
     assert.ok(next.focused);
     tab.panel.listeners.beforedestroy();
@@ -964,10 +970,11 @@ test('a node without an own UPS still shows the shutdown check', async () => {
 test('keyboard controls describe gaps and restore the selection after hover', () => {
     for (const period of ['month', 'year']) {
         const data = trend(period);
-        const dock = window.upsTrendTab(period, () => data, x => x === 'Load' ? 'Нагрузка' : x, String).dockedItems[0];
+        const t = x => ({Load: 'Нагрузка', 'Time with readings': 'Время с данными'})[x] || x;
+        const dock = window.upsTrendTab(period, () => data, t, String).dockedItems[0];
         assert.equal(dock.html.match(/type="range"/g).length, 4);
         assert.doesNotMatch(dock.html, /data-trend="output_volts"/);
-        assert.match(dock.html, /aria-label="Нагрузка" aria-valuetext="[^"]+20 %/);
+        assert.match(dock.html, /aria-label="Нагрузка" aria-valuetext="[^"]+20 %[^"]+Время с данными: 98 %"/);
         const handlers = {};
         const cursor = {setAttribute(key, value) {this[key] = value;}, removeAttribute(key) {delete this[key];}};
         const label = {};
@@ -980,14 +987,17 @@ test('keyboard controls describe gaps and restore the selection after hover', ()
         dock.listeners.afterrender({getEl: () => ({dom})});
         handlers.focusin({target: input});
         assert.match(label.textContent, /20 % \(0 % – 130 %\)/);
+        assert.match(input['aria-valuetext'], /Время с данными: 98 %$/);
         input.valueAsNumber--;
         handlers.input({target: input});
         assert.match(input['aria-valuetext'], /No readings/);
+        assert.doesNotMatch(input['aria-valuetext'], /Время с данными/);
         const selected = cursor.d;
         card.querySelector = selector => selector.startsWith('input') ? input : selector === '[data-value]' ? label : cursor;
         const chart = {closest: () => card, getBoundingClientRect: () => ({left: 0, width: 200})};
         handlers.mousemove({target: {closest: () => chart}, clientX: 200});
         assert.match(label.textContent, /20 %/);
+        assert.match(input['aria-valuetext'], /No readings$/);
         assert.notEqual(cursor.d, selected);
         handlers.mouseleave();
         assert.equal(cursor.d, selected);

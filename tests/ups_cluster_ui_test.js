@@ -330,14 +330,48 @@ test('a delayed download stops if the page closes or becomes hidden', async () =
     }
 });
 
-test('a refresh that breaks does not block the next download', async () => {
-    let charge = 100;
+test('only a changed cluster status updates the live region', async () => {
+    let reading = {charge_percent: 95};
     const page = openPage([{node: 'lab', status: 'online'}], (node, now) =>
-        summary(node, [device(node, 'rack', now, {}, {charge_percent: charge})]));
+        reading ? summary(node, [device(node, 'rack', now, {}, reading)]) : 403);
+    const {ariaRole, ariaAttributes} = page.status.config;
+    assert.equal(ariaRole, 'status');
+    assert.deepEqual(plain(ariaAttributes), {'aria-live': 'polite', 'aria-atomic': 'true'});
+    const messages = [];
+    const {update} = page.status;
+    page.status.update = html => {messages.push(html); update(html);};
+    async function refresh(next) {
+        reading = next;
+        page.clock.now += 31000;
+        page.tick();
+        await settle();
+    }
+    page.panel.listeners.afterrender();
+    await settle();
+    await refresh({charge_percent: 98});
+    assert.equal(page.units.rows[0].charge, 98);
+    assert.equal(page.table.loads, 1);
+    assert.equal(messages.length, 1);
+    await refresh({mode: 'battery', flags: ['OB']});
+    await refresh({mode: 'battery', flags: ['OB'], charge_percent: 80});
+    await refresh({mode: 'battery', flags: ['OB', 'LB']});
+    await refresh({});
+    await refresh(null);
+    assert.deepEqual(messages.map(text => text.split(':')[0]), ['success', 'warning', 'error', 'success', 'info']);
+    assert.match(messages[2], /Battery low/);
+    assert.doesNotMatch(page.status.html, /rack/);
+    assert.equal(page.units.rows.length, 0);
+    page.panel.listeners.beforedestroy();
+});
+
+test('a refresh that breaks does not block the next download', async () => {
+    let reading = {};
+    const page = openPage([{node: 'lab', status: 'online'}], (node, now) =>
+        summary(node, [device(node, 'rack', now, {}, reading)]));
     page.panel.listeners.afterrender();
     await settle();
     page.clock.now += 31000;
-    charge = 90;
+    reading = {mode: 'battery', flags: ['OB']};
     const {update} = page.status;
     page.status.update = () => {throw new Error('the page cannot be drawn');};
     await assert.rejects(page.panel.download.handler(), /cannot be drawn/);
@@ -347,6 +381,7 @@ test('a refresh that breaks does not block the next download', async () => {
     page.clock.now += 31000;
     page.tick();
     await settle();
+    assert.match(page.status.html, /On battery/);
     await page.panel.download.handler();
     assert.equal(page.saved.length, 1);
 });
@@ -515,4 +550,70 @@ test('overview does not reuse a cached reading after a refused or invalid summar
     window.PVEToolkitUPS.forgetNode('a');
     result = waiting;
     assert.match((await ask())[0].message, /saved readings cannot be read/);
+});
+
+// Keep each reply under test control, including the one retry for a busy UPS.
+function pendingOverview() {
+    const {window, clock} = load();
+    const requests = [], timers = [];
+    window.setTimeout = run => timers.push(run);
+    const suite = {api(node, route, method, params, ok, fail) {requests.push({node, ok, fail});}};
+    const ask = (node = 'a') => window.PVEToolkitUPS.nodeProblems(suite, node, String);
+    const low = summary('a', [device('a', 'rack', clock.now, {}, {mode: 'battery', flags: ['OB', 'LB']})]);
+    const busy = summary('a', [{device: 'rack', state: 'busy', report: null}]);
+    return {requests, timers, ask, low, busy, forget: window.PVEToolkitUPS.forgetNode};
+}
+
+test('a late reply cannot restore an alert after refusal or loss of inventory', async () => {
+    for (const reason of ['refused', 'invalid', 'forgotten']) {
+        const {ask, requests, timers, low, busy, forget} = pendingOverview();
+        const late = ask();
+        if (reason === 'forgotten') {
+            forget('a');
+        } else {
+            const newer = ask();
+            if (reason === 'invalid') {requests[1].ok({});} else {requests[1].fail({status: 403});}
+            await assert.rejects(newer);
+        }
+        requests[0].ok(low);
+        await assert.rejects(late, /superseded/);
+        const next = ask();
+        requests.at(-1).ok(busy);
+        await settle();
+        assert.equal(timers.length, 1);
+        timers.shift()();
+        await settle();
+        requests.at(-1).ok(busy);
+        assert.match((await next)[0].message, /saved readings cannot be read/);
+    }
+});
+
+test('forgetting a node during the wait cancels its retry only', async () => {
+    const {ask, requests, timers, busy, forget} = pendingOverview();
+    const pending = ask();
+    requests[0].ok(busy);
+    await settle();
+    const other = ask('b');
+    forget('a');
+    const cancelled = assert.rejects(pending, /superseded/);
+    timers.shift()();
+    await cancelled;
+    assert.deepEqual(requests.map(row => row.node), ['a', 'b']);
+    requests[1].ok(summary('b'));
+    assert.deepEqual(plain(await other), []);
+});
+
+test('a late failure cannot clear a newer low battery reading', async () => {
+    const {ask, requests, low, busy, timers} = pendingOverview();
+    const older = ask();
+    const current = ask();
+    requests[1].ok(low);
+    assert.match((await current)[0].message, /Battery low/);
+    requests[0].fail({status: 503});
+    await assert.rejects(older);
+    const next = ask();
+    requests[2].ok(busy);
+    await settle();
+    assert.equal(timers.length, 0);
+    assert.match((await next)[0].message, /Battery low/);
 });

@@ -49,9 +49,7 @@ review"):
    DEV-06).
 2. The owner's decision on the switched-off tools of the QA add-on, and
    the code that only tests call.
-3. Repeat on the lab: the UPS page messages for a node whose page script
-   differs or whose package is missing.
-4. The release audits of source and packages.
+3. The release audits of source and packages.
 
 Hardware (owner, 2026-12-26): the physical UPS, an APC Smart-UPS 1400INET,
 is tested when its cable arrives, a USB to serial cable with the APC wiring
