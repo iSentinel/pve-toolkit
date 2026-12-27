@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import fcntl
 import re
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from .system import CommandError, atomic_write, run
 
 CHRONY_MAIN = Path("/etc/chrony/chrony.conf")
 CHRONY_DROPIN = Path("/etc/chrony/conf.d/pve-toolkit-timesync.conf")
+# Not in the folder of the service, which goes away when the service stops.
+CHANGE_LOCK = Path("/run/pve-toolkit-timesync-host.lock")
 _HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}$")
 
 
@@ -58,13 +63,32 @@ def configure_sources(sources: list[str], prefer_first: bool) -> dict:
             "Add 'confdir /etc/chrony/conf.d' before using managed sources."
         )
     content = _render_sources(clean, prefer_first)
-    previous = _dropin_text()
-    atomic_write(CHRONY_DROPIN, content)
-    try:
-        _restart_chrony()
-    except RuntimeError as exc:
-        raise RuntimeError(f"{exc} {_restore_sources(content, previous)}") from exc
-    return inspect_host()
+    with _single_change():
+        previous = _dropin_text()
+        atomic_write(CHRONY_DROPIN, content)
+        try:
+            _restart_chrony()
+        except RuntimeError as exc:
+            raise RuntimeError(f"{exc} {_restore_sources(content, previous)}") from exc
+        return inspect_host()
+
+
+@contextmanager
+def _single_change() -> Iterator[None]:
+    """Refuse a second change of the sources until the first one has ended.
+
+    The lock covers the whole change with its possible way back, for all
+    processes of the Toolkit on this node. An editor does not know the lock.
+    """
+    with CHANGE_LOCK.open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError(
+                "Another change of the time sources is still running on this "
+                "node. Nothing was changed. Try again in a minute."
+            ) from exc
+        yield
 
 
 def _dropin_text() -> str | None:
@@ -78,7 +102,8 @@ def _dropin_text() -> str | None:
 def _restore_sources(written: str, previous: str | None) -> str:
     """Put the earlier sources back and say in one sentence how it ended.
 
-    The file stays as it is if somebody else has changed it meanwhile.
+    The file stays as it is if it was changed with an editor meanwhile. A
+    change in the moment between this check and the write would be lost.
     """
     try:
         if _dropin_text() != written:

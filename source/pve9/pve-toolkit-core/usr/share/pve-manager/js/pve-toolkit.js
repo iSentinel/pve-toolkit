@@ -1016,7 +1016,10 @@
             // Without one common answer, warn about the node that reports the
             // highest use, whatever the order of the nodes is.
             if (!complete && fullest) { first = Object.assign({}, fullest); }
-            first.differs = differs;
+            first.differs = differs; first.partial = !complete;
+            // The node with the highest use counts, also when the sizes differ
+            // so little that they are taken as the same.
+            if (fullest) { first.highest = S.pct(fullest.disk, fullest.maxdisk); }
             storages.push(first);
             if (!complete) { diskComplete = false; }
             if (missing.length || differs) {
@@ -1035,9 +1038,9 @@
             if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
             // Nobody knows which of different sizes is right: leave them out.
             if (!storage.differs) { maxDisk += size; usedDisk += used; }
-            var pct = S.pct(used, size);
+            var pct = Math.max(S.pct(used, size), storage.highest || 0);
             if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct),
-                {node: storage.shared && !storage.differs ? '' : storage.node,
+                {node: storage.shared && !storage.partial ? '' : storage.node,
                     advice: storage.differs ? 'Compare this storage on all nodes and restore the connection where it is missing' : 'Delete data that is not needed or extend the storage',
                     open: {select: storage.id}})); }
         });

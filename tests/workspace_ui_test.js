@@ -464,7 +464,16 @@ test('different reports about a shared storage give the same warning in any orde
     // One node without the storage does not hide what the other one reports.
     const gone = report('a', 0, {status: 'unknown', maxdisk: 0});
     for (const rows of [[gone, report('b', 98)], [report('b', 98), gone]]) {
-        assert.deepEqual(look(rows)[0].map(row => row.slice(0, 2)), [['critical', ''], ['warning', 'a']]);
+        assert.deepEqual(look(rows)[0].map(row => row.slice(0, 2)), [['critical', 'b'], ['warning', 'a']]);
+    }
+    // Sizes that differ by less than 1 % are the same storage. The highest
+    // use of one node counts, not the largest use of the largest size.
+    for (const [used, severity] of [[94.5, 'critical'], [84.5, 'warning']]) {
+        const rows = [report('a', used - 0.1), report('b', used, {maxdisk: 99.2e9})];
+        for (const order of [rows, [...rows].reverse()]) {
+            const [found, usedDisk, maxDisk] = look(order);
+            assert.deepEqual([found.map(row => row[0]), usedDisk, maxDisk], [[severity], local[0] + used * 1e9, local[1] + 100e9]);
+        }
     }
     // The same report from all nodes counts once.
     const same = look([report('a', 50), report('b', 50)]);
