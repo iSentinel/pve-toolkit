@@ -62,11 +62,17 @@ async function openPve(browser, options, look, fail) {
     await context.addCookies([{name: 'PVEAuthCookie', value: 'example', url: ORIGIN}]);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT_MS);
+    // PVE opens its first page without waiting for the login answer. In a new
+    // browser the rights of the user can still be missing then, and the page
+    // of PVE itself fails. PVE keeps the rights in the browser, so log in once
+    // and check the page after a reload, like in a browser that was used before.
+    await page.goto(ORIGIN);
+    await page.waitForFunction(() => window.Ext?.state.Manager.get('GuiCap')?.mapping);
     page.on('pageerror', error => fail('script error: ' + error.message));
     page.on('console', message => {
         if (message.type() === 'error' && !HARMLESS.test(message.text())) { fail('console: ' + message.text()); }
     });
-    await page.goto(ORIGIN);
+    await page.reload();
     await page.evaluate(installRules);
     return page;
 }
