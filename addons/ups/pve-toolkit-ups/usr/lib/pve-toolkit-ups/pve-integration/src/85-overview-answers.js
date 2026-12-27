@@ -74,9 +74,13 @@
         const report = await overviewReport(suite, node);
         const answer = {node, report, problem: null};
         const look = t('Look at the page Power Management of the node');
+        const mains = t('Check the mains power. If it does not return soon, shut down the guests');
+        // A battery test also runs on battery, but the mains power is there.
+        // A low battery or an announced shutdown is urgent in any case.
+        const powerCut = row => row.mode === 'battery' && (!row.calibrating || row.kind === 'error');
         const rows = unitRows([answer], t).filter(row => ['warning', 'error'].includes(row.kind)).map(row => ({
             severity: row.kind === 'error' ? 'critical' : 'warning', object: t('UPS') + ' ' + row.ups, message: row.state,
-            advice: row.mode === 'battery' ? t('Check the mains power. If it does not return soon, shut down the guests') : look,
+            advice: powerCut(row) ? mains : look,
         }));
         // Without a UPS that powers the node, upsmon may be off on purpose.
         const {kind, service} = nodeRow(answer, t);

@@ -173,6 +173,14 @@ class CommandTests(NotifyTest):
                              content["data"].items())
         self.assertEqual(ups_notify.shown(None, "%"), "")
 
+    def test_time_left(self) -> None:
+        """Seconds stay visible, and 0 differs from a missing value."""
+        for seconds, text in ((None, ""), (0, "0 s"), (1, "1 s"),
+                              (59, "59 s"), (60, "1 min"),
+                              (90, "1 min 30 s"), (1200, "20 min")):
+            with self.subTest(seconds):
+                self.assertEqual(ups_notify.shown_time(seconds), text)
+
     def test_dry_run(self) -> None:
         """Nothing is sent, and no file or folder is made or changed."""
 

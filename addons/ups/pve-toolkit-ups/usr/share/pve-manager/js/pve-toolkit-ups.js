@@ -240,10 +240,13 @@
         const {snapshot, error} = report.samples.at(-1);
         if (!snapshot) {return {kind: 'error', text: words(error || 'unavailable', t)};}
         const warnings = snapshot.flags.filter(flag => Object.hasOwn(WARNINGS, flag));
-        const text = [words('mode_' + snapshot.mode, t), flagWords(warnings, t)]
+        // Not every UPS reports an overload by itself.
+        const overload = snapshot.load_percent > 100 && !warnings.includes('OVER');
+        const text = [words('mode_' + snapshot.mode, t), flagWords(warnings, t),
+            overload && words('load_above_100_percent', t)]
             .filter(Boolean).join(' · ');
         if (warnings.includes('LB') || warnings.includes('FSD')) {return {kind: 'error', text};}
-        const normal = snapshot.mode === 'online' && !warnings.length;
+        const normal = snapshot.mode === 'online' && !warnings.length && !overload;
         return {kind: normal ? 'success' : 'warning', text};
     }
 
@@ -1193,7 +1196,7 @@
         }
         const {kind, text} = headline(report, reason, t);
         const values = reason === null && latest.snapshot || {};
-        return {kind, state: text, mode: values.mode, charge: values.charge_percent, runtime: values.runtime_seconds};
+        return {kind, state: text, mode: values.mode, calibrating: values.flags?.includes('CAL'), charge: values.charge_percent, runtime: values.runtime_seconds};
     }
 
     // Where a UPS is connected. The port is only shown if it is unusual.
@@ -1405,9 +1408,13 @@
         const report = await overviewReport(suite, node);
         const answer = {node, report, problem: null};
         const look = t('Look at the page Power Management of the node');
+        const mains = t('Check the mains power. If it does not return soon, shut down the guests');
+        // A battery test also runs on battery, but the mains power is there.
+        // A low battery or an announced shutdown is urgent in any case.
+        const powerCut = row => row.mode === 'battery' && (!row.calibrating || row.kind === 'error');
         const rows = unitRows([answer], t).filter(row => ['warning', 'error'].includes(row.kind)).map(row => ({
             severity: row.kind === 'error' ? 'critical' : 'warning', object: t('UPS') + ' ' + row.ups, message: row.state,
-            advice: row.mode === 'battery' ? t('Check the mains power. If it does not return soon, shut down the guests') : look,
+            advice: powerCut(row) ? mains : look,
         }));
         // Without a UPS that powers the node, upsmon may be off on purpose.
         const {kind, service} = nodeRow(answer, t);
@@ -1506,7 +1513,8 @@
             return running;
         }
         function tick() {
-            if (running || root.document?.hidden) {return;}
+            if (root.document?.hidden) {return;}
+            // Also while a slow node is asked: readings grow old meanwhile.
             if (answers.length) {show(root.upsClusterRows(answers, t));}
             if (due()) {load();}
         }

@@ -386,6 +386,25 @@
         });
         next();
     };
+    // Send one call to the native API. Exactly one of the functions "success"
+    // and "failure" runs, and only once. PVE reports nothing when an answer is
+    // not JSON, for example the sign-in page of a proxy. Report it here, so
+    // that no page waits forever and a read does not keep its place.
+    S.requestOnce = function (options) {
+        var ended = false;
+        function finish(report, response) {
+            if (ended) { return; } ended = true;
+            window.clearTimeout(guard);
+            if (report) { report(response); }
+        }
+        var guard = window.setTimeout(function () {
+            finish(options.failure, {status: 200, htmlStatus: pvetkGettext('Invalid server response')});
+        }, (options.timeout || 30000) + 5000);
+        Proxmox.Utils.API2Request(Object.assign({}, options, {
+            success: function (response) { finish(options.success, response); },
+            failure: function (response) { finish(options.failure, response); }
+        }));
+    };
     // Send a call to the native API and repeat it after 1 to 3 seconds while
     // the node is busy. The random part keeps open pages from asking together.
     // Reads wait for their turn. Other calls, such as a change or a cancel,
@@ -393,30 +412,19 @@
     S.nodeRequest = function (options) {
         var left = S.busyRetries;
         function send(done) {
-            var ended = false;
-            function finish(report, response) {
-                if (ended) { return; } ended = true;
-                window.clearTimeout(guard);
-                done();
-                if (report) { report(response); }
-            }
-            // PVE reports nothing when an answer is not JSON, for example the
-            // sign-in page of a proxy. Report it here, so that no page waits
-            // forever and a read does not keep its place.
-            var guard = window.setTimeout(function () {
-                finish(options.failure, {status: 200, htmlStatus: pvetkGettext('Invalid server response')});
-            }, (options.timeout || 30000) + 5000);
-            Proxmox.Utils.API2Request(Object.assign({}, options, {
-                success: function (response) { finish(options.success, response); },
+            S.requestOnce(Object.assign({}, options, {
+                success: function (response) {
+                    done();
+                    if (options.success) { options.success(response); }
+                },
                 failure: function (response) {
-                    if (!ended && left > 0 && S.refusedAsBusy(response)) {
-                        ended = true;
+                    if (left > 0 && S.refusedAsBusy(response)) {
                         left -= 1;
-                        window.clearTimeout(guard);
                         window.setTimeout(function () { send(done); }, 1000 + Math.random() * 2000);
                         return;
                     }
-                    finish(options.failure, response);
+                    done();
+                    if (options.failure) { options.failure(response); }
                 }
             }));
         }
@@ -465,7 +473,7 @@
         });
     };
     S.clusterApi = function (path, ok, fail, timeout) {
-        Proxmox.Utils.API2Request({
+        S.requestOnce({
             url: path, method: 'GET', timeout: timeout || 30000,
             success: function (r) { if (ok) { ok((r.result && r.result.data) || []); } },
             failure: function (r) { if (fail) { fail(r); } }
@@ -797,8 +805,11 @@
     S.moduleInventoryAt = {};
     S.moduleInventoryWaiters = Object.create(null);
     S.moduleInventoryTtl = 3000;
+    // Forget the module lists. Views that wait for a list that was asked for
+    // before get a new one, see newerInventory.
     S.invalidateModuleInventory = function (node) {
         if (node) {
+            delete S.moduleInventoryWaiters[node];
             delete S.moduleInventoryAt[node];
             delete S.moduleInventoryData[node];
             delete S.moduleInventory[node];
@@ -807,31 +818,44 @@
         S.moduleInventory = {};
         S.moduleInventoryData = {};
         S.moduleInventoryAt = {};
+        S.moduleInventoryWaiters = Object.create(null);
     };
+    // Tell whether the list was forgotten while its answer was on the way.
+    // Such an answer is not used: its views get the list that is asked for
+    // since then, or ask again.
+    function newerInventory(node, waiters) {
+        if (S.moduleInventoryWaiters[node] === waiters) { return false; }
+        Ext.Array.each(waiters, function (waiter) { S.loadInventory(node, waiter.ok, waiter.fail); });
+        return true;
+    }
     S.loadInventory = function (node, cb, fail, force) {
-        var now = Date.now(), at = S.moduleInventoryAt[node] || 0;
-        if (!force && at && (now - at) < S.moduleInventoryTtl && S.moduleInventoryData[node]) {
-            Ext.defer(function () { cb(S.moduleInventory[node] || {}, S.moduleInventoryData[node]); }, 0);
+        // The age is negative after the clock of this computer was set back.
+        var at = S.moduleInventoryAt[node] || 0, age = Date.now() - at, known = S.moduleInventoryData[node];
+        if (!force && at && age >= 0 && age < S.moduleInventoryTtl && known) {
+            Ext.defer(function () {
+                if (S.moduleInventoryData[node] === known) { cb(S.moduleInventory[node], known); }
+                else { S.loadInventory(node, cb, fail); }
+            }, 0);
             return;
         }
         if (S.moduleInventoryWaiters[node]) {
             S.moduleInventoryWaiters[node].push({ok:cb, fail:fail});
             return;
         }
-        S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
+        var waiters = S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
         S.api(node, 'modules', 'GET', {}, function (data) {
+            if (newerInventory(node, waiters)) { return; }
             var valid = !!data && Ext.isArray(data.modules), ids = Object.create(null);
             if (valid) { Ext.Array.each(data.modules, function (row) {
                 if (!row || typeof row.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(row.id) || ids[row.id]) { valid = false; return; }
                 ids[row.id] = true;
             }); }
             if (!valid) {
-                var invalidWaiters = S.moduleInventoryWaiters[node] || [];
-                delete S.moduleInventoryWaiters[node]; S.invalidateModuleInventory(node);
-                Ext.Array.each(invalidWaiters, function (waiter) { if (waiter.fail) { waiter.fail({result: {message: 'Invalid module inventory response'}}); } });
+                S.invalidateModuleInventory(node);
+                Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail({result: {message: 'Invalid module inventory response'}}); } });
                 return;
             }
-            var map = {}, waiters = S.moduleInventoryWaiters[node] || [];
+            var map = {};
             Ext.Array.each(data.modules || [], function (m) { map[m.id] = m; });
             S.moduleInventory[node] = map;
             S.moduleInventoryData[node] = data;
@@ -839,8 +863,7 @@
             delete S.moduleInventoryWaiters[node];
             Ext.Array.each(waiters, function (waiter) { if (waiter.ok) { waiter.ok(map, data); } });
         }, function (response) {
-            var waiters = S.moduleInventoryWaiters[node] || [];
-            delete S.moduleInventoryWaiters[node];
+            if (newerInventory(node, waiters)) { return; }
             S.invalidateModuleInventory(node);
             Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail(response); } });
         });
@@ -986,11 +1009,15 @@
             (shared[key] = shared[key] || []).push(storage);
         });
         Ext.Object.each(shared, function (key, rows) {
-            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0, connection = S.isConnectionStorage(first);
+            var first = Object.assign({}, rows[0]), fullest = null, used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0, connection = S.isConnectionStorage(first);
             Ext.Array.each(rows, function (row) {
                 var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
                 if (!row.node || seen[row.node] || row.status !== 'available' || !connection && (u===null || !(n>0))) { complete=false; if (!down[row.node] && !lost[row.node + '|' + key]) { missing.push(row.node); } }
-                else if (!connection) { used.push(u); sizes.push(n); }
+                else if (!connection) {
+                    used.push(u); sizes.push(n);
+                    var more = fullest && S.pct(u, n) - S.pct(fullest.disk, fullest.maxdisk);
+                    if (!fullest || more > 0 || more === 0 && row.node < fullest.node) { fullest = row; }
+                }
                 seen[row.node]=true;
             });
             if(sizes.length){
@@ -998,11 +1025,18 @@
                 if(Math.max.apply(null,sizes)-Math.min.apply(null,sizes)>size*0.01 || Math.max.apply(null,used)-Math.min.apply(null,used)>tolerance){complete=false;differs=true;}
                 if(complete){first.maxdisk=size;first.disk=Math.max.apply(null,used);}
             }
+            // Without one common answer, warn about the node that reports the
+            // highest use, whatever the order of the nodes is.
+            if (!complete && fullest) { first = Object.assign({}, fullest); }
+            first.differs = differs; first.partial = !complete;
+            // The node with the highest use counts, also when the sizes differ
+            // so little that they are taken as the same.
+            if (fullest) { first.highest = S.pct(fullest.disk, fullest.maxdisk); }
             storages.push(first);
             if (!complete) { diskComplete = false; }
             if (missing.length || differs) {
                 alerts.push(S.alert('warning', 'Storage', key, 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'Inconsistent',
-                    {node: (missing.length ? missing : Ext.Array.map(rows, function (row) { return row.node; })).join(', '),
+                    {node: (missing.length ? missing : Ext.Array.map(rows, function (row) { return row.node; })).sort().join(', '),
                         advice: 'Compare this storage on all nodes and restore the connection where it is missing', open: {overview: 'overviewStorage'}}));
             }
         });
@@ -1014,10 +1048,13 @@
             }
             if (storage.status === 'available' && S.isConnectionStorage(storage)) { return; }
             if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
-            maxDisk += size; usedDisk += used;
-            var pct = S.pct(used, size);
+            // Nobody knows which of different sizes is right: leave them out.
+            if (!storage.differs) { maxDisk += size; usedDisk += used; }
+            var pct = Math.max(S.pct(used, size), storage.highest || 0);
             if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct),
-                {node: storage.shared ? '' : storage.node, advice: 'Delete data that is not needed or extend the storage', open: {select: storage.id}})); }
+                {node: storage.shared && !storage.partial ? '' : storage.node,
+                    advice: storage.differs ? 'Compare this storage on all nodes and restore the connection where it is missing' : 'Delete data that is not needed or extend the storage',
+                    open: {select: storage.id}})); }
         });
         Ext.Object.each(moduleVersions, function (id, versions) {
             if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '),
@@ -1672,7 +1709,10 @@
         });
         function next() {
             var id = ids.shift(), check = S.moduleChecks[id];
-            if (!id || !S.nodeApiAvailable(row.node)) { done(row); return; }
+            if (!id) { done(row); return; }
+            // Another view may have found that the node does not answer. The
+            // modules left are not checked, so the list is not complete.
+            if (!S.nodeApiAvailable(row.node)) { row.unchecked = true; done(row); return; }
             check.ask(row.node, function (lines) {
                 row.problems = row.problems.concat(lines);
                 next();

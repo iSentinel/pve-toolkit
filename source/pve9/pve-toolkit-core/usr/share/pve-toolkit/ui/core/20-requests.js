@@ -96,6 +96,25 @@
         });
         next();
     };
+    // Send one call to the native API. Exactly one of the functions "success"
+    // and "failure" runs, and only once. PVE reports nothing when an answer is
+    // not JSON, for example the sign-in page of a proxy. Report it here, so
+    // that no page waits forever and a read does not keep its place.
+    S.requestOnce = function (options) {
+        var ended = false;
+        function finish(report, response) {
+            if (ended) { return; } ended = true;
+            window.clearTimeout(guard);
+            if (report) { report(response); }
+        }
+        var guard = window.setTimeout(function () {
+            finish(options.failure, {status: 200, htmlStatus: pvetkGettext('Invalid server response')});
+        }, (options.timeout || 30000) + 5000);
+        Proxmox.Utils.API2Request(Object.assign({}, options, {
+            success: function (response) { finish(options.success, response); },
+            failure: function (response) { finish(options.failure, response); }
+        }));
+    };
     // Send a call to the native API and repeat it after 1 to 3 seconds while
     // the node is busy. The random part keeps open pages from asking together.
     // Reads wait for their turn. Other calls, such as a change or a cancel,
@@ -103,30 +122,19 @@
     S.nodeRequest = function (options) {
         var left = S.busyRetries;
         function send(done) {
-            var ended = false;
-            function finish(report, response) {
-                if (ended) { return; } ended = true;
-                window.clearTimeout(guard);
-                done();
-                if (report) { report(response); }
-            }
-            // PVE reports nothing when an answer is not JSON, for example the
-            // sign-in page of a proxy. Report it here, so that no page waits
-            // forever and a read does not keep its place.
-            var guard = window.setTimeout(function () {
-                finish(options.failure, {status: 200, htmlStatus: pvetkGettext('Invalid server response')});
-            }, (options.timeout || 30000) + 5000);
-            Proxmox.Utils.API2Request(Object.assign({}, options, {
-                success: function (response) { finish(options.success, response); },
+            S.requestOnce(Object.assign({}, options, {
+                success: function (response) {
+                    done();
+                    if (options.success) { options.success(response); }
+                },
                 failure: function (response) {
-                    if (!ended && left > 0 && S.refusedAsBusy(response)) {
-                        ended = true;
+                    if (left > 0 && S.refusedAsBusy(response)) {
                         left -= 1;
-                        window.clearTimeout(guard);
                         window.setTimeout(function () { send(done); }, 1000 + Math.random() * 2000);
                         return;
                     }
-                    finish(options.failure, response);
+                    done();
+                    if (options.failure) { options.failure(response); }
                 }
             }));
         }
@@ -175,7 +183,7 @@
         });
     };
     S.clusterApi = function (path, ok, fail, timeout) {
-        Proxmox.Utils.API2Request({
+        S.requestOnce({
             url: path, method: 'GET', timeout: timeout || 30000,
             success: function (r) { if (ok) { ok((r.result && r.result.data) || []); } },
             failure: function (r) { if (fail) { fail(r); } }

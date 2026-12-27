@@ -319,7 +319,10 @@ def upsmon_checks(node: str, enrolled: Iterable[str],
         for found in pool.map(lambda monitor: ups_checks(monitor, needed, end),
                               settings.monitors):
             checks += found
-    watched = {monitor.name for monitor in settings.monitors if monitor.local}
+    # The readings come from the usual port of the own NUT server. A UPS of
+    # the same name on another port is a different one.
+    watched = {monitor.name for monitor in settings.monitors
+               if ups_upsmon.is_own(monitor.system, monitor.name)}
     return checks + [check("ups_not_watched", ups=name)
                      for name in sorted(set(enrolled) - watched)]
 
