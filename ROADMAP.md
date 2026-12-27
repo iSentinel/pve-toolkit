@@ -769,6 +769,18 @@ remaining safety gates before adding new management functions.
 - [x] DEV-05, fourth part: VirtualNVMe.pm keeps the API methods. The subs
   moved without a change to Helper.pm, Access.pm, Worker.pm and Move.pm in
   PVE/VirtualNVMe. Move and migration are not checked on a lab node.
+- [x] Lab run of DEV-05 and DEV-06 on two PVE 9.3.1 nodes (2026-12-26,
+  7f29b7b): installation twice, all pages in English and Russian, one
+  pveperf and one disk usage job, the Virtual NVMe reads, a user without
+  Sys.Audit, a node that does not answer and a node without the UPS package.
+  PASS, except the SSH trust window. It failed because ssh_trust.py still
+  imported `run` from performance.py. The import is corrected and
+  `tests/test_module_imports.py` now finds such names. NOT_RUN: the window
+  after this repair, the detail window of "Requires attention" (it did not
+  open within 15 s) and the answer of a service to a refused caller.
+- [ ] Performance: an empty /var/tmp/pve-toolkit-performance left by a build
+  of 2026-12-15 stops all jobs with "Previous performance namespace requires
+  reconciliation". The message must say what to do.
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
   Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only
@@ -785,7 +797,7 @@ remaining safety gates before adding new management functions.
   Time Sync, Storage inventory and the UPS pages (docs/PRODUCT_DESIGN.md,
   "Status format"). Offline evidence only, no lab run.
 - [x] DEV-06, second part: Performance, Network / RDMA and Virtual NVMe use
-  the same format. Offline evidence only, no lab run. Open: SR-IOV.
+  the same format. Lab run: see DEV-05. Open: SR-IOV.
 - [ ] DEV-05/06: smaller source modules, common
   severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
