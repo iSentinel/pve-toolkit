@@ -27,10 +27,12 @@ one exact commit. The files are built from that commit and nothing else.
 
 4. Compare the version with every build that was given out before or is
    installed on a lab node. This must hold for each of them, otherwise make
-   a new commit and start again:
+   a new commit and start again. The command ends with an error if it is not
+   an upgrade:
 
    ```sh
-   dpkg --compare-versions "$earlier" lt "$new" || echo 'STOP: not an upgrade'
+   dpkg --compare-versions "$earlier" lt "$new" ||
+       { echo "STOP: $new is not an upgrade of $earlier" >&2; false; }
    ```
 
 5. Install these files on the lab nodes, as an update and as a first
@@ -41,6 +43,5 @@ one exact commit. The files are built from that commit and nothing else.
 The package version ends with the time of the commit. This time alone does
 not make every build an upgrade: two commits can have the same time, and the
 clock of a computer can be wrong (issue 85). That is why step 4 is needed.
-Never move or delete a
-published tag: it is the source code of the packages
+Never move or delete a published tag: it is the source code of the packages
 (docs/SOURCE_AND_RIGHTS.md).

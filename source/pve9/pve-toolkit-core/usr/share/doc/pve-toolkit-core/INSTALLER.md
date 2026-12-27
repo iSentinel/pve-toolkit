@@ -4,7 +4,16 @@ For PVE Toolkit 0.1.0 and Proxmox VE 9.3.
 
 Version 0.1.0 is not qualified for production use. Do not install it on nodes with production workloads. The QA package is internal: it tests the product and is not published.
 
-The optional UPS package `pve-toolkit-ups` is installed separately, after the standard packages: `apt-get install ./pve-toolkit-ups_*_all.deb`.
+The optional UPS package `pve-toolkit-ups` is installed separately, after the standard packages. Put the package and the file `SHA256SUMS` of the same release into one folder and run there as root:
+
+```sh
+deb=$(grep -o './pve-toolkit-ups_.*' SHA256SUMS)
+[ "$(grep -c ' ./pve-toolkit-ups_' SHA256SUMS)" = 1 ] &&
+    grep -F "$deb" SHA256SUMS | sha256sum -c - &&
+    apt-get install "$deb"
+```
+
+It is installed only when `SHA256SUMS` names exactly one UPS package and its checksum is right. A package that you built yourself has no `SHA256SUMS`; install it with `apt-get install ./pve-toolkit-ups_*_all.deb`.
 
 ## Build the packages
 
