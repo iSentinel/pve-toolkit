@@ -16,8 +16,10 @@ one exact commit. The files are built from that commit and nothing else.
    ```sh
    version=$(cat VERSION)
    out=/tmp/release && mkdir "$out"
+   previous=/tmp/previous  # all packages that were given out before
    python3 tools/private_build_check.py --root . --output "$out" \
-       --installer "/tmp/pve-toolkit-$version-installer"
+       --installer "/tmp/pve-toolkit-$version-installer" \
+       --previous "$previous"
    tar -C /tmp --sort=name --owner=0 --group=0 --numeric-owner \
        --mtime="@$(git log -1 --format=%ct)" \
        -cf - "pve-toolkit-$version-installer" |
@@ -25,10 +27,13 @@ one exact commit. The files are built from that commit and nothing else.
    (cd "$out" && sha256sum ./*.deb ./*.tar.gz > SHA256SUMS)
    ```
 
-4. Compare the version with every build that was given out before or is
-   installed on a lab node. This must hold for each of them, otherwise make
-   a new commit and start again. The command ends with an error if it is not
-   an upgrade:
+   `$previous` holds the packages of every published version. The tool stops
+   if the new build is not an upgrade of each of them. Then merge the commit
+   of the newer package into the branch and start again.
+
+4. Compare the version with the builds on the lab nodes in the same way, if
+   their packages are not in `$previous`. The command ends with an error if
+   the new build is not an upgrade:
 
    ```sh
    dpkg --compare-versions "$earlier" lt "$new" ||
@@ -40,8 +45,9 @@ one exact commit. The files are built from that commit and nothing else.
 6. Create the tag `v<version>` on the commit and the release on GitHub with
    the files and the text `docs/releases/<version>.md`.
 
-The package version ends with the time of the commit. This time alone does
-not make every build an upgrade: two commits can have the same time, and the
-clock of a computer can be wrong (issue 85). That is why step 4 is needed.
+The package version ends with the time of the commit. It grows with every
+commit of a branch, also when two commits have the same time or the clock of
+a computer was wrong. Builds of separate branches do not know each other.
+That is why `--previous` and step 4 are needed.
 Never move or delete a published tag: it is the source code of the packages
 (docs/SOURCE_AND_RIGHTS.md).

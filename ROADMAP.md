@@ -21,8 +21,10 @@ under [#64](https://github.com/iSentinel/pve-toolkit/issues/64).
   on refresh and explain unavailable actions in each workspace.
 - [ ] DEV-13 — Count unique RRD contributors (#87). Measure request
   fan-out and translation overhead on 2, 8, 32 and 64 simulated nodes.
-- [ ] DEV-14 — Verify package ordering (#85) and show Core build
-  differences during rolling updates (#86).
+- [x] DEV-14 — Core build differences are shown during rolling updates
+  (#86). The package version grows with every commit, also with equal
+  commit times or a clock that was set back, and a build can be compared
+  with all packages given out before (#85). Offline tests.
 - [ ] DEV-15 — Qualify recovery, backup, migration, SAN paths, SR-IOV,
   RDMA and clock recovery in the lab. Retain the DEV-03 write hold.
 - [ ] DEV-16 — Prototype the incident timeline, maintenance preflight
