@@ -23,6 +23,37 @@ The page **PVE Toolkit > Storage inventory** of a node only reads. Next to the n
 
 An enabled storage that is not active on the node is a warning too. The page does not refresh by itself: press **Refresh** to see the current state. It does not name the target with the problem; use the native SAN views of PVE for that.
 
+## Inspect storage references of VMs and containers
+
+Select a node, open **PVE Toolkit > Storage inventory** and click **Inspect visible guests**.
+The **Guests** group appears above the SAN observations. It shows each visible storage
+ID alongside the guest type, numeric ID, last reported state and disk slots. For
+example, a stopped VM can reference the same storage through both `scsi0` and
+`efidisk0`. An `unused0` entry still references a volume. A row shows a
+configuration reference and says nothing about active I/O.
+
+The check reads current QEMU and LXC configurations with the signed-in user's
+permissions. It includes stopped guests and templates on the selected node.
+It matches standard VM disks, ISO media, EFI, TPM, saved state, CT root disks,
+storage-backed mount points and unused slots. The table omits guest names,
+volume paths, raw configuration values and storage IDs outside the visible list.
+
+- Opening the page and pressing **Refresh** only load storage observations.
+  **Refresh** also clears guest results and stops scheduling guest reads.
+- The optional check reads up to 128 visible guests in ascending ID order,
+  at most four at a time. The guest phase has a 45-second deadline. A timeout
+  discards the batch. Individual read failures are counted without naming the
+  affected guests.
+- The page checks guest visibility and node placement again before showing
+  results. It drops guests that disappeared, moved or changed type. If the
+  final list cannot be read, it discards the results.
+
+**Partial** applies even when every listed configuration was readable.
+The list can be filtered by permissions and the reads are not an atomic snapshot.
+Other nodes, pending changes, snapshots, arbitrary QEMU arguments, host paths
+and indirect dependencies are outside this check. An empty result cannot
+establish that a storage is safe to disconnect or remove.
+
 ## Connect storage over RDMA
 
 PVE itself connects NVMe over TCP and iSCSI over TCP. This package adds two storage types that use an RDMA network, for example RoCE (RDMA over Ethernet):

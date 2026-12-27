@@ -11,9 +11,9 @@ const source = fs.readFileSync(asset, 'utf8');
 const fragment = source.slice(source.indexOf('    // Native SAN observation:'), source.lastIndexOf('}());'));
 
 function fixture(node = 'pve-01', caps = {}) {
-    const shared = status();
-    let panelClass;
     const requests = [];
+    const shared = status(options => requests.push(options));
+    let panelClass;
     const rows = new Map();
     const registered = [];
     const navigation = [];
@@ -21,7 +21,8 @@ function fixture(node = 'pve-01', caps = {}) {
     vm.runInNewContext(fragment, {
         Ext: {define: (name, definition) => { panelClass = definition; },
             state: {Manager: {get: () => caps, getProvider: () => provider}}},
-        window: {PVEToolkit: {...shared, requestOnce: options => requests.push(options), registerModule: module => registered.push(module)}},
+        window: {setTimeout: shared.setTimeout, clearTimeout: shared.clearTimeout,
+            PVEToolkit: {...shared, requestOnce: options => requests.push(options), registerModule: module => registered.push(module)}},
         gettext: text => text,
         pvetkGettext: text => text,
     });
@@ -33,7 +34,7 @@ function fixture(node = 'pve-01', caps = {}) {
         },
         getById: id => rows.get(id),
         each: run => rows.forEach(row => run({...row, get: key => row[key]})),
-        add: data => data.forEach(row => rows.set(row.id, row)),
+        add: data => data.forEach(row => rows.set(row.id, Object.assign(row, {set: patch => Object.assign(row, patch)}))),
     };
     const panel = Object.assign({}, panelClass, {nodename: node, getStore: () => store,
         up: xtype => xtype === 'pveStdWorkspace' ? {selectById: id => navigation.push(['select', id])} : null});
@@ -117,7 +118,7 @@ test('configuration and node status are separate observations', () => {
     panel.refreshSan();
     respond(requests[8], [{storage: 'remote', type: 'example-custom', password: 'never-copy'}]);
     respond(requests[9], [{storage: 'remote', type: 'example-custom', enabled: 1, active: 0}]);
-    assert.equal(rows.get('storage_config:0').value, 'example-custom');
+    assert.equal(rows.get('storage_config:0').value, 'example-custom · Nodes: All nodes');
     assert.equal(rows.get('storage_status:0').value, 'example-custom · Inactive');
     assert.ok(!JSON.stringify([...rows.values()]).includes('never-copy'));
 });
@@ -138,7 +139,7 @@ test('registry failure cannot erase independent configured storage observation',
     requests[7].failure({message: 'private'});
     respond(requests[8], [{storage: 'remote', type: 'example-custom'}]);
     assert.equal(rows.get('plugins').state, 'Unavailable');
-    assert.equal(rows.get('storage_config:0').value, 'example-custom');
+    assert.equal(rows.get('storage_config:0').value, 'example-custom · Nodes: All nodes');
 });
 
 test('refresh removes old inventory and ignores late plugin responses', () => {
@@ -318,7 +319,7 @@ test('healthy connections stay quiet and show their state', () => {
     panel.refreshSan();
     respond(requests[0], [lun('a', 'optimal'), lun('b')]);
     respond(requests[1], [controller(1, 'live'), controller(2, 'live')]);
-    respond(requests[3], [session('logged-in'), session('not-connected', [])]);
+    respond(requests[3], [session('logged-in'), {...session('not-connected', []), portal: 'other'}]);
     assert.equal(rows.get('luns').value, '2 · OK: 1, State not reported: 1');
     assert.equal(rows.get('nvmeof').value, '2 · Connected: 2');
     assert.equal(rows.get('iscsi').value, '2 · Connected: 1, Not connected: 1');
@@ -456,12 +457,14 @@ test('every Toolkit path has a row with its state and the reason of a failure', 
         toolkitPath('198.51.100.1:4420', 'missing', {error: 'this node has no RDMA device'})]);
     assert.equal(rows.get('toolkit_paths').value, '2 · Connected: 1, Not connected: 1');
     assert.equal(rows.get('toolkit_paths').state, 'Warning');
-    assert.equal(rows.get('toolkit_paths:0').value, '192.0.2.1:4420 · Connected');
-    assert.equal(rows.get('toolkit_paths:0').state, 'Observed');
-    assert.equal(rows.get('toolkit_paths:1').value,
+    assert.equal(rows.get('toolkit_paths:0').value, 'Connected Paths: 1 · Configured: 2');
+    assert.equal(rows.get('toolkit_paths:0').level, 'warning');
+    assert.equal(rows.get('toolkit_paths:1').value, '192.0.2.1:4420 · Connected');
+    assert.equal(rows.get('toolkit_paths:1').state, 'Observed');
+    assert.equal(rows.get('toolkit_paths:2').value,
         '198.51.100.1:4420 · Not connected · this node has no RDMA device');
-    assert.equal(rows.get('toolkit_paths:1').group, 'Toolkit storage paths');
-    assert.ok(!rows.has('toolkit_paths:2'));
+    assert.equal(rows.get('toolkit_paths:2').group, 'Toolkit storage paths');
+    assert.ok(!rows.has('toolkit_paths:3'));
 });
 
 test('other volumes on another node are reported once for each storage', () => {
@@ -470,6 +473,7 @@ test('other volumes on another node are reported once for each storage', () => {
     respond(requests[6], ['192.0.2.1:4420', '198.51.100.1:4420'].map(portal =>
         toolkitPath(portal, 'live', {differs: ['pve-02']})));
     const warnings = [...rows.values()].filter(row => row.value === 'Other volumes are seen on: pve-02');
+    assert.equal(rows.get('toolkit_paths').level, 'error');
     assert.equal(warnings.length, 1);
     assert.equal(warnings[0].level, 'error');
 });
@@ -480,4 +484,297 @@ test('groups follow the order of the routes, SAN first', () => {
     const firstSeen = [...new Set(groups)];
     assert.equal(firstSeen[0], 'SAN connectivity');
     assert.deepEqual(groups, firstSeen.flatMap(name => groups.filter(group => group === name)));
+});
+
+function storageRows(items) {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[9], items.map((item, index) => ({
+        storage: 'pool' + index, type: 'dir', enabled: 1, active: 1, ...item,
+    })));
+    return rows;
+}
+
+test('node usage preserves the highest severity and shows receipt time', () => {
+    for (const used of [[95, 85, 0], [0, 85, 95]]) {
+        const rows = storageRows(used.map(n => ({total: 100 * 1024, used: n * 1024})));
+        assert.equal(rows.get('storage_status').level, 'error');
+        assert.match(rows.get('storage_status').value, /^3 · Updated: .*T.*Z$/);
+        assert.equal(rows.get('storage_status:1').level, 'warning');
+        assert.match(rows.get('storage_status:1').value, /Used: 85.0 KiB \/ 100 KiB \(85%\)/);
+        assert.equal(rows.get('storage_status:' + used.indexOf(0)).level, 'good');
+    }
+});
+
+test('connection-only storages do not report a full or unknown pool', () => {
+    const types = ['iscsi', 'iscsidirect', 'nvmeof', 'pvetk-nvme-rdma', 'pvetk-iser'];
+    const rows = storageRows(types.map(type => ({type, used: 0, total: 0})));
+    assert.equal(rows.get('storage_status').level, 'good');
+    types.forEach((type, i) => assert.equal(rows.get('storage_status:' + i).value, type + ' · Active'));
+});
+
+test('incomplete counters do not hide peers or imply zero use', () => {
+    const items = [{}, {total: 0, used: 0}, {total: 10, used: 11}, {total: 10, used: -1},
+        {total: 10, used: null}, {total: 'private', used: 1}, {total: 10, used: false}];
+    const rows = storageRows([...items, {total: 10000, used: 9999}]);
+    items.forEach((_, i) => assert.equal(rows.get('storage_status:' + i).value, 'dir · Active · Usage: Unknown'));
+    assert.match(rows.get('storage_status:' + items.length).value, /99\.9%/);
+});
+
+test('refresh discards previously visible capacity when access is lost', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[9], [{storage: 'pool', type: 'dir', enabled: 1, active: 1, total: 100, used: 100}]);
+    assert.match(rows.get('storage_status:0').value, /100%/);
+    panel.refreshSan();
+    requests[19].failure({status: 403});
+    assert.equal(rows.get('storage_status').value, 'No permission');
+    assert.ok(!rows.has('storage_status:0'));
+});
+
+test('configuration shows node restrictions and masks malformed scopes', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[8], ['pve-01,pve-02', 'pve-01,pve-01', null, 'private=value', ''].map(
+        (nodes, i) => ({type: 'dir', storage: 'pool' + i, nodes})));
+    assert.equal(rows.get('storage_config:0').value, 'dir · Nodes: pve-01, pve-02');
+    for (let i = 1; i < 5; i++) {
+        assert.equal(rows.get('storage_config:' + i).value, 'dir · Nodes: Unknown');
+    }
+    assert.equal(rows.get('storage_config').level, 'warning');
+});
+
+test('interleaved RDMA and iSER observations keep separate denominators', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [toolkitPath('a', 'missing'),
+        toolkitPath('a', 'live', {type: 'pvetk-iser', storage: 'san2'}),
+        toolkitPath('b', 'waiting')]);
+    assert.equal(rows.get('toolkit_paths:0').value, 'Connected Paths: 0 · Configured: 2');
+    assert.equal(rows.get('toolkit_paths:2').value, 'Connected Paths: 1 · Observed: 1');
+    assert.equal(rows.size, 15);
+});
+
+test('ambiguous path reports never imply redundancy', () => {
+    for (const extra of [[], ['b', 'unknown'], ['b', 'live', {type: 'pvetk-iser'}], ['', 'live']]) {
+        const {panel, rows, requests} = fixture();
+        panel.refreshSan();
+        respond(requests[6], [toolkitPath('a', 'live'),
+            extra.length ? toolkitPath(...extra) : toolkitPath('a', 'live')]);
+        assert.equal(rows.get('toolkit_paths:0').value, 'Connected Paths: Unknown');
+        assert.equal(rows.get('toolkit_paths').level, 'warning');
+    }
+});
+
+test('live path without volumes retains the warning in the path summary', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [toolkitPath('a', 'live', {volumes: 0})]);
+    assert.equal(rows.get('toolkit_paths:0').level, 'warning');
+    assert.equal(rows.get('toolkit_paths:1').level, 'warning');
+});
+
+test('TCP target counts exclude discovery and other transports, and deduplicate portals', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[1], [controller(1, 'live'), controller(2, 'live'),
+        {...controller(3, 'connecting'), portal: 'private-alt'},
+        controller(4, 'live', 0, 'nqn.2014-08.org.nvmexpress.discovery'),
+        {...controller(5, 'live'), transport: 'rdma'}, controller(6, 'live', 0, 'private-second')]);
+    assert.equal(rows.get('nvmeof:0').section, 'NVMe/TCP · Target #1');
+    assert.equal(rows.get('nvmeof:0').value, 'Portal (Connected / Observed): 1 / 2 · NVMe-oF controllers (Connected: 2, Reconnecting: 1)');
+    assert.equal(rows.get('nvmeof:1').level, 'warning');
+    assert.match(rows.get('nvmeof:1').value, /No volumes: 1/);
+    assert.ok(!rows.has('nvmeof:2'));
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('iSCSI counts are scoped to each target even when portals overlap', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[3], [session('logged-in'), {...session('failed'), target: 'private-other'},
+        {...session('recovering'), portal: 'private-alt'}]);
+    assert.match(rows.get('iscsi:0').value, /1 \/ 2 · Sessions \(Connected: 1, Reconnecting: 1/);
+    assert.match(rows.get('iscsi:1').value, /0 \/ 1 · Sessions \(Failed: 1/);
+    assert.equal(rows.get('iscsi:1').level, 'error');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('missing or conflicting endpoint evidence cannot report a healthy target', () => {
+    for (const item of [session('not-connected'), {...session('logged-in'), portal: ' '}, session('unknown')]) {
+        const {panel, rows, requests} = fixture();
+        panel.refreshSan();
+        respond(requests[3], [session('logged-in'), item]);
+        assert.match(rows.get('iscsi:0').value, /Unknown/);
+        assert.equal(rows.get('iscsi').level, 'warning');
+    }
+});
+
+test('permission loss and late callbacks cannot restore target details', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[3], [session('logged-in')]);
+    panel.refreshSan();
+    requests[13].failure({status: 403});
+    respond(requests[1], [controller(1, 'live')]);
+    assert.ok(!rows.has('iscsi:0'));
+    assert.ok(!rows.has('nvmeof:0'));
+});
+
+const guest = (vmid, type = 'qemu', node = 'pve-01') =>
+    ({vmid, type, node, status: type === 'qemu' ? 'stopped' : 'running', name: 'private'});
+
+function inspect(guests) {
+    const view = fixture();
+    view.panel.refreshSan(true);
+    respond(view.requests[8], [{storage: 'fast', type: 'lvm'}, {storage: 'slow', type: 'dir'}]);
+    assert.equal(view.requests[10].url, '/cluster/resources?type=vm');
+    respond(view.requests[10], guests);
+    return view;
+}
+
+test('inspection is explicit and requires readable storage configuration', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[8], [{storage: 'fast', type: 'dir'}]);
+    assert.equal(requests.length, 10);
+    assert.ok(!rows.has('guests'));
+    panel.refreshSan(true);
+    requests[18].failure({status: 403});
+    assert.equal(requests.length, 20);
+    assert.equal(rows.get('guests').value, 'Not inspected');
+    assert.equal(rows.get('storage_config').value, 'No permission');
+});
+
+test('visible current VM and CT slots include stopped guests without disclosing paths or names', () => {
+    const guests = [guest('121', 'lxc'), guest(120), guest(122, 'qemu', 'pve-02')];
+    const {requests, rows, panel} = inspect(guests);
+    assert.deepEqual(requests.slice(11).map(r => r.url), [
+        '/nodes/pve-01/qemu/120/config?current=1', '/nodes/pve-01/lxc/121/config?current=1']);
+    respond(requests[12], {rootfs: 'fast:private-root,size=10G', mp0: 'volume=slow:private,mp=/data',
+        mp1: '/private,mp=/host', scsi0: 'fast:private', hostname: 'private'});
+    respond(requests[11], {scsi0: 'fast:private,discard=on', virtio2: 'file=fast:private',
+        efidisk0: 'fast:private', tpmstate0: 'fast:private', ide2: 'slow:iso/private,media=cdrom',
+        sata0: 'hidden:private', unused1: 'slow:private', mp1: 'fast:private', cipassword: 'private'});
+    assert.ok(!rows.has('guest:0'));
+    assert.equal(requests[13].url, '/cluster/resources?type=vm');
+    respond(requests[13], guests);
+    assert.ok(requests.every(r => r.method === 'GET' && r.timeout > 0));
+    assert.equal(rows.get('guests').state, 'Partial');
+    assert.equal(rows.get('guests').value, 'Inspected: 2 / 2');
+    assert.equal(rows.get('guest:0').section, 'Storage: fast');
+    assert.equal(rows.get('guest:0').value, 'VM 120 · Stopped');
+    assert.equal(rows.get('guest:0').content, 'efidisk0, scsi0, tpmstate0, virtio2');
+    assert.equal(rows.get('guest:1').value, 'CT 121 · Running');
+    assert.equal(rows.get('guest:1').content, 'rootfs');
+    assert.equal(rows.get('guest:2').content, 'ide2, unused1');
+    assert.equal(rows.get('guest:3').content, 'mp0');
+    assert.ok(!rows.has('guest:4'));
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|hidden|password|\/host/);
+    panel.markStale();
+    assert.equal(rows.get('guest:0').state, 'Stale');
+    panel.refreshSan();
+    assert.ok(!rows.has('guest:0'));
+});
+
+test('unreadable guest configurations retain only safe results and aggregate errors', () => {
+    const guests = [guest(100), guest(101), guest(102), guest(103)];
+    const {requests, rows} = inspect(guests);
+    requests[11].failure({status: 200, result: {success: 0, status: 403, message: 'private'}});
+    requests[12].failure({timedout: true});
+    respond(requests[13], {scsi0: ['private']});
+    respond(requests[14], {scsi0: 'fast:private'});
+    respond(requests[15], guests);
+    assert.equal(rows.get('guests').level, 'warning');
+    assert.match(rows.get('guests').value, /Inspected: 1 \/ 4 · No permission: 1 · Timed out: 1 · Unknown: 1/);
+    assert.equal(rows.get('guest:0').value, 'VM 103 · Stopped');
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|VM 10[012]/);
+});
+
+test('an empty visible list never clears a storage for removal', () => {
+    const {requests, rows} = inspect([]);
+    assert.equal(requests.length, 11);
+    assert.equal(rows.get('guests').state, 'Partial');
+    assert.match(rows.get('guests').value, /No observations/);
+});
+
+test('invalid route components and duplicate identities never start configuration reads', () => {
+    for (const list of [[guest('101/../config')], [guest(123, 'other')], [guest(123), guest('123')], null]) {
+        const {requests, rows} = inspect(list);
+        assert.equal(requests.length, 11);
+        assert.equal(rows.get('guests').state, 'Unavailable');
+    }
+});
+
+test('recheck suppresses migrated, hidden and replaced guests', () => {
+    const {requests, rows} = inspect([guest(100), guest(101), guest(102)]);
+    for (const index of [11, 12, 13]) { respond(requests[index], {scsi0: 'fast:private'}); }
+    respond(requests[14], [guest(100, 'qemu', 'pve-02'), guest(102, 'lxc')]);
+    assert.equal(rows.get('guests').level, 'warning');
+    assert.ok(!rows.has('guest:0'));
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /VM 10[012]/);
+});
+
+test('permission loss on recheck discards the whole projection', () => {
+    const {requests, rows} = inspect([guest(125)]);
+    respond(requests[11], {scsi0: 'fast:private'});
+    requests[12].failure({status: 403});
+    assert.equal(rows.get('guests').value, 'No permission');
+    assert.ok(!rows.has('guest:0'));
+});
+
+test('generation replacement and destruction stop the queue and discard late replies', () => {
+    for (const destroy of [false, true]) {
+        const {panel, requests, rows} = inspect(Array.from({length: 10}, (_, i) => guest(100 + i)));
+        assert.equal(requests.length, 15);
+        panel.refreshSan(true);
+        assert.equal(requests.length, 15);
+        if (destroy) { panel.destroyed = true; } else { panel.refreshSan(); }
+        for (let i = 11; i < 15; i++) { respond(requests[i], {scsi0: 'fast:private'}); }
+        assert.equal(requests.length, destroy ? 15 : 25);
+        assert.ok(!rows.has('guest:0'));
+    }
+});
+
+test('the deadline stops dispatch even if every active read is blocked', () => {
+    const {requests, rows, timers} = inspect(Array.from({length: 6}, (_, i) => guest(100 + i)));
+    assert.equal(timers.size, 2);
+    [...timers.values()][1]();
+    respond(requests[11], {scsi0: 'fast:private'});
+    assert.equal(requests.length, 15);
+    assert.equal(rows.get('guests').value, 'Timed out');
+    assert.ok(!rows.has('guest:0'));
+});
+
+test('large nodes have a deterministic read budget, visible progress and a partial result', () => {
+    const guests = Array.from({length: 130}, (_, i) => guest(229 - i));
+    const {requests, rows} = inspect(guests);
+    assert.equal(requests.length, 15);
+    for (let i = 0; i < 128; i++) {
+        assert.equal(requests[i + 11].url, '/nodes/pve-01/qemu/' + (100 + i) + '/config?current=1');
+        respond(requests[i + 11], {scsi0: 'fast:private'});
+        assert.equal(rows.get('guests').value, 'Progress: ' + (i + 1) + ' / 128');
+    }
+    assert.equal(requests.length, 140);
+    respond(requests[139], guests);
+    assert.equal(rows.get('guests').value, 'Inspected: 128 / 130 · Not inspected: 2');
+    assert.equal(rows.get('guests').level, 'warning');
+});
+
+test('an arriving guest triggers a refresh warning even when all initial reads succeeded', () => {
+    const {requests, rows} = inspect([guest(143)]);
+    respond(requests[11], {scsi0: 'fast:vm-143-disk-0'});
+    respond(requests[12], [guest(143), guest(145)]);
+    assert.equal(rows.get('guests').level, 'warning');
+    assert.match(rows.get('guests').value, /Stale snapshot/);
+    assert.equal(rows.get('guest:0').value, 'VM 143 · Stopped');
+});
+
+test('ambiguous backing references are rejected and host paths are never interpreted as volumes', () => {
+    const {panel} = fixture();
+    const visible = new Set(['fast']);
+    assert.equal(panel.guestDisks('qemu', {scsi0: 'slow:disk,file=fast:disk'}, visible), null);
+    assert.equal(panel.guestDisks('lxc', {mp0: '/fast:disk,mp=/fast'}, visible).size, 0);
+    assert.equal(panel.guestDisks('qemu', {scsi0: 'slow:fast:disk', args: 'fast:disk'}, visible).size, 0);
+    assert.equal(panel.guestDisks('qemu', {virtio2: 'cache=none,file=fast:disk'}, visible).get('fast')[0], 'virtio2');
 });
