@@ -478,7 +478,7 @@ class ShortCutTests(LogTest):
             self.reading(second, scenario)
         self.assertEqual(self.lines(), [(0, 70, True, 65)])
 
-    def fail(self, error: Exception | None = None) -> None:
+    def set_journal(self, error: Exception | None = None) -> None:
         """Let the journal give no answer, or again the usual one."""
         self.calls.side_effect = error or self.journalctl
 
@@ -499,11 +499,11 @@ class ShortCutTests(LogTest):
                 offset = (start - START).total_seconds()
                 self.reading(offset, "online")
                 self.cut(offset + 10, offset + 40)
-                self.fail(error)
+                self.set_journal(error)
                 self.reading(offset + 60, "online")
                 self.assertEqual(self.gaps(),
                                  [(offset - 1, offset + 59, False)])
-                self.fail()
+                self.set_journal()
                 before = len(self.lines())
                 self.reading(offset + 120, "online")
                 for _ in range(2):
@@ -514,7 +514,7 @@ class ShortCutTests(LogTest):
 
     def test_long_failure(self) -> None:
         """Several failures are one gap, also with a power cut inside."""
-        self.fail(subprocess.TimeoutExpired("journalctl", 3))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
         self.cut(10, 40)
         self.cut(310, 340)
         for second, scenario in ((0, "online"), (60, "online"),
@@ -523,9 +523,10 @@ class ShortCutTests(LogTest):
             self.reading(second, scenario)
         self.assertEqual(self.lines(), [(0, 120, True, 65)])
         self.assertEqual(self.gaps(), [(-1, 359, False)])
-        self.fail()
+        self.set_journal()
         self.reading(420, "online")
-        self.assertEqual(self.lines(), [(25, 41, True, None),
+        # Before the second one, mains power was last read at 180 seconds.
+        self.assertEqual(self.lines(), [(25, 161, True, None),
                                         (0, 120, True, 65),
                                         (25, 41, True, None)])
         self.assertEqual(self.gaps(), [])
@@ -534,9 +535,9 @@ class ShortCutTests(LogTest):
         """The time to try again is saved, so a reboot does not lose it."""
         self.reading(0, "online")
         self.cut(10, 40)
-        self.fail(subprocess.TimeoutExpired("journalctl", 3))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
         self.reading(60, "online")
-        self.fail()
+        self.set_journal()
         self.reading(400, "online", boot="boot-b")
         self.assertEqual(self.lines(), [(25, 41, True, None)])
 
@@ -544,9 +545,9 @@ class ShortCutTests(LogTest):
         """If the journal was shortened, the lost time is named for good."""
         self.reading(0, "online")
         self.cut(10, 20)
-        self.fail(subprocess.TimeoutExpired("journalctl", 3))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
         self.reading(60, "online")
-        self.fail()
+        self.set_journal()
         self.oldest = micros(30)
         self.journal.clear()
         self.cut(40, 50)
@@ -559,7 +560,7 @@ class ShortCutTests(LogTest):
 
     def test_history_too_short(self) -> None:
         """Readings that are gone cannot be compared with messages."""
-        self.fail(subprocess.TimeoutExpired("journalctl", 3))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
         with patch.object(ups_database, "KEEP", 3):
             for second in range(0, 301, 60):
                 self.reading(second, "online")
@@ -571,13 +572,13 @@ class ShortCutTests(LogTest):
         with patch.object(ups_journal, "MAX_LINES", 3):
             self.reading(0, "online")
             self.cut(10, 20)
-            self.fail(subprocess.TimeoutExpired("journalctl", 3))
+            self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
             self.reading(60, "online")
             self.cut(70, 80)
             self.reading(120, "online")
             self.cut(130, 140)
             self.reading(180, "online")
-            self.fail()
+            self.set_journal()
             for second, left in ((240, [(-1, 119, False)]),
                                  (300, [(-1, 59, False)]), (360, [])):
                 self.reading(second, "online")
@@ -610,12 +611,12 @@ class ShortCutTests(LogTest):
         with patch.object(ups_journal, "MAX_LINES", 4):
             self.reading(0, "online")
             self.cut(10, 20)
-            self.fail(subprocess.TimeoutExpired("journalctl", 3))
+            self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
             self.reading(60, "online")
             for _ in range(9):
                 self.say(90, "UPS lab@localhost battery is low")
             self.reading(120, "online")
-            self.fail()
+            self.set_journal()
             for second in (180, 240):
                 self.reading(second, "online")
         self.assertEqual(self.lines(), [(5, 21, True, None)])
@@ -624,9 +625,9 @@ class ShortCutTests(LogTest):
     def test_enrolled_again(self) -> None:
         """What belongs to an earlier enrollment is not tried again."""
         self.reading(0, "online")
-        self.fail(subprocess.TimeoutExpired("journalctl", 3))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
         self.reading(60, "online")
-        self.fail()
+        self.set_journal()
         self.db = self.history(self.folder / "new.db", "second")
         self.cut(10, 40)
         self.reading(120, "online")
@@ -641,7 +642,7 @@ class ShortCutTests(LogTest):
             db.execute("DROP TABLE unread")
             db.execute("PRAGMA user_version = 1")
         self.assertEqual((len(self.lines()), self.gaps()), (1, []))
-        self.fail(subprocess.TimeoutExpired("journalctl", 3))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
         self.reading(60, "online")
         self.reading(120, "online")
         self.assertEqual(self.lines(), [(0, None, True, 65)])
