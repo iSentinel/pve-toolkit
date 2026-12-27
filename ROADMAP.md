@@ -3,6 +3,34 @@
 Target: Proxmox VE 9.3, Debian 13. Five standard packages and two optional packages (QA and UPS).
 Private development only. Lab installation and removal of the five standard packages and the optional UPS package are allowed; publication, the optional QA package and QA campaign admission are HOLD.
 
+## Toolkit audit and development plan, 2026-12-27
+
+Follow [tracker #75](https://github.com/iSentinel/pve-toolkit/issues/75),
+[the audit and acceptance cases](docs/reviews/TOOLKIT_AUDIT_2026-12-27.md) and
+[the offline overview demo](docs/reviews/toolkit-overview-demo.html).
+These stages extend DEV-01 through DEV-09. Keep the optional UPS work
+under [#64](https://github.com/iSentinel/pve-toolkit/issues/64).
+
+- [ ] DEV-10 — Fix skipped checks (#76), inconsistent shared capacity
+  alerts (#77), chrony recovery (#78) and stalled reads (#79).
+  Verify the existing SSH Trust repair in PR #62.
+- [ ] DEV-11 — Fix inventory invalidation (#80), SR-IOV cluster and
+  restore reporting (#81, #82), clock observations (#83) and disk
+  scan accounting (#84). Share coverage and freshness rules.
+- [ ] DEV-12 — Compare per-node observations, retain keyboard focus
+  on refresh and explain unavailable actions in each workspace.
+- [ ] DEV-13 — Count unique RRD contributors (#87). Measure request
+  fan-out and translation overhead on 2, 8, 32 and 64 simulated nodes.
+- [ ] DEV-14 — Verify package ordering (#85) and show Core build
+  differences during rolling updates (#86).
+- [ ] DEV-15 — Qualify recovery, backup, migration, SAN paths, SR-IOV,
+  RDMA and clock recovery in the lab. Retain the DEV-03 write hold.
+- [ ] DEV-16 — Prototype the incident timeline, maintenance preflight
+  and configuration comparison using read-only native observations.
+
+Code review and hardware acceptance have separate outcomes. No stage
+here lifts the publication, QA or Virtual NVMe write holds.
+
 ## Current source and architecture
 - [x] Product-specific package metadata, version, names, UI and private proxy routes.
 - [x] Native-first observation workspace, storage inventory and diagnostic delegation.

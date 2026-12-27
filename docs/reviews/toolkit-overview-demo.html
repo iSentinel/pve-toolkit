@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PVE Toolkit | Cluster overview examples</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f5f7;--fg:#192f40;--card:#fff;--line:#c5d4df;--muted:#486072;--accent:#075979;--red:#aa310b;--amber:#805000;--green:#12604c}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1920;--fg:#e6eef4;--card:#192b37;--line:#405561;--muted:#b8cbd7;--accent:#97deed;--red:#ffab96;--amber:#ffdb83;--green:#85dec0}}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:5vh auto;padding:0 4%}
+h1,h2{line-height:1.25}h1{font-size:clamp(1.6rem,4vw,2.35rem)}
+small,p{color:var(--muted)}small{letter-spacing:.05em}
+fieldset{min-width:0;padding:1rem;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+legend{font-weight:bold}label{display:inline-block;cursor:pointer;margin:4px 8px 4px 0;padding:.3rem .5rem;border-radius:4px}
+input:checked+label{background:var(--accent);color:var(--card)}
+input:focus-visible+label{outline:3px solid var(--amber);outline-offset:3px}
+section{display:none;margin-top:1rem;padding:.7rem 0;border-top:3px solid var(--accent)}
+#san:checked~.san,#skip:checked~.skip,#ok:checked~.ok{display:block}
+table{border-collapse:collapse;width:100%}
+th,td{padding:.55rem .25rem;text-align:left;border-bottom:1px solid var(--line)}
+strong{color:var(--accent)}.danger{color:var(--red)}.partial{color:var(--amber)}.healthy{color:var(--green)}
+@media print{section{display:block}input,label,legend{display:none}}
+</style>
+</head>
+<body>
+<main>
+<small>PVE TOOLKIT · DATACENTER · DESIGN STUDY</small>
+<h1>Cluster overview</h1>
+<p>Three synthetic examples show how severity, coverage and sample age can vary independently. No connection to a cluster is needed.</p>
+<fieldset>
+<legend>Choose a scenario</legend>
+<input id="san" type="radio" name="state" checked><label for="san">Storage conflict</label>
+<input id="skip" type="radio" name="state"><label for="skip">Skipped check</label>
+<input id="ok" type="radio" name="state"><label for="ok">Recovered</label>
+<section class="san">
+<strong class="danger">Critical on B</strong> · <strong class="partial">Conflicting reports</strong>
+<p>2 of 2 nodes responded · 8 seconds ago</p>
+<h2>san-01 · Aggregate usage unknown</h2>
+<table>
+<thead><tr><th scope="col">Node</th><th scope="col">Used</th><th scope="col">Utilization</th></tr></thead>
+<tbody>
+<tr><th scope="row">A</th><td>10 of 100 GiB</td><td>10%</td></tr>
+<tr><th scope="row">B</th><td>98 of 100 GiB</td><td><strong class="danger">98% · threshold 95%</strong></td></tr>
+</tbody></table>
+<p>Compare volume identity, sample age and available paths on both nodes. The shared volume is excluded from totals until the reports agree.</p>
+</section>
+<section class="skip">
+<strong class="partial">Partial coverage</strong>
+<p>Node A is reachable · 1 of 2 checks completed</p>
+<h2>SR-IOV · No fresh response</h2>
+<p>Time Sync was checked 5 seconds ago. SR-IOV polling paused after API error 596. Its last confirmed observation was 2 minutes ago.</p>
+<strong>Next step</strong>
+<p>Refresh after the pause and verify the missing check before relying on cluster health.</p>
+</section>
+<section class="ok">
+<strong class="healthy">Healthy</strong>
+<p>2 of 2 nodes · 4 of 4 checks · 6 seconds ago</p>
+<h2>san-01 · 62 of 100 GiB used</h2>
+<p>Both nodes report 62% utilization. The shared volume is counted once. SR-IOV and Time Sync checks succeeded on both nodes.</p>
+</section>
+</fieldset>
+<p>Read-only mockup · Illustrative ages are fixed. Use the arrow keys while a scenario is focused to change the example.</p>
+</main>
+</body>
+</html>
