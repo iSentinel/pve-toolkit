@@ -64,7 +64,7 @@ pvesm add lvm san1-lvm --vgname vg_san1 --shared 1 --content images,rootdir
 | All paths are lost for a short time | Reads and writes wait and go on when a path is back. |
 | All paths are lost for longer than **Fail I/O After** (120 seconds by default) | Reads and writes fail, and virtual machines see disk errors. The connection itself still comes back by itself after any time. A longer value or -1 makes virtual machines wait instead. |
 | The storage system restarts, or the RDMA adapter disappears and returns | The paths are connected again by the status check of PVE, within about a minute. |
-| The node restarts | All paths are connected before virtual machines start. The node waits at most 90 seconds for them; then it starts the virtual machines in any case and keeps trying. |
+| The node restarts | All paths are connected before virtual machines start. The node waits at most 90 seconds for them; then it starts the virtual machines in any case and keeps trying. A virtual machine whose disk was still missing has to be started by hand later. |
 
 A path that could not be connected is tried again after a minute. The page **PVE Toolkit > Storage inventory** shows every path and the reason of the last failure. It also warns when nodes see different volumes behind the same storage. The attempts are in the system log: `journalctl -u 'pve-toolkit-storage-connect*'`.
 

@@ -4,9 +4,23 @@
 use v5.36;
 use JSON::PP;
 
-our (@COMMANDS, $IDS, @NODES, $CONTROLLERS, $ON_COMMAND, $BROKEN);
+our ($IDS, @NODES, $CONTROLLERS, $ON_COMMAND, $BROKEN);
 my ($scenario, $dir) = @ARGV;
 my $JSON = JSON::PP->new->canonical;
+# Paths are connected in processes of their own, so commands go to a file.
+my $COMMAND_LOG = "$dir/commands";
+unlink($COMMAND_LOG);
+
+sub commands() {
+    open(my $fh, '<', $COMMAND_LOG) or return [];
+    chomp(my @lines = <$fh>);
+    return \@lines;
+}
+
+sub record($command) {
+    open(my $fh, '>>', $COMMAND_LOG) or die "cannot write '$COMMAND_LOG'\n";
+    syswrite($fh, join(' ', @$command) . "\n");
+}
 
 # Small stand-ins for the PVE modules. They record commands and never run them.
 BEGIN {
@@ -39,7 +53,7 @@ package PVE::Tools {
         return $line;
     }
     sub run_command($command, @) {
-        push @main::COMMANDS, join(' ', @$command);
+        main::record($command);
         $main::ON_COMMAND->($command) if $main::ON_COMMAND;
     }
 }
@@ -122,6 +136,12 @@ my %SCENARIOS = (
         $ON_COMMAND = sub ($command) {
             my ($address) = "@$command" =~ /--traddr (\S+)/ or return;
             die "portal\n  refused\n" if $address eq ($input->{refuse} // '');
+            # With "together" a path answers only when all paths are tried.
+            my $end = time() + 5;
+            while ($input->{together} && (grep { /--traddr/ } commands()->@*) < 2) {
+                die "the other path was not tried\n" if time() > $end;
+                select(undef, undef, undef, 0.05);
+            }
             appear($address);
         };
         return $PATHS->can('connect_storage')->('san') ? 1 : 0;
@@ -161,4 +181,4 @@ my %SCENARIOS = (
 );
 local $SIG{__WARN__} = sub { };
 my $result = eval { $SCENARIOS{$scenario}->() };
-print $JSON->encode({ result => $result, error => $@ || undef, commands => \@COMMANDS });
+print $JSON->encode({ result => $result, error => $@ || undef, commands => commands() });

@@ -111,6 +111,7 @@ sub connect_path($class, $scfg, $portal) {
         ],
         timeout => $CONNECT_TIMEOUT,
         errmsg => 'nvme connect',
+        outfunc => sub { },
     );
     # nvme-cli can report success without a connection.
     die "no controller appeared\n"

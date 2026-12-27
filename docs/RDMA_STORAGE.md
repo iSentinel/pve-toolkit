@@ -17,6 +17,7 @@ PVE 9.3.1 connects NVMe-oF over TCP only (`PVE::Storage::NVMeOFPlugin`), and its
 ## Decisions
 
 - **An attempt runs in its own service.** An RDMA connection can hang in the kernel. In pvestatd or an API worker it would block the status of the whole node. A lock that the started command inherits prevents a second attempt while the first one still hangs.
+- **All paths of a storage are tried at the same time.** One attempt on a dead path takes over a minute. One after another, dead paths could use up the 90 seconds at boot before a working path is tried.
 - **The kernel is told never to give up** (`--ctrl-loss-tmo=-1`). It still forgets a path when the storage system refuses it or the RDMA device disappears. pvestatd asks every storage about every ten seconds; missing paths are connected again then, a failed one after a minute.
 - **No content types.** The volumes are used through LVM. PVE checks the use of a volume only for its own types `iscsi` and `nvmeof`, so guest disks directly on our volumes would miss these checks.
 - **The package must be on all nodes.** A node that does not know a storage type drops its storages when it writes `storage.cfg`. Every node publishes `/etc/pve/nodes/<node>/pve-toolkit-storage.json`; adding a storage is refused while one is missing, and the package cannot be removed while a storage uses it. The file also lists the volumes a node sees, so the page can compare the nodes.
@@ -25,7 +26,7 @@ PVE 9.3.1 connects NVMe-oF over TCP only (`PVE::Storage::NVMeOFPlugin`), and its
 
 ## Checks on 2026-12-27
 
-Virtual machines with emulated CPUs, two separate networks and software RDMA (`rdma_rxe`): one storage system (Linux target) and one PVE 9.3.1 node with kernel 7.0.14-34-pve and libpve-storage-perl 9.1.26. No real adapter, no switch, no second PVE node. Rows marked "kernel" ran on a small Linux system with the same kernel, without PVE.
+Virtual machines with emulated CPUs, two separate networks and software RDMA (`rdma_rxe`): one storage system (Linux target) and one PVE 9.3.1 node with kernel 7.0.14-34-pve and libpve-storage-perl 9.1.26. No real adapter, no switch, no second PVE node. The next section has the run on two nodes. Rows marked "kernel" ran on a small Linux system with the same kernel, without PVE.
 
 | Check | Result |
 | --- | --- |
@@ -44,6 +45,34 @@ Virtual machines with emulated CPUs, two separate networks and software RDMA (`r
 | All iSER paths cut for 30 s (kernel) | FAIL, kernel crash in 2 of 2 runs (`iscsi_verify_itt` called from `iser_task_rsp`) |
 | One iSER path cut for 30 s (kernel) | FAIL, no crash, but the path gave errors for the 30 s observed after its return |
 | The same cut with iSCSI over TCP (kernel) | PASS |
-| Several nodes, a virtual machine on the volume during a loss, real adapters, InfiniBand, speed | NOT_RUN |
+| Real adapters, InfiniBand, speed | NOT_RUN |
+
+### Two lab nodes
+
+Two PVE 9.3.1 nodes of a cluster and a separate storage system, all virtual machines with software RDMA. A test VM on a shared LVM wrote, read back and compared its blocks all the time. Losses were made by dropping the arriving traffic; unplugging a cable was not tried. The first four rows and the iSER row ran on commit 497093e, the others on 4300fe5.
+
+| Check | Result |
+| --- | --- |
+| Adding refused while the second node has no package; with it, both paths up on both nodes | PASS, 2 s and 4 s |
+| One path cut for 60 s | PASS, no write error, back in 3-4 s |
+| Both paths cut for 30 s | PASS, no write error, back within 5 s |
+| Both paths cut for 10 min and for 1 h | PASS, back within 6 s and 14 s; writes failed after about 129 s, as configured |
+| iSER refused while switched off | PASS; iSER was not switched on |
+| New package version installed while the storage is in use | PASS, no path loss, no pause in the VM |
+| Restart of the storage system | PASS, back about 25 s after the command, writes paused 17-18 s |
+| RDMA device removed for 60 s | PASS, back 4.5 s after its return |
+| Node restart | PASS, paths ready before `pve-guests`, VM started by itself |
+| Node start with the storage system off | PASS, waited 94 s; paths connected by themselves later. The VM has to be started by hand |
+| Node start with one path cut | PASS, waited 93 s, then the VM started |
+| Three live migrations and one offline | PASS |
+| Page and dialog on both nodes; API answers 403 without rights | PASS |
+| PVE packages installed again | PASS, `storage.cfg` unchanged, paths stayed connected |
+| Package removal refused while the storage is configured and without quorum, possible after it | PASS |
+
+In the first run of the storage system restart two blocks read as zeros. The probable cause is the test setup: a new preallocated file on the storage system and a VM that never flushed its writes. Two repeats on blocks written before had no bad block (7365 and 8925 blocks).
+
+While all paths are lost, the storage status of the node takes about 15 s per request for the first two minutes, also for other storages, because the `vgs` command of PVE waits for the lost volume.
+
+The run led to three changes made after 4300fe5: all paths are tried at the same time, a boot with a missing path no longer leaves the node "degraded", and the messages are clearer. Their check on the lab nodes: NOT_RUN.
 
 It is not known whether iSER or the software adapter causes the crash. iSER stays experimental until at least 20 losses in a row pass on a real adapter.

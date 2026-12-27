@@ -104,7 +104,7 @@ class ActivationTests(StoragePathCase):
         answer = self.activate({
             'a': controller('192.0.2.1', 'connecting'),
             'b': controller('198.51.100.1', 'connecting')})
-        self.assertIn('no working path', answer['error'])
+        self.assertIn('the kernel is restoring', answer['error'])
         self.assertEqual(answer['commands'], [])
 
     def test_tcp_controller_is_not_a_path(self):
@@ -131,6 +131,10 @@ class ConnectTests(StoragePathCase):
         self.assertEqual(self.results()['192.0.2.1:4420']['error'],
                          'portal refused')
         self.assertNotIn('198.51.100.1:4420', self.results())
+
+    def test_paths_are_tried_at_the_same_time(self):
+        answer = self.run_scenario('connect', ids={'san': NVME}, together=1)
+        self.assertEqual(answer['result'], 1)
 
     def test_kernel_never_gives_up_a_connected_path(self):
         answer = self.run_scenario('connect', ids={'san': NVME})

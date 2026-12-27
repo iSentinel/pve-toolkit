@@ -6,7 +6,7 @@ set -e
 # fails while a storage needs the package, and also when the cluster
 # configuration cannot be read or changed. Nothing is removed then.
 if ! timeout 60 /usr/lib/pve-toolkit-storage/connect --unregister; then
-    echo 'pve-toolkit-storage: the package was not removed, see the reason above. Without quorum or without a running pve-cluster service, repair the cluster first.' >&2
+    echo 'pve-toolkit-storage: the package was not removed, see the reason above.' >&2
     exit 1
 fi
 if command -v deb-systemd-invoke >/dev/null 2>&1 && [ -d /run/systemd/system ]; then

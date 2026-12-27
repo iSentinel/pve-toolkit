@@ -10,6 +10,9 @@ Type=oneshot
 ExecStart=/usr/lib/pve-toolkit-storage/connect --all
 # The program stops waiting after 90 seconds by itself.
 TimeoutStartSec=180
+# Code 1: a path is still missing. PVE keeps trying, so this must not mark the
+# node as "degraded" for the rest of its uptime. The reason is in the log.
+SuccessExitStatus=1
 
 [Install]
 WantedBy=multi-user.target
