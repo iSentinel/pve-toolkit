@@ -693,9 +693,15 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   node and asks to check the connection first, because the browser cannot
   tell a script of another build from a broken connection. A node without
   the package keeps its entry when the web node
-  has the package; the page says what to install. Offline browser tests;
-  the repeat on the lab is NOT_RUN. The Datacenter entry still needs the
-  package on the web node.
+  has the package; the page says what to install. Offline browser tests.
+  The Datacenter entry still needs the package on the web node.
+- [x] Lab repeat of both messages (2026-12-26, build 7f29b7b, two PVE
+  9.3.1 nodes, real browser, English and Russian; run by the status
+  contract work). Different script on the other node: the message names
+  both nodes, PASS. Package removed on the other node: its menu entry
+  stays through the web page of the node that has the package and says
+  what to install, PASS. Through the web page of the node without the
+  package there is no entry for that node or for Datacenter, as designed.
 - [x] Report power changes through the notification system of PVE:
   battery operation, low battery, battery replacement, missing readings
   and the end of each. Own templates and service, no patched PVE file.
