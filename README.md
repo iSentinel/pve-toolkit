@@ -37,7 +37,9 @@
 | `pve-toolkit-timesync` | Host clock and time sources of VMs: VMClock, KVM PTP, hardware PTP clock, NTP | Tested on lab nodes |
 | `pve-toolkit-vnvme` | Virtual NVMe disks of a VM | Tested on lab nodes, changes switched off |
 | `pve-toolkit-ups` (optional) | UPS state, history, power cuts, notifications and a shutdown check through NUT | Tested on lab nodes, read-only, no real UPS tested |
-| `pve-toolkit-qa` (optional) | Test campaigns for the Toolkit itself | On hold, do not install |
+
+The folder `addons/qa` holds an internal tool that tests the Toolkit itself. It is
+not part of the product.
 
 ## Pages
 
