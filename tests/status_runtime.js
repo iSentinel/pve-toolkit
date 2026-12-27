@@ -14,5 +14,7 @@ module.exports = () => {
         Ext: {define() {}, isArray: Array.isArray, String: {htmlEncode: String}, Array: {each: (rows, run) => rows.forEach(run)}}};
     vm.runInNewContext(i18n + core, context);
     const {apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, statusHtml, alive} = window.PVEToolkit;
-    return {timers, apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, statusHtml, alive};
+    return {formatBytes: window.PVEToolkit.formatBytes, pct: window.PVEToolkit.pct,
+        isConnectionStorage: window.PVEToolkit.isConnectionStorage,
+        timers, apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, statusHtml, alive};
 };

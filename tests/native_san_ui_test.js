@@ -470,6 +470,7 @@ test('other volumes on another node are reported once for each storage', () => {
     respond(requests[6], ['192.0.2.1:4420', '198.51.100.1:4420'].map(portal =>
         toolkitPath(portal, 'live', {differs: ['pve-02']})));
     const warnings = [...rows.values()].filter(row => row.value === 'Other volumes are seen on: pve-02');
+    assert.equal(rows.get('toolkit_paths').level, 'error');
     assert.equal(warnings.length, 1);
     assert.equal(warnings[0].level, 'error');
 });
@@ -480,4 +481,50 @@ test('groups follow the order of the routes, SAN first', () => {
     const firstSeen = [...new Set(groups)];
     assert.equal(firstSeen[0], 'SAN connectivity');
     assert.deepEqual(groups, firstSeen.flatMap(name => groups.filter(group => group === name)));
+});
+
+function storageRows(items) {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[9], items.map((item, index) => ({
+        storage: 'pool' + index, type: 'dir', enabled: 1, active: 1, ...item,
+    })));
+    return rows;
+}
+
+test('node usage preserves the highest severity and shows receipt time', () => {
+    for (const used of [[95, 85, 0], [0, 85, 95]]) {
+        const rows = storageRows(used.map(n => ({total: 100 * 1024, used: n * 1024})));
+        assert.equal(rows.get('storage_status').level, 'error');
+        assert.match(rows.get('storage_status').value, /^3 · Updated: .*T.*Z$/);
+        assert.equal(rows.get('storage_status:1').level, 'warning');
+        assert.match(rows.get('storage_status:1').value, /Used: 85.0 KiB \/ 100 KiB \(85%\)/);
+        assert.equal(rows.get('storage_status:' + used.indexOf(0)).level, 'good');
+    }
+});
+
+test('connection-only storages do not report a full or unknown pool', () => {
+    const types = ['iscsi', 'iscsidirect', 'nvmeof', 'pvetk-nvme-rdma', 'pvetk-iser'];
+    const rows = storageRows(types.map(type => ({type, used: 0, total: 0})));
+    assert.equal(rows.get('storage_status').level, 'good');
+    types.forEach((type, i) => assert.equal(rows.get('storage_status:' + i).value, type + ' · Active'));
+});
+
+test('incomplete counters do not hide peers or imply zero use', () => {
+    const items = [{}, {total: 0, used: 0}, {total: 10, used: 11}, {total: 10, used: -1},
+        {total: 10, used: null}, {total: 'private', used: 1}, {total: 10, used: false}];
+    const rows = storageRows([...items, {total: 10000, used: 9999}]);
+    items.forEach((_, i) => assert.equal(rows.get('storage_status:' + i).value, 'dir · Active · Usage: Unknown'));
+    assert.match(rows.get('storage_status:' + items.length).value, /99\.9%/);
+});
+
+test('refresh discards previously visible capacity when access is lost', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[9], [{storage: 'pool', type: 'dir', enabled: 1, active: 1, total: 100, used: 100}]);
+    assert.match(rows.get('storage_status:0').value, /100%/);
+    panel.refreshSan();
+    requests[19].failure({status: 403});
+    assert.equal(rows.get('storage_status').value, 'No permission');
+    assert.ok(!rows.has('storage_status:0'));
 });

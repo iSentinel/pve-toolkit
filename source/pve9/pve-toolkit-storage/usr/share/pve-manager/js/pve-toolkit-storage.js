@@ -168,7 +168,8 @@
             return summary;
         },
 
-        stateLabel: function (level) {
+        stateLabel: function (level, section) {
+            if (level === 'error' && section === 'storage_status') { return pvetkGettext('Critical'); }
             if (level === 'error') { return pvetkGettext('Failed'); }
             return level === 'warning' ? pvetkGettext('Warning') : pvetkGettext('Observed');
         },
@@ -189,7 +190,30 @@
             return {warning: 'proxmox-warning-row', error: 'proxmox-invalid-row'}[record.get('level')] || '';
         },
 
-        // Project only public inventory fields; never retain raw schema/config.
+        // Node storage reports bytes. Never sum shared pools across nodes.
+        storageUsage: function (item) {
+            const core = window.PVEToolkit;
+            if (!core.isConnectionStorage || !core.formatBytes || !core.pct) {
+                return {text: pvetkGettext('Usage') + ': ' + pvetkGettext('Unknown'), level: 'neutral'};
+            }
+            if (core.isConnectionStorage({plugintype: item.type})) {
+                return {text: '', level: 'good'};
+            }
+            const {total, used} = item;
+            if (!Number.isSafeInteger(total) || total <= 0 ||
+                !Number.isSafeInteger(used) || used < 0 || used > total) {
+                return {text: pvetkGettext('Usage') + ': ' + pvetkGettext('Unknown'), level: 'warning'};
+            }
+            const pct = core.pct(used, total);
+            // Use the same thresholds as Overview. Do not round a nearly full pool to 100%.
+            const percent = used === total ? '100%' : Math.min(99.9, Math.floor(pct * 10) / 10) + '%';
+            return {
+                text: pvetkGettext('Used') + ': ' + core.formatBytes(used) + ' / ' +
+                    core.formatBytes(total) + ' (' + percent + ')',
+                level: pct >= 95 ? 'error' : pct >= 85 ? 'warning' : 'good',
+            };
+        },
+
         inventoryDetails: function (section, data, order = 0) {
             const text = value => typeof value === 'string' && value.length > 0 && value.length <= 256;
             const flag = value => [0, 1, false, true].includes(value);
@@ -212,10 +236,15 @@
                     value += ' · ' + (!item.enabled ? pvetkGettext('Disabled') :
                         item.active ? pvetkGettext('Active') : pvetkGettext('Inactive'));
                     if (item.enabled && !item.active) { level = 'warning'; }
+                    if (item.enabled && item.active) {
+                        const usage = this.storageUsage(item);
+                        if (usage.text) { value += ' · ' + usage.text; }
+                        level = usage.level;
+                    }
                 }
                 rows.push({id: section + ':' + rows.length,
                     section: (plugin ? pvetkGettext('Plugin') : pvetkGettext('Storage')) + ': ' + id,
-                    state: this.stateLabel(level), level: level, value: value,
+                    state: this.stateLabel(level, section), level: level, value: value,
                     group: this.inventoryGroup(section),
                     order: order + rows.length + 1, content: this.contentLabel(section, item)});
             }
@@ -295,8 +324,14 @@
                         return;
                     }
                     const connections = me.connectionSummary(route[0], data);
-                    row.set({state: me.stateLabel(connections.level), level: connections.level,
-                        value: result + (connections.text ? ' · ' + connections.text : '')});
+                    const level = details.some(detail => detail.level === 'error') ? 'error' :
+                        details.some(detail => detail.level === 'warning') && connections.level !== 'error' ?
+                            'warning' : connections.level;
+                    // Local receipt time, not a claim about the age of PVE's underlying sample.
+                    const updated = route[0] === 'storage_status' ?
+                        ' · ' + pvetkGettext('Updated') + ': ' + new Date().toISOString() : '';
+                    row.set({state: me.stateLabel(level, route[0]), level: level,
+                        value: result + (connections.text ? ' · ' + connections.text : '') + updated});
                     if (details.length) { me.getStore().add(details); }
                 };
                 window.PVEToolkit.requestOnce({url: route[2], method: 'GET', timeout: 15000,
