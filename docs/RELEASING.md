@@ -27,7 +27,9 @@ one exact commit. The files are built from that commit and nothing else.
    (cd "$out" && sha256sum ./*.deb ./*.tar.gz > SHA256SUMS)
    ```
 
-   `$previous` holds the packages of every published version. The tool stops
+   `$previous` holds the packages of every published version, downloaded from
+   their releases and checked with their `SHA256SUMS`. The tool compares only
+   versions and commits, so a missing or changed package is not noticed. The tool stops
    if the new build is not an upgrade of each of them. Then merge the commit
    of the newer package into the branch and start again.
 
