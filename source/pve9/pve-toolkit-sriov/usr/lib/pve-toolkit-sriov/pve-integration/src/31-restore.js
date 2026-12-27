@@ -109,8 +109,8 @@
                 else if(store.getCount())showDetails();
                 else details.update(enc(tr('No persisted adapters. Configure an adapter first.')));
             }).catch(function(error){if(live(generation)){store.removeAll();
-                grid.getView().emptyText='<div class="x-grid-empty">'+enc(S.errorText(error))+'</div>';grid.getView().refresh();
-                failure(error,generation);}})
+                grid.getView().emptyText='<div class="x-grid-empty">'+enc(S.failure(error).text)+'</div>';grid.getView().refresh();
+                failure(S.failure(error).text,generation);}})
                 .finally(function(){if(live(generation)){state.busy=false;grid.setLoading(false);update();}});
         }
         function showResult(job,scope){

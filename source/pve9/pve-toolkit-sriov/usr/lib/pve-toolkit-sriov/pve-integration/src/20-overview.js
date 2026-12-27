@@ -112,14 +112,14 @@
             tbar:[{text:pvetkGettext('Reload'),handler:function () {reload();}},
                 {text:pvetkGettext('Recovery guide'),itemId:'recoveryGuide',disabled:true,handler:function () {var data = panel.recoveryData; if (recoveryAvailable(data)) {recoveryGuide(node,data,reload,() => !panel.destroyed && !panel.destroying && panel.recoveryData === data);}}}]
         });
-        var generation = 0;
+        var generation = 0, note = S.readNote(panel);
         var reload = function () {
             if (panel.destroyed || panel.destroying) { return; }
             var request = ++generation;
             var current = () => !panel.destroyed && !panel.destroying && request === generation;
             panel.recoveryData = null;
             panel.down('#recoveryGuide').setDisabled(true);
-            panel.setLoading(true);
+            panel.setLoading(true); note.loading();
             S.api.get(node, '/status').then(function (result) {
                 if (!current()) { return; }
                 var data = result && result.data;
@@ -128,12 +128,12 @@
                 }
                 panel.recoveryData = data;
                 panel.down('#recoveryGuide').setDisabled(!recoveryAvailable(data));
-                panel.update(renderStatus(data));
+                panel.update(renderStatus(data)); note.loaded();
             }).catch(function (error) {
                 if (!current()) { return; }
                 panel.recoveryData = null;
                 panel.down('#recoveryGuide').setDisabled(true);
-                panel.update('<p>' + Ext.String.htmlEncode(S.errorText(error)) + '</p>');
+                panel.update(''); note.failed(error);
             }).finally(function () {
                 if (current()) { panel.setLoading(false); }
             });

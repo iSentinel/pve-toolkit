@@ -160,10 +160,17 @@ three separate parts:
 | `failed` | all others | error with the message of the API |
 
 Used by the overview, Diagnostics (alerts, doctor, logs), Time Sync overview,
-Storage inventory, the UPS pages, Performance, Network / RDMA and Virtual
-NVMe. Storage inventory and the UPS pages keep their own colours. Performance
+Storage inventory, the UPS pages, Performance, Network / RDMA, Virtual
+NVMe and SR-IOV. Storage inventory and the UPS pages keep their own colours. Performance
 and Virtual NVMe data, which decides if an action is offered, is old after 15
-seconds. SR-IOV does not use the format yet.
+seconds.
+
+In SR-IOV a line above the view (`S.readNote` in `15-status.js`) tells why the
+data is missing or that it is old. A table without data shows "no records"
+only after a successful read. A late answer of an older request changes
+nothing. In the cluster table a node is "Available" only when it reported all
+values, "Partial" when some are missing, and "Unavailable" without a valid
+answer; the line above the table counts the nodes that are not "Available".
 
 ## Diagnostics visible log observations
 

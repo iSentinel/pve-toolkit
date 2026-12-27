@@ -128,11 +128,11 @@
                 +'<br>'+ownerRenderer(null,{},record)+'<br>'+sourceRenderer(null,null,record)+'<br>'+encode(pvetkGettext('Reported owners are not proof of exclusive access. Guest inspection is separate in VM Time Sync.')));
         }
         grid.getSelectionModel().on('selectionchange',details);
-        var generation=0;
+        var generation=0, note=S.readNote(grid);
         function reload() {
             var request=++generation;
             grid.setLoading(true);
-            store.removeAll(); details();
+            store.removeAll(); details(); note.loading();
             S.api.get(node, '/vf-usage').then(function (result) {
                 if(grid.destroyed || request!==generation)return;
                 if(!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(function(row){
@@ -145,9 +145,10 @@
                 }))throw Error(pvetkGettext('Invalid server response'));
                 if (new Set(result.data.map(row => row.vf_pci.replace(/^0000:/, ''))).size !== result.data.length) { throw Error(pvetkGettext('Invalid server response')); }
                 store.loadData(result.data);if(store.getCount())grid.getSelectionModel().select(0);else details();
+                note.loaded();
             }).catch(function (error) {
                 if(grid.destroyed || request!==generation)return;
-                store.removeAll();details();S.msgAlert(pvetkGettext('VM / VF assignments'), S.errorText(error));
+                store.removeAll();details();note.failed(error);
             }).finally(function () {
                 if (!grid.destroyed && request===generation) { grid.setLoading(false); }
             });

@@ -19,7 +19,9 @@ The following are source-observed path families, not verified host contents or d
 
 - Core inventory/cache: `/run/pve-toolkit/cache`, `/var/lib/pve-toolkit/module-inventory.json`.
 - Core integration backup: `/var/lib/pve-toolkit/integration-backups`.
-- Performance: `/var/tmp/pve-toolkit-performance`.
+- Performance: `/var/tmp/pve-toolkit-performance-v1`. The older folder
+  `/var/tmp/pve-toolkit-performance` blocks new jobs when it holds records;
+  the Core package removes it when it is empty.
 - SR-IOV jobs, recovery and backups: `/var/lib/pve-toolkit-sriov/`.
 - Time Sync result publication: `/run/pve-toolkit-timesync-results-v1`.
 - Virtual NVMe configuration backup: `/var/lib/pve-toolkit-vnvme/config-backups`.

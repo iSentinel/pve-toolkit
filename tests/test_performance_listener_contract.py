@@ -109,7 +109,7 @@ class ListenerContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             perf_listener.reserve_tcp_listener('127.0.0.2', 9876, self.owner, self.guard)
         perf_state.LEGACY_STATE_DIR.mkdir()
-        with self.assertRaisesRegex(ValueError, 'reconciliation'):
+        with self.assertRaisesRegex(ValueError, 'Old performance job records'):
             self.reserve()
         self.assertFalse(self.root.exists())
 

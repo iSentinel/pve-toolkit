@@ -119,7 +119,7 @@
                 state.vmStatus = data.vm_status; state.allowed = data.actions.apply; state.loaded = true; state.sampled = requested; state.note = '';
                 var record = adapters.findRecord('pf_pci', adapter.getValue(), 0, false, true, true) || adapters.getAt(0);
                 adapter.setValue(record ? record.get('pf_pci') : null); selectAdapter(record);
-            }).catch(function (error) { fail(generation, error); }).finally(function () { finish(generation); });
+            }).catch(function (error) { fail(generation, S.failure(error).text); }).finally(function () { finish(generation); });
         }
         function applySelection() {
             if (state.busy || !permitted()) { return; }
