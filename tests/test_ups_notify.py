@@ -148,12 +148,15 @@ class ChangeTests(NotifyTest):
         self.assertIn("different UPS", self.messages[0]["data"]["reason"])
 
     def test_interrupted_check(self) -> None:
-        """An open check names the command that helps."""
+        """An interrupted check counts as one missed reading."""
         with closing(ups_database.connect(self.path, True)) as db:
             ups_history.set_owner_state(db, "pending",
                                         datetime.now(timezone.utc))
-        self.assertEqual(self.notify(), ["no-data"])
-        self.assertIn("enroll --ups lab --resume",
+        self.assertEqual(self.notify(), [])
+        # The next readings stay away for too long.
+        with patch.object(ups_timeline, "is_fresh", return_value=False):
+            self.assertEqual(self.notify(), ["no-data"])
+        self.assertIn("journalctl -u pve-toolkit-ups-collect@lab",
                       self.messages[0]["data"]["reason"])
 
     def test_reading_in_progress(self) -> None:
