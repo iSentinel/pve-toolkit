@@ -138,7 +138,7 @@ class ApiApplication:
         if method == "GET" and route.startswith("/backups/") and route.endswith("/readiness") and route.count("/") == 3:
             backup_id = unquote(route.split("/")[2])
             return 200, {"data": {"schema": 1, "node": self.node, "read_only": True,
-                "execution_rechecks_permissions": True, "scope": restore_plan(backup_id),
+                "execution_rechecks_permissions": True, "scope": _snapshot_plan(backup_id),
                 "actions": {"restore": self._action_permitted(user, backup=True)}}}
         if method == "GET" and route == "/restore/readiness":
             plan = persisted_plan(self.node)
@@ -358,7 +358,7 @@ class ApiApplication:
         # Recovery restore must remain available while manual recovery is required.
         if not authorize(user, self.node, True):
             raise ApiError(403, "SR-IOV mutation privileges were revoked.")
-        if not confirmed or restore_plan(backup_id) != confirmed:
+        if not confirmed or _snapshot_plan(backup_id) != confirmed:
             raise ApiError(409, "Backup or current targets changed while queued.")
         def guard():
             if not authorize(user, self.node, True):
@@ -640,7 +640,7 @@ class ApiApplication:
 
 
     def _backup_plan(self, body, user):
-        data = restore_plan(str(body.get("backup_id") or ""))
+        data = _snapshot_plan(str(body.get("backup_id") or ""))
         token, expires = self.confirmations.issue(user.userid, data)
         return 200, {"data": data, "node": self.node, "schema": 1,
                      "confirm_token": token, "confirm_expires": expires}
@@ -648,7 +648,7 @@ class ApiApplication:
     def _backup_apply(self, body, user):
         backup_id = str(body.get("backup_id") or "")
         confirmed = self.confirmations.consume_payload(str(body.get("confirm_token") or ""), user.userid)
-        if not confirmed or confirmed.get("backup_id") != backup_id or restore_plan(backup_id) != confirmed:
+        if not confirmed or confirmed.get("backup_id") != backup_id or _snapshot_plan(backup_id) != confirmed:
             raise ApiError(409, "Restore confirmation is missing or stale. Review again.")
         job = self.jobs.submit("backup-restore", user.userid,
             lambda: self._execute_restore_backup(backup_id, user, confirmed), context={"backup_id": backup_id})
@@ -782,8 +782,21 @@ def _plan_context(plan) -> dict:
         if data.get(key) is not None
     }
 
+def _snapshot_plan(backup_id: str) -> dict:
+    """Return the restore plan of one snapshot; answer 404 when it is absent."""
+    try:
+        return restore_plan(backup_id)
+    except FileNotFoundError as exc:
+        raise ApiError(404, "SR-IOV snapshot was not found.") from exc
+
+
 def _reboot_reasons(preflight, adapters: list[dict]) -> list[str]:
-    """Combine current-boot markers and observable host mismatches."""
+    """Combine current-boot markers and observable host mismatches.
+
+    Missing IOMMU parameters or kernel modules are not a reason by
+    themselves: a reboot does not add them. The preflight repair sets
+    the reboot marker after it has changed the boot files.
+    """
     reasons = []
     marker = reboot_state()
     for item in marker.get("reasons", []):
@@ -791,8 +804,6 @@ def _reboot_reasons(preflight, adapters: list[dict]) -> list[str]:
         _append_unique(reasons, reason)
     if preflight.boot.get("reboot_required"):
         _append_unique(reasons, "Configured boot parameters are not active yet.")
-    if preflight.missing_iommu_params or preflight.missing_modules:
-        _append_unique(reasons, "Preflight changes require a host reboot.")
     for item in adapters:
         if item.get("firmware_reboot_required"):
             prefix = item.get("card_id") or item.get("pci") or "adapter"
