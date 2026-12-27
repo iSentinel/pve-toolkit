@@ -1,6 +1,6 @@
 # Native storage plugin inventory
 
-Target: PVE 9.3+, explicitly qualified releases only. A storage plugin is a registered PVE backend, not a filesystem driver or a raw block device. Keep the product vendor-neutral; no third-party plugin ships with or is required by the standard distribution. The administrator installs and maintains compatible external plugins independently.
+Target: PVE 9.3+, explicitly qualified releases only. A storage plugin is a registered PVE backend, not a filesystem driver or a raw block device. Keep the product vendor-neutral; no third-party plugin ships with or is required by the standard distribution. The package pve-toolkit-storage has two storage types of its own, for NVMe/RDMA and iSER (docs/RDMA_STORAGE.md). The administrator installs and maintains compatible external plugins independently.
 
 ## Verified PVE 9.3.1 API contracts
 

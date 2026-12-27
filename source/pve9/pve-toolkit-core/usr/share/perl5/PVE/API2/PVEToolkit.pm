@@ -8,6 +8,7 @@ package PVE::API2::PVEToolkit;
 #   /nodes/{node}/toolkit/sriov         - PVE::API2::PVEToolkit::SRIOV
 #   /nodes/{node}/toolkit/timesync      - PVE::API2::PVEToolkit::TimeSync
 #   /nodes/{node}/toolkit/virtual-nvme  - PVE::API2::VirtualNVMe
+#   /nodes/{node}/toolkit/storage-paths - PVE::API2::PVEToolkit::StoragePaths
 # A broken optional module only loses its own routes; the rest keeps working.
 
 use strict;
@@ -39,6 +40,8 @@ my @OPTIONAL_MODULES = (
     ['sriov', 'PVE/API2/PVEToolkit/SRIOV.pm', 'PVE::API2::PVEToolkit::SRIOV'],
     ['timesync', 'PVE/API2/PVEToolkit/TimeSync.pm', 'PVE::API2::PVEToolkit::TimeSync'],
     ['virtual-nvme', 'PVE/API2/VirtualNVMe.pm', 'PVE::API2::VirtualNVMe'],
+    ['storage-paths', 'PVE/API2/PVEToolkit/StoragePaths.pm',
+        'PVE::API2::PVEToolkit::StoragePaths'],
 );
 our @REGISTERED_MODULES;
 

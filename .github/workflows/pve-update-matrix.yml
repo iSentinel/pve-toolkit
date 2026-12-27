@@ -9,6 +9,7 @@ on:
     paths:
       - '.github/workflows/pve-update-matrix.yml'
       - 'source/pve9/pve-toolkit-core/**'
+      - 'source/pve9/pve-toolkit-storage/**'
       - 'tests/fixtures/api_worker.pl'
       - 'tests/test_api_load.py'
       - 'tests/test_pve_update_matrix.py'
@@ -67,7 +68,7 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.13'
-      - name: Build the Core package
+      - name: Build the packages
         run: |
           umask 022
           python -m pip install --disable-pip-version-check loguru==0.7.3
@@ -79,7 +80,7 @@ jobs:
             -v "$RUNNER_TEMP/results:/results" debian:13 sh -euc '
               apt-get update -qq
               apt-get install -y -qq --no-install-recommends ca-certificates python3-loguru >/dev/null
-              python3 -B /src/tools/pve_dpkg_update_check.py /debs/pve-toolkit-core_*.deb --output /results/pve-dpkg-update.json'
+              python3 -B /src/tools/pve_dpkg_update_check.py /debs/pve-toolkit-core_*.deb --storage /debs/pve-toolkit-storage_*.deb --output /results/pve-dpkg-update.json'
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

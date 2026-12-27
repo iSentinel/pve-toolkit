@@ -1216,7 +1216,7 @@
   "Read-only disk scan; cleanup requires a separate preview": "Анализ диска, только чтение; очистка требует отдельного предпросмотра",
   "Read-only filesystem analysis. Start a scan explicitly. Closing this view does not cancel a job.": "Анализ файловой системы, только чтение. Запустите его кнопкой. Закрытие страницы не отменяет задание.",
   "Read-only interface and route check. CHAP, sessions and LUN connectivity are not verified.": "Проверка интерфейсов и маршрутов, только чтение. CHAP, сессии и доступность LUN не проверяются.",
-  "Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage in native Datacenter > Storage. Ownership and compatibility are not verified.": "Только просмотр. Список зависит от ваших прав и от узла, который ответил на запрос: если записи нет, это ещё не значит, что объекта нет. Управляйте хранилищами в разделе Proxmox «Центр обработки данных» > «Хранилище». Владельцы и совместимость не проверяются.",
+  "Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage, also NVMe/RDMA and iSER, in native Datacenter > Storage. Ownership and compatibility are not verified.": "Только просмотр. Список зависит от ваших прав и от узла, который ответил на запрос: если записи нет, это ещё не значит, что объекта нет. Управляйте хранилищами, в том числе NVMe/RDMA и iSER, в разделе Proxmox «Центр обработки данных» > «Хранилище». Владельцы и совместимость не проверяются.",
   "Read-only local topology": "Локальная топология (только чтение)",
   "Read-only network inventory; default route does not prove management role": "Список сетевых интерфейсов, только чтение; маршрут по умолчанию ещё не означает, что это сеть управления",
   "Read-only preview; up to 64 catalog entries. Launch rechecks authority, resources and evidence.": "Предпросмотр, только чтение, до 64 записей каталога. Перед запуском права, ресурсы и свидетельства проверяются заново.",
@@ -1979,5 +1979,14 @@
   "Timed out": "Истекло время ожидания",
   "Crashed": "Аварийно завершилась",
   "Watchdog timeout": "Не ответила сторожевому таймеру",
-  "Restarted too often": "Слишком частые перезапуски"
+  "Restarted too often": "Слишком частые перезапуски",
+  "NVMe/RDMA and iSER paths": "Пути NVMe/RDMA и iSER",
+  "Toolkit storage paths": "Пути хранилищ PVE Toolkit",
+  "Other volumes are seen on": "Другие тома видны на узлах",
+  "iSER is experimental and switched off on this node, because the node can crash when the storage network is lost. See 'pve-toolkit-storage-iser --help'.": "iSER экспериментальный и на этом узле выключен: при потере сети хранилища узел может аварийно остановиться. Подробнее: pve-toolkit-storage-iser --help",
+  "this node has no RDMA device": "на этом узле нет устройства RDMA",
+  "no controller appeared": "подключение не появилось",
+  "nvme-cli is not installed": "не установлен пакет nvme-cli",
+  "open-iscsi is not installed": "не установлен пакет open-iscsi",
+  "native NVMe multipath is disabled - enable nvme_core.multipath": "встроенная поддержка нескольких путей NVMe выключена; включите nvme_core.multipath"
 }

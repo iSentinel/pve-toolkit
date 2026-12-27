@@ -1,0 +1,13 @@
+[Unit]
+Description=Connect the paths of PVE Toolkit storage %i
+After=pve-cluster.service
+# PVE asks for a new attempt often while paths are missing.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/pve-toolkit-storage/connect %i
+# A connection attempt can hang in the kernel. Give up after ten minutes; the
+# next status check of PVE starts a new attempt.
+TimeoutStartSec=600
+TimeoutStopSec=10

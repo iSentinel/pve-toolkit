@@ -20,6 +20,7 @@
                 ['iscsi', pvetkGettext('iSCSI targets'), base + 'iscsi/target'],
                 ['iscsi_status', pvetkGettext('iSCSI availability'), base + 'iscsi/status', ['initiator-name', 'initiator-alias']],
                 ['multipath', pvetkGettext('Multipath entries'), '/cluster/multipath/wwid'],
+                ['toolkit_paths', pvetkGettext('NVMe/RDMA and iSER paths'), '/nodes/' + encodeURIComponent(this.nodename) + '/toolkit/storage-paths'],
                 ['plugins', pvetkGettext('Plugins reported by API node'), '/plugins/storage/plugin'],
                 ['storage_config', pvetkGettext('Visible storage configurations'), '/storage'],
                 ['storage_status', pvetkGettext('Visible node storage status'), '/nodes/' + encodeURIComponent(this.nodename) + '/storage'],
@@ -31,6 +32,7 @@
                 plugins: pvetkGettext('Plugin registry'),
                 storage_config: pvetkGettext('Storage configuration'),
                 storage_status: pvetkGettext('Node storage status'),
+                toolkit_paths: pvetkGettext('Toolkit storage paths'),
             };
             return groups[section] || pvetkGettext('SAN connectivity');
         },
@@ -53,6 +55,7 @@
                 nvmeof: ['controller', 'subsysnqn', 'transport', 'portal', 'state'],
                 iscsi: ['target', 'portal', 'state'],
                 multipath: ['wwid'],
+                toolkit_paths: ['storage', 'type', 'portal', 'state'],
             }[section];
             if (!fields) { return true; }
             const identity = {luns: 'devpath', nvmeof: 'controller', multipath: 'wwid'}[section];
@@ -122,6 +125,11 @@
                 failed: ['Failed', 'error'],
                 'not-connected': ['Not connected', 'neutral'],
             },
+            toolkit_paths: {
+                live: ['Connected', 'good'],
+                waiting: ['Reconnecting', 'warning'],
+                missing: ['Not connected', 'warning'],
+            },
         },
 
         // Return the words and severity for one connection. A target can be
@@ -137,7 +145,8 @@
             // A discovery controller lists targets and never has volumes.
             const discovery = item.subsysnqn === 'nqn.2014-08.org.nvmexpress.discovery';
             const empty = section === 'nvmeof' ? item.namespaces === 0 && !discovery :
-                section === 'iscsi' && item.devices.length === 0;
+                section === 'iscsi' ? item.devices.length === 0 :
+                    section === 'toolkit_paths' && item.volumes === 0;
             return level === 'good' && empty ? ['No volumes', 'warning'] : [label, level];
         },
 
@@ -213,6 +222,34 @@
             return rows;
         },
 
+        // One row for each path of the storage types of this package, and one
+        // warning when nodes see different volumes behind the same storage.
+        pathDetails: function (data, order) {
+            const rows = [];
+            const warned = new Set();
+            const add = (item, level, value) => rows.push({
+                id: 'toolkit_paths:' + rows.length,
+                section: pvetkGettext('Storage') + ': ' + item.storage,
+                state: this.stateLabel(level), level: level, value: value,
+                group: this.inventoryGroup('toolkit_paths'),
+                order: order + rows.length + 1, content: '—',
+            });
+            data.forEach(item => {
+                const [label, level] = this.describeConnection('toolkit_paths', item);
+                const reason = typeof item.error === 'string' ? ' · ' + this.diagnostic(item.error) : '';
+                add(item, level, item.portal + ' · ' + pvetkGettext(label) + reason);
+                if (!Array.isArray(item.differs) || !item.differs.length || warned.has(item.storage)) { return; }
+                warned.add(item.storage);
+                add(item, 'error', pvetkGettext('Other volumes are seen on') + ': ' + item.differs.join(', '));
+            });
+            return rows;
+        },
+
+        // Known messages of the server are shown in the language of the page.
+        diagnostic: function (message) {
+            return window.PVEToolkitI18n ? window.PVEToolkitI18n.diagnostic(message) : message;
+        },
+
         // The values stay, but their state is no longer known.
         markStale: function () {
             this.getStore().each(row => {
@@ -248,6 +285,9 @@
                     if (result !== null && ['plugins', 'storage_config', 'storage_status'].includes(route[0])) {
                         details = me.inventoryDetails(route[0], data, index * 10000);
                         if (details === null) { result = null; }
+                    }
+                    if (result !== null && route[0] === 'toolkit_paths') {
+                        details = me.pathDetails(data, index * 10000);
                     }
                     if (result === null) {
                         const report = failure || {value: '—', level: 'neutral'};
@@ -314,7 +354,7 @@
                         handler: () => me.openNativeStorage()},
                 ],
                 // A component wraps the long note; a toolbar text would be cut off.
-                bbar: [{xtype: 'component', flex: 1, html: pvetkGettext('Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage in native Datacenter > Storage. Ownership and compatibility are not verified.')}],
+                bbar: [{xtype: 'component', flex: 1, html: pvetkGettext('Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage, also NVMe/RDMA and iSER, in native Datacenter > Storage. Ownership and compatibility are not verified.')}],
                 listeners: {afterrender: () => me.refreshSan()},
             });
             // This file runs in strict mode, where ExtJS callParent() fails.

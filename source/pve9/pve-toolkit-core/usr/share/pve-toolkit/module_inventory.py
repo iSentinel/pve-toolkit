@@ -21,6 +21,8 @@ STATE = Path('/var/lib/pve-toolkit/module-inventory.json')
 MODULE_ASSETS = {
     'initiator': ('/usr/sbin/pve-toolkit-rdma-inventory',
                   '/usr/sbin/pve-toolkit-storage-observe',
+                  '/usr/sbin/pve-toolkit-storage-iser',
+                  '/usr/lib/pve-toolkit-storage/connect',
                   '/usr/share/pve-manager/js/pve-toolkit-storage.js'),
     'sriov': ('/usr/bin/pve-toolkit-sriovctl', '/usr/bin/pve-toolkit-sriovd'),
     'timesync': ('/usr/bin/pve-toolkit-timesyncd',),

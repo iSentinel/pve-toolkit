@@ -43,6 +43,8 @@ Merged since 2026-12-15:
 - UPS: short power cuts from the messages of upsmon, several UPSes for
   one node, charts of a month and a year with keyboard access (PR 31, 34,
   36, 42).
+- Storage over NVMe/RDMA and, experimental and off by default, iSER
+  (docs/RDMA_STORAGE.md). The run on the lab nodes is open.
 
 Next, without hardware (details: ROADMAP.md, "Product development
 review"):

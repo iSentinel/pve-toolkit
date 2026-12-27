@@ -47,7 +47,7 @@
     // These storages only connect the node to volumes. PVE reports the size 0
     // for them, so they count as available but not in the capacity.
     S.isConnectionStorage = function (row) {
-        return row.plugintype === 'iscsi' || row.plugintype === 'iscsidirect' || row.plugintype === 'nvmeof';
+        return ['iscsi', 'iscsidirect', 'nvmeof', 'pvetk-nvme-rdma', 'pvetk-iser'].indexOf(row.plugintype) !== -1;
     };
     // "san" is the optional answer of S.loadSanStatus.
     S.buildSnapshot = function (resources, inventories, san) {

@@ -1,0 +1,47 @@
+#!/usr/bin/perl
+# Internal helper of the package pve-toolkit-storage. The systemd units and the
+# package scripts run it; there is no need to run it by hand.
+
+use v5.36;
+
+use PVE::PVEToolkit::StoragePaths;
+use PVE::Storage;
+
+my $HELP = <<'EOF';
+Usage: connect --all | --register | --unregister | STORAGE
+
+  STORAGE       connect the missing paths of one Toolkit storage
+  --all         connect all Toolkit storages of this node and wait for them
+                (at most 90 seconds, used at boot before guests start)
+  --register    tell the cluster that this node has the package
+  --unregister  withdraw that information (used when the package is removed)
+  --help        show this text
+
+Exit codes: 0 done, 1 failed or not all paths connected, 2 wrong arguments.
+EOF
+
+# Boot step: publish this node first, then connect.
+sub connect_all() {
+    eval { PVE::PVEToolkit::StoragePaths::register_node() };
+    warn "cannot register this node in the cluster - $@" if $@;
+    my $incomplete = PVE::PVEToolkit::StoragePaths::connect_all();
+    warn "not all paths are connected: " . join(', ', @$incomplete) . "\n" if @$incomplete;
+    return !@$incomplete;
+}
+
+my $argument = @ARGV == 1 ? $ARGV[0] : '';
+my %ACTIONS = (
+    '--help' => sub { print $HELP; return 1 },
+    '--all' => \&connect_all,
+    '--register' => sub { PVE::PVEToolkit::StoragePaths::register_node(); return 1 },
+    '--unregister' => sub { PVE::PVEToolkit::StoragePaths::unregister_node(); return 1 },
+);
+my $action = $ACTIONS{$argument};
+if (!$action && $argument =~ /\A([a-z][a-z0-9_.-]*[a-z0-9])\z/i) {
+    $action = sub { return PVE::PVEToolkit::StoragePaths::connect_storage($argument) };
+}
+if (!$action) {
+    print STDERR $HELP;
+    exit(2);
+}
+exit($action->() ? 0 : 1);

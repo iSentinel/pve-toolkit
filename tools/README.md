@@ -228,8 +228,12 @@ mkdir /tmp/debs
 python3 -B tools/private_build_check.py --root . --output /tmp/debs
 docker run --rm -v "$PWD:/src:ro" -v /tmp/debs:/debs:ro debian:13 sh -c '
   apt-get update && apt-get install -y ca-certificates python3-loguru &&
-  python3 -B /src/tools/pve_dpkg_update_check.py /debs/pve-toolkit-core_*.deb'
+  python3 -B /src/tools/pve_dpkg_update_check.py /debs/pve-toolkit-core_*.deb \
+    --storage /debs/pve-toolkit-storage_*.deb'
 ```
+
+With `--storage` it also checks after every update that PVE still accepts the
+storage types of pve-toolkit-storage.
 
 Exit codes: 0 no step failed, 1 a step failed, 2 the tool could not run
 (for `pve_package_source.py` only 0 and 2). A step is `NOT_RUN` when APT

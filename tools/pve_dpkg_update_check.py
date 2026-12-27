@@ -9,7 +9,9 @@ the tool checks that:
 * "pve-toolkit-pve-refresh --dry-run" finds every patch at its place and
   Perl accepts the patched files together with the real PVE modules;
 * applying the patches once more changes no byte;
-* no other file of the PVE packages differs from the shipped one.
+* no other file of the PVE packages differs from the shipped one;
+* PVE accepts the storage types of pve-toolkit-storage (with --storage). A
+  node that does not know a type drops its storages from the configuration.
 
 At the end Core is removed and all PVE files must be the shipped ones again.
 No service is started in the container.
@@ -48,6 +50,8 @@ PATCHED = ('/usr/share/pve-manager/index.html.tpl',
            '/usr/share/perl5/PVE/API2/Qemu.pm',
            '/usr/share/perl5/PVE/VZDump/QemuServer.pm')
 REFRESH = 'pve-toolkit-pve-refresh'
+STORAGE_PLUGINS = Path('/usr/share/perl5/PVE/Storage/Custom')
+STORAGE_TYPES = {'pvetk-nvme-rdma', 'pvetk-iser'}
 TIMEOUT = 900
 
 
@@ -161,7 +165,18 @@ def check_patched() -> list[str]:
         problems.append('applying the patches again changed the files')
     if changed_files() != set(PATCHED):
         problems.append(f'unexpected changes: {sorted(changed_files())}')
-    return problems
+    return problems + check_storage_types()
+
+
+def check_storage_types() -> list[str]:
+    """Return the Toolkit storage types that this PVE version refuses."""
+    if not list(STORAGE_PLUGINS.glob('PVEToolkit*.pm')):
+        return []
+    result = run('perl', '-MPVE::Storage', '-e',
+                 'print join(" ", PVE::Storage::Plugin->lookup_types()->@*)')
+    refused = STORAGE_TYPES - set(result.stdout.split())
+    return [f'storage type {name} is not accepted: {result.stderr[-500:]}'
+            for name in sorted(refused)]
 
 
 def check_removed() -> list[str]:
@@ -217,7 +232,7 @@ def pinned(versions: dict[str, str]) -> list[str]:
     return [f'{name}={version}' for name, version in versions.items()]
 
 
-def check_updates(core: Path) -> list[dict]:
+def check_updates(core: Path, storage: Path | None = None) -> list[dict]:
     """Run the whole check and return one row for every step."""
     report = Report()
     versions = {package: available(package) for package in MINIMUM}
@@ -228,6 +243,9 @@ def check_updates(core: Path) -> list[dict]:
     report.add('install Core', wrong_versions(start) + check_patched())
     apt_install('--reinstall', str(core.resolve()))
     report.add('install Core again', wrong_versions(start) + check_patched())
+    if storage:
+        apt_install(str(storage.resolve()))
+        report.add('install Storage', wrong_versions(start) + check_patched())
     update_packages(report, versions)
     # Works even while the repository has a single suitable version.
     present = installed_versions()
@@ -246,6 +264,8 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='Exit codes: 0 no step failed, 1 a step failed, 2 error.')
     parser.add_argument('core', type=Path, help='DEB file of pve-toolkit-core')
+    parser.add_argument('--storage', type=Path,
+                        help='DEB file of pve-toolkit-storage, checked too')
     parser.add_argument('--output', type=Path, help='save the results as JSON')
     options = parser.parse_args()
     if not any(mark.exists() for mark in CONTAINER_MARKS):
@@ -254,7 +274,7 @@ def main() -> int:
         return 2
     try:
         prepare_container()
-        rows = check_updates(options.core)
+        rows = check_updates(options.core, options.storage)
         if options.output:
             options.output.write_text(
                 json.dumps({'schema': SCHEMA, 'steps': rows}, indent=2) + '\n')

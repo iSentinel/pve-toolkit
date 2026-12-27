@@ -670,6 +670,30 @@
     {
       "code": "core.service-busy",
       "source": "Toolkit service is busy on this node; nothing was sent"
+    },
+    {
+      "code": "storage-path.iser-off",
+      "source": "iSER is experimental and switched off on this node, because the node can crash when the storage network is lost. See 'pve-toolkit-storage-iser --help'."
+    },
+    {
+      "code": "storage-path.no-rdma",
+      "source": "this node has no RDMA device"
+    },
+    {
+      "code": "storage-path.no-controller",
+      "source": "no controller appeared"
+    },
+    {
+      "code": "storage-path.no-nvme-cli",
+      "source": "nvme-cli is not installed"
+    },
+    {
+      "code": "storage-path.no-open-iscsi",
+      "source": "open-iscsi is not installed"
+    },
+    {
+      "code": "storage-path.no-nvme-multipath",
+      "source": "native NVMe multipath is disabled - enable nvme_core.multipath"
     }
   ]
 }

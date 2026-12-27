@@ -179,6 +179,18 @@ class DpkgCheck(unittest.TestCase):
         self.assertIn('marker drift', problems[0])
         self.assertEqual(len(problems), 3)
 
+    def test_refused_storage_type_is_reported(self):
+        """A PVE update may stop to accept a storage type of the Toolkit."""
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        answer = subprocess.CompletedProcess([], 0, 'dir pvetk-iser', 'old')
+        with patch.object(dpkg_check, 'run', return_value=answer), \
+                patch.object(dpkg_check, 'STORAGE_PLUGINS', folder):
+            self.assertEqual(dpkg_check.check_storage_types(), [])
+            (folder / 'PVEToolkitISER.pm').touch()
+            problems = dpkg_check.check_storage_types()
+        self.assertEqual(len(problems), 1)
+        self.assertIn('pvetk-nvme-rdma', problems[0])
+
     def verify(self, code, stdout='', stderr=''):
         """Run changed_files() with a prepared answer of dpkg."""
         answer = subprocess.CompletedProcess([], code, stdout, stderr)

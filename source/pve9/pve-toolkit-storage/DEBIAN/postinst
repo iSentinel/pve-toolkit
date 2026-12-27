@@ -1,9 +1,17 @@
 #!/bin/sh
 set -e
 case "${1:-configure}" in configure) ;; *) exit 0 ;; esac
-# Ask Core to rebuild the PVE page loader, so it links the storage style
-# sheet. The request runs once at the end of the package transaction.
 # shellcheck source=service_helpers.sh
 . /usr/share/pve-toolkit/service_helpers.sh
+pvetk_daemon_reload
+# This unit connects storages at the next boot. It is not started here, and
+# paths that are connected now are not touched.
+pvetk_enable pve-toolkit-storage-connect.service
+# Tell the cluster that this node knows the Toolkit storage types. Without
+# quorum this fails; the unit above repeats it at boot.
+timeout 30 /usr/lib/pve-toolkit-storage/connect --register \
+    || echo 'pve-toolkit-storage: this node could not be registered in the cluster now; run "systemctl start pve-toolkit-storage-connect.service" later.' >&2
+# Ask Core to rebuild the PVE page loader, so it links the storage style
+# sheet. The request runs once at the end of the package transaction.
 pvetk_request_refresh
 exit 0

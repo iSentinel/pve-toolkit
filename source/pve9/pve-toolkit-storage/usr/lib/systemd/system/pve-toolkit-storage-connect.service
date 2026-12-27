@@ -1,0 +1,15 @@
+[Unit]
+Description=Connect PVE Toolkit storages before guests start
+Wants=network-online.target pve-cluster.service
+After=network-online.target pve-cluster.service systemd-modules-load.service
+# Order only: guests start also when a storage could not be connected.
+Before=pve-guests.service pve-ha-lrm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/pve-toolkit-storage/connect --all
+# The program stops waiting after 90 seconds by itself.
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
