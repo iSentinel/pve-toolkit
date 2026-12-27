@@ -318,7 +318,7 @@ test('healthy connections stay quiet and show their state', () => {
     panel.refreshSan();
     respond(requests[0], [lun('a', 'optimal'), lun('b')]);
     respond(requests[1], [controller(1, 'live'), controller(2, 'live')]);
-    respond(requests[3], [session('logged-in'), session('not-connected', [])]);
+    respond(requests[3], [session('logged-in'), {...session('not-connected', []), portal: 'other'}]);
     assert.equal(rows.get('luns').value, '2 · OK: 1, State not reported: 1');
     assert.equal(rows.get('nvmeof').value, '2 · Connected: 2');
     assert.equal(rows.get('iscsi').value, '2 · Connected: 1, Not connected: 1');
@@ -571,4 +571,51 @@ test('live path without volumes retains the warning in the path summary', () => 
     respond(requests[6], [toolkitPath('a', 'live', {volumes: 0})]);
     assert.equal(rows.get('toolkit_paths:0').level, 'warning');
     assert.equal(rows.get('toolkit_paths:1').level, 'warning');
+});
+
+test('TCP target counts exclude discovery and other transports, and deduplicate portals', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[1], [controller(1, 'live'), controller(2, 'live'),
+        {...controller(3, 'connecting'), portal: 'private-alt'},
+        controller(4, 'live', 0, 'nqn.2014-08.org.nvmexpress.discovery'),
+        {...controller(5, 'live'), transport: 'rdma'}, controller(6, 'live', 0, 'private-second')]);
+    assert.equal(rows.get('nvmeof:0').section, 'NVMe/TCP · Target #1');
+    assert.equal(rows.get('nvmeof:0').value, 'Portal (Connected / Observed): 1 / 2 · NVMe-oF controllers (Connected: 2, Reconnecting: 1)');
+    assert.equal(rows.get('nvmeof:1').level, 'warning');
+    assert.match(rows.get('nvmeof:1').value, /No volumes: 1/);
+    assert.ok(!rows.has('nvmeof:2'));
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('iSCSI counts are scoped to each target even when portals overlap', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[3], [session('logged-in'), {...session('failed'), target: 'private-other'},
+        {...session('recovering'), portal: 'private-alt'}]);
+    assert.match(rows.get('iscsi:0').value, /1 \/ 2 · Sessions \(Connected: 1, Reconnecting: 1/);
+    assert.match(rows.get('iscsi:1').value, /0 \/ 1 · Sessions \(Failed: 1/);
+    assert.equal(rows.get('iscsi:1').level, 'error');
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('missing or conflicting endpoint evidence cannot report a healthy target', () => {
+    for (const item of [session('not-connected'), {...session('logged-in'), portal: ' '}, session('unknown')]) {
+        const {panel, rows, requests} = fixture();
+        panel.refreshSan();
+        respond(requests[3], [session('logged-in'), item]);
+        assert.match(rows.get('iscsi:0').value, /Unknown/);
+        assert.equal(rows.get('iscsi').level, 'warning');
+    }
+});
+
+test('permission loss and late callbacks cannot restore target details', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[3], [session('logged-in')]);
+    panel.refreshSan();
+    requests[13].failure({status: 403});
+    respond(requests[1], [controller(1, 'live')]);
+    assert.ok(!rows.has('iscsi:0'));
+    assert.ok(!rows.has('nvmeof:0'));
 });

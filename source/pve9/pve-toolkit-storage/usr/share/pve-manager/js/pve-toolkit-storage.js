@@ -268,6 +268,52 @@
             return rows;
         },
 
+        // Count distinct observed endpoints only. Multiple controllers may
+        // share one portal. Neither session counts nor portals prove redundancy.
+        nativePortals: function (section, items) {
+            const portals = new Map();
+            const live = section === 'nvmeof' ? 'live' : 'logged-in';
+            for (const item of items) {
+                const portal = item.portal.trim();
+                if (!portal || !Object.prototype.hasOwnProperty.call(this.connectionStates[section], item.state)) {
+                    return null;
+                }
+                const connected = item.state === live;
+                if (portals.has(portal) && portals.get(portal) !== connected) { return null; }
+                portals.set(portal, connected);
+            }
+            return Array.from(portals.values()).filter(Boolean).length + ' / ' + portals.size;
+        },
+
+        // Identities are local to this response. Only ordinal labels and
+        // aggregate observations reach the store, even on an ACL change.
+        nativeTargets: function (section, data, order) {
+            const tcp = section === 'nvmeof';
+            const groups = new Map();
+            for (const item of data) {
+                if (tcp && (item.transport !== 'tcp' ||
+                    item.subsysnqn === 'nqn.2014-08.org.nvmexpress.discovery')) { continue; }
+                const key = tcp ? item.subsysnqn : item.target;
+                if (!groups.has(key)) { groups.set(key, []); }
+                groups.get(key).push(item);
+            }
+            return Array.from(groups.values(), (items, index) => {
+                const counts = this.nativePortals(section, items);
+                const summary = this.connectionSummary(section, items);
+                const level = counts === null && summary.level !== 'error' ? 'warning' : summary.level;
+                const protocol = tcp ? 'NVMe/TCP' : 'iSCSI';
+                return {
+                    id: section + ':' + index, group: this.inventoryGroup(section), order: order + index + 1,
+                    section: protocol + ' · ' + pvetkGettext('Target') + ' #' + (index + 1),
+                    state: this.stateLabel(level), level: level, content: '—',
+                    value: pvetkGettext('Portal') + ' (' + pvetkGettext('Connected') + ' / ' +
+                        pvetkGettext('Observed') + '): ' + (counts || pvetkGettext('Unknown')) +
+                        ' · ' + (tcp ? pvetkGettext('NVMe-oF controllers') : pvetkGettext('Sessions')) +
+                        ' (' + summary.text + ')',
+                };
+            });
+        },
+
         // RDMA enumerates configured paths. iSER combines sessions and saved
         // portals, so its denominator describes only this observation.
         pathCounts: function (data) {
@@ -362,6 +408,9 @@
                     if (result !== null && ['plugins', 'storage_config', 'storage_status'].includes(route[0])) {
                         details = me.inventoryDetails(route[0], data, index * 10000);
                         if (details === null) { result = null; }
+                    }
+                    if (result !== null && ['nvmeof', 'iscsi'].includes(route[0])) {
+                        details = me.nativeTargets(route[0], data, index * 10000);
                     }
                     if (result !== null && route[0] === 'toolkit_paths') {
                         details = me.pathDetails(data, index * 10000);
