@@ -60,6 +60,15 @@ test('generated Core asset contains exact tested workspace source', () => {
     assert.match(core, /grid\('overviewAlerts', 'Requires attention'/);
 });
 
+test('the source code opens in a new tab without telling the node address', () => {
+    const {S, window} = fixture();
+    const calls = [];
+    window.open = (...values) => calls.push(values);
+    S.openSource();
+    assert.deepEqual(calls, [[S.sourceUrl, '_blank', 'noopener,noreferrer']]);
+    assert.match(core, /handler: S\.openSource/);
+});
+
 test('shared node census retains unknown separately from offline', () => {
     const {S} = fixture();
     const observed = S.setClusterNodeStates([

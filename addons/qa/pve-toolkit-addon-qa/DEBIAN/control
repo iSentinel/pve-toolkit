@@ -6,6 +6,7 @@ Architecture: all
 Depends: pve-manager (>= 9.3), pve-manager (<< 10.0), python3 (>= 3.11), python3-minimal (>= 3.11), systemd, init-system-helpers (>= 1.51), python3-loguru, python3-cryptography, perl, libpve-cluster-perl, libpve-access-control, pve-toolkit-core (>= 0.1.0-1+pve9), openssh-client, tar, gzip
 Recommends: pve-toolkit-storage, pve-toolkit-sriov, pve-toolkit-timesync, pve-toolkit-vnvme
 Maintainer: PVE Toolkit Maintainer <noreply@localhost>
+Homepage: https://github.com/iSentinel/pve-toolkit
 Description: Optional PVE Toolkit qualification and support UI
  Installs the one-click cluster qualification runner and Logs & Support UI extension.
  This package is deliberately excluded from the standard PVE Toolkit installer.

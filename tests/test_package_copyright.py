@@ -1,11 +1,13 @@
 """Check the licence text and the copyright file of every package."""
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 LICENSE_ID = 'AGPL-3.0-or-later'
 # The one packaged copy of the licence text; every package depends on Core.
 CORE_LICENSE = 'usr/share/doc/pve-toolkit-core/AGPL-3'
+CORE_UI = ROOT / 'source/pve9/pve-toolkit-core/usr/share/pve-toolkit/ui/core'
 
 
 def package_roots() -> list[Path]:
@@ -48,6 +50,18 @@ class PackageCopyrightTests(unittest.TestCase):
         self.assertTrue(text.lstrip().startswith(
             b'GNU AFFERO GENERAL PUBLIC LICENSE'))
         self.assertEqual(len(text.splitlines()), 661)
+
+    def test_source_address_is_the_same_everywhere(self):
+        """Page, package field and copyright file name one repository."""
+        page = (CORE_UI / '00-environment.js').read_text(encoding='utf-8')
+        address = re.search(r"S\.sourceUrl = '(https://[^']+)';", page).group(1)
+        for package in package_roots():
+            with self.subTest(package=package.name):
+                control = (package / 'DEBIAN/control').read_text(encoding='utf-8')
+                self.assertIn(f'\nHomepage: {address}\n', control)
+                path = package / 'usr/share/doc' / package.name / 'copyright'
+                self.assertIn(f'\nSource: {address}\n',
+                              path.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

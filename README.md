@@ -7,6 +7,7 @@ and removed on lab nodes
 Publication, the optional QA package and QA campaign admission remain on hold.
 See ROADMAP.md, RESUME.md and docs/PVE93_NATIVE_REVIEW.md for current scope and qualification.
 
+Source code of the packages, licence and rights: docs/SOURCE_AND_RIGHTS.md.
 Integration with the PVE UI and API: docs/NATIVE_API_INTEGRATION.md.
 Developer tools, including the UI bundle builder: tools/README.md.
 Offline tests, run locally or on GitHub: tests/README.md.

@@ -4,6 +4,11 @@
     var S = window.PVEToolkit = window.PVEToolkit || {};
     S.version = '0.1.0';
     S.suiteVersion = '0.1.0';
+    // The licence (AGPL-3.0, section 13) asks for an offer of the source code.
+    // Whoever changes the Toolkit puts the address of the changed source here.
+    S.sourceUrl = 'https://github.com/iSentinel/pve-toolkit';
+    // "noreferrer" keeps the address of the PVE node away from that site.
+    S.openSource = function () { window.open(S.sourceUrl, '_blank', 'noopener,noreferrer'); };
     S.ensureStyle = function (href) {
         if (typeof document === 'undefined' || !document.head ||
                 typeof document.getElementsByTagName !== 'function' ||

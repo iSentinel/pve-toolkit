@@ -647,7 +647,9 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.
 - [x] PRV-6: package scan (`scan --build-debs`) passes for all seven packages now that each has a `copyright` file (2026-12-23, without gitleaks; CI runs gitleaks on the source).
 - [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml` runs on GitHub for pull requests and pushes; green on the `stage96bb3` head `a9b6128` (2026-12-23). PRV-4 and PRV-6 are done; a release receipt still needs the release check with gitleaks and built packages on the exact candidate.
-- [ ] PRV-8: before any distribution, decide how recipients get the corresponding source of every package (AGPL-3.0 section 6) and how users who reach the Toolkit through the PVE web interface are offered the source of a modified version (section 13). Finish the review of the historical library and prior repository. `PUBLICATION_HOLD` is an internal release gate, not an extra licence restriction.
+- [x] PRV-8: recipients get the source from the public repository. The package version leads to the commit (AGPL-3.0 section 6), and the overview has a button "Source code" (section 13); the packages name the same address. See docs/SOURCE_AND_RIGHTS.md. Offline tests; the button was not opened on a lab node. `PUBLICATION_HOLD` is an internal release gate, not an extra licence restriction.
+- [x] Review of the historical library and prior repository: the owner confirmed on 2026-12-27 that the code is the owner's own. A comparison of all code versions in the Git history with Proxmox VE, NUT and mstflint found no copied file or function (docs/SOURCE_AND_RIGHTS.md). The earlier repository itself was not available.
+- [ ] Users without `Sys.Audit` do not see the button "Source code"; decide before a changed version is offered to such users.
 - [ ] Publication remains HOLD.
 
 ## Optional UPS monitoring for PVE 9.3

@@ -63,8 +63,7 @@ needed for quorum and power-loss tests.
 
 Waits for a decision of the owner: whether the UPS collector may continue
 by itself after a sudden stop (PR 44 only checks the reading before a
-resume by hand), how recipients get the source code
-(PRV-8), and the open REVIEW items of the lab run of 2026-12-23. Of
+resume by hand), and the open REVIEW items of the lab run of 2026-12-23. Of
 these, `--reinstall`, status 400 for VM ID mistakes and the SR-IOV button
 hint are done (PR 16). The rest is listed in
 docs/LAB_QUALIFICATION_2026-12-23.md.
