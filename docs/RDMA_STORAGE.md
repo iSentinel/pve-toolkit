@@ -73,6 +73,17 @@ In the first run of the storage system restart two blocks read as zeros. The pro
 
 While all paths are lost, the storage status of the node takes about 15 s per request for the first two minutes, also for other storages, because the `vgs` command of PVE waits for the lost volume.
 
-The run led to changes made after 4300fe5: a short limit for each attempt, a boot with a missing path no longer leaves the node "degraded", and the messages are clearer. A first version tried all paths at the same time (966c5df) and failed on the lab nodes: with the first path cut, the working path was not connected at boot and the VM did not start. Check of the present version on the lab nodes: NOT_RUN.
+The run led to changes made after 4300fe5: a short limit for each attempt, a boot with a missing path no longer leaves the node "degraded", and the messages are clearer. A first version tried all paths at the same time (966c5df) and failed on the lab nodes: with the first path cut, the working path was not connected at boot and the VM did not start. The repeat of the affected cases on 7262b1c:
+
+| Check | Result |
+| --- | --- |
+| Both paths cut for 30 s and for 3 min | PASS, back within 6 s; writes failed after about 128 s, as configured |
+| Node restart with the first listed path cut | PASS, the working path connected after 13 s, the VM started by itself, the cut path returned by itself |
+| Node restart with two dead portals listed before the working one | PASS, connected after 25 s, the VM started by itself |
+| Node restart with a dead storage beside a working one | PASS, the working one had both paths after 25 s |
+| Time of a normal connection attempt (limit 10 s) | about 50 ms |
+| Package removal refused while the storage is configured, possible after it | PASS |
+
+Two effects are intended: while any path is missing, the boot waits the full 90 seconds, also when another path works; and the service of a storage stays "failed", and with it the node "degraded", as long as one of its paths cannot be connected.
 
 It is not known whether iSER or the software adapter causes the crash. iSER stays experimental until at least 20 losses in a row pass on a real adapter.
