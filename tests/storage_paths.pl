@@ -6,13 +6,32 @@ use Fcntl qw(:flock);
 use JSON::PP;
 
 our (@COMMANDS, $IDS, @NODES, $CONTROLLERS, $ON_COMMAND, $BROKEN);
+our ($INPUT, $METHOD);
 my ($scenario, $dir) = @ARGV;
 my $JSON = JSON::PP->new->canonical;
 
 # Small stand-ins for the PVE modules. They record commands and never run them.
 BEGIN {
-    $INC{"PVE/$_.pm"} = 1 for qw(Cluster INotify Tools JSONSchema NVMeOF Storage
+    $INC{"PVE/$_.pm"} = 1 for qw(Cluster INotify Tools JSONSchema NVMeOF Storage RESTHandler RPCEnvironment PVEToolkit/Bridge
         ISCSI/Topology Storage/Plugin Storage/NVMeOFPlugin);
+}
+package PVE::JSONSchema {
+    use Exporter 'import';
+    our @EXPORT_OK = qw(get_standard_option);
+    sub get_standard_option { return {} }
+}
+package PVE::PVEToolkit::Bridge { sub limit_protected($method) { return $method } }
+package PVE::RESTHandler { sub register_method($class, $method) { $main::METHOD = $method } }
+package PVE::RPCEnvironment {
+    sub get { return bless {}, __PACKAGE__ }
+    sub get_user { return 'reader' }
+    sub check($self, $user, $path, $rights, $noerr) {
+        die "unexpected permission check" if $user ne 'reader' || $rights->[0] ne 'Datastore.Audit';
+        return $main::INPUT->{allowed}->{$path};
+    }
+}
+package PVE::ISCSI::Topology {
+    sub device_map { return $main::INPUT->{devices} // {} }
 }
 package PVE::Cluster {
     sub get_nodelist { return [@main::NODES] }
@@ -58,7 +77,12 @@ package PVE::NVMeOF {
     sub path_controller($all, $path) {
         return (grep { $all->{$_}->{traddr} eq $path->{traddr} } sort keys %$all)[0];
     }
-    sub namespaces($nqn) { return { nvme0n1 => { wwid => 'uuid.1' } } }
+    sub namespaces($nqn) {
+        die "unreadable" if $main::BROKEN eq 'namespaces';
+        $main::CONTROLLERS = {} if $main::BROKEN eq 'disconnect';
+        my $ids = $main::INPUT->{volumes} // ['uuid.1'];
+        return { map { ("nvme0n$_" => { wwid => $ids->[$_] }) } 0 .. $#$ids };
+    }
 }
 package PVE::Storage::Plugin {
     our @SHARED_STORAGE;
@@ -74,7 +98,7 @@ package PVE::Storage::NVMeOFPlugin {
 }
 package PVE::Storage {
     our $locked = 0;
-    sub config { return { ids => $main::IDS } }
+    sub config { return { ids => $main::IDS, digest => $main::INPUT->{digest} } }
     sub lock_storage_config($code, $message) {
         die "$message: no quorum\n" if $main::BROKEN eq 'lock';
         local $locked = 1;
@@ -101,6 +125,7 @@ my $ISER = 'PVE::Storage::Custom::PVEToolkitISER';
 }
 
 my $input = $JSON->decode(do { local $/; <STDIN> } || '{}');
+$INPUT = $input;
 $IDS = $input->{ids} // {};
 @NODES = ($input->{nodes} // ['node1'])->@*;
 $CONTROLLERS = $input->{controllers} // {};
@@ -135,6 +160,11 @@ my %SCENARIOS = (
     iser_states => sub { return $ISER->path_states($scfg) },
     iser_prepare => sub { $ISER->prepare($scfg); 1 },
     register => sub { $PATHS->can('register_node')->('san', $input->{volumes}); 1 },
+    compare => sub {
+        require PVE::API2::PVEToolkit::StoragePaths;
+        die "not read-only" if $METHOD->{method} ne 'GET' || !$METHOD->{protected};
+        return $METHOD->{code}->({ node => 'node1', compare => 1 });
+    },
     report => sub { return $PATHS->can('report')->() },
     boot => sub {
         no warnings 'once';

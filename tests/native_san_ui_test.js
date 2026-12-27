@@ -778,3 +778,144 @@ test('ambiguous backing references are rejected and host paths are never interpr
     assert.equal(panel.guestDisks('qemu', {scsi0: 'slow:fast:disk', args: 'fast:disk'}, visible).size, 0);
     assert.equal(panel.guestDisks('qemu', {virtio2: 'cache=none,file=fast:disk'}, visible).get('fast')[0], 'virtio2');
 });
+
+const revision = 'a'.repeat(40);
+const sanStore = {storage: 'san1', type: 'pvetk-nvme-rdma', digest: revision};
+const member = (node, status = 'online') => ({node, status});
+const peers = [member('node1'), member('node2')];
+const pathReport = (token = '1', extra = {}) => [toolkitPath('private', 'live', {
+    config_digest: revision, wwid_set: token.repeat(64), ...extra,
+})];
+
+function compare(stores = [sanStore], nodes = peers) {
+    const view = fixture();
+    view.panel.compareNodes();
+    assert.deepEqual(view.requests.map(r => r.url), ['/storage', '/nodes']);
+    respond(view.requests[1], nodes);
+    respond(view.requests[0], stores);
+    view.finish = (finalStores = stores, finalNodes = nodes) => {
+        const [config, roster] = view.requests.slice(-2);
+        assert.equal(config.url, '/storage');
+        assert.equal(roster.url, '/nodes');
+        respond(config, finalStores);
+        respond(roster, finalNodes);
+        assert.ok(view.requests.every(r => r.method === 'GET' && r.timeout > 0));
+    };
+    return view;
+}
+
+test('all nodes compares fresh WWID sets without exposing fingerprints or old peer lists', () => {
+    const {requests, rows, finish} = compare();
+    assert.deepEqual(requests.slice(2).map(r => r.url), [
+        '/nodes/node1/toolkit/storage-paths?compare=1', '/nodes/node2/toolkit/storage-paths?compare=1']);
+    respond(requests[3], pathReport('1', {differs: ['private-peer']}));
+    respond(requests[2], pathReport());
+    assert.equal(rows.get('compare').value, 'Progress: 2 / 2');
+    finish();
+    assert.equal(rows.get('compare:0').content, 'WWID · OK');
+    assert.equal(rows.get('compare:1').level, 'good');
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|1111111111|aaaaaaaaaa/);
+});
+
+test('loss of all paths, stale target and old package cannot confirm current agreement', () => {
+    for (const other of [pathReport('1', {state: 'missing'}), pathReport('1', {config_digest: 'b'.repeat(40)}),
+        pathReport('1', {volumes: 0}), [toolkitPath('private', 'live')], [], pathReport('x'),
+        [...pathReport(), ...pathReport()]]) {
+        const {requests, rows, finish} = compare();
+        respond(requests[2], pathReport());
+        respond(requests[3], other);
+        finish();
+        assert.equal(rows.get('compare:0').content, 'WWID · Not verified');
+        assert.equal(rows.get('compare:1').content, 'WWID · Not verified');
+        assert.notEqual(rows.get('compare:1').level, 'good');
+        if (other[0]?.state === 'missing') { assert.equal(rows.get('compare:1').level, 'error'); }
+    }
+});
+
+test('live disagreements name the peer even when a third node is offline', () => {
+    const {requests, rows, finish} = compare([sanStore], [...peers, member('node3', 'offline')]);
+    assert.equal(requests.length, 4);
+    respond(requests[2], pathReport('1'));
+    respond(requests[3], pathReport('2'));
+    finish();
+    assert.equal(rows.get('compare:0').content, 'Other volumes are seen on: node2');
+    assert.equal(rows.get('compare:1').content, 'Other volumes are seen on: node1');
+    assert.equal(rows.get('compare:1').level, 'error');
+    assert.equal(rows.get('compare:2').value, 'Node is offline');
+});
+
+test('unassigned, disabled, missing, denied and timed out remain distinct', () => {
+    const stores = [{...sanStore, nodes: 'node1,node2,node4'}, {...sanStore, storage: 'zzz', disable: 1}];
+    const {requests, rows, finish} = compare(stores, [...peers, member('node3')]);
+    assert.equal(requests.length, 4);
+    requests[2].failure({status: 403, statusText: 'private'});
+    requests[3].failure({status: 596, timedout: true});
+    finish();
+    assert.deepEqual([...rows.values()].map(r => r.value), [
+        'No permission', 'Timed out', 'Not configured', 'Not seen',
+        'Disabled', 'Disabled', 'Disabled', 'Disabled']);
+    assert.ok(!JSON.stringify([...rows.values()]).includes('private'));
+});
+
+test('different capacities and severities are preserved on shared pools without activation', () => {
+    const stores = [{storage: 'pool', type: 'nfs', shared: 1, digest: revision}];
+    const {requests, rows, finish} = compare(stores);
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].url, '/cluster/resources?type=storage');
+    const stats = {type: 'storage', plugintype: 'nfs', status: 'available', storage: 'pool'};
+    respond(requests[2], [{...stats, node: 'node2', disk: 20, maxdisk: 200},
+        {...stats, node: 'node1', disk: 97, maxdisk: 100}]);
+    finish();
+    assert.equal(rows.size, 2);
+    assert.equal(rows.get('compare:0').section, 'node1');
+    assert.match(rows.get('compare:0').value, /97%/);
+    assert.equal(rows.get('compare:0').level, 'error');
+    assert.match(rows.get('compare:1').value, /10%/);
+    assert.equal(rows.get('compare:1').level, 'good');
+});
+
+test('a changed revision or node state discards every comparison row', () => {
+    for (const [stores, nodes] of [[[ {...sanStore, digest: 'c'.repeat(40)} ], peers],
+        [[sanStore], [peers[0], member('node2', 'offline')]], [[], peers]]) {
+        const {requests, rows, finish} = compare();
+        respond(requests[2], pathReport());
+        respond(requests[3], pathReport());
+        finish(stores, nodes);
+        assert.equal(rows.size, 1);
+        assert.match(rows.get('compare').value, /Stale snapshot/);
+    }
+});
+
+test('revalidation failure, cancellation and time limit leave no cached results', () => {
+    const first = compare();
+    respond(first.requests[2], pathReport());
+    respond(first.requests[3], pathReport());
+    first.requests[4].failure({status: 403});
+    respond(first.requests[5], peers);
+    assert.equal(first.rows.get('compare').value, 'No permission');
+    const second = compare();
+    second.panel.refreshSan();
+    respond(second.requests[2], pathReport());
+    respond(second.requests[3], pathReport());
+    assert.equal(second.requests.length, 14);
+    assert.ok(!second.rows.has('compare'));
+    const third = compare();
+    [...third.timers.values()][1]();
+    respond(third.requests[2], pathReport());
+    respond(third.requests[3], pathReport());
+    assert.equal(third.requests.length, 4);
+    assert.equal(third.rows.get('compare').value, 'Timed out');
+});
+
+test('comparison cannot dispatch unsafe node paths or exceed the concurrency limit', () => {
+    for (const nodes of [[member('../unsafe')], [peers[0], peers[0]], Array.from({length: 65}, (_, i) => member('n' + i))]) {
+        const {requests, rows} = compare([sanStore], nodes);
+        assert.equal(requests.length, 2);
+        assert.equal(rows.get('compare').state, 'Unavailable');
+    }
+    const {requests, finish, rows} = compare([sanStore], Array.from({length: 8}, (_, i) => member('n' + i)));
+    assert.equal(requests.length, 6);
+    for (let i = 2; i < 10; i++) { respond(requests[i], pathReport()); }
+    finish();
+    assert.equal(rows.size, 8);
+});

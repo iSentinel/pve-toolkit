@@ -23,6 +23,41 @@ The page **PVE Toolkit > Storage inventory** of a node only reads. Next to the n
 
 An enabled storage that is not active on the node is a warning too. The page does not refresh by itself: press **Refresh** to see the current state. It does not name the target with the problem; use the native SAN views of PVE for that.
 
+## Compare storage across nodes
+
+In **Storage inventory**, click **All nodes**. The table groups visible nodes
+by storage ID and type. **Refresh** returns to the single-node inventory.
+This action only reads data. It does not discover targets, activate storage,
+start services or write to the cluster file system.
+
+- For ordinary PVE storage, the source is the cluster resource report.
+  Availability, capacity and usage are the values PVE last reported per node.
+  Shared values are shown separately, never added together. Missing or
+  filtered entries are **Not seen**. This view does not test I/O.
+- For Toolkit NVMe/RDMA and iSER, the page asks each assigned online node for
+  its current paths. The denominator counts configured RDMA paths or observed
+  iSER portals. A disconnected node cannot contribute a volume identity.
+  iSER stays experimental and disabled by default.
+- **WWID · OK** means at least two assigned nodes reported the same nonempty
+  set of world wide identifiers for this storage and target, and all assigned
+  nodes supplied usable evidence. A path can still be degraded. When sets
+  differ, each row names the peers with a different set. No majority is
+  assumed to be correct. **Not verified** means the comparison is incomplete.
+  Check the status of every node before investigating the storage system.
+
+The optional `compare=1` request on `storage-paths` requires the existing
+node permission and filters storage by `Datastore.Audit`. It sends a
+target-bound fingerprint instead of the individual WWIDs. The page ignores
+the saved peer lists from the ordinary inventory. Missing permissions,
+older packages, empty volume lists, mixed NVMe transports on the same NQN
+and path changes during enumeration can prevent verification.
+
+The browser checks storage revisions and node membership again before
+displaying results. A changed scope invalidates the comparison. Read limits
+are 64 nodes, 4096 storage and node combinations, four concurrent requests
+and 45 seconds overall. This is an observation across separate reads.
+It cannot authorize maintenance or establish identical block geometry.
+
 ## Inspect storage references of VMs and containers
 
 Select a node, open **PVE Toolkit > Storage inventory** and click **Inspect visible guests**.
@@ -97,7 +132,7 @@ pvesm add lvm san1-lvm --vgname vg_san1 --shared 1 --content images,rootdir
 | The storage system restarts, or the RDMA adapter disappears and returns | The paths are connected again by the status check of PVE, within about a minute. |
 | The node restarts | All paths are connected before virtual machines start. The node waits at most 90 seconds for them; then it starts the virtual machines in any case and keeps trying. A virtual machine whose disk was still missing has to be started by hand later. |
 
-A path that could not be connected is tried again after a minute. The page **PVE Toolkit > Storage inventory** shows every path and the reason of the last failure. It also warns when nodes see different volumes behind the same storage. The attempts are in the system log: `journalctl -u 'pve-toolkit-storage-connect*'`.
+A path that could not be connected is tried again after a minute. The page **PVE Toolkit > Storage inventory** shows every path and the reason of the last failure. Its peer warnings use last-published data that can be stale. Use **All nodes** for a fresh comparison. The attempts are in the system log: `journalctl -u 'pve-toolkit-storage-connect*'`.
 
 ### iSER
 

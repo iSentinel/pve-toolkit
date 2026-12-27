@@ -119,6 +119,16 @@ sub connect_path($class, $scfg, $portal) {
     return;
 }
 
+# Namespace heads belong to an NQN, not to one controller. Do not
+# attribute a mixed TCP/RDMA inventory to the configured RDMA paths.
+sub comparison_ids($class, $scfg) {
+    for my $controller (values PVE::NVMeOF::controllers()->%*) {
+        next if $controller->{subsystem} ne $scfg->{subsysnqn};
+        return undef if $controller->{transport} ne 'rdma';
+    }
+    return $class->volume_ids($scfg);
+}
+
 sub volume_ids($class, $scfg) {
     return [sort map { $_->{wwid} } values PVE::NVMeOF::namespaces($scfg->{subsysnqn})->%*];
 }
