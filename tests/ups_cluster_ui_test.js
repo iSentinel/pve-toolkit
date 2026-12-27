@@ -551,3 +551,69 @@ test('overview does not reuse a cached reading after a refused or invalid summar
     result = waiting;
     assert.match((await ask())[0].message, /saved readings cannot be read/);
 });
+
+// Keep each reply under test control, including the one retry for a busy UPS.
+function pendingOverview() {
+    const {window, clock} = load();
+    const requests = [], timers = [];
+    window.setTimeout = run => timers.push(run);
+    const suite = {api(node, route, method, params, ok, fail) {requests.push({node, ok, fail});}};
+    const ask = (node = 'a') => window.PVEToolkitUPS.nodeProblems(suite, node, String);
+    const low = summary('a', [device('a', 'rack', clock.now, {}, {mode: 'battery', flags: ['OB', 'LB']})]);
+    const busy = summary('a', [{device: 'rack', state: 'busy', report: null}]);
+    return {requests, timers, ask, low, busy, forget: window.PVEToolkitUPS.forgetNode};
+}
+
+test('a late reply cannot restore an alert after refusal or loss of inventory', async () => {
+    for (const reason of ['refused', 'invalid', 'forgotten']) {
+        const {ask, requests, timers, low, busy, forget} = pendingOverview();
+        const late = ask();
+        if (reason === 'forgotten') {
+            forget('a');
+        } else {
+            const newer = ask();
+            if (reason === 'invalid') {requests[1].ok({});} else {requests[1].fail({status: 403});}
+            await assert.rejects(newer);
+        }
+        requests[0].ok(low);
+        await assert.rejects(late, /superseded/);
+        const next = ask();
+        requests.at(-1).ok(busy);
+        await settle();
+        assert.equal(timers.length, 1);
+        timers.shift()();
+        await settle();
+        requests.at(-1).ok(busy);
+        assert.match((await next)[0].message, /saved readings cannot be read/);
+    }
+});
+
+test('forgetting a node during the wait cancels its retry only', async () => {
+    const {ask, requests, timers, busy, forget} = pendingOverview();
+    const pending = ask();
+    requests[0].ok(busy);
+    await settle();
+    const other = ask('b');
+    forget('a');
+    const cancelled = assert.rejects(pending, /superseded/);
+    timers.shift()();
+    await cancelled;
+    assert.deepEqual(requests.map(row => row.node), ['a', 'b']);
+    requests[1].ok(summary('b'));
+    assert.deepEqual(plain(await other), []);
+});
+
+test('a late failure cannot clear a newer low battery reading', async () => {
+    const {ask, requests, low, busy, timers} = pendingOverview();
+    const older = ask();
+    const current = ask();
+    requests[1].ok(low);
+    assert.match((await current)[0].message, /Battery low/);
+    requests[0].fail({status: 503});
+    await assert.rejects(older);
+    const next = ask();
+    requests[2].ok(busy);
+    await settle();
+    assert.equal(timers.length, 0);
+    assert.match((await next)[0].message, /Battery low/);
+});
