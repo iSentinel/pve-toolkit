@@ -54,7 +54,9 @@ class PerformanceStateBoundary(unittest.TestCase):
             with patch.object(perf_storage, '_filesystem_capacity', return_value={'percent': 90}):
                 report = perf_storage.do_disk_usage(str(root), 2, 5)
             self.assertEqual(record.read_bytes(), b'fixture')
-            self.assertEqual(report['files'], [{'path': str(record), 'bytes': 7}])
+            self.assertEqual(report['files'], [{
+                'path': str(record), 'bytes': 7,
+                'allocated': record.stat().st_blocks * 512}])
             self.assertEqual(report['findings'][0]['severity'], 'warning')
             self.assertNotIn('pve_toolkit', report)
             self.assertNotIn('integration_temps', report)

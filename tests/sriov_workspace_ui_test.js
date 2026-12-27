@@ -136,6 +136,20 @@ test('overview shows server reasons and job codes in the language of the user', 
     assert.match(panel.html, /<li>01:00\.0: vendor text<\/li>/);
 });
 
+test('overview explains each state of the restore service', async () => {
+    const expected = {completed: 'OK', failed: 'Needs attention', unconfirmed: 'Has not run yet', unknown: 'Unknown'};
+    for (const [observation, word] of Object.entries(expected)) {
+        const {S, requests} = fixture(), panel = S.views.overview.factory('pve01');
+        panel.afterrender();
+        requests[0].resolve({data: {node: 'pve01', manual_recovery_required: true,
+            restore: {service: {observation, ok: observation === 'completed'}, runtime_drift: []}}});
+        await flush();
+        assert.match(panel.html, new RegExp('Boot restore</span><strong>' + word + '</strong>'));
+        assert.equal(/has not finished a run/.test(panel.html), observation === 'unconfirmed');
+        assert.match(panel.html, /Manual recovery required — do not reboot/);
+    }
+});
+
 test('the VM tab offers the source code to users without node access', () => {
     const tab = fs.readFileSync(path.join(src, '36-vm-sriov.js'), 'utf8');
     assert.match(tab, /tbar: .*'->', window\.PVEToolkit\.sourceButton\(\)\]/);

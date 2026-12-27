@@ -69,6 +69,15 @@ test('filesystem analysis does not offer inherited deletion operations', () => {
     assert.doesNotMatch(source, /performance-disk-cleanup|cleanupUnverified/);
 });
 
+test('an incomplete disk scan names its reasons', () => {
+    const disk = fixture().classes['PVEToolkit.DiskUsage'];
+    assert.equal(disk.missingText({truncated: false, skipped: 0, links_truncated: false}), '');
+    assert.equal(disk.missingText({truncated: true, skipped: 3, links_truncated: true}),
+        'the scan stopped at its limit of entries, 3 entries could not be read, some files with several names may be counted twice');
+    // An older package does not report what it could not read.
+    assert.match(disk.missingText({truncated: false}), /does not report/);
+});
+
 // These tests exercise callbacks without any network, clock or host workload.
 const job = 'a'.repeat(32);
 function jobFixture() {

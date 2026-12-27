@@ -21,9 +21,11 @@
         chrony_stopped: ['warning', 'The time service chrony does not run', 'Start chrony on the page System of the node', 'services'],
         clock_unsynchronized: ['warning', 'The clock of the node is not synchronized', 'Check the time sources of the node and the network to them', TIMESYNC],
         no_time_source: ['warning', 'No time source can be used', 'Check the time sources of the node and the network to them', TIMESYNC],
+        time_unknown: ['warning', 'A part of the time state could not be read', 'Look at the page Time Sync of the node. It names the part and the reason', TIMESYNC],
         sriov_recovery: ['critical', 'An interrupted SR-IOV restore must be checked by hand', 'Do not restart the node. Look at the page SR-IOV of the node', SRIOV],
         sriov_reboot: ['warning', 'SR-IOV changes wait for a restart of the node', 'Restart the node when its guests can be stopped or moved', SRIOV],
         restore_failed: ['warning', 'The virtual functions were not restored when the node started', 'Read the reason in the node shell: journalctl -b -u pve-toolkit-sriov-restore', SRIOV],
+        restore_unknown: ['warning', 'It is not known whether the virtual functions were restored when the node started', 'Look in the node shell: systemctl status pve-toolkit-sriov-restore', SRIOV],
         'count-drift': ['warning', 'The number of virtual functions differs from the saved settings', 'Compare the adapter with its saved settings on the page SR-IOV of the node', SRIOV],
         'mac-drift': ['warning', 'MAC addresses of virtual functions differ from the saved settings', 'Compare the adapter with its saved settings on the page SR-IOV of the node', SRIOV],
         'recovery-held': ['critical', 'An interrupted change of virtual functions must be checked by hand', 'Look at the page SR-IOV of the node before you change the adapter', SRIOV],
@@ -38,26 +40,44 @@
         no_answer: ['warning', 'The state of this module cannot be read', 'Check that the service of the module runs and that all nodes have the same PVE Toolkit packages', 'summary']
     };
 
+    // These lines are about missing data: the list may lack a problem.
+    var INCOMPLETE = ['time_unknown', 'restore_unknown'];
+
     // One line of the list. "more" may name the object, for example an
     // adapter, a value, or the reason for the window with the details.
     function line(node, source, code, more) {
         var rule = RULES[code], extra = more || {};
         return S.alert(rule[0], source, extra.object || node, rule[1], extra.value,
-            Object.assign(S.nodeStep(node, rule[3], rule[2]), {reason: extra.reason}));
+            Object.assign(S.nodeStep(node, rule[3], rule[2]), {reason: extra.reason, incomplete: INCOMPLETE.includes(code)}));
     }
 
     // Each reader below gets the answer of one node and returns the lines
     // for the list. It returns null for an answer that it cannot use.
+    // Yes, no, or null if the node could not read this value.
+    function isSignal(value) { return value === null || typeof value === 'boolean'; }
+
+    // The reasons why the node could not read a part of its time state.
+    function timeUnknown(data) {
+        var errors = data.observation_errors || {}, parts = [];
+        if (data.chrony_installed && data.chrony_active === null) { parts.push('chrony_active'); }
+        if (data.ntp_synchronized === null) { parts.push('ntp_synchronized'); }
+        if (data.chrony_active && errors.source_health) { parts.push('source_health'); }
+        return parts.map(function (part) { return errors[part] || part; });
+    }
+
     S.timesyncProblems = function (node, data) {
-        var code = null;
-        if (!data || typeof data.chrony_installed !== 'boolean' || typeof data.chrony_active !== 'boolean' ||
-                typeof data.ntp_synchronized !== 'boolean' || !data.source_health || typeof data.source_health.selected !== 'string') { return null; }
+        var code = null, lines = [], unknown;
+        if (!data || typeof data.chrony_installed !== 'boolean' || !isSignal(data.chrony_active) ||
+                !isSignal(data.ntp_synchronized) || !data.source_health || typeof data.source_health.selected !== 'string') { return null; }
+        unknown = timeUnknown(data);
         // The first cause explains the others. A node may use another time
         // service, so missing chrony alone is not a problem.
-        if (data.chrony_installed && !data.chrony_active) { code = 'chrony_stopped'; }
-        else if (!data.ntp_synchronized) { code = 'clock_unsynchronized'; }
-        else if (data.chrony_active && !data.source_health.selected) { code = 'no_time_source'; }
-        return code ? [line(node, 'Time Sync', code)] : [];
+        if (data.chrony_installed && data.chrony_active === false) { code = 'chrony_stopped'; }
+        else if (data.ntp_synchronized === false) { code = 'clock_unsynchronized'; }
+        else if (data.chrony_active && !data.source_health.selected && !(data.observation_errors || {}).source_health) { code = 'no_time_source'; }
+        if (code) { lines.push(line(node, 'Time Sync', code)); }
+        if (unknown.length) { lines.push(line(node, 'Time Sync', 'time_unknown', {reason: unknown.join('; ')})); }
+        return lines;
     };
 
     // One adapter that differs from its settings. Only a different number of
@@ -74,9 +94,10 @@
                 !reboot || typeof reboot.required !== 'boolean') { return null; }
         if (reboot.manual_recovery_required) { lines.push(line(node, 'SR-IOV', 'sriov_recovery')); }
         else if (reboot.required) { lines.push(line(node, 'SR-IOV', 'sriov_reboot')); }
-        // Only a failed service counts. It has not run yet if the package was
-        // installed after the start of the node.
-        if (restore.service.observation === 'failed') { lines.push(line(node, 'SR-IOV', 'restore_failed', {reason: restore.service.detail})); }
+        // The service has not run yet if the package was installed after the
+        // start of the node ("unconfirmed"), so that is not a problem.
+        var service = {failed: 'restore_failed', unknown: 'restore_unknown'}[restore.service.observation];
+        if (service) { lines.push(line(node, 'SR-IOV', service, {reason: restore.service.detail})); }
         restore.runtime_drift.forEach(function (row) {
             var known = ['count-drift', 'mac-drift', 'recovery-held'].includes(row.observation);
             lines.push(line(node, 'SR-IOV', known ? row.observation : 'unknown', {
@@ -143,6 +164,7 @@
             if (!S.nodeApiAvailable(row.node)) { row.unchecked = true; done(row); return; }
             check.ask(row.node, function (lines) {
                 row.problems = row.problems.concat(lines);
+                if (lines.some(function (problem) { return problem.incomplete; })) { row.unchecked = true; }
                 next();
             }, function (response) {
                 // Without the permission there is nothing to repair, but the

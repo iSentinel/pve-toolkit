@@ -157,8 +157,9 @@ affects the reading; it is one line in the journal.
 Readings are samples, so the log gives limits and no exact length:
 
 - min_seconds adds up the steady clock time between samples in a row that
-  are both readings on battery, of one boot, at most 180 seconds apart and
-  without a clock change of more than 30 seconds. A missing reading is a
+  are both readings on battery, of one boot, at most 180 seconds apart on
+  both clocks and without a clock change of more than 30 seconds. This rule
+  is `ups_timeline.interval()`; the history and the charts use it too. A missing reading is a
   sample too and breaks the row. This is a sampled estimate and not a
   guaranteed minimum, because a return of mains power between two such
   readings is not noticed. The browser says so and calls it "measured"
@@ -192,9 +193,21 @@ and time before a restart of upsmon (another `_SYSTEMD_INVOCATION_ID`) or
 before COMMBAD or NOCOMM does not count. max_seconds is the steady time from
 the last sign of mains power to the end, or null after a restart of the node
 in between. Messages of the last second before a reading belong to the next
-pair of readings, so the journal is read from one second before the first. If the journal cannot be read, only the readings count and the
-journal has one warning. The report field `short_cuts_seen` says whether
-the settings of upsmon allow all this at the moment.
+pair of readings, so the journal is read from one second before the first.
+The report field `short_cuts_seen` says whether the settings of upsmon
+allow all this at the moment.
+
+If the journal gives no answer within 3 seconds, only the readings count and
+the journal has one warning. The time without messages is saved in the table
+`unread` and read again after the next reading, also after a restart of the
+node. A power cut with the same enrollment and start is not added twice. An
+answer with 5000 lines is not complete: the newest part is used, and the
+earlier part is read next time. A time is lost for good (`lost`) if the
+journal keeps nothing from it, if the readings around it have left the
+history (about a day), or after a new enrollment. The report lists all of
+this as `gaps`, and the browser names the newest three. Readings on battery
+do not depend on any of it. A log of the first format gets the new table
+with the next reading.
 
 These facts were checked with upsmon 2.8.1 on a PVE 9.3.1 node with a
 simulated UPS (2026-12-26): a message goes to the journal once, comes up to
@@ -304,7 +317,9 @@ The same rule applies to the single retry while the collector is busy.
 `minimum_supplies` and the `power` of each source were added on 2026-12-26.
 Both are optional in the browser: an older package on another node leaves
 out only the hint whether a UPS may fail. The browser works the hint out
-from the configured values. It never guesses from the state of a UPS.
+from the configured values and says "by the settings". It adds "not confirmed
+now" if upsmon does not run with these settings, or if a UPS has no current
+reading on mains power. It never guesses how the cables are connected.
 
 - A UPS is known by its name, the node it is connected to and the port of
   the NUT server. Saved readings always belong to port 3493. The host in

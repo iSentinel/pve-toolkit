@@ -9,6 +9,8 @@
     const MAX_SAMPLES = 120;
     const KEEP_SAMPLES = 1440;
     const MAX_OUTAGES = 500;
+    // So many times without messages of upsmon are named, the newest ones.
+    const SHOWN_GAPS = 3;
     // The totals of the power cut log are given for these numbers of days.
     const PERIODS = {30: 'Last 30 days', 365: 'Last 365 days'};
     // How many points the charts of these periods have.
@@ -16,7 +18,9 @@
     // Events after which the chart line must not be joined.
     const BREAKS = ['sampling_gap', 'reboot', 'clock_jump', 'clock_unknown'];
     // A reading of this age (in milliseconds) is no longer current. The
-    // collector asks once a minute, so this means three missed readings.
+    // collector asks once a minute, so this means three missed readings. The
+    // Python helper uses the same limit (FRESH_SECONDS), and the same time
+    // for a gap (GAP_SECONDS), which only begins after it.
     const STALE_MS = 180000;
     // How often an open tab asks the node again.
     const REFRESH_MS = 20000;
@@ -374,6 +378,23 @@
         };
     }
 
+    // The times without the messages of upsmon. Older nodes do not send them.
+    function gapsValid(gaps) {
+        return gaps === undefined || Array.isArray(gaps) && gaps.length <= MAX_OUTAGES &&
+            gaps.every(row => row && typeof row.lost === 'boolean' &&
+                Date.parse(row.first) <= Date.parse(row.last));
+    }
+
+    // A line about the newest of these times, or no line.
+    function gapLines(gaps, t) {
+        if (!gaps?.length) {return [];}
+        const times = gaps.slice(0, SHOWN_GAPS).map(row => localTime(row.first) + ' – ' + localTime(row.last) +
+            (row.lost ? '' : ' (' + t('is tried again') + ')'));
+        if (gaps.length > SHOWN_GAPS) {times.push(t('earlier ones') + ': ' + (gaps.length - SHOWN_GAPS));}
+        return [t('The messages of upsmon could not be read for these times, so a short power cut may be missing') +
+            ': ' + times.join('; ')];
+    }
+
     // Check the log of power cuts. Anything unexpected counts as unreadable
     // and gives null, because the readings are useful without it.
     root.upsOutageLog = function (log, node, device) {
@@ -393,7 +414,7 @@
             log.totals.every(row => Number.isSafeInteger(row.count) &&
                 amount(row.count) && limits(row.min_seconds, row.max_seconds) &&
                 limits(row.longest_min_seconds, row.longest_max_seconds)) &&
-            log.totals.find(row => row.days === 30).count <= log.totals.find(row => row.days === 365).count;
+            gapsValid(log.gaps) && log.totals.find(row => row.days === 30).count <= log.totals.find(row => row.days === 365).count;
         return ok ? log : null;
     };
 
@@ -421,6 +442,7 @@
         lines.push(log.short_cuts_seen ?
             t('A power cut between two readings is recorded from the messages of upsmon, if it lasts longer than a few seconds.') :
             t('A power cut between two readings, up to a minute long, is not recorded, because the messages of upsmon about this UPS cannot be used on this node.'));
+        lines.push(...gapLines(log.gaps, t));
         lines.push(t('The time on battery is estimated from readings. A short return of mains power between them is not noticed. "Measured" means that the upper limit is not known.'));
         return lines.map(encode).join('<br>');
     }
@@ -1205,18 +1227,36 @@
         return port === null ? place : (place.includes(':') ? '[' + place + ']' : place) + ':' + port;
     }
 
-    // Tell whether upsmon keeps the node running if this UPS fails, because
-    // its other UPSes are enough. null means that this is not known.
+    // The settings only tell what should happen when a UPS fails. It is true
+    // now if upsmon runs with these settings and the UPSes supply power.
+    const WITH_SETTINGS = ['upsmon_running', 'upsmon_not_at_boot'];
+
+    function sourceId({ups, node, host, port}) {
+        return JSON.stringify([ups, node, host, port]);
+    }
+
+    // Tell whether the settings of upsmon keep the node running if this UPS
+    // fails, because its other UPSes are enough. null means not known.
     function runsWithout(report, source) {
         if (!report.minimum_supplies || report.powered_by.some(row => row.power == null)) {return null;}
         const total = report.powered_by.reduce((sum, row) => sum + row.power, 0);
         return total - source.power >= report.minimum_supplies;
     }
 
+    // Tell the same for this moment: only the other UPSes with a current
+    // reading on mains power count. "works" tells which ones have it.
+    function confirmedWithout(report, source, works) {
+        const total = report.powered_by.filter(row => row !== source && works(row))
+            .reduce((sum, row) => sum + row.power, 0);
+        return WITH_SETTINGS.includes(report.service) && total >= report.minimum_supplies;
+    }
+
     // Name the nodes that a UPS powers. The list may be incomplete while
     // some nodes do not answer.
-    function poweredNodes(powers, answers, t) {
-        const names = powers.map(({node, spare}) => spare ? node + ' (' + t('runs on without it') + ')' : node);
+    function poweredNodes(powers, answers, works, t) {
+        const names = powers.map(({report, source}) => !runsWithout(report, source) ? report.node :
+            report.node + ' (' + t('runs on without it by its settings') +
+                (confirmedWithout(report, source, works) ? '' : ', ' + t('not confirmed now')) + ')');
         const text = names.join(', ') || t('No node known');
         return answers.every(answer => answer.report) ? text : text + '; ' + t('not all nodes answered');
     }
@@ -1228,7 +1268,7 @@
         const rows = new Map();
         const reports = new Map(answers.map(answer => [answer.node, answer]));
         function unit({ups, node, host, port}) {
-            const id = JSON.stringify([ups, node, host, port]);
+            const id = sourceId({ups, node, host, port});
             const owner = reports.get(node);
             const place = placeName({node, host, port});
             if (!rows.has(id)) {
@@ -1243,25 +1283,37 @@
                 Object.assign(unit({ups: device.device, node, host: null, port: null}), unitReading(device, node, t));
             }
             for (const source of report.powered_by) {
-                unit(source).powers.push({node, spare: runsWithout(report, source)});
+                unit(source).powers.push({report, source});
             }
         }
-        return [...rows.values()].map(row => ({...row, powers: poweredNodes(row.powers, answers, t)}));
+        const works = source => rows.get(sourceId(source)).mode === 'online';
+        return [...rows.values()].map(row => ({...row, powers: poweredNodes(row.powers, answers, works, t)}));
+    }
+
+    // What the settings allow when one of several UPSes of a node fails, and
+    // what keeps this from being confirmed now.
+    function supplyHint(report, works, t) {
+        const sources = report.powered_by;
+        const spare = sources.map(row => runsWithout(report, row));
+        if (sources.length < 2 || spare.includes(null)) {return '';}
+        const unclear = [...(WITH_SETTINGS.includes(report.service) ? [] : ['upsmon']),
+            ...sources.filter(row => !works(row)).map(row => row.ups)];
+        return ': ' + t(spare.every(Boolean) ? 'by the settings any one of them may fail' :
+            'by the settings not every one of them may fail') +
+            (unclear.length ? '; ' + t('not confirmed now') + ': ' + unclear.join(', ') : '');
     }
 
     // One row for each node: its UPSes, and whether upsmon runs there.
-    function nodeRow({node, report, problem}, t) {
+    // "works" tells whether a UPS has a current reading on mains power.
+    function nodeRow({node, report, problem}, t, works = () => false) {
         if (!report) {return {id: node, node, kind: 'muted', service: t(problem), open: null};}
         const code = report.service;
         const sources = report.powered_by;
-        const spare = sources.map(row => runsWithout(report, row));
-        const hint = sources.length < 2 || spare.includes(null) ? '' :
-            ': ' + t(spare.every(Boolean) ? 'any one of them may fail' : 'not every one of them may fail');
         return {
             id: node, node, open: node,
             kind: {upsmon_running: 'success', upsmon_unknown: 'muted'}[code] || 'warning',
             service: Object.hasOwn(ANSWERS, code) ? t(ANSWERS[code]) : code,
-            powered: sources.map(row => row.ups + ' (' + placeName(row) + ')').join(', ') + hint ||
+            powered: sources.map(row => row.ups + ' (' + placeName(row) + ')').join(', ') + supplyHint(report, works, t) ||
                 t('No UPS known'),
         };
     }
@@ -1297,7 +1349,8 @@
     // Without a report, "problem" says why there is none.
     root.upsClusterRows = function (answers, t) {
         const units = unitRows(answers, t);
-        const nodes = answers.map(answer => nodeRow(answer, t));
+        const online = new Set(units.filter(row => row.mode === 'online').map(row => row.id));
+        const nodes = answers.map(answer => nodeRow(answer, t, source => online.has(sourceId(source))));
         return {units, nodes, status: clusterStatus(units, nodes, answers, t)};
     };
 

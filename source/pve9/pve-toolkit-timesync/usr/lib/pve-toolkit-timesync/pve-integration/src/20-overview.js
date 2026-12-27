@@ -53,7 +53,7 @@
         return '<div class="pvetk-timesync-page"><div class="pvt-workspace-header"><div><strong>' + P.escape(pvetkGettext('Time Sync')) + '</strong><span>'
             + P.escape(pvetkGettext('Node')) + ': ' + P.escape(data.node) + '</span></div>'
             + '<span class="pvt-workspace-version">' + P.escape(text(data.package_version || data.version)) + '</span></div>'
-            + versionWarning(data) + '<div class="pvt-workspace-metrics" style="margin-top:10px">'
+            + versionWarning(data) + P.missingHtml(data) + '<div class="pvt-workspace-metrics" style="margin-top:10px">'
             + metrics.map(row => '<div class="pvt-workspace-metric"><span>' + P.escape(pvetkGettext(row[0]))
                 + '</span><strong>' + P.escape(row[1]) + '</strong></div>').join('') + '</div>'
             + '<p class="pvt-workspace-freshness">' + P.escape(pvetkGettext('Observed status. Refresh before making changes.')) + '</p>'

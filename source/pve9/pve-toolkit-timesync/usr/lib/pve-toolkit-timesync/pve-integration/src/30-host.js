@@ -16,7 +16,7 @@
         var selected = typeof health.selected === 'string' && health.selected.length ? health.selected : unknown;
         var metrics = [['Selected source', selected], ['Reported usable sources', count],
             ['Chrony active', data.chrony_active === true ? tr('Yes') : data.chrony_active === false ? tr('No') : unknown]];
-        return '<div class="pvt-workspace-metrics">' + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
+        return P.missingHtml(data) + '<div class="pvt-workspace-metrics">' + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
             + P.escape(tr(row[0])) + '</span><strong>' + P.escape(row[1]) + '</strong></div>').join('') + '</div>'
             + '<details><summary>' + P.escape(tr('Clock diagnostics')) + '</summary><b>chronyc tracking</b><pre>'
             + P.escape(typeof data.tracking === 'string' ? data.tracking : unknown) + '</pre><b>chronyc sources</b><pre>'

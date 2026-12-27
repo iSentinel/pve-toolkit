@@ -163,6 +163,23 @@ test('an answer without data is not a successful read', async () => {
         assert.match(noted(grid), /Invalid server response/, name);
     }
 });
+test('overlapping reloads of the cluster table leave one current row for each node', async () => {
+    const full = {version: '0.1.0', ready: true, configured_count: 0, reboot_required: false};
+    const {S, requests} = fixture(), grid = S.views.cluster.factory('a');
+    const answer = (index, adapters) => requests[index].resolve({data: {node: 'a', ...full, adapter_count: adapters}});
+    grid.afterrender(); grid.tbar[0].handler();
+    for (const index of [0, 1]) { requests[index].resolve({data: [{node: 'a'}]}); }
+    await flush();
+    answer(2, 1); answer(3, 2); await flush();
+    // The newer reload is answered first, the older one last.
+    answer(5, 2); await flush(); answer(4, 1); await flush();
+    assert.deepEqual([...grid.store.rows].map(row => [row.node, row.adapter_count]), [['a', 2]]);
+    // An answer after the page was closed changes nothing.
+    grid.tbar[0].handler(); requests[6].resolve({data: [{node: 'a'}]}); await flush();
+    answer(7, 3); await flush(); grid.destroyed = true;
+    answer(8, 3); await flush();
+    assert.equal(grid.store.rows.length, 0);
+});
 test('a node is available only when it reported all values under its own name', async () => {
     const full = {version: '0.1.0', ready: true, adapter_count: 2, configured_count: 0, reboot_required: false};
     const {S, requests} = fixture(), grid = S.views.cluster.factory('a');

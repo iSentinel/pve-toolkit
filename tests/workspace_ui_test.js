@@ -415,6 +415,26 @@ test('data without any visible storage is not complete', () => {
     assert.equal(S.buildSnapshot([onlineNode], [readyInventory]).complete, false);
 });
 
+test('different builds of one Core version are a notice, not an incompatibility', () => {
+    const {S} = overviewFixture();
+    const message = 'The nodes have different builds of PVE Toolkit Core';
+    const cluster = (...builds) => S.buildSnapshot([localStorage, ...builds.map((_, i) => ({...onlineNode, node: 'abc'[i]}))],
+        builds.map((build, i) => ({...readyInventory, node: 'abc'[i], ...build})));
+    const mixed = cluster({core_observed: '0.1.0-6'}, {core_observed: '0.1.0-5'}, {core_observed: '0.1.0-6'});
+    assert.deepEqual(JSON.parse(JSON.stringify(mixed.alerts.map(row => [row.severity, row.message, row.value]))),
+        [['info', message, '0.1.0-5: b; 0.1.0-6: a, c']]);
+    assert.equal(mixed.state, 'Healthy'); assert.equal(mixed.alerts[0].open.overview, 'overviewNodes');
+    // The same build everywhere, and a node that does not report its build.
+    assert.equal(cluster({core_observed: '0.1.0-6'}, {core_observed: '0.1.0-6'}).alerts.length, 0);
+    assert.equal(cluster({core_observed: '0.1.0-6'}, {}).alerts.length, 0);
+    // An unfinished installation is a problem of its own and also counts.
+    const half = {core: '', core_observed: '0.1.0-6', core_status: 'half-configured'};
+    assert.deepEqual(Array.from(cluster(half, {core_observed: '0.1.0-5'}).alerts, row => row.message),
+        ['Core package configuration has not been verified', message]);
+    assert.deepEqual([half, {core: '0.1.0', core_observed: '0.1.0-5'}, {core: '0.1.0'}, {core: ''}, undefined].map(S.coreBuild),
+        ['0.1.0-6 (half-configured)', '0.1.0-5', '0.1.0', '', '']);
+});
+
 test('every problem names the node, the next step and the page to open', () => {
     const {S} = overviewFixture();
     const shared = {type: 'storage', storage: 'nfs', shared: 1, status: 'available', disk: 1, maxdisk: 10};

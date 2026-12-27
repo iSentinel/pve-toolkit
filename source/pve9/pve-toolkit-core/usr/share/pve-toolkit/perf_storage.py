@@ -1,10 +1,13 @@
 """Measure a storage path with pveperf and find what uses its space."""
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 import heapq
 import os
 from pathlib import Path
 import socket
+import stat
 import time
 from typing import Any
 
@@ -13,6 +16,12 @@ import perf_state
 
 PVEPERF = '/usr/bin/pveperf'
 DISK_SCAN_ENTRY_LIMIT = 2_000_000
+# Files with several names that the scan remembers, to count each file once.
+DISK_SCAN_LINK_LIMIT = 200_000
+# Paths without access that the report names. The rest is only counted.
+DISK_SCAN_SKIPPED_NAMES = 10
+# POSIX counts the space of a file in blocks of this size on every filesystem.
+BLOCK_BYTES = 512
 
 
 def parse_pveperf(text: str) -> list[dict[str, str]]:
@@ -58,28 +67,70 @@ def validate_disk_scan(path: str, depth: int, top: int) -> Path:
     return target
 
 
-def _push_top(heap: list[tuple[int, str]], size: int, path: str, limit: int) -> None:
-    """Keep only the largest ``limit`` entries without retaining the full file list."""
-    row = (size, path)
-    if len(heap) < limit:
-        heapq.heappush(heap, row)
-    elif row > heap[0]:
-        heapq.heapreplace(heap, row)
+@dataclass
+class DiskScan:
+    """What one scan has found so far.
 
+    Two sizes are kept for each file: the space it takes on the disk and its
+    length. A sparse file is long but takes little space.
+    """
 
-def _add_directory_bytes(root: Path, path: Path, size: int, depth: int, totals: dict[str, int]) -> None:
-    """Accumulate one file into reportable ancestors up to the selected depth."""
-    parent = path.parent
-    while True:
-        try:
-            relative_depth = len(parent.relative_to(root).parts)
-        except ValueError:
+    root: Path
+    depth: int
+    top: int
+    # Path of a directory: [space on disk, length] of the files below it.
+    totals: dict[str, list[int]] = field(default_factory=dict)
+    # The files that take most space: (space on disk, length, path).
+    largest: list[tuple[int, int, str]] = field(default_factory=list)
+    links: set[int] = field(default_factory=set)
+    links_truncated: bool = False
+    entries: int = 0
+    truncated: bool = False
+    skipped: int = 0
+    skipped_paths: list[str] = field(default_factory=list)
+
+    def skip(self, path: str, error: OSError) -> None:
+        """Remember an entry that could not be read.
+
+        A file that was deleted during the scan is not missing in the result.
+        """
+        if isinstance(error, FileNotFoundError):
             return
-        if relative_depth <= depth:
-            totals[str(parent)] = totals.get(str(parent), 0) + size
-        if parent == root:
+        self.skipped += 1
+        if len(self.skipped_paths) < DISK_SCAN_SKIPPED_NAMES:
+            self.skipped_paths.append(path)
+
+    def seen(self, info: os.stat_result) -> bool:
+        """Tell whether this file was counted before under another name.
+
+        The scan stays on one filesystem, so the inode number is enough.
+        """
+        if info.st_nlink < 2:
+            return False
+        if info.st_ino in self.links:
+            return True
+        if len(self.links) < DISK_SCAN_LINK_LIMIT:
+            self.links.add(info.st_ino)
+        else:
+            self.links_truncated = True
+        return False
+
+    def add_file(self, path: Path, info: os.stat_result) -> None:
+        """Count one file for the directories above it, up to the depth."""
+        if self.seen(info):
             return
-        parent = parent.parent
+        sizes = info.st_blocks * BLOCK_BYTES, info.st_size
+        row = (*sizes, str(path))
+        if len(self.largest) < self.top:
+            heapq.heappush(self.largest, row)
+        else:
+            heapq.heappushpop(self.largest, row)
+        parts = path.parent.relative_to(self.root).parts[:self.depth]
+        for level in range(len(parts) + 1):
+            total = self.totals.setdefault(
+                str(self.root.joinpath(*parts[:level])), [0, 0])
+            total[0] += sizes[0]
+            total[1] += sizes[1]
 
 
 def _filesystem_capacity(path: Path) -> dict[str, Any]:
@@ -92,43 +143,45 @@ def _filesystem_capacity(path: Path) -> dict[str, Any]:
             'percent': round((used * 100 / total) if total else 0, 2)}
 
 
-def _scan_tree(root: Path, depth: int, top: int, job: str | None) -> tuple[dict[str, int], list[tuple[int, str]], int, bool]:
+def _list_directory(scan: DiskScan, directory: Path) -> Iterator[os.DirEntry]:
+    """Yield the entries of one directory, also if reading stops halfway."""
+    try:
+        with os.scandir(directory) as entries:
+            yield from entries
+    except OSError as exc:
+        # Without the first directory there is no result at all.
+        if directory == scan.root:
+            raise RuntimeError(
+                f'The directory cannot be read: {exc.strerror}') from exc
+        scan.skip(str(directory), exc)
+
+
+def _scan_tree(root: Path, depth: int, top: int, job: str | None) -> DiskScan:
     """Scan one filesystem without following symlinks or crossing mount devices."""
     device = root.stat().st_dev
-    totals: dict[str, int] = {str(root): 0}
-    largest: list[tuple[int, str]] = []
+    scan = DiskScan(root, depth, top)
     stack = [root]
-    entries = 0
-    truncated = False
     while stack:
         perf_state._raise_if_cancelled(job)
-        directory = stack.pop()
-        try:
-            children = os.scandir(directory)
-        except OSError:
-            continue
-        with children:
-            for entry in children:
-                entries += 1
-                if entries > DISK_SCAN_ENTRY_LIMIT:
-                    truncated = True
-                    stack.clear()
-                    break
-                if entries % 256 == 0:
-                    perf_state._raise_if_cancelled(job)
-                try:
-                    info = entry.stat(follow_symlinks=False)
-                except OSError:
-                    continue
-                if info.st_dev != device or entry.is_symlink():
-                    continue
-                item = Path(entry.path)
-                if entry.is_dir(follow_symlinks=False):
-                    stack.append(item)
-                elif entry.is_file(follow_symlinks=False):
-                    _push_top(largest, info.st_size, str(item), top)
-                    _add_directory_bytes(root, item, info.st_size, depth, totals)
-    return totals, largest, entries, truncated
+        for entry in _list_directory(scan, stack.pop()):
+            scan.entries += 1
+            if scan.entries > DISK_SCAN_ENTRY_LIMIT:
+                scan.truncated = True
+                return scan
+            if scan.entries % 256 == 0:
+                perf_state._raise_if_cancelled(job)
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except OSError as exc:
+                scan.skip(entry.path, exc)
+                continue
+            if info.st_dev != device:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                stack.append(Path(entry.path))
+            elif stat.S_ISREG(info.st_mode):
+                scan.add_file(Path(entry.path), info)
+    return scan
 
 
 def _disk_findings(capacity: dict[str, Any]) -> list[dict[str, Any]]:
@@ -141,20 +194,27 @@ def _disk_findings(capacity: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def do_disk_usage(path: str, depth: int, top: int, job: str | None = None) -> dict[str, Any]:
-    """Analyze capacity and largest files/directories on one filesystem."""
+    """Analyze capacity and largest files/directories on one filesystem.
+
+    "allocated" is the space on the disk and "bytes" the length of the files.
+    A file with several names counts once, in the directory where the scan
+    finds it first. Blocks that copies or snapshots share are counted for each
+    file, so the result does not tell how much space a deletion would free.
+    """
     root = validate_disk_scan(path, depth, top)
     started = time.monotonic()
     capacity = _filesystem_capacity(root)
-    totals, files, entries, truncated = _scan_tree(root, depth, top, job)
+    scan = _scan_tree(root, depth, top, job)
     directories = [
-        {'path': name, 'bytes': size}
-        for name, size in sorted(totals.items(), key=lambda row: row[1], reverse=True)
-        if name != str(root)
-    ][:top]
-    largest = [{'path': name, 'bytes': size} for size, name in sorted(files, reverse=True)]
+        (*sizes, name) for name, sizes in scan.totals.items() if name != str(root)]
+    rows = {name: [{'path': row[2], 'allocated': row[0], 'bytes': row[1]}
+                   for row in sorted(found, reverse=True)[:top]]
+            for name, found in (('directories', directories), ('files', scan.largest))}
     return {
         'ok': True, 'node': socket.gethostname().split('.')[0], 'path': str(root),
-        'depth': depth, 'top': top, 'filesystem': capacity, 'directories': directories,
-        'files': largest, 'findings': _disk_findings(capacity), 'entries': entries,
-        'truncated': truncated, 'elapsed': round(time.monotonic() - started, 3),
+        'depth': depth, 'top': top, 'filesystem': capacity, **rows,
+        'findings': _disk_findings(capacity), 'entries': scan.entries,
+        'truncated': scan.truncated, 'links_truncated': scan.links_truncated,
+        'skipped': scan.skipped, 'skipped_paths': scan.skipped_paths,
+        'elapsed': round(time.monotonic() - started, 3),
     }

@@ -50,19 +50,15 @@ def saved_samples(samples: sqlite3.Connection) -> list[Sample]:
 def seconds_between(before: Moment, now: Moment) -> float:
     """Return the time between two samples in a row, or 0 if not certain.
 
-    It is certain if both are from the same boot, at most GAP_SECONDS
-    apart, and the wall clock was not moved in between.
+    See ups_timeline.interval() for when it is certain.
     """
     if not before.stamp:
         return 0
     clocks = (before.boot, before.monotonic), (now.boot, now.monotonic)
     wall = datetime.fromisoformat(now.stamp) - datetime.fromisoformat(
         before.stamp)
-    events = ups_timeline.clock_events(*clocks, wall.total_seconds(), True)
-    seconds = ups_timeline.steady_seconds(*clocks, events)
-    if seconds is None or seconds > ups_timeline.GAP_SECONDS:
-        return 0
-    return seconds
+    _, seconds = ups_timeline.interval(*clocks, wall.total_seconds(), True)
+    return seconds or 0
 
 
 def check(db: sqlite3.Connection, kind: Format) -> None:

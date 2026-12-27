@@ -138,10 +138,10 @@ class HistoryTests(unittest.TestCase):
     def test_recent(self) -> None:
         """Reject future, failed and stale samples."""
         self.add(0, "online")
-        for seconds in (-1, 0, 180, 181):
+        for seconds in (-1, 0, 179, 180, 181):
             now = self.start + timedelta(seconds=seconds)
             result = ups_timeline.report(ups_timeline.timeline(self.db), now)
-            self.assertEqual(result["recent_sample"], 0 <= seconds <= 180)
+            self.assertEqual(result["recent_sample"], 0 <= seconds < 180)
         self.add(1, None)
         result = ups_timeline.report(ups_timeline.timeline(self.db), now)
         self.assertFalse(result["recent_sample"])

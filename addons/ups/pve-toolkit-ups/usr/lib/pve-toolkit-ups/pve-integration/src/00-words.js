@@ -5,6 +5,8 @@
     const MAX_SAMPLES = 120;
     const KEEP_SAMPLES = 1440;
     const MAX_OUTAGES = 500;
+    // So many times without messages of upsmon are named, the newest ones.
+    const SHOWN_GAPS = 3;
     // The totals of the power cut log are given for these numbers of days.
     const PERIODS = {30: 'Last 30 days', 365: 'Last 365 days'};
     // How many points the charts of these periods have.
@@ -12,7 +14,9 @@
     // Events after which the chart line must not be joined.
     const BREAKS = ['sampling_gap', 'reboot', 'clock_jump', 'clock_unknown'];
     // A reading of this age (in milliseconds) is no longer current. The
-    // collector asks once a minute, so this means three missed readings.
+    // collector asks once a minute, so this means three missed readings. The
+    // Python helper uses the same limit (FRESH_SECONDS), and the same time
+    // for a gap (GAP_SECONDS), which only begins after it.
     const STALE_MS = 180000;
     // How often an open tab asks the node again.
     const REFRESH_MS = 20000;

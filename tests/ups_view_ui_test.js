@@ -602,6 +602,17 @@ test('power cuts have their own tab with totals', () => {
         /starts with the next reading/);
 });
 
+test('times without messages of upsmon are named', () => {
+    const text = gaps => view({...fixture(), outages: window.upsOutageLog({...powerCuts(), gaps}, 'a', 'lab')})
+        .items[3].dockedItems[0].html;
+    const gap = (day, lost = true) => ({first: `2026-01-0${day}T00:00:00Z`, last: `2026-01-0${day}T00:01:00Z`, lost});
+    assert.doesNotMatch(text([]), /may be missing/);
+    assert.doesNotMatch(text(undefined), /may be missing/);
+    assert.match(text([gap(5, false), gap(4)]),
+        /may be missing: 2026-01-05 03:00:00 – 2026-01-05 03:01:00 \(is tried again\); 2026-01-04 03:00:00 – 2026-01-04 03:01:00</);
+    assert.match(text([5, 4, 3, 2, 1].map(day => gap(day))), /2026-01-03 03:01:00; earlier ones: 2</);
+});
+
 test('a quiet month can still have earlier outages in the year', () => {
     const log = powerCuts();
     log.totals[0] = {days: 30, count: 0, min_seconds: 0, max_seconds: 0,
@@ -703,6 +714,11 @@ test('an unexpected log of power cuts is never shown', () => {
         log => {log.totals.pop();},
         log => {log.totals[1].count = 1;},
         log => {delete log.totals;},
+        log => {log.gaps = null;},
+        log => {log.gaps = [null];},
+        log => {log.gaps = [{first: '2026-01-02T00:00:00Z', last: '2026-01-01T00:00:00Z', lost: true}];},
+        log => {log.gaps = [{first: '2026-01-01T00:00:00Z', last: 'later', lost: true}];},
+        log => {log.gaps = [{first: '2026-01-01T00:00:00Z', last: '2026-01-02T00:00:00Z'}];},
     ]) {
         const log = powerCuts();
         change(log);

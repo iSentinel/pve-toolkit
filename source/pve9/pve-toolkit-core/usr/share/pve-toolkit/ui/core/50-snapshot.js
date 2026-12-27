@@ -51,7 +51,7 @@
     };
     // "san" is the optional answer of S.loadSanStatus.
     S.buildSnapshot = function (resources, inventories, san) {
-        var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {},
+        var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {}, coreBuilds = {},
             maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
             down = {}, statesComplete = true, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
         Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
@@ -82,6 +82,7 @@
             if (!inv || !inv.api) { problem('warning', 'PVE Toolkit', inv && inv.error || 'Suite API unavailable', 'Unavailable', 'services', 'Check that PVE Toolkit is installed on the node and that pvedaemon and pveproxy run'); return; }
             observedNodes += 1;
             if (inv.core && inv.core !== S.version) { problem('warning', 'PVE Toolkit', 'Core version differs from this UI', inv.core + ' / ' + S.version, 'summary', 'Install the same PVE Toolkit version on all nodes, then reload this page'); }
+            if (inv.core_observed) { (coreBuilds[inv.core_observed] = coreBuilds[inv.core_observed] || []).push(node.node); }
             var nodeReady = !!inv.core;
             if (!inv.core) { unknownModules += 1; problem('warning', 'PVE Toolkit', 'Core package configuration has not been verified', 'Unknown', 'summary', S.moduleAdvice['Action required']); }
             Ext.Array.each(S.order, function (id) {
@@ -163,6 +164,14 @@
             if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '),
                 {advice: 'Install the same PVE Toolkit version on all nodes, then reload this page', open: {overview: 'overviewModules'}})); }
         });
+        // Usual while an update is running, so this is only a notice. Whether
+        // the versions fit together is checked above for each node.
+        var builds = Ext.Object.getKeys(coreBuilds).sort();
+        if (builds.length > 1) {
+            alerts.push(S.alert('info', 'PVE Toolkit', 'pve-toolkit-core', 'The nodes have different builds of PVE Toolkit Core',
+                Ext.Array.map(builds, function (build) { return build + ': ' + coreBuilds[build].sort().join(', '); }).join('; '),
+                {advice: 'Finish the update of PVE Toolkit on all nodes', open: {overview: 'overviewNodes'}}));
+        }
         alerts.sort(function (a, b) { return S.severityRank[a.severity] - S.severityRank[b.severity]; });
         var counts = S.severityCounts(alerts), severity = counts.critical ? 'critical' : counts.warning ? 'warning' : 'ok';
         var complete = nodes.length > 0 && storages.length > 0 && observedNodes === nodes.length && unknownModules === 0 &&

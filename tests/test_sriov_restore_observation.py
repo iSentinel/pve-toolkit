@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from test_sriov_retired_diagnostics import app  # source imports
-from pve_toolkit_sriov import restore_status as status
+from pve_toolkit_sriov import health, restore_status as status
 from pve_toolkit_sriov.state import PersistedAdapterConfig
 
 
@@ -22,7 +22,8 @@ class RestoreObservation(unittest.TestCase):
             (status.runtime, '_resolve_iface', 'eth0'),
             (status.runtime, '_vf_count', 1),
             (status.runtime, 'observe_runtime', self.expected),
-            (status, 'restore_service_state', {'ok': True}),
+            (status, 'restore_service_state',
+             {'ok': True, 'observation': 'completed'}),
         ):
             ctx = patch.object(module, name, return_value=value)
             ctx.start()
@@ -68,6 +69,22 @@ class RestoreObservation(unittest.TestCase):
         self.assertFalse(result['ok'])
         self.assertFalse(result['safe_fix_available'])
         self.assertEqual(result['runtime_drift'][0]['observation'], 'mac-drift')
+
+    def test_reasons_of_each_service_state(self):
+        """Only a failed or an unknown service needs attention."""
+        for state, count, level in (('completed', 0, 'ok'), ('failed', 1, 'error'),
+                                    ('unconfirmed', 0, 'warning'),
+                                    ('unknown', 1, 'warning')):
+            with self.subTest(state=state):
+                status.restore_service_state.return_value = {
+                    'ok': state == 'completed', 'observation': state,
+                    'detail': state}
+                result = status.restore_attention([])
+                self.assertEqual(len(result['reasons']), count)
+                checks = []
+                health._add_restore_checks(checks, result)
+                self.assertEqual(checks[0]['level'], level)
+                self.assertEqual(checks[0]['ok'], state == 'completed')
 
     def test_fresh_count_not_cached_inventory(self):
         status.runtime._vf_count.return_value = 0

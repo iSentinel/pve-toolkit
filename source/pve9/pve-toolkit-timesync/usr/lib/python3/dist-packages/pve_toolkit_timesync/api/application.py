@@ -241,6 +241,7 @@ class ApiApplication:
             "api_version": __api_version__, "engine_version": __engine_version__,
             "module_path": str(Path(__file__).resolve().parents[1]),
             "chrony_active": host["chrony_active"], "ntp_synchronized": host["ntp_synchronized"],
+            "observation_errors": host["observation_errors"],
             "reference_id": host["tracking_fields"].get("reference_id", ""),
             "stratum": host["tracking_fields"].get("stratum", ""),
             "last_offset": host["tracking_fields"].get("last_offset", ""),

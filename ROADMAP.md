@@ -892,6 +892,13 @@ remaining safety gates before adding new management functions.
   storage reads end without a usable answer; a forgotten module list is
   never shown; chrony gets its earlier sources back after a failed restart.
   Offline tests only, no lab run.
+- [x] Toolkit audit, second part (#81, #82, #83, #84, #86): an unknown boot
+  restore or time state is shown as unknown with its reason and leaves the
+  overview "Partial"; the disk scan shows the space on the disk next to the
+  file length, counts a file with several names once and names what it could
+  not read; the overview shows the full Core version of each node. The
+  cluster table of #81 was repaired before, and now has a test for
+  overlapping reloads. Offline tests only, no lab run.
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
@@ -957,6 +964,11 @@ remaining safety gates before adding new management functions.
   warning, a battery test gives no advice for a power cut, readings expire
   while a slow node is asked, and messages show seconds. Offline tests
   only, no lab run.
+- [x] UPS audit, second part (#70, #71, #72): messages of upsmon that could
+  not be read are read again and lost times are named; the page of the
+  Datacenter tells the settings apart from what is confirmed now; history,
+  log, charts, notifications and pages use the same limits of 180 seconds.
+  Offline tests only, no lab run.
 - [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance. Charts
   of 30 and 365 days work with the keyboard in both languages (lab,
   2026-12-26, f0b6df9, year of values SIMULATED). Screen reader and

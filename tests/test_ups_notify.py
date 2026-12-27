@@ -127,6 +127,19 @@ class ChangeTests(NotifyTest):
         self.reading("battery")
         self.assertEqual(self.notify(), ["no-data-ended"])
 
+    def test_age_of_the_reading(self) -> None:
+        """The notifier drops a reading at the same age as the page."""
+        now = datetime(2026, 1, 1, 0, 3, tzinfo=timezone.utc)
+        for age, usable in ((179, True), (180, False), (181, False),
+                            (-1, False)):
+            row = {"snapshot": {}, "time": (
+                now - timedelta(seconds=age)).isoformat()}
+            report = {"current_reading_withheld": False, "samples": [row],
+                      "reported_at": now.isoformat()}
+            with self.subTest(age=age):
+                self.assertEqual(ups_notify.newest_reading(report),
+                                 row if usable else None)
+
     def test_other_ups(self) -> None:
         """A swapped UPS stops the history, which is reported at once."""
         self.query.return_value = answer(SECOND)

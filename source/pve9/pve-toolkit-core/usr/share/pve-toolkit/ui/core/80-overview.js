@@ -26,6 +26,13 @@
             card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
     };
 
+    // The full version of the Core package, so that two builds of one version
+    // can be told apart. An unfinished installation also shows its state.
+    S.coreBuild = function (inventory) {
+        var row = inventory || {}, build = row.core_observed || row.core || '';
+        return build && !row.core ? build + ' (' + (row.core_status || 'unknown') + ')' : build;
+    };
+
     // The overview reads its data again after this time. Data that could not
     // be renewed for longer than the second time is marked as stale.
     S.overviewRefreshMs = 30000;
@@ -133,7 +140,7 @@
                     modules.push({id: node.node + '|' + id, node: node.node, kind: S.overviewKind(obs.state), module: S.modules[id].title, state: pvetkGettext(obs.state), version: mod && (mod.version || mod.observed_version) || pvetkGettext('Unknown'), reason: obs.reason, raw: mod || inv || node});
                 });
                 rows.push({id: node.node, node: node.node, kind: S.overviewKind(state), state: pvetkGettext(state), reason: node.status === 'offline' ? pvetkGettext('Node is offline') : inv && inv.error || (inv && inv.api && !inv.core ? pvetkGettext('Core package configuration has not been verified') : state === 'Healthy' ? pvetkGettext('Configured package and runtime are ready') : pvetkGettext('Inspect module and node observations')),
-                    core: inv && inv.core || pvetkGettext('Unknown'), cpu: metric(online && cpu !== null && S.rrdNumber(node.maxcpu) > 0 ? cpu * 100 : null),
+                    core: S.coreBuild(inv) || pvetkGettext('Unknown'), cpu: metric(online && cpu !== null && S.rrdNumber(node.maxcpu) > 0 ? cpu * 100 : null),
                     ram: metric(online && used !== null && size > 0 ? S.pct(used, size) : null), raw: {resource: node, inventory: inv}});
             });
             Ext.Array.each(snapshot.storageObservations, function (row) {

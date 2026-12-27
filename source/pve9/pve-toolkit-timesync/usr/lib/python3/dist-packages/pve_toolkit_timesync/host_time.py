@@ -16,17 +16,38 @@ CHRONY_DROPIN = Path("/etc/chrony/conf.d/pve-toolkit-timesync.conf")
 # Not in the folder of the service, which goes away when the service stops.
 CHANGE_LOCK = Path("/run/pve-toolkit-timesync-host.lock")
 _HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,252}$")
+# The answers that say yes or no: exit code and printed word. "systemctl
+# is-active" ends with 3 for a stopped service and with 4 for a service that
+# does not exist. Every other answer says nothing about the clock.
+SERVICE_ANSWERS = {
+    **{(0, word): True for word in ("active", "reloading", "refreshing")},
+    **{(code, word): False for code in (3, 4)
+       for word in ("inactive", "failed", "activating", "deactivating")}}
+SYNC_ANSWERS = {(0, "yes"): True, (0, "no"): False}
 
 
 def inspect_host() -> dict:
-    """Return host time synchronization state without changing it."""
-    tracking = _command_text(["chronyc", "tracking"])
-    sources = _command_text(["chronyc", "-n", "sources"])
+    """Return host time synchronization state without changing it.
+
+    A signal that could not be read is None. "observation_errors" then tells
+    the reason, so that nobody takes it for a stopped service or a wrong clock.
+    """
+    tracking, _ = _command_text(["chronyc", "tracking"])
+    sources, sources_read = _command_text(["chronyc", "-n", "sources"])
     source_rows = _source_rows(sources)
+    active, active_error = _chrony_active()
+    synced, synced_error = _yes_or_no(
+        ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+        SYNC_ANSWERS)
+    errors = {"chrony_active": active_error, "ntp_synchronized": synced_error}
+    # A stopped chrony has no sources to report, so that is not an error.
+    if active is not False and not sources_read:
+        errors["source_health"] = sources
     return {
         "chrony_installed": shutil.which("chronyc") is not None,
-        "chrony_active": _service_active("chrony") or _service_active("chronyd"),
-        "ntp_synchronized": _timedate_synced(),
+        "chrony_active": active,
+        "ntp_synchronized": synced,
+        "observation_errors": {key: text for key, text in errors.items() if text},
         "tracking": tracking,
         "sources_text": sources,
         "tracking_fields": _tracking_fields(tracking),
@@ -169,25 +190,41 @@ def _restart_chrony() -> None:
     raise RuntimeError("Failed to restart chrony/chronyd.")
 
 
-def _service_active(name: str) -> bool:
-    result = run(["systemctl", "is-active", name], check=False, timeout=5)
-    return result.stdout.strip() == "active"
-
-
-def _timedate_synced() -> bool:
-    result = run(
-        ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
-        check=False,
-        timeout=5,
-    )
-    return result.stdout.strip().lower() == "yes"
-
-
-def _command_text(argv: list[str]) -> str:
+def _yes_or_no(argv: list[str],
+               answers: dict[tuple[int, str], bool]) -> tuple[bool | None, str]:
+    """Ask one command. Return its answer, or None and the reason."""
     try:
-        return run(argv, timeout=8).stdout.strip()
+        result = run(argv, check=False, timeout=5)
     except CommandError as exc:
-        return str(exc)
+        return None, str(exc)
+    word = result.stdout.strip().lower()
+    answer = answers.get((result.returncode, word))
+    if answer is None:
+        detail = result.stderr.strip() or repr(word)
+        return None, (f"{argv[0]} ended with code {result.returncode}: "
+                      f"{detail[:200]}")
+    return answer, ""
+
+
+def _chrony_active() -> tuple[bool | None, str]:
+    """Tell whether chrony runs under one of its two service names."""
+    result = False, ""
+    for name in ("chrony", "chronyd"):
+        active, error = _yes_or_no(["systemctl", "is-active", name],
+                                   SERVICE_ANSWERS)
+        if active:
+            return True, ""
+        if active is None:
+            result = None, error
+    return result
+
+
+def _command_text(argv: list[str]) -> tuple[str, bool]:
+    """Return the output or the error of a command, and whether it worked."""
+    try:
+        return run(argv, timeout=8).stdout.strip(), True
+    except CommandError as exc:
+        return str(exc), False
 
 
 def _tracking_fields(text: str) -> dict[str, str]:

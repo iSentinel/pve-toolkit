@@ -79,16 +79,14 @@ def newest_reading(report: dict) -> dict | None:
     """Return the newest row with a usable, recent reading, or None.
 
     One or two missed readings are normal, so an earlier reading counts
-    until it is GAP_SECONDS old.
+    until it is FRESH_SECONDS old.
     """
     if report["current_reading_withheld"]:
         return None
     now = datetime.fromisoformat(report["reported_at"])
     for row in reversed(report["samples"]):
         if row["snapshot"] is not None:
-            age = now - datetime.fromisoformat(row["time"])
-            recent = 0 <= age.total_seconds() <= ups_timeline.GAP_SECONDS
-            return row if recent else None
+            return row if ups_timeline.is_fresh(row["time"], now) else None
     return None
 
 

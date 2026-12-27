@@ -338,9 +338,9 @@ async function checkCluster(page, report, output) {
     await page.evaluate(clusterTransport, {report, digest: integrity()});
     const panel = page.locator('body');
     await panel.getByText('rack (alpha): On battery; The shutdown by NUT needs attention on: beta', {exact: true}).waitFor();
-    const powers = 'alpha, beta (runs on without it); not all nodes answered';
+    const powers = 'alpha, beta (runs on without it by its settings, not confirmed now); not all nodes answered';
     for (const text of [powers, 'Other system: 192.0.2.9', 'No readings are collected', 'Node is offline',
-        'The UPS package is not installed on this node', 'rack (alpha), nas (192.0.2.9): any one of them may fail']) {
+        'The UPS package is not installed on this node', 'rack (alpha), nas (192.0.2.9): by the settings any one of them may fail; not confirmed now: rack, nas']) {
         await panel.getByText(text, {exact: true}).waitFor();
     }
     const cut = await page.locator('.x-grid-cell-inner').evaluateAll(cells =>
