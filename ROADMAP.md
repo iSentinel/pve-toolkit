@@ -779,9 +779,10 @@ remaining safety gates before adding new management functions.
   `tests/test_module_imports.py` now finds such names. NOT_RUN: the window
   after this repair, the detail window of "Requires attention" (it did not
   open within 15 s) and the answer of a service to a refused caller.
-- [ ] Performance: an empty /var/tmp/pve-toolkit-performance left by a build
-  of 2026-12-15 stops all jobs with "Previous performance namespace requires
-  reconciliation". The message must say what to do.
+- [x] Performance jobs could not start on any node: the Core package itself
+  made the empty folder /var/tmp/pve-toolkit-performance, and this folder
+  blocks new jobs. The package now removes it when it is empty, and the
+  message for a folder with old records says what to do. Offline tests only.
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
   Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only

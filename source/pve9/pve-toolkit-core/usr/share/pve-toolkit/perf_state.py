@@ -181,7 +181,8 @@ def require_fresh_namespace() -> None:
         LEGACY_STATE_DIR.lstat()
     except FileNotFoundError:
         return
-    raise ValueError('Previous performance namespace requires reconciliation')
+    raise ValueError(f'Old performance job records: {LEGACY_STATE_DIR}'
+                     '. Check that no old job runs, then move this folder away.')
 
 
 def encode_state(data: dict[str, Any]) -> bytes:

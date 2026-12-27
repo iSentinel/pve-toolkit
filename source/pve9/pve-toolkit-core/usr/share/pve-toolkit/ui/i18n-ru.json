@@ -1014,6 +1014,7 @@
   "Offline VM migration": "Перенос остановленной ВМ",
   "Offline only. Native PVE migrates the whole VM. If target storage is selected, PVE applies it to all local VM disks. Virtual NVMe volumes are then activated and relinked on the destination.": "Только для остановленной ВМ. PVE переносит ВМ целиком. Если выбрано целевое хранилище, оно используется для всех локальных дисков ВМ. Затем тома Virtual NVMe подключаются на целевом узле.",
   "Offset": "Смещение",
+  "Old performance job records: {0}. Check that no old job runs, then move this folder away.": "Записи старых заданий производительности: {0}. Убедитесь, что старые задания не выполняются, и перенесите эту папку в другое место.",
   "On battery": "Работа от батареи",
   "On battery since": "Переход на батарею",
   "On mains power": "Работа от сети",

@@ -4,6 +4,7 @@ if [ "${1:-}" = purge ]; then
     rm -rf /var/log/pve-toolkit \
         /var/tmp/pve-toolkit-bundles \
         /var/tmp/pve-toolkit-performance \
+        /var/tmp/pve-toolkit-performance-v1 \
         /var/lib/pve-toolkit
 fi
 if [ "${1:-}" = remove ] || [ "${1:-}" = purge ]; then
