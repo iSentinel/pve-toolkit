@@ -45,7 +45,10 @@ def read_managed_sources() -> list[str]:
 
 
 def configure_sources(sources: list[str], prefer_first: bool) -> dict:
-    """Write isolated chrony source lines and restart chrony."""
+    """Write isolated chrony source lines and restart chrony.
+
+    If chrony does not start with them, the earlier lines come back.
+    """
     clean = _validate_sources(sources)
     if not shutil.which("chronyc"):
         raise RuntimeError("chrony is not installed on this Proxmox node.")
@@ -55,9 +58,42 @@ def configure_sources(sources: list[str], prefer_first: bool) -> dict:
             "Add 'confdir /etc/chrony/conf.d' before using managed sources."
         )
     content = _render_sources(clean, prefer_first)
+    previous = _dropin_text()
     atomic_write(CHRONY_DROPIN, content)
-    _restart_chrony()
+    try:
+        _restart_chrony()
+    except RuntimeError as exc:
+        raise RuntimeError(f"{exc} {_restore_sources(content, previous)}") from exc
     return inspect_host()
+
+
+def _dropin_text() -> str | None:
+    """Return the saved source lines, or None if the file does not exist."""
+    try:
+        return CHRONY_DROPIN.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def _restore_sources(written: str, previous: str | None) -> str:
+    """Put the earlier sources back and say in one sentence how it ended.
+
+    The file stays as it is if somebody else has changed it meanwhile.
+    """
+    try:
+        if _dropin_text() != written:
+            return "The source file was changed meanwhile and was not restored."
+        if previous is None:
+            CHRONY_DROPIN.unlink()
+        else:
+            atomic_write(CHRONY_DROPIN, previous)
+    except OSError as exc:
+        return f"The previous sources could not be restored: {exc}"
+    try:
+        _restart_chrony()
+    except RuntimeError:
+        return "The previous sources are back, but chrony still does not start."
+    return "The previous sources are back and chrony runs with them."
 
 
 def _validate_sources(sources: list[str]) -> list[str]:
