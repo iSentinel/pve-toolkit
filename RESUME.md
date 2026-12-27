@@ -3,7 +3,8 @@
 State of `stage96bb3` after pull requests 1 to 52 (28 was closed without
 merging, 50 is open).
 
-- Version 0.1.0 is the first public version (owner, 2026-12-27). It holds the
+- Version 0.1.0 will be the first public version (owner, 2026-12-27; the
+  open steps are in docs/RELEASING.md). It holds the
   five standard packages and the optional UPS package. The QA package is
   internal, for testing and qualifying the product, and is not published;
   QA campaign admission stays on hold. Writes of Virtual NVMe stay switched off.

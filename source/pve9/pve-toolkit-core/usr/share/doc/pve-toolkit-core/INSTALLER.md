@@ -16,7 +16,7 @@ python3 tools/private_build_check.py --root . --output /tmp/pve-toolkit-debs --i
 
 The tool builds every package twice and checks that both builds are identical. `--output` keeps the five standard packages and the optional UPS package in a folder. `--installer` creates a new folder with `install.sh`, the packages and their checksums. Use one of them or both. Exit code 0 means all packages were built and are reproducible.
 
-The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. So APT sees a build of a later commit as an upgrade. Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
+The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. APT sees a build as an upgrade when this time is later. Two commits can have the same time, and the clock of a computer can be wrong, so compare the versions with `dpkg --compare-versions OLD lt NEW` before you give a build to others. Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
 
 ## Install on a lab node
 
@@ -30,7 +30,7 @@ apt-get install ./pve-toolkit-core_*_all.deb \
     ./pve-toolkit-vnvme_*_all.deb
 ```
 
-Core is required; the other four are optional. Before anything is unpacked, the Core `preinst` checks that the node runs Debian 13 and Proxmox VE 9.3 or a later 9.x, that `/` has at least 1 GiB free and that the PVE files Core patches have a normal size. These checks also apply to a direct `dpkg -i`.
+Core is required; the other four are optional. Before anything is unpacked, the Core `preinst` checks that the node runs Debian 13 and Proxmox VE 9.3 or a later 9.x (only 9.3 was tested), that `/` has at least 1 GiB free and that the PVE files Core patches have a normal size. These checks also apply to a direct `dpkg -i`.
 
 `./install.sh --all --yes` in the installer folder does the same install with more checks: it verifies the DEB checksums, copies the DEBs to a new `/var/lib/pve-toolkit-installer/staged-<run id>` folder (root only), checks each copy against the verified checksum and its control fields again, and writes `/var/lib/pve-toolkit-installer/receipt.json` before the first package change. Copies, receipt and their folders are synced with fsync, and a new receipt replaces the old one only after it is synced. On a file system that honours fsync, an interrupted run therefore leaves either the old or the new receipt; this is not a guarantee against every kind of power loss or disk fault. A receipt that is missing, unreadable, not private to root or not in the exact expected format stops the installer. In that case, look at `dpkg --audit`; if only Toolkit packages are listed, run `dpkg --configure -a` and then the installer again. If dpkg is interrupted, the next installer run resumes only when the receipt names the same packages, versions and files; otherwise it stops and asks you to check `dpkg --audit`. Only one installer runs at a time. Other APT or dpkg commands started at the same time are not blocked by the installer; dpkg's own lock covers them. The package scripts patch the PVE files listed in `docs/NATIVE_API_INTEGRATION.md`, then reload `pvedaemon` and `pveproxy` once APT has finished. After a PVE package update, dpkg triggers apply the patches again.
 

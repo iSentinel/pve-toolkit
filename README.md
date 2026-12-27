@@ -108,7 +108,7 @@ Details and known risks: [native API integration](docs/NATIVE_API_INTEGRATION.md
 
 ## Try it on a lab node
 
-You need Proxmox VE 9.3 or a later 9.x on Debian 13. Build the packages on a
+You need Proxmox VE 9.3 or a later 9.x (only 9.3 was tested) on Debian 13. Build the packages on a
 Debian machine from a clone of this repository:
 
 ```sh

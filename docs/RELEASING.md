@@ -25,12 +25,22 @@ one exact commit. The files are built from that commit and nothing else.
    (cd "$out" && sha256sum ./*.deb ./*.tar.gz > SHA256SUMS)
    ```
 
-4. Install these files on the lab nodes, as an update and as a first
+4. Compare the version with every build that was given out before or is
+   installed on a lab node. This must hold for each of them, otherwise make
+   a new commit and start again:
+
+   ```sh
+   dpkg --compare-versions "$earlier" lt "$new" || echo 'STOP: not an upgrade'
+   ```
+
+5. Install these files on the lab nodes, as an update and as a first
    installation.
-5. Create the tag `v<version>` on the commit and the release on GitHub with
+6. Create the tag `v<version>` on the commit and the release on GitHub with
    the files and the text `docs/releases/<version>.md`.
 
-The package version ends with the time of the commit. So a published package
-is an upgrade for nodes with an earlier lab build. Never move or delete a
+The package version ends with the time of the commit. This time alone does
+not make every build an upgrade: two commits can have the same time, and the
+clock of a computer can be wrong (issue 85). That is why step 4 is needed.
+Never move or delete a
 published tag: it is the source code of the packages
 (docs/SOURCE_AND_RIGHTS.md).
