@@ -31,10 +31,15 @@ INSTALLER_FILES = ('install.py', 'install.sh')
 
 
 def _git(root: Path, *arguments: str) -> str:
-    """Run a Git command that only reads and return its output."""
+    """Run a Git command that only reads and return its output.
+
+    Local replacements of commits are ignored, so every computer sees the
+    same history.
+    """
     return subprocess.run(
         ['git', '-C', str(root), *arguments], check=True, timeout=60,
-        env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'TZ': 'UTC'},
+        env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'TZ': 'UTC',
+             'GIT_NO_REPLACE_OBJECTS': '1'},
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout.strip()
 
 
@@ -87,7 +92,7 @@ def check_previous(folder: Path, version: str, commit: str) -> None:
     """Refuse a build that is not an upgrade of the packages in a folder.
 
     Packages of the same version are accepted only if they were built from
-    the same commit.
+    the same commit. Their contents are not compared.
     """
     packages = sorted(folder.rglob('pve-toolkit-*.deb'))
     if not packages:
