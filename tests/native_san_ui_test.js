@@ -21,8 +21,7 @@ function fixture(node = 'pve-01', caps = {}) {
     vm.runInNewContext(fragment, {
         Ext: {define: (name, definition) => { panelClass = definition; },
             state: {Manager: {get: () => caps, getProvider: () => provider}}},
-        Proxmox: {Utils: {API2Request: options => requests.push(options)}},
-        window: {PVEToolkit: {...shared, registerModule: module => registered.push(module)}},
+        window: {PVEToolkit: {...shared, requestOnce: options => requests.push(options), registerModule: module => registered.push(module)}},
         gettext: text => text,
         pvetkGettext: text => text,
     });

@@ -112,11 +112,15 @@
             (shared[key] = shared[key] || []).push(storage);
         });
         Ext.Object.each(shared, function (key, rows) {
-            var first = Object.assign({}, rows[0]), used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0, connection = S.isConnectionStorage(first);
+            var first = Object.assign({}, rows[0]), fullest = null, used = [], sizes = [], seen = {}, missing = [], differs = false, complete = rows.length > 0, connection = S.isConnectionStorage(first);
             Ext.Array.each(rows, function (row) {
                 var u=S.rrdNumber(row.disk), n=S.rrdNumber(row.maxdisk);
                 if (!row.node || seen[row.node] || row.status !== 'available' || !connection && (u===null || !(n>0))) { complete=false; if (!down[row.node] && !lost[row.node + '|' + key]) { missing.push(row.node); } }
-                else if (!connection) { used.push(u); sizes.push(n); }
+                else if (!connection) {
+                    used.push(u); sizes.push(n);
+                    var more = fullest && S.pct(u, n) - S.pct(fullest.disk, fullest.maxdisk);
+                    if (!fullest || more > 0 || more === 0 && row.node < fullest.node) { fullest = row; }
+                }
                 seen[row.node]=true;
             });
             if(sizes.length){
@@ -124,11 +128,15 @@
                 if(Math.max.apply(null,sizes)-Math.min.apply(null,sizes)>size*0.01 || Math.max.apply(null,used)-Math.min.apply(null,used)>tolerance){complete=false;differs=true;}
                 if(complete){first.maxdisk=size;first.disk=Math.max.apply(null,used);}
             }
+            // Without one common answer, warn about the node that reports the
+            // highest use, whatever the order of the nodes is.
+            if (!complete && fullest) { first = Object.assign({}, fullest); }
+            first.differs = differs;
             storages.push(first);
             if (!complete) { diskComplete = false; }
             if (missing.length || differs) {
                 alerts.push(S.alert('warning', 'Storage', key, 'Shared storage observations are unavailable or inconsistent; inspect per-node visibility', 'Inconsistent',
-                    {node: (missing.length ? missing : Ext.Array.map(rows, function (row) { return row.node; })).join(', '),
+                    {node: (missing.length ? missing : Ext.Array.map(rows, function (row) { return row.node; })).sort().join(', '),
                         advice: 'Compare this storage on all nodes and restore the connection where it is missing', open: {overview: 'overviewStorage'}}));
             }
         });
@@ -140,10 +148,13 @@
             }
             if (storage.status === 'available' && S.isConnectionStorage(storage)) { return; }
             if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
-            maxDisk += size; usedDisk += used;
+            // Nobody knows which of different sizes is right: leave them out.
+            if (!storage.differs) { maxDisk += size; usedDisk += used; }
             var pct = S.pct(used, size);
             if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct),
-                {node: storage.shared ? '' : storage.node, advice: 'Delete data that is not needed or extend the storage', open: {select: storage.id}})); }
+                {node: storage.shared && !storage.differs ? '' : storage.node,
+                    advice: storage.differs ? 'Compare this storage on all nodes and restore the connection where it is missing' : 'Delete data that is not needed or extend the storage',
+                    open: {select: storage.id}})); }
         });
         Ext.Object.each(moduleVersions, function (id, versions) {
             if (Ext.Object.getKeys(versions).length > 1) { alerts.push(S.alert('warning', 'PVE Toolkit', id, 'Mixed module versions detected', Ext.Object.getKeys(versions).join(', '),

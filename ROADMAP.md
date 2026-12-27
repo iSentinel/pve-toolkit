@@ -810,6 +810,12 @@ remaining safety gates before adding new management functions.
   share one queue for each node (lab run at 5811805). An answer that is not
   JSON ends the loading (lab run at f0b6df9 PASS); Performance then says
   "Unavailable", the other pages say "Invalid server response".
+- [x] Toolkit audit, first part (#76, #77, #78, #79, #80): modules that were
+  not asked leave the overview "Partial"; different reports about a shared
+  storage give the same warning in any order of the nodes; cluster and
+  storage reads end without a usable answer; a forgotten module list is
+  never shown; chrony gets its earlier sources back after a failed restart.
+  Offline tests only, no lab run.
 - [x] DEV-08: kept packages have the commit time in their version. The
   installer shows the change of each package, replaces a rebuilt one by
   itself and goes back only on request (Core INSTALLER.md). Checked with APT
@@ -870,6 +876,11 @@ remaining safety gates before adding new management functions.
   A reading refresh keeps the chart controls in place. Keyboard users get
   the time with readings for each point. Offline tests cover changes of
   power, gaps, lost access and the rolling chart window.
+- [x] UPS audit, first part (#65, #66, #67, #68, #73): the shutdown check
+  compares the port of the NUT server, a load above 100 % is always a
+  warning, a battery test gives no advice for a power cut, readings expire
+  while a slow node is asked, and messages show seconds. Offline tests
+  only, no lab run.
 - [ ] UPS-07/08: accessible UI and dedicated physical UPS acceptance. Charts
   of 30 and 365 days work with the keyboard in both languages (lab,
   2026-12-26, f0b6df9, year of values SIMULATED). Screen reader and

@@ -438,6 +438,39 @@ test('every problem names the node, the next step and the page to open', () => {
     assert.equal(alerts.findLastIndex(row => row.severity === 'critical'), 2);
 });
 
+test('different reports about a shared storage give the same warning in any order', () => {
+    const {S} = overviewFixture();
+    const nodes = ['a', 'b', 'c'].map(node => ({...onlineNode, node}));
+    const inventories = nodes.map(({node}) => ({...readyInventory, node}));
+    const report = (node, disk, more) => ({type: 'storage', id: 'storage/' + node + '/nfs', storage: 'nfs', shared: 1,
+        node, status: 'available', disk: disk * 1e9, maxdisk: 100e9, ...more});
+    const look = rows => {
+        const {alerts, usedDisk, maxDisk, storage} = S.buildSnapshot([...nodes, {...localStorage}, ...rows], inventories);
+        return JSON.parse(JSON.stringify([alerts.filter(row => row.source === 'Storage')
+            .map(row => [row.severity, row.node, row.value]), usedDisk, maxDisk, storage]));
+    };
+    const local = [localStorage.disk, localStorage.maxdisk];
+    const uneven = ['warning', 'a, b', 'Inconsistent'];
+    for (const [used, high] of [[98, [['critical', 'b', '98%']]], [95, [['critical', 'b', '95%']]],
+        [85, [['warning', 'b', '85%']]], [84, []]]) {
+        const rows = [report('a', 10), report('b', used)];
+        for (const order of [rows, [...rows].reverse()]) {
+            const [found, ...totals] = look(order);
+            // Lines of the same severity may come in any order.
+            found.sort((x, y) => x[2] < y[2] ? -1 : 1);
+            assert.deepEqual([found, totals], [[...high, uneven], [...local, null]]);
+        }
+    }
+    // One node without the storage does not hide what the other one reports.
+    const gone = report('a', 0, {status: 'unknown', maxdisk: 0});
+    for (const rows of [[gone, report('b', 98)], [report('b', 98), gone]]) {
+        assert.deepEqual(look(rows)[0].map(row => row.slice(0, 2)), [['critical', ''], ['warning', 'a']]);
+    }
+    // The same report from all nodes counts once.
+    const same = look([report('a', 50), report('b', 50)]);
+    assert.deepEqual(same.slice(0, 3), [[], local[0] + 50e9, local[1] + 100e9]);
+});
+
 test('an offline node is one problem, also with its storages', () => {
     const {S} = overviewFixture();
     const shared = {type: 'storage', storage: 'nfs', shared: 1, disk: 1, maxdisk: 10};

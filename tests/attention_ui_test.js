@@ -157,6 +157,33 @@ test('a node that cannot be reached is not asked again for its other modules', (
     assert.deepEqual([asked.length, rows[0].problems.length], [1, 1]);
 });
 
+test('modules that were not asked because the node stopped answering leave a gap', () => {
+    const node = {type: 'node', node: 'a', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10};
+    const storage = {type: 'storage', id: 'storage/a/local', storage: 'local', node: 'a', status: 'available', disk: 1, maxdisk: 10};
+    const both = {timesync: ready('timesync'), sriov: ready('sriov')};
+    for (const status of [595, 596, 599]) {
+        for (const answered of [0, 1]) {
+            const {S, asked} = load(() => null);
+            S.order = [];
+            const rows = [inventory('a', both)];
+            const lost = () => S.noteNodeApiFailure('a', {status});
+            if (!answered) {lost();}
+            S.loadModuleProblems(rows, null, () => {});
+            assert.equal(asked.length, answered);
+            if (answered) {
+                // The first module reports a problem, then another view loses the node.
+                asked[0].success({result: {data: {data: {node: 'a', ...clock({ntp_synchronized: false})}}}});
+                assert.equal(asked.length, 2);
+                lost();
+                asked[1].success({result: {data: {data: {node: 'a', ...sriov()}}}});
+            }
+            const snapshot = S.buildSnapshot([node, storage], rows);
+            assert.deepEqual([snapshot.state, snapshot.complete, snapshot.alerts.length],
+                answered ? ['Action required', true, 1] : ['Partial', false, 0]);
+        }
+    }
+});
+
 test('the UPS package gives its own lines, or the overview says why it cannot', async () => {
     const {S, window} = load();
     const ask = () => new Promise(resolve => {

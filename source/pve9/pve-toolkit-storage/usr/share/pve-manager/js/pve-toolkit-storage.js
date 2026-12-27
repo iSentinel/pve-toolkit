@@ -259,7 +259,7 @@
                         value: result + (connections.text ? ' · ' + connections.text : '')});
                     if (details.length) { me.getStore().add(details); }
                 };
-                Proxmox.Utils.API2Request({url: route[2], method: 'GET', timeout: 15000,
+                window.PVEToolkit.requestOnce({url: route[2], method: 'GET', timeout: 15000,
                     success: response => update(response.result && response.result.data, null),
                     failure: response => update(null, me.failureReport(response)),
                 });
