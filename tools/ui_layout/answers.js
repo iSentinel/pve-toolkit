@@ -342,6 +342,35 @@ function maintenance(rest) {
     }[rest];
 }
 
+// ---- Disk health --------------------------------------------------------
+
+// A worn NVMe disk with new errors, a healthy SATA disk, a removed disk and
+// a disk without history.
+function diskHealth() {
+    const disk = (id, model, serial, devices, latest, change, codes) => ({id, protocol: id.split('.').pop(), model, serial, devices,
+        present: devices.length > 0, first_time: now() - 30 * 86400, last_time: now() - 900, samples: 1440, latest, change,
+        temperature_max: (latest.temperature || 0) + 9, resets: [], truncated: false, damaged_lines: 0,
+        problems: codes.map(([code, severity]) => ({code, severity}))});
+    return {ok: true, schema: 1, node: 'pve1', sampled_at: now(), days: 30, connected_known: true, truncated: false, unreadable: 0,
+        source: {service: 'active', virtualization: 'none', log_dir: true},
+        disks: [
+            disk('Example_Datacenter_NVMe_SSD_3_84TB-S6Z1NJ0W123456X.nvme', 'Example Datacenter NVMe SSD 3 84TB', 'S6Z1NJ0W123456X', ['nvme0n1'],
+                {temperature: 52, wear_used: 93, spare: 97, spare_threshold: 10, critical_warning: 0, media_errors: 14},
+                {wear_used: 2, media_errors: 6}, [['wear_high', 'warning'], ['errors_grew', 'warning']]),
+            disk('EXAMPLE_ENTERPRISE_HDD_16TB-ZL2ABCDE.ata', 'EXAMPLE ENTERPRISE HDD 16TB', 'ZL2ABCDE', ['sda'],
+                {temperature: 34, reallocated: 0, pending: 0, media_errors: 0, crc_errors: 0}, {reallocated: 0}, []),
+            disk('EXAMPLE_ENTERPRISE_HDD_16TB-ZL2REMOVED.ata', 'EXAMPLE ENTERPRISE HDD 16TB', 'ZL2REMOVED', [],
+                {temperature: 36, reallocated: 8, pending: 0}, {reallocated: 0}, [['errors_old', 'info'], ['not_connected', 'info']]),
+        ],
+        without_history: [{device: 'sdb', model: 'RAID LOGICAL VOLUME', serial: ''}]};
+}
+
+function diskHistory() {
+    const points = Array.from({length: 120}, (_, i) => ({time: now() - (120 - i) * 21600, temperature: 45 + 6 * Math.sin(i / 4),
+        wear_used: 91 + i / 60, spare: 97, media_errors: 8 + Math.floor(i / 20)}));
+    return {ok: true, schema: 1, days: 30, points, samples: 1440, resets: [], truncated: false};
+}
+
 // ---- Routes -------------------------------------------------------------
 
 function toolkit(node, path, query) {
@@ -352,7 +381,7 @@ function toolkit(node, path, query) {
     return {
         modules: modules, 'node-capabilities': () => ({...CAPABILITIES, node}), doctor: () => doctor(node),
         logs: () => ({ok: true, lines: LOG_LINES.map(line => JSON.stringify(line))}), ups: () => ups(node, query),
-        'ssh-trust': () => sshTrust(node),
+        'ssh-trust': () => sshTrust(node), 'disk-health': diskHealth, 'disk-health-history': diskHistory,
         'performance-network-inventory': () => network(node), 'virtual-nvme': () => virtualNvme(rest, vmid),
         sriov: () => deeper(sriov(node, rest)), timesync: () => deeper(timesync(node, rest)),
     }[module]?.();
