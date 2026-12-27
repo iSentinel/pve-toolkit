@@ -29,9 +29,14 @@ under [#64](https://github.com/iSentinel/pve-toolkit/issues/64).
   RDMA and clock recovery in the lab. Retain the DEV-03 write hold.
 - [ ] DEV-16 — Prototype the incident timeline, maintenance preflight
   and configuration comparison using read-only native observations.
-  - [ ] Maintenance preflight: the page "Maintenance check" of a node
+  - [x] Maintenance preflight: the page "Maintenance check" of a node
     (operations/maintenance-check.md in the Core package). Offline tests
-    and the layout check pass. Lab run: NOT_RUN.
+    and the layout check pass. Lab run on two PVE 9.3.1 nodes with a real
+    QDevice, 2026-12-27 (a8f7246, repeat of the corrected cases e7e7c6c):
+    install, quorum, HA, guests, backups, rights, SAN paths and only GET
+    requests PASS. Nodes were rolled back and the snapshots deleted.
+    NOT_RUN: a real SR-IOV adapter, a real UPS, a failed verification of
+    a backup, and a stopped QDevice in a cluster of three or more nodes.
   - [ ] Incident timeline and configuration comparison: not started.
 
 Code review and hardware acceptance have separate outcomes. No stage
