@@ -119,7 +119,7 @@
                     me.reloadData();
                     me.loadMetadata();
                 }
-            }];
+            }, window.PVEToolkit.sourceButton()];
         },
 
         markPluginUnavailable: function (response) {

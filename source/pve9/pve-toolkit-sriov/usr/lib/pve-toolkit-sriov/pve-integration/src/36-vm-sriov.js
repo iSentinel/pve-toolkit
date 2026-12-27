@@ -77,7 +77,7 @@
             border: false, layout: 'border',
             items: [{ xtype: 'panel', region: 'north', border: false, bodyPadding: '8 10', layout: 'anchor', items: [scope, adapter] },
                 { xtype: 'panel', region: 'center', layout: 'fit', border: false, items: [grid] }],
-            tbar: { enableOverflow: true, items: [reloadButton, applyButton] }
+            tbar: { enableOverflow: true, items: [reloadButton, applyButton, '->', window.PVEToolkit.sourceButton()] }
         });
         function alive(generation) { return !panel.destroyed && !panel.destroying && generation === state.generation; }
         function fresh() { return state.loaded && now() - state.sampled < S.reviewWindowMs; }

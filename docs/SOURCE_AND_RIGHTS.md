@@ -11,9 +11,10 @@ The public repository is <https://github.com/iSentinel/pve-toolkit>. The
 address is given in three places, and a test keeps them equal
 (`tests/test_package_copyright.py`):
 
-- the button "Source code" on the overview page of the Toolkit in the PVE
-  web interface;
-- the field `Homepage` of every package (`apt show pve-toolkit-core`);
+- the button "Source code" on the overview page of the Toolkit and on the
+  tabs SR-IOV and Virtual NVMe of a VM in the PVE web interface;
+- the field `Homepage` of every package (`apt show pve-toolkit-core`). In a
+  package that was built for a node the address leads to the exact commit;
 - the field `Source` in the `copyright` file of every package.
 
 The browser opens the address only after a click. The Toolkit sends nothing
@@ -22,22 +23,16 @@ node.
 
 ## The source of an installed package (section 6)
 
-A package that was built for a node has the UTC time of its commit at the end
-of its version, for example `0.1.0-1+pve9.20261226045855`. Read the version
-on the node:
+The field `Homepage` of a package that was built for a node ends with the
+full ID of its commit, `.../tree/<commit>`. Read it on the node:
 
 ```sh
-dpkg-query -W 'pve-toolkit-*'
+dpkg-query -W -f '${Package} ${Version} ${Homepage}\n' 'pve-toolkit-*'
 ```
 
-Then find the commit in a clone of the repository; put the last part of the
-version into the first line:
-
-```sh
-stamp=20261226045855
-TZ=UTC git log --all --date=format-local:%Y%m%d%H%M%S --format='%cd %H' |
-    grep "^$stamp "
-```
+The version ends with the UTC time of the commit. Do not search the commit by
+this time: two commits can have the same time. Packages that were built before
+2026-12-27 do not name their commit.
 
 `git checkout` of that commit gives the complete source, with the build tools
 (docs/PRIVATE_BUILD_CHECK.md). When packages are given to others:
@@ -61,10 +56,9 @@ interface must offer them the source of the changed version. In that case:
    into the `Homepage` fields and into the `copyright` files.
 3. Run `python3 tools/build_ui_assets.py` and build the packages.
 
-The button is on the overview page, which needs the privilege `Sys.Audit`.
-Users without it can see single Toolkit pages of a VM, but not the button.
-Somebody who runs a changed version for such users has to tell them the
-address in another way.
+The overview page needs the privilege `Sys.Audit`. Users who may only open a
+VM find the same button on the Toolkit tabs of the VM; it is there also when
+the tab cannot read its data.
 
 ## Check of the rights, 2026-12-27
 

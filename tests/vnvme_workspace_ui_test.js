@@ -15,11 +15,12 @@ function fixture() {
     const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const V = {request: config => requests.push(config), apiBase: () => 'virtual-nvme', apiUrl: (node, route) => route, escape, isPluginMissing: () => false};
     const Ext = {define: (name, config) => {definitions[name] = config;}, Msg: {alert: (...args) => alerts.push(args)}};
-    vm.runInNewContext(i18n + source, {window:{PVEToolkitVirtualNVMe:V,PVEToolkit:status(),performance:{now:()=>100}}, Ext, gettext:v=>v});
+    const toolkit = Object.assign(status(), {sourceButton: () => ({})});
+    vm.runInNewContext(i18n + source, {window:{PVEToolkitVirtualNVMe:V,PVEToolkit:toolkit,performance:{now:()=>100}}, Ext, gettext:v=>v});
     const view = Object.assign({}, definitions['PVE.virtualnvme.View'], {node:'pve01', vmid:101, rendered:true,
         store:{data:[],removeAll(){this.data=[];},loadData(rows){this.data=rows;},getCount(){return this.data.length;}},
         setLoading(value){this.loading=value;}, down(id){return components[id] ||= {setDisabled(v){this.disabled=v;},setTooltip(){},update(v){this.html=v;},addCls(v){this.cls=v;},removeCls(){}};}});
-    return {view, requests, alerts, components};
+    return {view, requests, alerts, components, toolkit};
 }
 const row = index => ({index, linked:true, path_exists:true, volid:'local-lvm:vm-101-disk-0'});
 const layout = (devices, vmid='101') => ({result:{data:{action:'layout',status:'ok',vmid,data:{status:'stopped',devices}}}});
@@ -35,6 +36,14 @@ test('layout refresh drops stale data and requires a separate matching recovery 
     requests[2].success(recovery());
     assert.equal(components['#createDiskBtn'].disabled,true);
     assert.match(components['#vmStateInfo'].html,/Namespaces reported<\/span><strong>1/);
+});
+test('the VM tab offers the source code to users without node access', () => {
+    const {view, requests, components, toolkit} = fixture();
+    toolkit.sourceButton = () => ({itemId: 'sourceCodeBtn'});
+    assert.ok(view.toolbarItems().some(item => item.itemId === 'sourceCodeBtn'));
+    view.reloadData(); requests[0].failure({status: 403, htmlStatus: 'Permission check failed'});
+    view.markPluginUnavailable({});
+    assert.equal(components['#sourceCodeBtn'], undefined);
 });
 test('an invalid or wrong-VM layout is not a valid empty layout', () => {
     const {view, requests, components, alerts} = fixture();

@@ -66,7 +66,8 @@ test('the source code opens in a new tab without telling the node address', () =
     window.open = (...values) => calls.push(values);
     S.openSource();
     assert.deepEqual(calls, [[S.sourceUrl, '_blank', 'noopener,noreferrer']]);
-    assert.match(core, /handler: S\.openSource/);
+    assert.equal(S.sourceButton().handler, S.openSource);
+    assert.match(core, /S\.sourceButton\(\)\]\};/);
 });
 
 test('shared node census retains unknown separately from offline', () => {

@@ -1,16 +1,19 @@
 """Check the version of kept packages and the folder with the installer."""
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 from test_installer_recovery import load
 from tools.package_contract import TARGET_VERSION, parse_control
-from tools.package_release import build_version, set_version, write_installer
+from tools.package_release import (build_commit, build_version, set_source,
+                                   set_version, write_installer)
 from tools.private_build_check import build, deb_name
 
 ROOT = Path(__file__).resolve().parents[1]
 STORAGE = ROOT / 'source/pve9/pve-toolkit-storage'
+REPOSITORY = 'https://github.com/iSentinel/pve-toolkit'
 VERSION = f'{TARGET_VERSION}.20261226045855'
 
 
@@ -51,6 +54,23 @@ class VersionTests(unittest.TestCase):
                              (second, '0.1.0-2+pve9')):
             subprocess.run(['dpkg', '--compare-versions', older, 'lt', newer], check=True)
 
+    def test_commits_with_the_same_time_name_different_sources(self):
+        """The version is equal then, the address of the source is not."""
+        found = []
+        for name in ('first', 'second'):
+            version = self.commit('2026-12-26T05:00:00+00:00')
+            folder = self.root.parent / f'{self.root.name}-{name}'
+            self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+            folder.mkdir()
+            commit = build_commit(self.root)
+            build(STORAGE, folder, version, commit)
+            fields = parse_control(folder / 'control/control')
+            self.assertEqual(fields['Homepage'], f'{REPOSITORY}/tree/{commit}')
+            self.assertRegex(commit, r'\A[0-9a-f]{40}\Z')
+            found.append((fields['Version'], commit))
+        self.assertEqual(found[0][0], found[1][0])
+        self.assertNotEqual(found[0][1], found[1][1])
+
     def test_uncommitted_change_is_refused(self):
         self.commit('2026-12-26T06:58:55+02:00')
         (self.root / 'source/file').write_text('2')
@@ -71,6 +91,12 @@ class InstallerFolderTests(unittest.TestCase):
         control.write_text('Package: a\nVersion: 9\n')
         with self.assertRaisesRegex(ValueError, 'expected version'):
             set_version(control, VERSION)
+
+    def test_control_without_an_address_is_refused(self):
+        control = self.folder / 'control'
+        control.write_text('Package: a\n')
+        with self.assertRaisesRegex(ValueError, 'Homepage'):
+            set_source(control, 'a' * 40)
 
     def test_kept_package_has_the_release_version(self):
         build(STORAGE, self.folder, VERSION)
