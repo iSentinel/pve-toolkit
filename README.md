@@ -32,7 +32,7 @@
 
 | Package | What you get | State |
 | --- | --- | --- |
-| `pve-toolkit-core` | Overview of the cluster, network and disk measurements, diagnostics, the link to the PVE interface and API | Tested on lab nodes |
+| `pve-toolkit-core` | Overview of the cluster, check of a node before maintenance, network and disk measurements, diagnostics, the link to the PVE interface and API | Tested on lab nodes |
 | `pve-toolkit-storage` | Inventory of iSCSI, NVMe-oF, multipath, RDMA and storage plugins; storage over NVMe/RDMA and, experimental and off by default, iSER | Inventory tested on lab nodes; RDMA tested with software RDMA in virtual machines only |
 | `pve-toolkit-sriov` | SR-IOV for Mellanox/NVIDIA ConnectX: inspect, plan, apply, and restore after a reboot | Tested on lab nodes, no real adapter tested |
 | `pve-toolkit-timesync` | Host clock and time sources of VMs: VMClock, KVM PTP, hardware PTP clock, NTP | Tested on lab nodes |

@@ -48,7 +48,7 @@
     function line(node, source, code, more) {
         var rule = RULES[code], extra = more || {};
         return S.alert(rule[0], source, extra.object || node, rule[1], extra.value,
-            Object.assign(S.nodeStep(node, rule[3], rule[2]), {reason: extra.reason, incomplete: INCOMPLETE.includes(code)}));
+            Object.assign(S.nodeStep(node, rule[3], rule[2]), {code: code, reason: extra.reason, incomplete: INCOMPLETE.includes(code)}));
     }
 
     // Each reader below gets the answer of one node and returns the lines

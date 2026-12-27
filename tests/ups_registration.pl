@@ -5,7 +5,7 @@ use Test::More;
 
 BEGIN {
     for my $name (qw(Storage Storage/LVMPlugin SysFSTools Tools INotify
-                     Cluster RPCEnvironment AccessControl ProcFSTools)) {
+                     Cluster Corosync RPCEnvironment AccessControl ProcFSTools)) {
         $INC{"PVE/$name.pm"} = __FILE__;
     }
 }
@@ -16,12 +16,24 @@ sub import {
     *{"${caller}::run_command"} = sub { die "unexpected command" };
 }
 
+package PVE::Cluster;
+our $corosync;
+sub cfs_read_file { die "cannot read\n" if !$corosync; return $corosync }
+
 package main;
 use PVE::API2::PVEToolkit;
 my $class = 'PVE::API2::PVEToolkit';
 for my $path (qw(modules node-capabilities doctor)) {
     ok($class->find_handler('GET', $path, {}), "$path still registered");
 }
+# The saved QDevice: no answer, none, and one with its algorithm.
+my $qdevice = \&PVE::API2::PVEToolkit::_configured_qdevice;
+is($qdevice->(), undef, 'an unreadable corosync.conf gives no answer');
+$PVE::Cluster::corosync = {};
+ok(!$qdevice->()->{configured}, 'a node without a cluster has no QDevice');
+$PVE::Cluster::corosync = { main => { quorum => { device => {
+    model => 'net', net => { algorithm => 'lms' } } } } };
+is_deeply($qdevice->(), { configured => JSON::PP::true, algorithm => 'lms' }, 'QDevice found');
 my ($handler, $info) = $class->find_handler('GET', 'ups', {});
 my $row = { id => 'ups', ready => 1, package_installed => 1 };
 PVE::API2::PVEToolkit::_with_module_capabilities({ modules => [$row] });
