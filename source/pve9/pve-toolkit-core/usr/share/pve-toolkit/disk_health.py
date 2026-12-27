@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import socket
@@ -205,6 +206,8 @@ def ata_values(fields: list[list[str]]) -> dict[str, float]:
 def named_values(fields: list[list[str]], protocol: str) -> dict[str, float]:
     """Pick the known values of a SAS or NVMe disk. A field is name;value."""
     raw = {f[0]: float(f[1]) for f in fields if len(f) >= 2}
+    if not all(math.isfinite(value) for value in raw.values()):
+        raise ValueError("not a number")
     if protocol == "nvme":
         values = {new: raw[old] for old, new in NVME_NAMES.items() if old in raw}
         if "data-units-written" in raw:
@@ -220,7 +223,11 @@ def named_values(fields: list[list[str]], protocol: str) -> dict[str, float]:
 
 
 def parse_line(line: str, protocol: str) -> dict[str, float] | None:
-    """Read one line of smartd. Returns None for a line that is damaged."""
+    """Read one line of smartd.
+
+    Returns None for a damaged line. A line without any known value is
+    damaged too: it must not count as a fresh reading without problems.
+    """
     parts = line.split("\t")
     moment = parse_time(parts[0].rstrip(";"))
     if moment is None:
@@ -230,7 +237,7 @@ def parse_line(line: str, protocol: str) -> dict[str, float] | None:
         values = ata_values(fields) if protocol == "ata" else named_values(fields, protocol)
     except ValueError:
         return None
-    return {"time": moment, **values}
+    return {"time": moment, **values} if values else None
 
 
 def read_samples(path: Path, protocol: str, since: float, limit: int) -> dict[str, Any]:
@@ -241,7 +248,15 @@ def read_samples(path: Path, protocol: str, since: float, limit: int) -> dict[st
     samples.sort(key=lambda row: row["time"])
     # Lines are missing if the cut removed some that belong to the period.
     truncated = cut and (not samples or len(samples) == len(parsed))
-    return {"samples": samples, "truncated": truncated, "damaged": parsed.count(None)}
+    # Damaged lines at the end hide the newest state of the disk.
+    readable = [index for index, row in enumerate(parsed) if row]
+    damaged_at_end = len(parsed) - 1 - readable[-1] if readable else len(parsed)
+    return {
+        "samples": samples,
+        "truncated": truncated,
+        "damaged": parsed.count(None),
+        "damaged_at_end": damaged_at_end,
+    }
 
 
 def find_resets(samples: list[dict[str, float]]) -> list[dict[str, Any]]:
@@ -254,32 +269,58 @@ def find_resets(samples: list[dict[str, float]]) -> list[dict[str, Any]]:
     return [{"metric": name, "time": moment} for name, moment in sorted(resets.items())]
 
 
-def find_problems(disk: dict[str, Any], now: float) -> list[dict[str, str]]:
-    """Name what is wrong with a disk. Each entry has a code and a severity."""
+def error_problems(disk: dict[str, Any]) -> list[tuple[str, str]]:
+    """Name the problems that the error counters of a disk show."""
     latest, change = disk["latest"], disk["change"]
-    found = []
 
-    def add(code: str, severity: str, wanted: bool) -> None:
-        if wanted:
-            found.append({"code": code, "severity": severity})
+    def grew(*names: str) -> bool:
+        return any(change.get(name, 0) > 0 for name in names)
 
-    add("critical_warning", "critical", latest.get("critical_warning", 0) != 0)
-    add(
-        "spare_low",
-        "critical",
-        "spare" in latest and latest["spare"] < latest.get("spare_threshold", 0),
-    )
-    add("wear_high", "warning", latest.get("wear_used", 0) >= WEAR_WARNING)
-    grew = any(change.get(name, 0) > 0 for name in ("media_errors", "reallocated"))
-    add("errors_grew", "warning", grew)
-    add("pending", "warning", latest.get("pending", 0) > 0)
-    old = any(latest.get(name, 0) > 0 for name in ("media_errors", "reallocated"))
-    add("errors_old", "info", old and not grew)
-    add("counter_reset", "info", bool(disk["resets"]))
-    add("not_connected", "info", disk["present"] is False)
-    if disk["present"] is not False:
-        add("no_recent_reading", "unknown", now - disk["last_time"] > STALE_SECONDS)
-    return found
+    def present(*names: str) -> bool:
+        return any(latest.get(name, 0) > 0 for name in names)
+
+    surface = ("media_errors", "reallocated")
+    link = ("crc_errors", "non_medium_errors")
+    checks = [
+        ("errors_grew", "warning", grew(*surface)),
+        ("link_errors_grew", "warning", grew(*link)),
+        ("pending", "warning", present("pending")),
+        ("errors_old", "info", present(*surface, *link) and not grew(*surface, *link)),
+    ]
+    return [(code, severity) for code, severity, wanted in checks if wanted]
+
+
+def evidence_problems(disk: dict[str, Any], now: float) -> list[tuple[str, str]]:
+    """Name what keeps the data of a disk from being complete and fresh."""
+    stale = disk["present"] is not False and now - disk["last_time"] > STALE_SECONDS
+    checks = [
+        ("no_recent_reading", "unknown", stale),
+        ("latest_damaged", "unknown", disk["damaged_at_end"] > 0),
+        ("values_missing", "unknown", bool(disk["lost_values"])),
+        ("file_cut", "unknown", disk["truncated"]),
+        ("connection_unknown", "unknown", disk["present"] is None),
+        ("counter_reset", "info", bool(disk["resets"])),
+        ("not_connected", "info", disk["present"] is False),
+    ]
+    return [(code, severity) for code, severity, wanted in checks if wanted]
+
+
+def find_problems(disk: dict[str, Any], now: float) -> list[dict[str, str]]:
+    """Name what is wrong with a disk. Each entry has a code and a severity.
+
+    Missing evidence gives "unknown". It never removes a warning or a
+    critical problem that the readings show.
+    """
+    latest = disk["latest"]
+    spare_low = "spare" in latest and latest["spare"] < latest.get("spare_threshold", 0)
+    checks = [
+        ("critical_warning", "critical", latest.get("critical_warning", 0) != 0),
+        ("spare_low", "critical", spare_low),
+        ("wear_high", "warning", latest.get("wear_used", 0) >= WEAR_WARNING),
+    ]
+    found = [(code, severity) for code, severity, wanted in checks if wanted]
+    found += error_problems(disk) + evidence_problems(disk, now)
+    return [{"code": code, "severity": severity} for code, severity in found]
 
 
 def summarize(disk_id: str, data: dict[str, Any], now: float) -> dict[str, Any] | None:
@@ -296,6 +337,9 @@ def summarize(disk_id: str, data: dict[str, Any], now: float) -> dict[str, Any] 
         if name in latest and name in first
     }
     temperatures = [row["temperature"] for row in samples if "temperature" in row]
+    # Values of the reading before that the last reading does not have.
+    before = samples[-2] if len(samples) > 1 else {}
+    lost = sorted(set(before) - set(last))
     return {
         "id": disk_id,
         "protocol": protocol,
@@ -310,6 +354,8 @@ def summarize(disk_id: str, data: dict[str, Any], now: float) -> dict[str, Any] 
         "resets": find_resets(samples),
         "truncated": data["truncated"],
         "damaged_lines": data["damaged"],
+        "damaged_at_end": data["damaged_at_end"],
+        "lost_values": lost,
     }
 
 
@@ -368,6 +414,9 @@ def list_disks(log_dir: Path, days: int) -> dict[str, Any]:
         entry = summarize(disk_id, data, now)
         if entry:
             disks.append(entry)
+        elif data["damaged"]:
+            # Only damaged lines: the file tells nothing about its disk.
+            unreadable += 1
     connected = local_disks()
     attach_devices(disks, connected)
     for disk in disks:

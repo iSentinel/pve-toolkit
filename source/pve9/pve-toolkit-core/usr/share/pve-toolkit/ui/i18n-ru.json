@@ -2125,6 +2125,14 @@
   "not corrected": "неисправленные",
   "smartd records NVMe disks from smartmontools 7.5 on, and no disk behind a RAID controller": "Служба smartd записывает диски NVMe начиная с smartmontools 7.5 и не записывает диски за RAID-контроллером",
   "waiting sectors": "секторы в ожидании",
-  "Some files of smartd could not be read": "Некоторые файлы smartd не удалось прочитать",
+  "Some data of the disks could not be read": "Часть данных о дисках не удалось прочитать",
+  "New transfer errors in this period": "За этот период появились новые ошибки передачи",
+  "Check the cable, the connector and the controller of the disk": "Проверьте кабель, разъём и контроллер диска",
+  "The newest lines of the file are damaged, so the state now is not known": "Последние строки файла повреждены, поэтому текущее состояние неизвестно",
+  "Look at the disk on the page Disks of the node": "Посмотрите диск на странице «Диски» узла",
+  "The last reading lacks values that the reading before had": "В последнем показании нет значений, которые были в предыдущем",
+  "The file is too large, so a part of this period was not read": "Файл слишком большой, поэтому часть этого периода не прочитана",
+  "The list of connected disks could not be read": "Список подключённых дисков не удалось прочитать",
+  "Refresh the page": "Обновите страницу",
   "Wear": "Износ"
 }

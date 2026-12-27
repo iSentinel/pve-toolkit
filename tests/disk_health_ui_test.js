@@ -76,9 +76,27 @@ test('a disk without history says why, and it is never healthy', () => {
 test('files that were not read keep the result from being good', () => {
     const D = load();
     const rows = D.rows(answer([disk({})], {unreadable: 1}));
-    assert.deepEqual(plain(D.verdict(rows, rows.incomplete)), {state: 'unknown', text: 'Some files of smartd could not be read'});
+    assert.deepEqual(plain(D.verdict(rows, rows.incomplete)), {state: 'unknown', text: 'Some data of the disks could not be read'});
     const bad = D.rows(answer([disk({problems: [{code: 'pending', severity: 'warning'}]})], {truncated: true}));
     assert.equal(D.verdict(bad, bad.incomplete).state, 'warning');
+});
+
+test('missing evidence gives Unknown and keeps a warning', () => {
+    const D = load();
+    const unknown = code => ({code, severity: 'unknown'});
+    // The list of connected disks failed: a fresh file alone is not a good result.
+    const blind = D.rows(answer([disk({present: null, devices: [], problems: [unknown('connection_unknown')]})], {connected_known: false}));
+    assert.deepEqual([blind[0].severity, blind[0].device, blind.incomplete], ['unknown', 'Unknown', true]);
+    assert.equal(D.verdict(blind, blind.incomplete).state, 'unknown');
+    // Damaged newest lines with an older warning.
+    const damaged = D.rows(answer([disk({problems: [{code: 'errors_grew', severity: 'warning'}, unknown('latest_damaged')]})]));
+    assert.equal(damaged[0].severity, 'warning');
+    assert.match(damaged[0].result, /New errors.*damaged/);
+    for (const code of ['latest_damaged', 'values_missing', 'file_cut']) {
+        assert.equal(D.rows(answer([disk({problems: [unknown(code)]})]))[0].severity, 'unknown');
+    }
+    const link = D.rows(answer([disk({problems: [{code: 'link_errors_grew', severity: 'warning'}]})]))[0];
+    assert.match(link.advice, /cable/);
 });
 
 test('a chart is drawn only for values that exist', () => {

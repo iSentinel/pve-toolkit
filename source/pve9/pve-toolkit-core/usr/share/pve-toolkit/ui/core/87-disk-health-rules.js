@@ -23,6 +23,11 @@
         wear_high: ['The disk has used 90 % or more of its rated life', 'Plan the replacement of the disk'],
         errors_grew: ['New errors in this period', 'Check the backups and plan the replacement of the disk'],
         pending: ['Sectors wait to be moved', 'Watch the disk. If the number grows, replace it'],
+        link_errors_grew: ['New transfer errors in this period', 'Check the cable, the connector and the controller of the disk'],
+        latest_damaged: ['The newest lines of the file are damaged, so the state now is not known', 'Look at the disk on the page Disks of the node'],
+        values_missing: ['The last reading lacks values that the reading before had', 'Look at the disk on the page Disks of the node'],
+        file_cut: ['The file is too large, so a part of this period was not read', ''],
+        connection_unknown: ['The list of connected disks could not be read', 'Refresh the page'],
         errors_old: ['Old errors, no new ones in this period', ''],
         counter_reset: ['A counter went down: the disk or its counter was replaced', ''],
         not_connected: ['No disk with this serial number is connected now', ''],
@@ -101,7 +106,7 @@
     // All lines of the table, the most serious first.
     D.rows = function (answer) {
         const rows = answer.disks.map(diskRow).concat(answer.without_history.map(disk => emptyRow(disk, answer.source)));
-        rows.incomplete = Boolean(answer.unreadable || answer.truncated);
+        rows.incomplete = Boolean(answer.unreadable || answer.truncated || answer.connected_known === false);
         return rows.sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity) || a.device.localeCompare(b.device));
     };
 
@@ -113,7 +118,7 @@
         const text = {critical: 'A disk needs attention now', warning: 'Look at the warnings',
             unknown: 'Some disks have no fresh reading or no history'}[state];
         if (!rows.length) { return {state: 'unknown', text: 'No disk was found'}; }
-        if (incomplete && state === 'unknown') { return {state, text: 'Some files of smartd could not be read'}; }
+        if (incomplete && state === 'unknown') { return {state, text: 'Some data of the disks could not be read'}; }
         return {state, text: text || 'No problem was found in the recorded data'};
     };
 

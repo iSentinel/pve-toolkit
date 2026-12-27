@@ -138,13 +138,73 @@ class DiskHealthTests(unittest.TestCase):
         self.assertEqual(self.problems(answer, SATA), ["no_recent_reading"])
         self.assertEqual([row["device"] for row in answer["without_history"]], ["sdb"])
 
-    def test_an_unknown_list_of_disks_claims_nothing(self) -> None:
-        """Without lsblk no disk is called removed."""
+    def test_an_unknown_list_of_disks_is_not_healthy(self) -> None:
+        """Without lsblk no disk is called removed, and none is called good."""
         self.write(NVME, [nvme_line(self.now - 60)])
         answer = self.listing(None)
         self.assertFalse(answer["connected_known"])
         self.assertIsNone(answer["disks"][0]["present"])
+        self.assertEqual(self.problems(answer, NVME), ["connection_unknown"])
+
+    def test_a_fresh_line_without_values_does_not_hide_a_problem(self) -> None:
+        """An old critical reading stays, and the damaged end is named."""
+        connected = [{"device": "nvme0n1", "model": "", "serial": "S6Z1NJ0W"}]
+        for broken in (stamp(self.now - 60) + ";", stamp(self.now - 60) + ";\tunknown-name;1;",
+                       stamp(self.now - 60) + ";\ttemperature;nan;",
+                       stamp(self.now - 60) + ";\ttemperature;inf;"):
+            with self.subTest(line=broken):
+                self.write(NVME, [nvme_line(self.now - 3600, critical_warning=1), broken])
+                answer = self.listing(connected)
+                self.assertEqual(self.problems(answer, NVME),
+                                 ["critical_warning", "latest_damaged"])
+                json.loads(json.dumps(answer, allow_nan=False))
+        # A healthy disk with a damaged end is Unknown, not OK.
+        self.write(NVME, [nvme_line(self.now - 3600), stamp(self.now - 60) + ";"])
+        self.assertEqual(self.problems(self.listing(connected), NVME), ["latest_damaged"])
+        # A damaged line in the middle does not stay a problem.
+        self.write(NVME, [nvme_line(self.now - 3600), "broken", nvme_line(self.now - 60)])
+        answer = self.listing(connected)
         self.assertEqual(self.problems(answer, NVME), [])
+        self.assertEqual(answer["disks"][0]["damaged_lines"], 1)
+
+    def test_a_last_reading_with_fewer_values_is_unknown(self) -> None:
+        """A line with the temperature only says nothing about the errors."""
+        self.write(NVME, [nvme_line(self.now - 3600),
+                          stamp(self.now - 60) + ";\ttemperature;40;"])
+        answer = self.listing([{"device": "nvme0n1", "model": "", "serial": "S6Z1NJ0W"}])
+        self.assertEqual(self.problems(answer, NVME), ["values_missing"])
+        self.assertIn("critical_warning", answer["disks"][0]["lost_values"])
+
+    def test_a_file_with_damaged_lines_only_is_counted(self) -> None:
+        """Such a file does not vanish from the answer without a trace."""
+        self.write(NVME, ["broken", stamp(self.now - 60) + ";"])
+        answer = self.listing()
+        self.assertEqual((answer["disks"], answer["unreadable"]), ([], 1))
+
+    def test_new_transfer_errors_give_a_warning(self) -> None:
+        """Cable errors of SATA and transfer errors of SAS are not ignored."""
+        def crc(moment: float, count: int) -> str:
+            return f"{stamp(moment)};\t5;200;0;\t199;200;{count};"
+
+        def sas(moment: float, count: int) -> str:
+            return f"{stamp(moment)};\tnon-medium-errors;{count};"
+
+        self.write(SATA, [crc(self.now - 3600, 1), crc(self.now - 60, 4)])
+        self.write(SAS, [sas(self.now - 3600, 2), sas(self.now - 60, 3)])
+        answer = self.listing(None)
+        for disk_id in (SATA, SAS):
+            self.assertIn("link_errors_grew", self.problems(answer, disk_id))
+        # Old transfer errors without new ones are only named.
+        self.write(SATA, [crc(self.now - 3600, 4), crc(self.now - 60, 4)])
+        self.assertEqual(self.problems(self.listing(None), SATA),
+                         ["errors_old", "connection_unknown"])
+
+    def test_a_cut_file_is_not_healthy(self) -> None:
+        """A period that was not read completely gives Unknown."""
+        self.write(NVME, [nvme_line(self.now - HALF_HOUR * (400 - i)) for i in range(400)])
+        with mock.patch.object(disk_health, "LIST_BYTES", 4096):
+            answer = self.listing([{"device": "nvme0n1", "model": "", "serial": "S6Z1NJ0W"}])
+        self.assertEqual(self.problems(answer, NVME), ["file_cut"])
 
     def test_the_period_and_damaged_lines(self) -> None:
         """Older readings are left out; a broken line is counted, not used."""

@@ -23,10 +23,12 @@ Each line is one disk. The number in brackets is the change in the last 30 days,
 | Status | Meaning |
 | --- | --- |
 | critical | The disk itself reports a critical state, or its spare area is below its own limit |
-| warning | New errors in the last 30 days, sectors that wait to be moved, or 90 % and more of the rated life used |
-| Unknown | No reading for more than two hours, or no history at all. The line says why |
+| warning | New errors in the last 30 days, also transfer errors of the cable or controller, sectors that wait to be moved, or 90 % and more of the rated life used |
+| Unknown | No reading for more than two hours, no history at all, damaged newest lines, a last reading with missing values, a file that was cut, or an unreadable list of connected disks. The line says why |
 | info | Old errors without new ones, a counter that went down, or a disk that is not connected now |
 | OK | Nothing was found in the recorded data |
+
+Missing data never hides a problem: a disk with a warning keeps it, and a disk without one becomes Unknown instead of OK.
 
 A counter that goes down means that the disk, or its counter, was replaced. A disk that is not connected now keeps its line as long as its file exists: this is how you see the last readings of a replaced disk.
 
