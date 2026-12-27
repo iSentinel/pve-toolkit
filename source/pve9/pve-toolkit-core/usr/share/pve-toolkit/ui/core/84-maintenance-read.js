@@ -36,22 +36,43 @@
 
     // ---- One function for each group of checks; each returns its lines ----
 
+    // The line for a request that failed, or for an error in this file.
+    function failed(node, failure) {
+        return M.unread(node, failure.reason ? failure : {reason: 'failed', text: String(failure.message)});
+    }
+
+    // Wait for one of several requests. A failed one gives null and its line
+    // goes into "errors", so that what the others found is not lost.
+    function keep(node, errors, request) {
+        return request.catch(failure => { errors.push(failed(node, failure)); return null; });
+    }
+
     async function checkQuorum(context) {
-        const {node} = context;
-        const status = await get('/cluster/status', Array.isArray);
-        if (!status.some(row => row.type === 'cluster')) { return M.quorumLines(node, {status}); }
-        const [votes, qdevice, own, ha] = await Promise.all([
-            get('/cluster/config/nodes', Array.isArray), get('/cluster/config/qdevice', isObject),
-            get(S.toolkitPath(node, 'node-capabilities'), isObject).catch(() => ({})), context.ha.catch(() => null)]);
-        return M.quorumLines(node, {status, votes, qdevice, saved: own.qdevice, ha});
+        const {node} = context, errors = [];
+        const [status, ha] = await Promise.all([keep(node, errors, get('/cluster/status', Array.isArray)), context.ha.catch(() => null)]);
+        if (!status || !status.some(row => row.type === 'cluster')) { return [...M.quorumLines(node, {status, ha}), ...errors]; }
+        const [votes, qdevice, own] = await Promise.all([
+            keep(node, errors, get('/cluster/config/nodes', Array.isArray)), keep(node, errors, get('/cluster/config/qdevice', isObject)),
+            get(S.toolkitPath(node, 'node-capabilities'), isObject).catch(() => ({}))]);
+        return [...M.quorumLines(node, {status, votes, qdevice, saved: own.qdevice, ha}), ...errors.slice(0, 1)];
     }
 
     async function checkHa({node, ha}) {
-        const [rows, options] = await Promise.all([ha, get('/cluster/options', isObject)]);
-        return M.haLines(node, rows, options);
+        const errors = [];
+        const [rows, options] = await Promise.all([ha, keep(node, errors, get('/cluster/options', isObject))]);
+        const lines = M.haLines(node, rows, options || {});
+        // Without the options it is not known whether HA moves the resources.
+        return options ? lines : [...lines.filter(line => line.code !== 'ha_stops'), ...errors];
     }
 
-    async function checkGuests({node, allGuests, running, others, alive}) {
+    // What is missing for a complete list of the running guests.
+    function missingGuests({node, allGuests, unobserved}) {
+        const lines = unobserved.length ? [M.line(node, 'guests_state', {items: unobserved.map(M.guestName)})] : [];
+        return allGuests ? lines : [...lines, M.line(node, 'guests_hidden')];
+    }
+
+    async function checkGuests(context) {
+        const {node, running, others, alive} = context, missing = missingGuests(context);
         // PVE refuses this question for a locked guest. The check of the
         // tasks names it.
         const asked = running.filter(guest => !guest.lock);
@@ -60,13 +81,13 @@
                 .then(answer => ({guest, answer}), () => ({guest, answer: null})), alive);
         const rows = others.length ? answers : running.map(guest => ({guest, answer: null}));
         const lines = rows.length || !running.length ? M.guestLines(node, rows, others.map(row => row.node)) : [];
-        return allGuests ? lines : [...lines.filter(line => line.code !== 'guests_none'), M.line(node, 'guests_hidden')];
+        return [...lines.filter(line => line.code !== 'guests_none' || !missing.length), ...missing];
     }
 
-    async function checkMemory({node, allGuests, running, others}) {
-        const lines = M.memoryLines(node, running, others);
-        // A sum without the hidden guests proves nothing if it fits.
-        return allGuests ? lines : [...lines.filter(line => line.severity !== 'ok'), M.line(node, 'guests_hidden')];
+    async function checkMemory(context) {
+        const lines = M.memoryLines(context.node, context.running, context.others), missing = missingGuests(context);
+        // A sum without the missing guests proves nothing if it fits.
+        return [...lines.filter(line => line.severity !== 'ok' || !missing.length), ...missing];
     }
 
     async function checkTasks({node, guests, permissions}) {
@@ -130,8 +151,11 @@
     async function checkSriov({node}) {
         const problems = await moduleProblems(node, 'sriov');
         if (!problems) { return [M.line(node, 'not_installed')]; }
-        const answer = await S.toolkitRequest(node, 'sriov/adapters').catch(error => { throw S.failure(error, error.message); });
-        if (!Array.isArray(answer.data)) { throw S.failure({result: {message: 'Invalid server response'}}); }
+        const answer = await keep(node, problems, S.toolkitRequest(node, 'sriov/adapters').then(({data}) => {
+            if (!Array.isArray(data)) { throw {result: {message: 'Invalid server response'}}; }
+            return {data};
+        }).catch(error => { throw S.failure(error, error.message); }));
+        if (!answer) { return problems; }
         if (!answer.data.length && !problems.length) { return [M.line(node, 'sriov_none')]; }
         const unsaved = M.unsavedAdapters(answer.data);
         if (unsaved.length) { problems.push(M.line(node, 'sriov_unsaved', {items: unsaved})); }
@@ -166,7 +190,10 @@
         const ha = get('/cluster/ha/status/current', Array.isArray);
         // Two checks use this answer. Each handles an error on its own.
         ha.catch(() => null);
-        return {node, alive, permissions, guests, ha, allGuests: M.allowed(permissions, '/vms', 'VM.Audit'), running: guests.filter(row => row.status === 'running'),
+        return {node, alive, permissions, guests, ha, allGuests: M.allowed(permissions, '/vms', 'VM.Audit'),
+            running: guests.filter(row => row.status === 'running'),
+            // PVE has no fresh data about these guests.
+            unobserved: guests.filter(row => !['running', 'stopped'].includes(row.status)),
             others: nodes.filter(row => row.node !== node && row.status === 'online')};
     }
 
@@ -175,7 +202,7 @@
     S.loadMaintenance = async function (node, alive) {
         const context = await loadContext(node, alive);
         const groups = await Promise.all(M.CHECKS.map(async ([title, check]) => {
-            const lines = await check(context).catch(failure => [M.unread(node, failure.reason ? failure : {reason: 'failed', text: String(failure.message)})]);
+            const lines = await check(context).catch(failure => [failed(node, failure)]);
             return lines.map(line => ({...line, check: title}));
         }));
         return M.sorted(groups.flat());

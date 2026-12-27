@@ -263,6 +263,44 @@ test('a refused or failed request only takes away its own check', async () => {
     assert.deepEqual(byCheck(two).Quorum, ['quorum_ha']);
 });
 
+test('a second failed request does not hide what is known already', async () => {
+    const state = async changes => { const {S, M} = healthy(changes); const lines = Array.from(await S.loadMaintenance('a', () => true)); return [byCheck(lines), M.verdict(lines).state]; };
+    const ha = '/cluster/ha/status/current';
+    for (const url of ['/cluster/status', '/cluster/config/nodes', '/cluster/config/qdevice']) {
+        const [found, result] = await state({[ha]: [quorum(0)], [url]: 500});
+        assert.deepEqual([found.Quorum, result], [['quorum_lost', 'unread'], 'Degraded'], url);
+        assert.deepEqual((await state({[url]: 500}))[0].Quorum, ['unread'], url);
+    }
+    const offline = await state({'/cluster/status': cluster(member('a'), member('b'), member('c', 0)), '/cluster/config/nodes': 500, '/cluster/config/qdevice': 500});
+    assert.deepEqual(offline[0].Quorum, ['nodes_offline', 'unread']);
+    const recovery = {'/nodes/a/toolkit/sriov/attention': {data: {node: 'a', reboot: {required: true, manual_recovery_required: true},
+        restore: {service: {observation: 'completed'}, runtime_drift: []}}}};
+    for (const answer of [500, {data: 'x'}]) {
+        const [found, result] = await state({...recovery, '/nodes/a/toolkit/sriov/adapters': answer});
+        assert.deepEqual([found['SR-IOV'], result], [['sriov_recovery', 'unread'], 'Degraded']);
+    }
+    const options = await state({[ha]: [quorum(), service('vm:7', 'a'), service('vm:9', 'b', {crm_state: 'error'})], '/cluster/options': 500});
+    assert.deepEqual(options[0]['High availability'], ['ha_error', 'unread']);
+});
+
+test('a guest without a known state is not taken for a stopped one', async () => {
+    const node = name => ({type: 'node', node: name, status: 'online', mem: GIB, maxmem: 64 * GIB});
+    const known = {type: 'qemu', vmid: 5, node: 'a', status: 'running', maxmem: GIB};
+    for (const status of ['unknown', undefined]) {
+        const lost = {type: 'qemu', vmid: 7, node: 'a', status, maxmem: GIB};
+        const {S, M, asked} = healthy({'/cluster/resources': [node('a'), node('b'), known, lost],
+            '/nodes/a/qemu/5/migrate': {not_allowed_nodes: {}, local_disks: [], local_resources: []}});
+        const lines = Array.from(await S.loadMaintenance('a', () => true)), found = byCheck(lines);
+        assert.deepEqual(found['Running guests'], ['guests_state', 'guests_free']);
+        assert.deepEqual(found['Memory of the other nodes'], ['guests_state']);
+        assert.deepEqual(plain(lines.find(line => line.code === 'guests_state').items), ['7']);
+        assert.ok(asked.some(request => request.url.endsWith('/qemu/5/migrate')));
+        assert.notEqual(M.verdict(lines).state, 'Healthy');
+        const alone = await run({'/cluster/resources': [node('a'), node('b'), lost]});
+        assert.deepEqual(byCheck(alone)['Running guests'], ['guests_state']);
+    }
+});
+
 test('a user who does not see everything is told so', async () => {
     const lines = await run({'/access/permissions': {'/vms/7': {'VM.Audit': 1}, '/nodes/a': {'Sys.Audit': 0}}, '/cluster/resources': [
         {type: 'node', node: 'a', status: 'online'}, {type: 'node', node: 'b', status: 'online', mem: 1, maxmem: GIB}]});

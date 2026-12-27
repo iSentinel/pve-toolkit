@@ -32,6 +32,8 @@ The arrow at the end of a line, or the button **Go to**, opens the page of Proxm
 
 SR-IOV and Power Management are not checked if their package is not installed on the node. The line says so.
 
+If Proxmox VE does not know the state of a guest, the line names it as Unknown, because the guest may run. If one of several requests of a check fails, the page still shows what the others found.
+
 The SAN check knows only the paths of volumes that Proxmox VE manages. If a node has other volumes with several paths, the status is Unknown.
 
 ## Permissions

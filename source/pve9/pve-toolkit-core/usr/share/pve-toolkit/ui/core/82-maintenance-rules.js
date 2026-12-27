@@ -48,6 +48,7 @@
         guests_device: ['warning', 'These guests use a device or a CD of this node and cannot move while they run', 'Shut them down before the maintenance', GUESTS],
         guests_no_target: ['warning', 'No other online node can take these guests', 'Shut them down before the maintenance, or see in the window Migrate what is missing', GUESTS],
         guests_unread: ['unknown', 'It is not known whether these guests can move', 'Open the window Migrate of the guest', GUESTS],
+        guests_state: ['unknown', 'The state of these guests is not known, so they may run', 'Check these guests and the service pvestatd on the node', GUESTS],
         guests_hidden: ['unknown', 'You may not see all guests, so some can be missing here', 'Ask an administrator to check it', GUESTS],
 
         memory_ok: ['ok', 'The free memory of the other nodes is larger than the memory of the running guests', '', SUMMARY],
@@ -135,13 +136,12 @@
         return all === null ? null : {all, now: qdevice.State === 'Connected' ? all : 0};
     }
 
-    // Whether the cluster has the quorum now: true, false, or null if only the
-    // older answer says yes. PVE renews "quorate" in /cluster/status only when
-    // a node comes or goes. The row in the state of HA is always current.
-    function quorateNow(cluster, ha) {
+    // Whether the cluster has the quorum now: true, false, or null if it is not
+    // known. PVE renews "quorate" in /cluster/status only when a node comes or
+    // goes. The row in the state of HA is always current.
+    function quorateNow(ha) {
         const row = (ha || []).find(entry => entry.type === 'quorum');
-        if (row && ['0', '1'].includes(String(row.quorate))) { return Number(row.quorate) === 1; }
-        return Number(cluster.quorate) === 1 ? null : false;
+        return row && ['0', '1'].includes(String(row.quorate)) ? Number(row.quorate) === 1 : null;
     }
 
     // Whether PVE gave one row for each node, among them this node, with a
@@ -166,18 +166,22 @@
     }
 
     // "status" is /cluster/status, "votes" is /cluster/config/nodes, "ha" is
-    // /cluster/ha/status/current or null. For "qdevice" and "saved" see
-    // qdeviceVotes().
+    // /cluster/ha/status/current. For "qdevice" and "saved" see qdeviceVotes().
+    // An answer that could not be read is null. The caller names its error, so
+    // here only the lines are given that are certain without it.
     M.quorumLines = function (node, {status, votes, qdevice, saved, ha}) {
+        const quorate = quorateNow(ha);
+        if (quorate === false) { return [M.line(node, 'quorum_lost')]; }
+        if (!status) { return []; }
         const cluster = status.find(row => row.type === 'cluster');
         // Without the row of this node nobody knows whether it is alone.
         if (!completeStatus(node, status)) { return [M.line(node, 'unread')]; }
         if (!cluster) { return [M.line(node, 'standalone')]; }
-        const quorate = quorateNow(cluster, ha);
-        if (quorate === false) { return [M.line(node, 'quorum_lost')]; }
+        if (quorate === null && Number(cluster.quorate) !== 1) { return [M.line(node, 'quorum_lost')]; }
         const others = status.filter(row => row.type === 'node' && row.name !== node);
         const offline = others.filter(row => Number(row.online) !== 1).map(row => row.name).sort();
         const lines = offline.length ? [M.line(node, 'nodes_offline', {items: offline})] : [];
+        if (!votes || !qdevice) { return lines; }
         if (!completeVotes(status, votes)) { return [...lines, M.line(node, 'unread')]; }
         const device = qdeviceVotes(qdevice, saved, votes.length);
         if (!device) { return [...lines, M.line(node, 'qdevice_unknown')]; }
