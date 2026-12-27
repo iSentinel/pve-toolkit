@@ -135,7 +135,7 @@
             }).catch(function (error) {
                 if (alive(panel) && generation === state.generation) {
                     state.loaded = false;
-                    panel.down('#report').update('<p>' + encode(S.errorText(error)) + '</p>');
+                    panel.down('#report').update(S.failureHtml(error));
                 }
                 return false;
             }).finally(function () {

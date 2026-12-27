@@ -548,6 +548,10 @@
       "source": "SR-IOV writer is busy; retry after the current task"
     },
     {
+      "code": "sriov.snapshot-missing",
+      "source": "SR-IOV snapshot was not found."
+    },
+    {
       "code": "sriov.native-writer-busy",
       "source": "SR-IOV/native writer is busy; no mutation was started"
     },
@@ -652,6 +656,20 @@
     {
       "code": "core.busy",
       "source": "This node is busy with other Toolkit requests; nothing was started. Try again in a few seconds."
+    },
+    {
+      "code": "core.old-performance-records",
+      "source": "Old performance job records: {0}. Check that no old job runs, then move this folder away.",
+      "prefix": "Old performance job records: ",
+      "suffix": ". Check that no old job runs, then move this folder away."
+    },
+    {
+      "code": "core.service-stopped",
+      "source": "Toolkit service is not running on this node"
+    },
+    {
+      "code": "core.service-busy",
+      "source": "Toolkit service is busy on this node; nothing was sent"
     }
   ]
 }

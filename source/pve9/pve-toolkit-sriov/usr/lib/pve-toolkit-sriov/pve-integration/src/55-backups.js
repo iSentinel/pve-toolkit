@@ -22,6 +22,7 @@
                 {text: pvetkGettext('Reload'), itemId: 'reload', iconCls: 'fa fa-refresh', handler: reload},
                 {text: pvetkGettext('Restore selected'), itemId: 'restore', disabled: true, iconCls: 'fa fa-undo', handler: restore}
             ]}});
+        var note = S.readNote(grid);
         function live(generation) { return !panel.destroyed && generation === state.generation; }
         function fresh() { return state.loaded && performance.now() - state.sampled < S.reviewWindowMs; }
         function selected() { return grid.getSelectionModel().getSelection()[0]; }
@@ -52,7 +53,7 @@
         function reload() {
             if (panel.destroyed || state.busy) { return; }
             var generation = ++state.generation, started = performance.now();
-            state.loaded = false; state.allowed = false; state.busy = true; update();
+            state.loaded = false; state.allowed = false; state.busy = true; update(); note.loading();
             S.api.get(node, '/backups/readiness').then(function (result) {
                 if (!live(generation)) { return; }
                 var data = result.data, ids = {};
@@ -63,8 +64,8 @@
                         ids[row.id] = true; return false;
                     })) { throw new Error(pvetkGettext('Invalid readiness response')); }
                 store.loadData(data.rows); state.loaded = true; state.sampled = started; state.allowed = data.actions.restore;
-                state.recovery = data.recovery_required;
-            }).catch(function (error) { if (live(generation)) { store.removeAll(); invalidate(error); } })
+                state.recovery = data.recovery_required; note.loaded();
+            }).catch(function (error) { if (live(generation)) { store.removeAll(); note.failed(error); } })
                 .finally(function () { if (live(generation)) { state.busy = false; update(); } });
         }
         function restore() {

@@ -1,6 +1,7 @@
 """Verify retired filesystem maintenance cannot be reached from the candidate."""
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -21,6 +22,9 @@ import perf_process  # noqa: E402
 import perf_state  # noqa: E402
 import perf_storage  # noqa: E402
 import performance  # noqa: E402
+
+# The real folder; the tests below use another one.
+LEGACY_STATE_DIR = perf_state.LEGACY_STATE_DIR
 
 
 class PerformanceStateBoundary(unittest.TestCase):
@@ -174,10 +178,28 @@ class PerformancePollingBoundary(unittest.TestCase):
         """Even an empty or dangling legacy path is not silently adopted."""
         perf_state.LEGACY_STATE_DIR.symlink_to(self.root / 'missing')
         with patch.object(subprocess, 'Popen') as spawn:
-            with self.assertRaisesRegex(ValueError, 'reconciliation'):
+            with self.assertRaisesRegex(ValueError, 'Old performance job records'):
                 perf_jobs.start_background_job('pveperf', {'path': '/'}, self.owner)
             spawn.assert_not_called()
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_package_does_not_make_the_folder_that_blocks_jobs(self):
+        """The installation removes an empty old folder and keeps records."""
+        scripts = ROOT / 'source/pve9/pve-toolkit-core/DEBIAN'
+        old = str(LEGACY_STATE_DIR)
+        lines = [line for line in (scripts / 'postinst').read_text().splitlines()
+                 if re.search(re.escape(old) + r'(?!-)', line)]
+        self.assertEqual(len(lines), 1)
+        folder = self.root.parent / 'records'
+        for names in ([], ['job.json']):
+            folder.mkdir()
+            for name in names:
+                (folder / name).touch()
+            subprocess.run(['sh', '-ec', lines[0].replace(old, str(folder))], check=True)
+            self.assertEqual(folder.exists(), bool(names))
+        purge = (scripts / 'postrm').read_text()
+        self.assertIn(old + ' ', purge)
+        self.assertIn(old + '-v1 ', purge)
 
     def test_start_reserves_owner_before_worker_dispatch(self):
         """New worker receives the exact owner and pre-existing reservation."""

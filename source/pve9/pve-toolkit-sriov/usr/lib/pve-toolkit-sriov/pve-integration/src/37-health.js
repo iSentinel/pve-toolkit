@@ -72,23 +72,27 @@
             );
         }
 
+        var generation = 0, note = S.readNote(grid);
         function reload() {
             if (grid.destroyed) { return; }
-            setBusy(true);
+            var request = ++generation;
+            function current() { return !grid.destroyed && request === generation; }
+            store.removeAll(); setBusy(true); note.loading();
             S.api.get(node, '/health-check').then(function (result) {
-                if (grid.destroyed || store.destroyed) { return; }
-                var data = result.data || {};
-                store.loadData(data.checks || []);
-                setUpdated(data);
+                if (!current() || store.destroyed) { return; }
+                var data = result && result.data;
+                if (!data || !Array.isArray(data.checks)) { throw new Error(pvetkGettext('Invalid server response')); }
+                store.loadData(data.checks);
+                setUpdated(data); note.loaded();
             }).catch(function (error) {
-                if (!grid.destroyed) {
+                if (current()) {
                     statusText.setText(
                         '<span class="sriov-text-error">' + pvetkGettext('Refresh failed') + '</span>'
                     );
-                    S.warn(S.errorText(error));
+                    store.removeAll(); note.failed(error);
                 }
             }).finally(function () {
-                if (!grid.destroyed) {
+                if (current()) {
                     S.setLoadingSafe(grid, false);
                     reloadButton.setDisabled(false);
                 }

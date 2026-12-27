@@ -835,9 +835,26 @@ remaining safety gates before adding new management functions.
   `tests/test_module_imports.py` now finds such names. NOT_RUN: the window
   after this repair, the detail window of "Requires attention" (it did not
   open within 15 s) and the answer of a service to a refused caller.
-- [ ] Performance: an empty /var/tmp/pve-toolkit-performance left by a build
-  of 2026-12-15 stops all jobs with "Previous performance namespace requires
-  reconciliation". The message must say what to do.
+- [x] Performance jobs could not start on any node: the Core package itself
+  made the empty folder /var/tmp/pve-toolkit-performance, and this folder
+  blocks new jobs. The package now removes it when it is empty, and the
+  message for a folder with old records says what to do.
+- [x] Lab run of these repairs and of the SR-IOV status format on two
+  PVE 9.3.1 nodes (2026-12-27, local commit a682d24, English and Russian). PASS: jobs
+  start without a manual step after an upgrade and after a new
+  installation, the SSH trust window, the SR-IOV pages with a stopped
+  service, without Sys.Audit and with stale data. The detail window of
+  "Requires attention" opens for eight kinds of rows; in the run before the
+  test script pressed the button while the list was empty. FAIL: the
+  refusal of a performance job stayed English in Russian, and the SR-IOV
+  backups reported a failed read in a message window and as "No retained
+  backups". Both are repaired; the repeat on the same day PASS on a build
+  that joins this work with PR 63 (local commit 5b33602): six packages installed twice,
+  70 views per language and node without a JavaScript error, one pveperf
+  job. NOT_RUN: attention rows for UPS, SAN paths, SR-IOV drift, high memory
+  and different versions.
+- [ ] A refused performance job is introduced with "Start response
+  unavailable; job outcome unknown", although nothing was started.
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
   Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only
@@ -854,9 +871,11 @@ remaining safety gates before adding new management functions.
   Time Sync, Storage inventory and the UPS pages (docs/PRODUCT_DESIGN.md,
   "Status format"). Offline evidence only, no lab run.
 - [x] DEV-06, second part: Performance, Network / RDMA and Virtual NVMe use
-  the same format. Lab run: see DEV-05. Open: SR-IOV.
-- [ ] DEV-05/06: smaller source modules, common
-  severity/coverage/freshness contract.
+  the same format. Lab run: see DEV-05.
+- [x] DEV-06, third part: SR-IOV uses the same format. The cluster table
+  shows a value that a node did not report as "Unknown", not as "No" or 0.
+  Lab run see above. Added after it, with offline tests only: late answers
+  are ignored in all views, and the cluster table marks partial answers.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web

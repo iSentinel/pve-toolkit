@@ -88,6 +88,14 @@ class PageTranslationTests(unittest.TestCase):
         self.assertEqual(len(codes), len(set(codes)))
         self.assertEqual(set(sources) - self.russian.keys(), set())
 
+    def test_a_message_with_a_value_has_its_fixed_parts(self) -> None:
+        """Without "prefix" and "suffix" the page cannot find the message."""
+        for row in self.messages:
+            if "{0}" in row["source"]:
+                with self.subTest(code=row["code"]):
+                    self.assertEqual([row.get("prefix"), row.get("suffix")],
+                                     row["source"].split("{0}"))
+
     def test_server_messages_exist_in_the_server_code(self) -> None:
         """A reworded server message must be changed in the list as well."""
         code = {name: server_code(name) for name in SERVER_MODULES}

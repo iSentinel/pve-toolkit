@@ -23,7 +23,9 @@ chown root:"$group" /var/log/pve-toolkit/manager.log
 chmod 0640 /var/log/pve-toolkit/manager.log
 install -d -m 0700 -o root -g root /var/tmp/pve-toolkit-bundles
 install -d -m 0700 -o root -g root /var/tmp/pve-toolkit-bundles/.jobs
-install -d -m 0700 -o root -g root /var/tmp/pve-toolkit-performance
+# Earlier packages made this folder, and it blocks all performance jobs. Remove
+# it only when it is empty: job records of an old build must be checked first.
+rmdir /var/tmp/pve-toolkit-performance 2>/dev/null || true
 install -d -m 0700 -o root -g root /var/lib/pve-toolkit
 logrotate -d /etc/logrotate.d/pve-toolkit >/dev/null 2>&1
 pvetk_daemon_reload

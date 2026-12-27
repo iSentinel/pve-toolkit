@@ -256,15 +256,16 @@
                 } }
             ]}
         });
+        var note = S.readNote(grid);
         function reload() {
-            var request = ++generation; observed = false; grid.setLoading(true); store.removeAll();
+            var request = ++generation; observed = false; grid.setLoading(true); store.removeAll(); note.loading();
             S.api.get(node, '/adapters').then(function (result) {
                 if (grid.destroyed || request !== generation) { return; }
                 if (!result || !Array.isArray(result.data) || result.data.length > 4096 || result.data.some(row => !row || typeof row.pci !== 'string' || !/^(?:0000:)?[a-f0-9]{2}:[a-f0-9]{2}\.[0-7]$/.test(row.pci)) || new Set(result.data.map(row => row.pci.replace(/^0000:/, ''))).size !== result.data.length) { throw new Error(pvetkGettext('Invalid server response')); }
-                store.loadData(result.data); observed = true;
+                store.loadData(result.data); observed = true; note.loaded();
             }).catch(function (error) {
                 if (grid.destroyed || request !== generation) { return; }
-                store.removeAll(); S.msgAlert(pvetkGettext('SR-IOV adapters'), S.errorText(error));
+                store.removeAll(); note.failed(error);
             }).finally(function () {
                 if (!grid.destroyed && request === generation) { grid.setLoading(false); }
             });

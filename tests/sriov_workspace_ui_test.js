@@ -6,9 +6,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 const i18n = require('./i18n_runtime');
+const status = require('./status_runtime');
 const root = path.join(__dirname, '../source/pve9');
 const src = path.join(root, 'pve-toolkit-sriov/usr/lib/pve-toolkit-sriov/pve-integration/src');
 const overview = fs.readFileSync(path.join(src, '20-overview.js'), 'utf8');
+const reads = fs.readFileSync(path.join(src, '15-status.js'), 'utf8');
 const grouped = fs.readFileSync(path.join(src, '70-grouped.js'), 'utf8');
 const generated = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js'), 'utf8');
 function fixture(language) {
@@ -18,12 +20,15 @@ function fixture(language) {
     const Ext = {String: {htmlEncode: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')},
         create: (type, config) => {
             const button = {disabled: true, setDisabled: value => { button.disabled = value; }};
-            return Object.assign(config, {button, on: (event, handler) => { config[event] = handler; },
+            // The line above a view, see 15-status.js.
+            const note = {update(html) { this.html = html; }, show() { this.hidden = false; }, hide() { this.hidden = true; }, hidden: true};
+            return Object.assign(config, {button, note, addDocked: () => [note], on: (event, handler) => { config[event] = handler; },
                 down: () => button, setLoading: value => { config.loading = value; },
                 update: html => { config.html = html; }});
         }};
-    const context = vm.createContext({window: {SRIOV: S}, gettext: x => x, Ext, Proxmox: {defaultLang: language}});
+    const context = vm.createContext({window: {SRIOV: S, PVEToolkit: status()}, gettext: x => x, Ext, Proxmox: {defaultLang: language}});
     vm.runInContext(i18n, context);
+    vm.runInContext(reads, context);
     vm.runInContext(overview, context);
     vm.runInContext(grouped, context);
     return {S, requests};
@@ -84,7 +89,9 @@ test('refresh invalidates prior recovery data and ignores stale responses', asyn
     assert.equal(panel.recoveryData, null);
     requests[2].resolve({data: {node: 'other', manual_recovery_required: true}});
     await flush();
-    assert.match(panel.html, /Invalid server response/);
+    assert.equal(panel.html, '');
+    assert.equal(panel.note.hidden, false);
+    assert.match(panel.note.html, /status-error">Invalid server response/);
     assert.equal(panel.button.disabled, true);
 });
 
@@ -198,6 +205,9 @@ test('server messages are translated with and without the final line break', () 
     [text, text + '\n'].forEach(message =>
         assert.match(S.errorText(new Error(message)), /^Сопоставление PCI net0 /));
     assert.equal(S.errorText(new Error('Unlisted text')), 'Unlisted text');
+    assert.match(S.errorText(new Error('PVE Toolkit: Old performance job records: /var/tmp/old. '
+        + 'Check that no old job runs, then move this folder away.\n')), /^Записи старых заданий производительности: \/var\/tmp\/old\./);
+    assert.equal(S.errorText(new Error('PVE Toolkit: Unlisted text')), 'PVE Toolkit: Unlisted text');
     assert.notEqual(S.operationName('adapter-apply'), 'adapter-apply');
     assert.equal(S.operationName('something-new'), 'something-new');
 });
