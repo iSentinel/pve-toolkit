@@ -26,7 +26,7 @@ The arrow at the end of a line, or the button **Go to**, opens the page of Proxm
 | Memory of the other nodes | Configured memory of the running guests, free memory of the other online nodes | All guests together, or the largest one, do not fit |
 | Tasks | Running tasks and locks of guests | A task runs, or a guest is locked. Open consoles do not count |
 | Backups | Backup storages of the node | No backup, the newest one is older than 7 days, or its verification has failed |
-| SAN paths | The list of Proxmox VE for this node and all other online nodes | Lost paths. Guests move to the other nodes, so their paths matter too |
+| SAN paths | The list of Proxmox VE for this node and all other online nodes. For NVMe/RDMA and iSER storages of package pve-toolkit-storage, the path report of each of these nodes | Lost paths. Guests move to the other nodes, so their paths matter too. A storage without any working path is critical |
 | SR-IOV | Package pve-toolkit-sriov | The state differs from the saved settings, or virtual functions are not saved and are gone after a restart |
 | Power Management | Package pve-toolkit-ups | The same problems as in the overview, for example a UPS on battery |
 
@@ -36,11 +36,13 @@ If Proxmox VE does not know the state of a guest, the line names it as Unknown, 
 
 The SAN check knows only the paths of volumes that Proxmox VE manages. If a node has other volumes with several paths, the status is Unknown.
 
+Proxmox VE does not list the paths of NVMe/RDMA and iSER storages, so each node that uses such a storage is asked for them. The line names the storage, the node and the working paths, for example `rdma (pve2): 1 / 2`. If a node does not answer or refuses, or its report does not name a storage that is set up for it, the status is Unknown; a problem that another node has reported stays. If you may not see all storages, every online node is asked.
+
 ## Permissions
 
 The page appears with `Sys.Audit` on a node. Every request runs with your own rights, and Proxmox VE decides what you may read. For a complete result you need:
 
-- `Sys.Audit` on `/` for quorum, HA and SAN paths, and on the node for tasks;
+- `Sys.Audit` on `/` for quorum, HA and SAN paths, and on the node for tasks. The paths of NVMe/RDMA and iSER storages need `Sys.Audit` on each online node and `Datastore.Audit` on `/storage`;
 - `VM.Audit`, `VM.Migrate` and `VM.Backup` on `/vms`;
 - `Datastore.AllocateSpace` on `/storage` for the backups.
 

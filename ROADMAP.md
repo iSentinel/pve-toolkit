@@ -66,8 +66,10 @@ says so. The order:
 5. Changes: VM creation and edits, VF assignment (VM-05 to VM-09) and
    storage maintenance (ST-12), each after its own lab qualification.
 
-The maintenance check also gets the Toolkit paths of NVMe/RDMA and iSER
-(review note in #99) once both features are merged. Release integrity
+The maintenance check also reads the Toolkit paths of NVMe/RDMA and iSER
+on every online node (review note in #99): a storage with a lost path is
+named with its node, and a missing report is Unknown. Offline tests with
+made-up answers pass; NOT_RUN on lab nodes and with RDMA adapters. Release integrity
 (#99) is done before the next published version. The Virtual NVMe write
 hold stays (VM-10). ST-16 needs real hardware.
 
