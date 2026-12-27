@@ -21,10 +21,10 @@
         ]};
     };
 
-    // Put a newer report of the same UPS into a view that is already open.
-    // The chosen tab, the sorting and the scroll position stay.
+    // Only repaint the tabs supplied by this reading. The charts and
+    // shutdown check have their own requests and keep their keyboard focus.
     function repaint(view, config) {
-        view.items.items.forEach((tab, index) => paint(tab, config.items[index]));
+        config.items.forEach((item, index) => paint(view.items.items[index], item));
     }
 
     function paint(tab, config) {

@@ -34,16 +34,26 @@
         };
     }
 
-    // Keep table selection and scroll position when nothing has changed.
+    // A new charge value must not repeat the status announcement or
+    // disturb the selection in the nodes table. Remember successful paints.
     function clusterRenderer(suite, panel) {
-        let shown = '';
-        return rows => {
+        let status;
+        const shown = new Map();
+        function table(id, rows) {
             const text = JSON.stringify(rows);
-            if (text === shown || !suite.alive(panel)) {return;}
-            shown = text;
-            panel.down('#upsClusterStatus').update(suite.statusHtml(rows.status.kind, rows.status.text));
-            panel.down('#upsClusterUnits').getStore().loadData(rows.units);
-            panel.down('#upsClusterNodes').getStore().loadData(rows.nodes);
+            if (shown.get(id) === text) {return;}
+            panel.down(id).getStore().loadData(rows);
+            shown.set(id, text);
+        }
+        return rows => {
+            if (!suite.alive(panel)) {return;}
+            const html = suite.statusHtml(rows.status.kind, rows.status.text);
+            if (html !== status) {
+                panel.down('#upsClusterStatus').update(html);
+                status = html;
+            }
+            table('#upsClusterUnits', rows.units);
+            table('#upsClusterNodes', rows.nodes);
         };
     }
 
@@ -107,6 +117,7 @@
         const panel = Ext.create('Ext.panel.Panel', {
             border: false, layout: {type: 'vbox', align: 'stretch'}, items: [
                 {xtype: 'component', itemId: 'upsClusterStatus', margin: '12 12 0 12', maxHeight: 160,
+                    ariaRole: 'status', ariaAttributes: {'aria-live': 'polite', 'aria-atomic': 'true'},
                     scrollable: 'y', html: suite.statusHtml('info', 'Loading')},
                 {xtype: 'component', margin: 12, html: encode(t('This page only reads. The page "Power Management" of a node shows its history and checks the shutdown settings in detail.'))},
                 units, nodes],
