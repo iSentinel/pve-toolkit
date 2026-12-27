@@ -36,6 +36,7 @@ Virtual machines with emulated CPUs, two separate networks and software RDMA (`r
 | Node start without a storage network, network back after about 100 s | PASS, the start waited, then both paths were connected |
 | Package removal refused while the storage is configured, and possible after it; reinstallation | PASS |
 | Both types in the native Add dialog; paths and a loss on the Storage inventory page (Chromium, Russian) | PASS |
+| Boot command while the storage never answers | PASS, it ended by itself with exit code 1 after 104 s on the slow emulated CPU (limit 90 s plus the last attempt) |
 | iSER refused while switched off; two paths after switching it on; a closed session returns | PASS, the session returned in about 10 s |
 | All NVMe/RDMA paths cut for 30 s (kernel) | PASS, no write error |
 | All NVMe/RDMA paths cut for 10 min (kernel) | PASS, back within seconds; writes failed after about 130 s, as configured |
