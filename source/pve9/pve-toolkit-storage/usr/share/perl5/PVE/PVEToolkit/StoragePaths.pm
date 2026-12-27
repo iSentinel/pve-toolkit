@@ -27,7 +27,6 @@ package PVE::PVEToolkit::StoragePaths;
 
 use v5.36;
 
-use Digest::SHA qw(sha256_hex);
 use Fcntl qw(:flock F_SETFD);
 use File::Path qw(make_path);
 use JSON::PP;
@@ -58,8 +57,8 @@ my sub read_object($file) {
 }
 
 # Storages of both types that are switched on for this node: { id => scfg }.
-sub local_storages($config = undef) {
-    my $ids = ($config // PVE::Storage::config())->{ids};
+sub local_storages() {
+    my $ids = PVE::Storage::config()->{ids};
     my $node = PVE::INotify::nodename();
     return {
         map { $_ => $ids->{$_} } grep {
@@ -310,50 +309,6 @@ sub assert_can_add($storeid, $scfg, $key) {
 }
 
 # --- Report for the API ---
-
-# A current set is meaningful only for the same storage, type and target.
-# A missing identity must not turn a partial set into an apparent match.
-my sub volume_evidence($class, $storeid, $scfg) {
-    my $target = $scfg->{type} eq 'pvetk-iser' ? $scfg->{target} : $scfg->{subsysnqn};
-    return {} if !defined($target) || !length($target);
-    my $ids = $class->comparison_ids($scfg);
-    return {} if ref($ids) ne 'ARRAY' || @$ids > 4096;
-    return { volumes => 0 } if !@$ids;
-    my %seen;
-    for my $id (@$ids) {
-        return {} if !defined($id) || ref($id) || $id !~ /\A[!-~]{1,512}\z/ || $seen{$id}++;
-    }
-    my $key = [$storeid, $scfg->{type}, $target, [sort @$ids]];
-    return { volumes => scalar(@$ids), wwid_set => sha256_hex($JSON->encode($key)) };
-}
-
-# Only read the local kernel and the same config snapshot that supplied the
-# digest. Never consult or refresh the cluster's last-published volume lists.
-sub comparison($allowed) {
-    my $config = PVE::Storage::config();
-    my $storages = local_storages($config);
-    my @rows;
-    for my $storeid (sort keys %$storages) {
-        next if !$allowed->($storeid);
-        my $scfg = $storages->{$storeid};
-        my $class = PVE::Storage::Plugin->lookup($scfg->{type});
-        my $states = $class->path_states($scfg);
-        my $evidence = {};
-        if ($class->is_enabled() && has_live($states) && $config->{digest}) {
-            $evidence = eval { volume_evidence($class, $storeid, $scfg) } // {};
-            # A path can disappear while sysfs is being enumerated.
-            my $after = $class->path_states($scfg);
-            $evidence = {} if $JSON->encode($after) ne $JSON->encode($states);
-            $states = $after;
-        }
-        for my $path (@$states) {
-            my $row = { storage => $storeid, type => $scfg->{type}, %$path, %$evidence };
-            $row->{config_digest} = $config->{digest} if $config->{digest};
-            push @rows, $row;
-        }
-    }
-    return \@rows;
-}
 
 # One row for each path of the Toolkit storages of this node.
 sub report() {

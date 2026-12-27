@@ -19,7 +19,7 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
     name => 'pve_toolkit_storage_paths',
     path => '',
     method => 'GET',
-    description => 'Paths of the NVMe/RDMA and iSER storages of this node.',
+    description => 'Toolkit storage paths or a passive comparison of node storage.',
     protected => 1,
     proxyto => 'node',
     permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit', 'Sys.Modify'], any => 1] },
@@ -35,8 +35,17 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
         properties => {
             storage => { type => 'string' },
             type => { type => 'string' },
-            portal => { type => 'string', description => 'Address and port of the path.' },
-            state => { type => 'string', enum => ['live', 'waiting', 'missing'] },
+            portal => { type => 'string', optional => 1, description => 'Path address or session label.' },
+            plugin => { type => 'string', optional => 1, enum => ['registered', 'missing'] },
+            observation => { type => 'string', optional => 1, enum => ['empty', 'unknown', 'disabled'] },
+            layout => { type => 'array', optional => 1, description => 'Volume layout in WWID order.',
+                items => { type => 'object', properties => {
+                    address => { type => 'integer', optional => 1, description => 'NSID or LUN.' },
+                    sectors => { type => 'string', optional => 1, description => 'Size in 512-byte sectors.' },
+                    logical => { type => 'integer', optional => 1, description => 'Logical block bytes.' },
+                    physical => { type => 'integer', optional => 1, description => 'Physical block bytes.' },
+                } } },
+            state => { type => 'string', optional => 1, enum => ['live', 'waiting', 'missing'] },
             error => { type => 'string', optional => 1,
                 description => 'Why the last connection attempt failed.' },
             volumes => { type => 'integer', optional => 1, description => 'Number of volumes.' },
@@ -52,7 +61,8 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
         return PVE::PVEToolkit::StoragePaths::report() if !$param->{compare};
         my $rpcenv = PVE::RPCEnvironment::get();
         my $user = $rpcenv->get_user();
-        return PVE::PVEToolkit::StoragePaths::comparison(sub {
+        require PVE::PVEToolkit::StorageComparison;
+        return PVE::PVEToolkit::StorageComparison::report(sub {
             my ($storeid) = @_;
             return $rpcenv->check($user, "/storage/$storeid", ['Datastore.Audit'], 1);
         });

@@ -70,7 +70,7 @@ my sub format_portal($address, $port) {
 }
 
 # iSER sessions of the target: { portal => state of the kernel }.
-my sub sessions($scfg, $live = undef) {
+my sub sessions($scfg) {
     my $res = {};
     for my $dir (glob("$SYSFS/class/iscsi_session/session*")) {
         next if (file_read_firstline("$dir/targetname") // '') ne $scfg->{target};
@@ -82,9 +82,7 @@ my sub sessions($scfg, $live = undef) {
         my $connection = "$SYSFS/class/iscsi_connection/connection$id:0";
         my $address = file_read_firstline("$connection/persistent_address") // next;
         my $port = file_read_firstline("$connection/persistent_port") // next;
-        my $state = file_read_firstline("$dir/state") // '';
-        $res->{ format_portal($address, $port) } = $state;
-        $live->{$id} = 1 if $live && $state eq 'LOGGED_IN';
+        $res->{ format_portal($address, $port) } = file_read_firstline("$dir/state") // '';
     }
     return $res;
 }
@@ -151,22 +149,6 @@ sub connect_path($class, $scfg, $portal) {
         '--value', '0');
     iscsiadm(@record, '--login');
     return;
-}
-
-# Only a live iSER session can supply comparison evidence. A plain TCP
-# session for the same IQN or a missing WWID must not fill a gap.
-sub comparison_ids($class, $scfg) {
-    my %live;
-    sessions($scfg, \%live);
-    my $devices = PVE::ISCSI::Topology::device_map($SYSFS);
-    my %ids;
-    for my $device (keys %$devices) {
-        my $row = $devices->{$device};
-        next if $row->{target} ne $scfg->{target} || !$live{$row->{session}};
-        my $id = file_read_firstline("$SYSFS/block/$device/device/wwid") // return undef;
-        $ids{$id} = 1;
-    }
-    return [sort keys %ids];
 }
 
 sub volume_ids($class, $scfg) {

@@ -31,6 +31,20 @@ package PVE::RPCEnvironment {
     }
 }
 package PVE::ISCSI::Topology {
+    sub sessions($sysfs) {
+        my $res = {};
+        for my $dir (glob("$sysfs/class/iscsi_session/session*")) {
+            my ($sid) = $dir =~ /session([0-9]+)$/;
+            my $devices = $main::INPUT->{devices} // {};
+            $res->{$sid} = {
+                target => PVE::Tools::file_read_firstline("$dir/targetname"),
+                state => PVE::Tools::file_read_firstline("$dir/state"),
+                devices => { map { $_ => $devices->{$_} }
+                    grep { $devices->{$_}->{session} == $sid } keys %$devices },
+            };
+        }
+        return $res;
+    }
     sub device_map { return $main::INPUT->{devices} // {} }
 }
 package PVE::Cluster {
@@ -75,7 +89,12 @@ package PVE::NVMeOF {
     sub storage_paths($scfg) { return [map { parse_portal($_) } split(/,/, $scfg->{portals})] }
     sub format_path($path) { return "$path->{traddr}:$path->{trsvcid}" }
     sub path_controller($all, $path) {
-        return (grep { $all->{$_}->{traddr} eq $path->{traddr} } sort keys %$all)[0];
+        return (grep { $all->{$_}->{traddr} eq $path->{traddr} && ($all->{$_}->{trsvcid} // 4420) == $path->{trsvcid} } sort keys %$all)[0];
+    }
+    sub namespace_wwid($dev) {
+        return 'uuid.replaced' if $main::BROKEN eq 'replaced';
+        my ($index) = $dev =~ /n([0-9]+)$/;
+        return ($main::INPUT->{volumes} // ['uuid.1'])->[$index];
     }
     sub namespaces($nqn) {
         die "unreadable" if $main::BROKEN eq 'namespaces';
@@ -86,6 +105,9 @@ package PVE::NVMeOF {
 }
 package PVE::Storage::Plugin {
     our @SHARED_STORAGE;
+    sub lookup_types {
+        return $main::INPUT->{plugins} // [qw(iscsi nvmeof dir nfs pvetk-iser pvetk-nvme-rdma)];
+    }
     sub lookup($self, $type) {
         return $type eq 'pvetk-iser' ? 'PVE::Storage::Custom::PVEToolkitISER'
             : 'PVE::Storage::Custom::PVEToolkitNVMeRDMA';
@@ -162,6 +184,9 @@ my %SCENARIOS = (
     register => sub { $PATHS->can('register_node')->('san', $input->{volumes}); 1 },
     compare => sub {
         require PVE::API2::PVEToolkit::StoragePaths;
+        require PVE::PVEToolkit::StorageComparison;
+        no warnings 'once';
+        $PVE::PVEToolkit::StorageComparison::SYSFS = "$dir/sys";
         die "not read-only" if $METHOD->{method} ne 'GET' || !$METHOD->{protected};
         return $METHOD->{code}->({ node => 'node1', compare => 1 });
     },

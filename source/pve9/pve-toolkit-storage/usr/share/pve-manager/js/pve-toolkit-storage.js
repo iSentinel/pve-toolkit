@@ -415,7 +415,7 @@
                     if (!members.has(node)) { members.set(node, 'missing'); }
                 }
                 stores.push({id: row.storage, type: row.type, assigned, digest: row.digest,
-                    disabled: Boolean(Number(row.disable)), paths: ['pvetk-nvme-rdma', 'pvetk-iser'].includes(row.type)});
+                    disabled: Boolean(Number(row.disable)), paths: ['pvetk-nvme-rdma', 'pvetk-iser', 'nvmeof', 'iscsi'].includes(row.type)});
             }
             if (members.size > 64 || stores.length * members.size > 4096) { return null; }
             stores.sort((a, b) => a.id.localeCompare(b.id));
@@ -437,17 +437,53 @@
             return {index};
         },
 
+        // Entries are ordered by WWID on the server. Never sort them by
+        // NSID, LUN or size: a swap would otherwise disappear.
+        volumeLayout: function (store, paths, volumes) {
+            const items = paths[0].layout;
+            if (!Array.isArray(items) || items.length !== volumes || volumes > 256 ||
+                paths.slice(1).some(p => p.layout !== undefined)) { return {}; }
+            const scsi = ['iscsi', 'pvetk-iser'].includes(store.type);
+            const addresses = [], sizes = [], blocks = [], preview = [];
+            const validBlock = n => Number.isSafeInteger(n) && n >= 512 && n <= 8388608 && !(n & (n - 1));
+            for (const item of items) {
+                if (!item || typeof item !== 'object' || Array.isArray(item)) { return {}; }
+                const {address, sectors, logical, physical} = item;
+                const label = scsi ? 'LUN' : 'NSID';
+                const validId = Number.isSafeInteger(address) &&
+                    (scsi ? address >= 0 : address > 0 && address < 4294967295);
+                if (validId) { addresses.push(address); }
+                const line = [label + ' ' + (validId ? address : '?')];
+                if (typeof sectors === 'string' && /^[1-9][0-9]{0,16}$/.test(sectors) &&
+                    validBlock(logical) && validBlock(physical) && physical >= logical &&
+                    BigInt(sectors) % BigInt(logical / 512) === BigInt(0)) {
+                    sizes.push(sectors);
+                    blocks.push([logical, physical]);
+                    line.push(window.PVEToolkit.formatBytes(Number(sectors) * 512), logical + '/' + physical + ' B');
+                } else { line.push(pvetkGettext('Block geometry is unavailable')); }
+                if (preview.length < 4) { preview.push(line.join(' · ')); }
+            }
+            if (volumes > 4) { preview.push('+' + (volumes - 4)); }
+            return {preview: preview.join(' | '),
+                addresses: new Set(addresses).size === volumes ? JSON.stringify(addresses) : null,
+                sizes: sizes.length === volumes ? JSON.stringify(sizes) : null,
+                blocks: blocks.length === volumes ? JSON.stringify(blocks) : null};
+        },
+
         // Never use 'differs' from the last publication. All path rows for
         // this storage must refer to a single fresh observation.
         comparisonPaths: function (store, paths) {
             const bad = {value: pvetkGettext('Unknown'), level: 'warning'};
-            if (!this.validSanRows('toolkit_paths', paths) || paths.some(p => p.type !== store.type)) { return bad; }
-            if (paths.some(p => p.config_digest !== store.digest)) {
-                return {value: pvetkGettext('Stale'), level: 'warning'};
+            if (paths.length === 1 && paths[0].observation) {
+                const value = paths[0].observation === 'disabled' ? pvetkGettext('Disabled') :
+                    paths[0].observation === 'empty' ? pvetkGettext('Not connected') : pvetkGettext('Unknown');
+                return {value, level: 'warning'};
             }
+            if (!this.validSanRows('toolkit_paths', paths) || paths.some(p => p.observation)) { return bad; }
             const counts = this.pathCounts(paths).get(store.id);
             if (!counts || counts.invalid) { return bad; }
-            const value = pvetkGettext('Connected Paths') + ': ' + counts.live + ' / ' + paths.length;
+            const label = store.type === 'iscsi' ? pvetkGettext('Sessions') : pvetkGettext('Connected Paths');
+            const value = label + ': ' + counts.live + ' / ' + paths.length;
             if (!counts.live) { return {value, level: 'error'}; }
             const {wwid_set: fingerprint, volumes} = paths[0];
             if (paths.some(p => p.wwid_set !== fingerprint || p.volumes !== volumes)) { return bad; }
@@ -456,7 +492,24 @@
                 typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
                 return {value, level: 'warning'};
             }
-            return {value, fingerprint, level: counts.live === paths.length ? 'good' : 'warning'};
+            const layout = this.volumeLayout(store, paths, volumes);
+            const complete = layout.addresses && layout.blocks && counts.live === paths.length;
+            return {value: value + (layout.preview ? ' · ' + layout.preview : ''), fingerprint,
+                ...layout, volumes, level: complete ? 'good' : 'warning'};
+        },
+
+        // Keep the native capacity reading independent of the Toolkit node
+        // response. Registration does not prove that a backend is reachable.
+        poolObservation: function (store, node, resources) {
+            const rows = resources?.index?.get(node + '/' + store.id);
+            if (!rows) { return {value: resources?.error || pvetkGettext('Not seen'), level: 'warning'}; }
+            const item = rows[0];
+            if (rows.length !== 1 || item.plugintype !== store.type || item.status !== 'available') {
+                return {value: pvetkGettext('Unknown'), level: 'warning'};
+            }
+            const usage = this.storageUsage({type: store.type, total: item.maxdisk, used: item.disk});
+            const value = pvetkGettext('Available') + (usage.text ? ' · ' + usage.text : '');
+            return {value, level: usage.level};
         },
 
         comparisonNode: function (store, node, status, resources, reports) {
@@ -469,40 +522,70 @@
                     status === 'missing' ? pvetkGettext('Not seen') : pvetkGettext('Node status is unknown');
                 return {value, level: 'warning'};
             }
-            const reply = store.paths ? reports.get(node) : resources;
-            const rows = reply?.index?.get(store.paths ? store.id : node + '/' + store.id);
-            if (!rows) { return {value: reply?.error || pvetkGettext('Not seen'), level: 'warning'}; }
-            if (store.paths) { return this.comparisonPaths(store, rows); }
-            const item = rows[0];
-            if (rows.length !== 1 || item.plugintype !== store.type || item.status !== 'available') {
-                return {value: pvetkGettext('Unknown'), level: 'warning'};
+            const reply = reports.get(node);
+            const rows = reply?.index?.get(store.id);
+            let problem = null;
+            if (!rows?.length) { problem = reply?.error || pvetkGettext('Not seen'); }
+            else if (rows.some(r => r.config_digest !== store.digest)) { problem = pvetkGettext('Stale'); }
+            else if (rows.length === 1 && rows[0].type === store.type && rows[0].plugin === 'missing') {
+                problem = pvetkGettext('Missing');
+            } else if ((!store.paths && rows.length !== 1) ||
+                rows.some(r => r.type !== store.type || r.plugin !== 'registered')) {
+                problem = pvetkGettext('Not verified');
             }
-            const usage = this.storageUsage({type: store.type, total: item.maxdisk, used: item.disk});
-            const value = pvetkGettext('Available') + (usage.text ? ' · ' + usage.text : '');
-            return {value, level: usage.level};
+            const plugin = pvetkGettext('Plugin') + ': ' + (problem || pvetkGettext('Available'));
+            if (store.paths) {
+                if (problem) { return {value: problem, level: 'warning', plugin}; }
+                return {...this.comparisonPaths(store, rows), plugin};
+            }
+            const pool = this.poolObservation(store, node, resources);
+            if (problem && pool.level !== 'error') { pool.level = 'warning'; }
+            return {...pool, plugin};
+        },
+
+        // Compare address and geometry only between identical WWID sets.
+        // A missing third node must not hide a proven pairwise mismatch.
+        identityResult: function (item, expected) {
+            const known = expected.filter(peer => peer.fingerprint);
+            const complete = known.length >= 2 && known.length === expected.length &&
+                known.every(peer => peer.volumes === item.volumes);
+            const others = item.fingerprint ? known.filter(p => p.fingerprint !== item.fingerprint) : [];
+            if (others.length) {
+                const names = others.map(peer => peer.node).join(', ');
+                return {content: pvetkGettext('Other volumes are seen on') + ': ' + names, level: 'error'};
+            }
+            const unverified = pvetkGettext('Not verified'), ok = pvetkGettext('OK');
+            const lines = ['WWID · ' + (complete ? ok : unverified)];
+            let level = item.level;
+            if (item.fingerprint) {
+                const labels = {addresses: pvetkGettext('Namespace / LUN'), sizes: pvetkGettext('Size'),
+                    blocks: pvetkGettext('Block / Format')};
+                for (const [key, label] of Object.entries(labels)) {
+                    const different = known.filter(peer => item.volumes === peer.volumes &&
+                        item[key] && peer[key] && item[key] !== peer[key]);
+                    if (different.length) {
+                        level = 'error';
+                        lines.push(pvetkGettext('{0} differs across cluster nodes').replace('{0}', label) +
+                            ': ' + different.map(p => p.node).join(', '));
+                    } else {
+                        lines.push(label + ' · ' + (complete && known.every(p => p[key]) ? ok : unverified));
+                    }
+                }
+            }
+            return {content: lines.join(' · '), level};
         },
 
         comparisonRows: function (store, nodes, resources, reports, offset) {
             const observations = nodes.map(([node, status]) =>
                 ({node, ...this.comparisonNode(store, node, status, resources, reports)}));
             const expected = observations.filter(row => !row.skip);
-            const known = expected.filter(row => row.fingerprint);
-            const complete = known.length >= 2 && known.length === expected.length;
             return observations.map((item, i) => {
-                let content = '—', level = item.level;
-                if (store.paths && !item.skip) {
-                    const others = item.fingerprint ?
-                        known.filter(peer => peer.fingerprint !== item.fingerprint).map(peer => peer.node) : [];
-                    if (others.length) {
-                        level = 'error';
-                        content = pvetkGettext('Other volumes are seen on') + ': ' + others.join(', ');
-                    } else {
-                        content = 'WWID · ' + (complete ? pvetkGettext('OK') : pvetkGettext('Not verified'));
-                    }
-                }
+                const {level, content} = store.paths && !item.skip ? this.identityResult(item, expected) :
+                    {level: item.level, content: '—'};
                 return {id: 'compare:' + (offset + i), order: offset + i, section: item.node,
                     group: pvetkGettext('Storage') + ': ' + store.id + ' · ' + store.type,
-                    state: this.stateLabel(level, 'storage_status'), level, value: item.value, content};
+                    state: this.stateLabel(level, 'storage_status'), level, value: item.value,
+                    content: item.plugin ? [item.plugin, content].filter(v => v !== '—').join(' · ') : content};
             });
         },
 
@@ -521,7 +604,7 @@
         collectNodes: function (run, scope) {
             const {stores, nodes} = scope;
             const targets = nodes.filter(([node, status]) => status === 'online' &&
-                stores.some(s => s.paths && !s.disabled && (!s.assigned || s.assigned.includes(node))));
+                stores.some(s => !s.disabled && (!s.assigned || s.assigned.includes(node))));
             const jobs = targets.map(([node]) => [node, '/nodes/' + encodeURIComponent(node) +
                 '/toolkit/storage-paths?compare=1']);
             if (stores.some(s => !s.paths && !s.disabled)) { jobs.push([null, '/cluster/resources?type=storage']); }

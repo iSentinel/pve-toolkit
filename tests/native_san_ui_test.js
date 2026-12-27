@@ -784,7 +784,8 @@ const sanStore = {storage: 'san1', type: 'pvetk-nvme-rdma', digest: revision};
 const member = (node, status = 'online') => ({node, status});
 const peers = [member('node1'), member('node2')];
 const pathReport = (token = '1', extra = {}) => [toolkitPath('private', 'live', {
-    config_digest: revision, wwid_set: token.repeat(64), ...extra,
+    plugin: 'registered', config_digest: revision, wwid_set: token.repeat(64),
+    layout: [{address: 1, sectors: '8192', logical: 512, physical: 4096}], ...extra,
 })];
 
 function compare(stores = [sanStore], nodes = peers) {
@@ -812,7 +813,8 @@ test('all nodes compares fresh WWID sets without exposing fingerprints or old pe
     respond(requests[2], pathReport());
     assert.equal(rows.get('compare').value, 'Progress: 2 / 2');
     finish();
-    assert.equal(rows.get('compare:0').content, 'WWID · OK');
+    assert.equal(rows.get('compare:0').content,
+        'Plugin: Available · WWID · OK · Namespace / LUN · OK · Size · OK · Block / Format · OK');
     assert.equal(rows.get('compare:1').level, 'good');
     assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|1111111111|aaaaaaaaaa/);
 });
@@ -825,8 +827,8 @@ test('loss of all paths, stale target and old package cannot confirm current agr
         respond(requests[2], pathReport());
         respond(requests[3], other);
         finish();
-        assert.equal(rows.get('compare:0').content, 'WWID · Not verified');
-        assert.equal(rows.get('compare:1').content, 'WWID · Not verified');
+        assert.match(rows.get('compare:0').content, /WWID · Not verified/);
+        assert.match(rows.get('compare:1').content, /WWID · Not verified/);
         assert.notEqual(rows.get('compare:1').level, 'good');
         if (other[0]?.state === 'missing') { assert.equal(rows.get('compare:1').level, 'error'); }
     }
@@ -838,8 +840,8 @@ test('live disagreements name the peer even when a third node is offline', () =>
     respond(requests[2], pathReport('1'));
     respond(requests[3], pathReport('2'));
     finish();
-    assert.equal(rows.get('compare:0').content, 'Other volumes are seen on: node2');
-    assert.equal(rows.get('compare:1').content, 'Other volumes are seen on: node1');
+    assert.equal(rows.get('compare:0').content, 'Plugin: Available · Other volumes are seen on: node2');
+    assert.equal(rows.get('compare:1').content, 'Plugin: Available · Other volumes are seen on: node1');
     assert.equal(rows.get('compare:1').level, 'error');
     assert.equal(rows.get('compare:2').value, 'Node is offline');
 });
@@ -860,10 +862,13 @@ test('unassigned, disabled, missing, denied and timed out remain distinct', () =
 test('different capacities and severities are preserved on shared pools without activation', () => {
     const stores = [{storage: 'pool', type: 'nfs', shared: 1, digest: revision}];
     const {requests, rows, finish} = compare(stores);
-    assert.equal(requests.length, 3);
-    assert.equal(requests[2].url, '/cluster/resources?type=storage');
+    assert.equal(requests.length, 5);
+    assert.equal(requests[4].url, '/cluster/resources?type=storage');
+    const plugin = [{type: 'nfs', storage: 'pool', config_digest: revision, plugin: 'registered'}];
+    respond(requests[2], plugin);
+    respond(requests[3], plugin);
     const stats = {type: 'storage', plugintype: 'nfs', status: 'available', storage: 'pool'};
-    respond(requests[2], [{...stats, node: 'node2', disk: 20, maxdisk: 200},
+    respond(requests[4], [{...stats, node: 'node2', disk: 20, maxdisk: 200},
         {...stats, node: 'node1', disk: 97, maxdisk: 100}]);
     finish();
     assert.equal(rows.size, 2);
@@ -918,4 +923,90 @@ test('comparison cannot dispatch unsafe node paths or exceed the concurrency lim
     for (let i = 2; i < 10; i++) { respond(requests[i], pathReport()); }
     finish();
     assert.equal(rows.size, 8);
+});
+
+function nativePair(type, first, second) {
+    const {requests, rows, finish} = compare([{...sanStore, type}]);
+    respond(requests[2], pathReport('1', {type, ...first}));
+    respond(requests[3], pathReport('1', {type, ...second}));
+    finish();
+    return [rows.get('compare:0'), rows.get('compare:1')];
+}
+
+const ns = (address, extra = {}) => ({address, sectors: '8192', logical: 512, physical: 4096, ...extra});
+
+test('native NVMe/TCP binds NSIDs to WWIDs and detects a swap even with identical sizes', () => {
+    const [one, two] = nativePair('nvmeof', {volumes: 2, layout: [ns(1), ns(2)]},
+        {volumes: 2, layout: [ns(2), ns(1)]});
+    assert.equal(one.level, 'error');
+    assert.match(one.value, /NSID 1 · 4.0 MiB · 512\/4096 B/);
+    assert.match(one.content, /WWID · OK/);
+    assert.match(one.content, /Namespace \/ LUN differs across cluster nodes: node2/);
+    assert.match(two.content, /Namespace \/ LUN differs across cluster nodes: node1/);
+    assert.match(two.content, /Block \/ Format · OK/);
+});
+
+test('iSCSI session count includes LUN zero and reports size and geometry drift separately', () => {
+    const [one, two] = nativePair('iscsi', {layout: [ns(0)]},
+        {layout: [ns(0, {logical: 4096, sectors: '16384'})]});
+    assert.match(one.value, /Sessions: 1 \/ 1 · LUN 0/);
+    assert.equal(two.level, 'error');
+    assert.match(two.content, /Size differs across cluster nodes: node1/);
+    assert.match(one.content, /Block \/ Format differs across cluster nodes: node2/);
+    assert.match(one.content, /Namespace \/ LUN · OK/);
+});
+
+test('large sector counts are compared without loss of integer precision', () => {
+    const [one] = nativePair('nvmeof', {layout: [ns(1, {sectors: '9007199254740992'})]},
+        {layout: [ns(1, {sectors: '9007199254740993'})]});
+    assert.match(one.content, /Size differs across cluster nodes/);
+});
+
+test('untrusted and incomplete geometry is never treated as corroboration', () => {
+    for (const layout of [null, [], [null], [ns(1, {logical: 777})], [ns(1, {sectors: 'private'})],
+        [ns(1, {sectors: '7', logical: 4096})], [ns(1, {physical: 256})], [ns(1), ns(2)]]) {
+        const [one, two] = nativePair('nvmeof', {}, {layout});
+        assert.equal(two.level, 'warning');
+        assert.match(one.content, /WWID · OK/);
+        assert.match(one.content, /Block \/ Format · Not verified/);
+        assert.doesNotMatch(JSON.stringify([one, two]), /private/);
+    }
+});
+
+test('zero and duplicate namespace IDs cannot verify a mapping', () => {
+    for (const layout of [[ns(0)], [ns(2), ns(2)]]) {
+        const [one, two] = nativePair('nvmeof', {volumes: layout.length, layout}, {volumes: layout.length, layout});
+        assert.equal(two.level, 'warning');
+        assert.match(one.content, /Namespace \/ LUN · Not verified/);
+    }
+});
+
+test('a missing plugin or an older worker never confirms a current identity', () => {
+    for (const other of [{plugin: undefined}, {plugin: 'missing'}, {observation: 'empty'},
+        {observation: 'disabled'}, {observation: 'unknown'}]) {
+        const [one, two] = nativePair('iscsi', {}, other);
+        assert.match(one.content, /WWID · Not verified/);
+        assert.equal(two.level, 'warning');
+    }
+});
+
+test('denied plugin information cannot mask a critical native capacity observation', () => {
+    const {requests, rows, finish} = compare([{storage: 'pool', type: 'dir', digest: revision}]);
+    requests[2].failure({status: 403});
+    respond(requests[3], [{storage: 'pool', type: 'dir', config_digest: revision, plugin: 'missing'}]);
+    respond(requests[4], peers.map(({node}) =>
+        ({node, storage: 'pool', plugintype: 'dir', status: 'available', disk: 96, maxdisk: 100})));
+    finish();
+    assert.equal(rows.get('compare:0').content, 'Plugin: No permission');
+    assert.equal(rows.get('compare:1').content, 'Plugin: Missing');
+    assert.equal(rows.get('compare:0').level, 'error');
+    assert.equal(rows.get('compare:1').level, 'error');
+});
+
+test('contradictory volume counts cannot confirm identity even with equal fingerprints', () => {
+    const [one, two] = nativePair('nvmeof', {}, {volumes: 2, layout: [ns(1), ns(2)]});
+    for (const row of [one, two]) {
+        assert.match(row.content, /WWID · Not verified/);
+        assert.doesNotMatch(row.content, /· OK/);
+    }
 });

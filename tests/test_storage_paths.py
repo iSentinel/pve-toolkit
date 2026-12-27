@@ -210,6 +210,39 @@ class IserTests(StoragePathCase):
         self.assertEqual(result['volumes'], 1)
         self.assertIn('wwid_set', result)
 
+    def test_native_iscsi_uses_only_tcp_and_deduplicates_luns(self) -> None:
+        """Two sessions with one WWID count once, iSER cannot supply a LUN."""
+        for i in range(1, 4):
+            driver = 'iscsi_iser' if i == 3 else 'iscsi_tcp'
+            self.add_session(i, driver, f'192.0.2.{i}', 'LOGGED_IN')
+        devices = {}
+        for i, dev in enumerate(('sda', 'sdb', 'sdc'), 1):
+            devices[dev] = {'session': i, 'target': IQN, 'lun': 0}
+            ident = 'other-id' if i == 3 else 'common-id'
+            self.write(f'sys/block/{dev}/device/wwid', ident)
+            self.write(f'sys/block/{dev}/size', '8192')
+            self.write(f'sys/block/{dev}/queue/logical_block_size', '512')
+            self.write(f'sys/block/{dev}/queue/physical_block_size', '4096')
+
+        def read() -> list[dict]:
+            """Read the kernel fixture in native iSCSI mode."""
+            answer = self.run_scenario(
+                'compare', ids={'san': {**ISER, 'type': 'iscsi'}},
+                devices=devices, digest='a' * 40, allowed={'/storage/san': True})
+            self.assertIsNone(answer['error'])
+            self.assertEqual(answer['commands'], [])
+            return answer['result']
+
+        rows = read()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]['volumes'], 1)
+        self.assertEqual(rows[0]['layout'][0]['address'], 0)
+        self.assertEqual(rows[0]['layout'][0]['logical'], 512)
+        self.assertNotIn('layout', rows[1])
+        self.assertNotIn('common-id', json.dumps(rows))
+        devices['sdb']['lun'] = 2
+        self.assertNotIn('wwid_set', read()[0])
+
     def test_off_by_default_and_reason_is_translated(self):
         answer = self.run_scenario('iser_prepare', ids={'san': ISER})
         self.assertEqual(answer['commands'], [])
@@ -341,6 +374,12 @@ class ComparisonTests(StoragePathCase):
             self.assertEqual(row['state'], 'missing')
             self.assertNotIn('wwid_set', row)
 
+    def test_reused_namespace_head_cannot_supply_layout(self) -> None:
+        """Do not pair new block limits with the previous WWID."""
+        for row in self.compare(broken='replaced'):
+            self.assertNotIn('wwid_set', row)
+            self.assertNotIn('layout', row)
+
     def test_mixed_transport_namespace_heads_are_ambiguous(self) -> None:
         """One NQN reached via TCP and RDMA cannot prove RDMA identity."""
         answer = self.run_scenario(
@@ -373,6 +412,77 @@ class ComparisonTests(StoragePathCase):
         self.assertEqual(self.compare(storage={**NVME, 'disable': 1}), [])
         other = {**NVME, 'nodes': {'node2': 1}}
         self.assertEqual(self.compare(storage=other), [])
+
+
+class NativeStorageTests(StoragePathCase):
+    """Read-only native paths, plugin registration and WWID-ordered layout."""
+
+    def compare(self, storage: dict, **kwargs) -> list[dict]:
+        """Get the node projection without running external commands."""
+        answer = self.run_scenario(
+            'compare', ids={'san': storage}, allowed={'/storage/san': True},
+            digest='a' * 40, **kwargs)
+        self.assertIsNone(answer['error'])
+        self.assertEqual(answer['commands'], [])
+        return answer['result']
+
+    def block(self, device: str, sectors: int, logical: int,
+              address: int | None = None) -> None:
+        """Create a sysfs fixture for one block device."""
+        base = f'sys/block/{device}'
+        self.write(f'{base}/size', str(sectors))
+        self.write(f'{base}/queue/logical_block_size', str(logical))
+        self.write(f'{base}/queue/physical_block_size', '4096')
+        if address is not None:
+            self.write(f'{base}/nsid', str(address))
+
+    def test_tcp_custom_port_and_layout_in_wwid_order(self) -> None:
+        """Reject the wrong port and keep namespace IDs bound to their WWID."""
+        config = {**NVME, 'type': 'nvmeof', 'portals': '192.0.2.1:8040'}
+        ctrl = controller('192.0.2.1', transport='tcp')
+        wrong = self.compare(config, controllers={'a': ctrl})[0]
+        self.assertEqual(wrong['state'], 'missing')
+        self.assertNotIn('wwid_set', wrong)
+        self.block('nvme0n0', 4096, 512, 7)
+        self.block('nvme0n1', 8192, 4096, 11)
+        row = self.compare(config, volumes=['uuid.2', 'uuid.1'],
+                           controllers={'a': {**ctrl, 'trsvcid': '8040'}})[0]
+        self.assertEqual(row['plugin'], 'registered')
+        self.assertEqual(row['state'], 'live')
+        self.assertEqual(row['layout'], [
+            {'address': 11, 'sectors': '8192', 'logical': 4096, 'physical': 4096},
+            {'address': 7, 'sectors': '4096', 'logical': 512, 'physical': 4096}])
+        self.assertNotIn('uuid.', json.dumps(row))
+        self.assertNotIn(NQN, json.dumps(row))
+
+    def test_sparse_or_invalid_layout_preserves_wwid_only(self) -> None:
+        """Invalid geometry is not substituted with a default sector size."""
+        self.block('nvme0n0', 8193, 4096, 0)
+        row = self.compare(NVME, controllers={'a': controller('192.0.2.1')})[0]
+        self.assertIn('wwid_set', row)
+        self.assertEqual(row['layout'], [{}])
+
+    def test_native_plugin_registry_and_permissions(self) -> None:
+        """A registered non-SAN plugin requires no activation or path scan."""
+        answer = self.run_scenario(
+            'compare', ids={'one': {'type': 'dir'}, 'two': {'type': 'nfs'},
+                            'hidden': {'type': 'dir'}, 'disabled': ISER},
+            digest='a' * 40, plugins=['dir', 'pvetk-iser'],
+            allowed={'/storage/one': True, '/storage/two': True,
+                     '/storage/disabled': True})
+        self.assertEqual(answer['commands'], [])
+        self.assertIsNone(answer['error'])
+        rows = {row['storage']: row for row in answer['result']}
+        self.assertNotIn('hidden', rows)
+        self.assertEqual(rows['one']['plugin'], 'registered')
+        self.assertEqual(rows['two']['plugin'], 'missing')
+        self.assertEqual(rows['disabled']['observation'], 'disabled')
+
+    def test_empty_iscsi_session_list_is_not_a_live_path(self) -> None:
+        """The discovery portal is not evidence that a session exists."""
+        result = self.compare({**ISER, 'type': 'iscsi'})
+        self.assertEqual(result[0]['observation'], 'empty')
+        self.assertNotIn('wwid_set', result[0])
 
 
 class PackageTests(StoragePathCase):
