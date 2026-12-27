@@ -200,6 +200,9 @@ test('server messages are translated with and without the final line break', () 
     [text, text + '\n'].forEach(message =>
         assert.match(S.errorText(new Error(message)), /^Сопоставление PCI net0 /));
     assert.equal(S.errorText(new Error('Unlisted text')), 'Unlisted text');
+    assert.match(S.errorText(new Error('PVE Toolkit: Old performance job records: /var/tmp/old. '
+        + 'Check that no old job runs, then move this folder away.\n')), /^Записи старых заданий производительности: \/var\/tmp\/old\./);
+    assert.equal(S.errorText(new Error('PVE Toolkit: Unlisted text')), 'PVE Toolkit: Unlisted text');
     assert.notEqual(S.operationName('adapter-apply'), 'adapter-apply');
     assert.equal(S.operationName('something-new'), 'something-new');
 });

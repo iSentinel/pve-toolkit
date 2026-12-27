@@ -655,7 +655,17 @@
     },
     {
       "code": "core.old-performance-records",
-      "source": "Old performance job records: {0}. Check that no old job runs, then move this folder away."
+      "source": "Old performance job records: {0}. Check that no old job runs, then move this folder away.",
+      "prefix": "Old performance job records: ",
+      "suffix": ". Check that no old job runs, then move this folder away."
+    },
+    {
+      "code": "core.service-stopped",
+      "source": "Toolkit service is not running on this node"
+    },
+    {
+      "code": "core.service-busy",
+      "source": "Toolkit service is busy on this node; nothing was sent"
     }
   ]
 }

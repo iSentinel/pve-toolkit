@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const root = path.join(__dirname, '../source/pve9');
 const src = path.join(root, 'pve-toolkit-sriov/usr/lib/pve-toolkit-sriov/pve-integration/src');
-const names = ['15-status.js', '25-cluster.js', '30-adapters.js', '32-cards.js', '35-vf-usage.js', '37-health.js', '50-jobs.js'];
+const names = ['15-status.js', '25-cluster.js', '30-adapters.js', '32-cards.js', '35-vf-usage.js', '37-health.js', '50-jobs.js', '55-backups.js'];
 const fragments = names.map(name => fs.readFileSync(path.join(src, name), 'utf8'));
 const i18n = require('./i18n_runtime');
 const status = require('./status_runtime');
@@ -25,10 +25,10 @@ function fixture() {
         // The line above a view, see 15-status.js.
         const note = {update(html) { this.html = html; }, show() { this.hidden = false; }, hide() { this.hidden = true; }, hidden: true};
         const view = {emptyText: config.viewConfig && config.viewConfig.emptyText, refresh() {}};
-        return Object.assign(config, {note, view, getView: () => view, addDocked: () => [note], on(event, fn) { this[event] = fn; }, setLoading(v) { this.loading = v; }, down: () => detail,
+        return Object.assign(config, {note, view, getView: () => view, addDocked: () => [note], on(event, fn) { this[event] = fn; }, setLoading(v) { this.loading = v; }, setDisabled() {}, update() {}, down: () => detail,
             getSelectionModel: () => ({getSelection: () => [], on() {}, select() {}})});
     }};
-    const context = vm.createContext({window: {SRIOV: S, PVEToolkit: core}, Ext: {...Ext, Date: {format: String}}, gettext: v => v});
+    const context = vm.createContext({performance, window: {SRIOV: S, PVEToolkit: core}, Ext: {...Ext, Date: {format: String}}, gettext: v => v});
     vm.runInContext(i18n, context);
     fragments.forEach(fragment => vm.runInContext(fragment, context));
     return {S, requests, errors, core};
@@ -76,6 +76,17 @@ test('adapter reload rejects duplicate PCI and ignores earlier responses', async
     requests[1].resolve({data:[{pci:'01:00.0'}, {pci:'0000:01:00.0'}]});
     requests[0].resolve({data:[{pci:'01:00.0'}]}); await flush();
     assert.equal(grid.store.rows.length, 0); assert.match(noted(grid), /Invalid server response/); assert.equal(errors.length, 0);
+});
+test('backups name a failed read above the table without a message window', async () => {
+    const {S, requests, errors} = fixture(), panel = S.views.backups.factory('node'), {grid, reload} = panel.backups;
+    assert.equal(grid.view.emptyText, 'No retained backups');
+    reload(); requests[0].reject(new Error('Toolkit service is not running on this node')); await flush();
+    assert.match(noted(grid), /Toolkit service is not running/);
+    assert.equal(grid.view.emptyText, ''); assert.equal(errors.length, 0);
+    reload(); assert.equal(noted(grid), '');
+    requests[1].resolve({data: {schema: 1, node: 'node', read_only: true, execution_rechecks_permissions: true,
+        actions: {restore: false}, recovery_required: false, rows: []}}); await flush();
+    assert.equal(noted(grid), ''); assert.equal(grid.view.emptyText, 'No retained backups');
 });
 test('change jobs clear stale data and encode text', async () => {
     const {S, requests, errors} = fixture(), grid = S.views.jobs.factory('node');

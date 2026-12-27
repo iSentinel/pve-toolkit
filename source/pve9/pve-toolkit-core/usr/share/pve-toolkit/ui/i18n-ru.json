@@ -1678,6 +1678,8 @@
   "To collect every minute, also after a reboot, run on this node:": "Чтобы собирать данные каждую минуту, в том числе после перезагрузки, выполните на этом узле:",
   "Tool": "Утилита",
   "Toolkit core": "Ядро тулкита",
+  "Toolkit service is busy on this node; nothing was sent": "Служба Toolkit на этом узле занята, запрос не отправлен",
+  "Toolkit service is not running on this node": "Служба Toolkit на этом узле не запущена",
   "Tools": "Инструменты",
   "Top": "Первые",
   "Topology": "Топология",
