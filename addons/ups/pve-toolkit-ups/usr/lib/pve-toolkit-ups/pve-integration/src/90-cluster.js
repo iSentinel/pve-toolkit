@@ -86,7 +86,8 @@
             return running;
         }
         function tick() {
-            if (running || root.document?.hidden) {return;}
+            if (root.document?.hidden) {return;}
+            // Also while a slow node is asked: readings grow old meanwhile.
             if (answers.length) {show(root.upsClusterRows(answers, t));}
             if (due()) {load();}
         }

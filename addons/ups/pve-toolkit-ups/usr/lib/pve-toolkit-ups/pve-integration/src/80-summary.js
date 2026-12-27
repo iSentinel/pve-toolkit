@@ -62,7 +62,7 @@
         }
         const {kind, text} = headline(report, reason, t);
         const values = reason === null && latest.snapshot || {};
-        return {kind, state: text, mode: values.mode, charge: values.charge_percent, runtime: values.runtime_seconds};
+        return {kind, state: text, mode: values.mode, calibrating: values.flags?.includes('CAL'), charge: values.charge_percent, runtime: values.runtime_seconds};
     }
 
     // Where a UPS is connected. The port is only shown if it is unusual.

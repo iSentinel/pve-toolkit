@@ -20,10 +20,13 @@
         const {snapshot, error} = report.samples.at(-1);
         if (!snapshot) {return {kind: 'error', text: words(error || 'unavailable', t)};}
         const warnings = snapshot.flags.filter(flag => Object.hasOwn(WARNINGS, flag));
-        const text = [words('mode_' + snapshot.mode, t), flagWords(warnings, t)]
+        // Not every UPS reports an overload by itself.
+        const overload = snapshot.load_percent > 100 && !warnings.includes('OVER');
+        const text = [words('mode_' + snapshot.mode, t), flagWords(warnings, t),
+            overload && words('load_above_100_percent', t)]
             .filter(Boolean).join(' · ');
         if (warnings.includes('LB') || warnings.includes('FSD')) {return {kind: 'error', text};}
-        const normal = snapshot.mode === 'online' && !warnings.length;
+        const normal = snapshot.mode === 'online' && !warnings.length && !overload;
         return {kind: normal ? 'success' : 'warning', text};
     }
 

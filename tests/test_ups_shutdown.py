@@ -298,6 +298,29 @@ class ReportTests(unittest.TestCase):
         result, codes = self.report()
         self.assertEqual((result, codes[0]), ("not_ready", "upsmon_stopped"))
 
+    def test_other_port(self) -> None:
+        """A UPS of the same name on another port is a different one."""
+        line = "MONITOR {} 1 user secret primary\n"
+        others = SETTINGS.split("\n", 2)[2]
+        for systems, found in (
+                (("lab@localhost:3494",), False),
+                (("lab@127.0.0.1:3494",), False), (("lab@[::1]:3494",), False),
+                (("lab@192.0.2.1:3493",), False),
+                (("lab@localhost:3493",), True), (("lab@[::1]",), True),
+                (("lab@localhost:3494", "lab@localhost"), True)):
+            with self.subTest(systems):
+                self.config.write_text(
+                    others + "".join(map(line.format, systems)))
+                with patch.object(ups, "run_client", self.any_client):
+                    result, codes = self.report("lab")
+                self.assertEqual("ups_not_watched" not in codes, found)
+                if systems == ("lab@localhost:3494",):
+                    self.assertEqual(result, "attention")
+
+    def any_client(self, args: list[str], _end: float) -> bytes:
+        """Answer like upsc on any server."""
+        return self.signed_in if "-c" in args else self.values
+
     def test_newer_settings(self) -> None:
         """upsmon works with old settings if the file is newer."""
         os.utime(self.config, (1000, 1000.5))

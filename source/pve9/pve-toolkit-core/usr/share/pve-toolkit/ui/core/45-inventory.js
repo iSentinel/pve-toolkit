@@ -8,8 +8,11 @@
     S.moduleInventoryAt = {};
     S.moduleInventoryWaiters = Object.create(null);
     S.moduleInventoryTtl = 3000;
+    // Forget the module lists. Views that wait for a list that was asked for
+    // before get a new one, see newerInventory.
     S.invalidateModuleInventory = function (node) {
         if (node) {
+            delete S.moduleInventoryWaiters[node];
             delete S.moduleInventoryAt[node];
             delete S.moduleInventoryData[node];
             delete S.moduleInventory[node];
@@ -18,31 +21,44 @@
         S.moduleInventory = {};
         S.moduleInventoryData = {};
         S.moduleInventoryAt = {};
+        S.moduleInventoryWaiters = Object.create(null);
     };
+    // Tell whether the list was forgotten while its answer was on the way.
+    // Such an answer is not used: its views get the list that is asked for
+    // since then, or ask again.
+    function newerInventory(node, waiters) {
+        if (S.moduleInventoryWaiters[node] === waiters) { return false; }
+        Ext.Array.each(waiters, function (waiter) { S.loadInventory(node, waiter.ok, waiter.fail); });
+        return true;
+    }
     S.loadInventory = function (node, cb, fail, force) {
-        var now = Date.now(), at = S.moduleInventoryAt[node] || 0;
-        if (!force && at && (now - at) < S.moduleInventoryTtl && S.moduleInventoryData[node]) {
-            Ext.defer(function () { cb(S.moduleInventory[node] || {}, S.moduleInventoryData[node]); }, 0);
+        // The age is negative after the clock of this computer was set back.
+        var at = S.moduleInventoryAt[node] || 0, age = Date.now() - at, known = S.moduleInventoryData[node];
+        if (!force && at && age >= 0 && age < S.moduleInventoryTtl && known) {
+            Ext.defer(function () {
+                if (S.moduleInventoryData[node] === known) { cb(S.moduleInventory[node], known); }
+                else { S.loadInventory(node, cb, fail); }
+            }, 0);
             return;
         }
         if (S.moduleInventoryWaiters[node]) {
             S.moduleInventoryWaiters[node].push({ok:cb, fail:fail});
             return;
         }
-        S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
+        var waiters = S.moduleInventoryWaiters[node] = [{ok:cb, fail:fail}];
         S.api(node, 'modules', 'GET', {}, function (data) {
+            if (newerInventory(node, waiters)) { return; }
             var valid = !!data && Ext.isArray(data.modules), ids = Object.create(null);
             if (valid) { Ext.Array.each(data.modules, function (row) {
                 if (!row || typeof row.id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(row.id) || ids[row.id]) { valid = false; return; }
                 ids[row.id] = true;
             }); }
             if (!valid) {
-                var invalidWaiters = S.moduleInventoryWaiters[node] || [];
-                delete S.moduleInventoryWaiters[node]; S.invalidateModuleInventory(node);
-                Ext.Array.each(invalidWaiters, function (waiter) { if (waiter.fail) { waiter.fail({result: {message: 'Invalid module inventory response'}}); } });
+                S.invalidateModuleInventory(node);
+                Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail({result: {message: 'Invalid module inventory response'}}); } });
                 return;
             }
-            var map = {}, waiters = S.moduleInventoryWaiters[node] || [];
+            var map = {};
             Ext.Array.each(data.modules || [], function (m) { map[m.id] = m; });
             S.moduleInventory[node] = map;
             S.moduleInventoryData[node] = data;
@@ -50,8 +66,7 @@
             delete S.moduleInventoryWaiters[node];
             Ext.Array.each(waiters, function (waiter) { if (waiter.ok) { waiter.ok(map, data); } });
         }, function (response) {
-            var waiters = S.moduleInventoryWaiters[node] || [];
-            delete S.moduleInventoryWaiters[node];
+            if (newerInventory(node, waiters)) { return; }
             S.invalidateModuleInventory(node);
             Ext.Array.each(waiters, function (waiter) { if (waiter.fail) { waiter.fail(response); } });
         });

@@ -16,11 +16,12 @@ const sriovApi = fs.readFileSync(path.join(root,
 function fixture() {
     const requests = [];
     const window = {setTimeout() {}, clearTimeout() {}};
-    const Ext = {define() {}, Object: {each(object, fn) { Object.keys(object).forEach(k => fn(k, object[k])); }}};
+    const deferred = [];
+    const Ext = {define() {}, defer: run => deferred.push(run), isArray: Array.isArray, Array: {each: (rows, run) => rows.forEach(run)}, Object: {each(object, fn) { Object.keys(object).forEach(k => fn(k, object[k])); }}};
     const context = vm.createContext({window, Ext, gettext: v => v,
         Proxmox: {Utils: {API2Request: r => requests.push(r)}}});
     vm.runInContext(core, context);
-    return {S: window.PVEToolkit, requests, context, window};
+    return {S: Object.assign(window.PVEToolkit, {deferred}), requests, context, window};
 }
 
 test('module call uses the native node path and form fields', async () => {
@@ -209,4 +210,73 @@ test('Virtual NVMe pages use the shared queue', () => {
         V.request({url: V.apiUrl('pve1', 'layout'), method: 'GET', failure() {}, success() {}});
     }
     assert.equal(requests.length, 4);
+});
+
+test('a cluster read without a usable answer ends for all views, and the next one starts', () => {
+    const {S, requests, guards} = busyFixture();
+    const ended = [];
+    const read = name => S.loadClusterNodeStates(() => ended.push(name + ' ok'), () => ended.push(name + ' failed'), true);
+    read('first');
+    read('second');
+    assert.deepEqual([requests.length, guards[0].delay], [1, 35000]);
+    guards[0].run();
+    guards[0].run();
+    assert.deepEqual(ended, ['first failed', 'second failed']);
+    read('third');
+    assert.equal(requests.length, 2);
+    // The lost answer arrives after all: nobody waits for it any more.
+    requests[0].success({result: {data: [{node: 'late', type: 'node', status: 'online'}]}});
+    assert.equal(S.clusterNodeRows.length, 0);
+    requests[1].success({result: {data: [{node: 'pve1', type: 'node', status: 'online'}]}});
+    assert.deepEqual([ended.at(-1), S.clusterNodeRows[0].node], ['third ok', 'pve1']);
+});
+
+// Ask for the module list of one node; "seen" gets the version or "failed".
+function readModules(S, seen, force) {
+    S.loadInventory('pve1', (map, data) => seen.push(data.core_version), () => seen.push('failed'), force);
+}
+const modules = version => ({result: {data: {core_version: version, modules: []}}});
+
+test('a forgotten module list is never shown, whichever answer comes first', () => {
+    for (const order of [[0, 1], [1, 0]]) {
+        const {S, requests} = fixture();
+        const seen = [];
+        readModules(S, seen);
+        S.invalidateModuleInventory(order[0] ? 'pve1' : undefined);
+        readModules(S, seen, true);
+        assert.equal(requests.length, 2);
+        order.forEach(index => requests[index].success(modules(['old', 'new'][index])));
+        // The view that asked first may get the new list from the cache.
+        S.deferred.splice(0).forEach(run => run());
+        assert.deepEqual([seen, S.moduleInventoryData.pve1.core_version], [['new', 'new'], 'new']);
+    }
+});
+
+test('a late module list does not hide that the permission was lost', () => {
+    const {S, requests} = fixture();
+    const seen = [];
+    readModules(S, seen);
+    S.invalidateModuleInventory();
+    readModules(S, seen, true);
+    requests[1].failure({status: 403});
+    requests[0].success(modules('old'));
+    requests[2].failure({status: 403});
+    assert.deepEqual([seen, Object.keys(S.moduleInventoryData)], [['failed', 'failed'], []]);
+});
+
+test('a list forgotten before the view got it from the cache is read again', () => {
+    const {S, requests} = fixture();
+    const seen = [];
+    readModules(S, seen);
+    requests[0].success(modules('old'));
+    readModules(S, seen);
+    S.invalidateModuleInventory('pve1');
+    S.deferred.shift()();
+    assert.equal(requests.length, 2);
+    requests[1].success(modules('new'));
+    assert.deepEqual(seen, ['old', 'new']);
+    // After the clock of the computer was set back the list is not kept.
+    S.moduleInventoryAt.pve1 += 3600000;
+    readModules(S, seen);
+    assert.equal(requests.length, 3);
 });

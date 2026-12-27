@@ -137,7 +137,10 @@
         });
         function next() {
             var id = ids.shift(), check = S.moduleChecks[id];
-            if (!id || !S.nodeApiAvailable(row.node)) { done(row); return; }
+            if (!id) { done(row); return; }
+            // Another view may have found that the node does not answer. The
+            // modules left are not checked, so the list is not complete.
+            if (!S.nodeApiAvailable(row.node)) { row.unchecked = true; done(row); return; }
             check.ask(row.node, function (lines) {
                 row.problems = row.problems.concat(lines);
                 next();
