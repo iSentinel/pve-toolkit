@@ -30,16 +30,6 @@ def _query(node, route):
     return data
 
 
-def _vm_ids(node):
-    rows = _query(node, f"/nodes/{node}/qemu")
-    if not isinstance(rows, list):
-        raise RestoreDrift("VM inventory is unknown")
-    ids = [r.get("vmid") for r in rows if isinstance(r, dict)]
-    if len(ids) != len(rows) or any(type(v) is not int or v < 1 for v in ids) or len(set(ids)) != len(ids):
-        raise RestoreDrift("VM inventory is invalid")
-    return sorted(ids)
-
-
 def _mapping_paths(node):
     if not vm_vf._PCI_MAPPING_CFG.exists():
         return {}

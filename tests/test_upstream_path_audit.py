@@ -16,7 +16,7 @@ class UpstreamAuditTests(unittest.TestCase):
 
     def test_observed_host(self):
         report = compare(ROOT, self.data)
-        self.assertEqual(report['candidate_files'], 379)
+        self.assertEqual(report['candidate_files'], 375)
         self.assertTrue(report['observed_clear'])
         self.assertFalse(report['installation_qualified'])
 

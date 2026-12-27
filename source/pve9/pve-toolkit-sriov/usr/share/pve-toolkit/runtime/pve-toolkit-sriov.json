@@ -16,7 +16,7 @@
     "py3clean",
     "udevadm"
   ],
-  "depends": "python3 (>= 3.11), python3-minimal (>= 3.11), python3-loguru, python3-rich, pve-manager (>= 9.3), pve-manager (<< 10.0), qemu-server, libpve-cluster-perl, libpve-http-server-perl, libpve-access-control, init-system-helpers (>= 1.51), pciutils, iproute2, udev, systemd, mstflint, pve-toolkit-core (>= 0.1.0-1+pve9), perl, kmod, initramfs-tools",
+  "depends": "python3 (>= 3.11), python3-minimal (>= 3.11), python3-loguru, pve-manager (>= 9.3), pve-manager (<< 10.0), qemu-server, libpve-cluster-perl, libpve-http-server-perl, libpve-access-control, init-system-helpers (>= 1.51), pciutils, iproute2, udev, systemd, mstflint, pve-toolkit-core (>= 0.1.0-1+pve9), perl, kmod, initramfs-tools",
   "optional_commands": [
     "ib_read_bw",
     "ib_send_bw",
@@ -34,7 +34,6 @@
   ],
   "python": [
     "loguru",
-    "rich",
     "pve_toolkit_sriov"
   ],
   "recommends": "ethtool, ibverbs-providers, rdma-core, rdmacm-utils, infiniband-diags, lshw, perftest, ibutils, wget, ca-certificates, nvme-cli"

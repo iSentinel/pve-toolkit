@@ -78,16 +78,6 @@ def _ephemeral_state() -> dict:
                 "reason": "Reboot marker unavailable; review retained state."}]}
 
 
-def acknowledge_recovery(confirmation: str) -> dict:
-    """Retain both recovery markers until independent release is qualified."""
-    raise ValueError("Recovery acknowledgement held; markers retained")
-
-
-def clear_reboot_required() -> None:
-    """Keep protective evidence until independent recovery is qualified."""
-    raise RuntimeError("Reboot marker release is held")
-
-
 def mark_manual_recovery(reason: str) -> None:
     """Persist a partial restore failure across reboots; never clear automatically."""
     atomic_write(RECOVERY_MARKER, json.dumps({"required": True, "reasons": [

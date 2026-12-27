@@ -47,9 +47,6 @@ MODULES_FILE: str = "/etc/modules"
 # Directory where the per-interface boot scripts are stored.
 PVETK_SRIOV_SCRIPT_DIR: str = "/usr/local/sbin"
 
-# Directory where systemd service files are stored.
-SYSTEMD_DIR: str = "/etc/systemd/system"
-
 # Default number of VFs to create when the user provides no input.
 DEFAULT_VF_COUNT: int = 16
 
@@ -86,20 +83,6 @@ SYSFS_NUMVFS: str = "/sys/class/net/{iface}/device/sriov_numvfs"
 # Maximum VFs the hardware supports (read-only).
 SYSFS_TOTALVFS: str = "/sys/class/net/{iface}/device/sriov_totalvfs"
 
-# ---- mstconfig command fragments -------------------------------------------
-# Used in workflow.py to build command previews shown to the user.
-
-MSTCFG_ENABLE: str = (
-    "mstconfig -y -d {pci} set SRIOV_EN=1 NUM_OF_VFS={vf_count}"
-)
-MSTCFG_DISABLE: str = "mstconfig -y -d {pci} set SRIOV_EN=0"
-
-# Reboot warning shown whenever firmware is changed.
-REBOOT_WARNING: str = (
-    "Firmware changes require a reboot. "
-    "Re-run this script after rebooting."
-)
-
 # ---- MAC address bit masks ------------------------------------------------
 # Used when generating a locally-administered unicast MAC prefix.
 # 0xFC clears the two lowest bits of the first octet.
@@ -107,10 +90,6 @@ REBOOT_WARNING: str = (
 # Together they ensure the address is unicast and locally administered.
 MAC_LOCALLY_ADMIN_MASK: int = 0xFC   # clears multicast and global bits
 MAC_LOCAL_BIT: int = 0x02            # marks address as locally administered
-
-# ---- UI layout constants --------------------------------------------------
-# Width (in characters) of the left column in the adapter info table.
-ADAPTER_TABLE_LABEL_WIDTH: int = 24
 
 # Number of random octets after the fixed first octet in a MAC prefix.
 # A MAC prefix has 5 octets total; the first is generated with bit masks,

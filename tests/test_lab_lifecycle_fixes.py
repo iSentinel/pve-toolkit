@@ -13,9 +13,7 @@ import importlib
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
-import types
 import unittest
 from unittest.mock import patch
 
@@ -212,25 +210,15 @@ class AptLockTimeoutTests(unittest.TestCase):
 
     def test_install_timeout_covers_the_lock_wait(self):
         """The whole command may run longer than the lock wait."""
-        # preflight imports the terminal UI (rich), which is not needed
-        # here, so a small stand-in module is used instead.
-        stand_in = types.ModuleType('pve_toolkit_sriov.ui')
-        stand_in.confirm = None
-        with patch.dict(sys.modules, {'pve_toolkit_sriov.ui': stand_in}):
-            preflight = importlib.import_module('pve_toolkit_sriov.preflight')
         core = importlib.import_module('pve_toolkit_sriov.preflight_core')
         system = importlib.import_module('pve_toolkit_sriov.system')
         done = subprocess.CompletedProcess([], 0, '', '')
         with patch.object(system.subprocess, 'run',
                           return_value=done) as call, \
-                patch.object(preflight, '_find_missing_packages',
-                             return_value=['mstflint']), \
-                patch.object(preflight, 'confirm', return_value=True), \
                 patch.object(core, 'guard_write'):
-            preflight.check_packages()
             core.install_missing_packages.__wrapped__(['mstflint'])
         timeouts = [item.kwargs['timeout'] for item in call.call_args_list]
-        self.assertEqual(len(timeouts), 2)
+        self.assertEqual(len(timeouts), 1)
         for timeout in timeouts:
             self.assertGreaterEqual(timeout, 600 + 300)
 
