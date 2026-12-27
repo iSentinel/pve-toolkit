@@ -44,7 +44,7 @@ test('the quorum counts the votes that stay without the node', () => {
     const run = (status, list, device = {}, ha = false) => plain(M.quorumLines('a', status, list, device, ha));
     const two = [cluster(member('a'), member('b')), votes('a', 'b')];
     const three = [cluster(member('a'), member('b'), member('c')), votes('a', 'b', 'c')];
-    assert.deepEqual(codes(run([member('a')], [])), ['standalone']);
+    assert.deepEqual(codes(run([{...member('a'), nodeid: 0}], [])), ['standalone']);
     assert.deepEqual(codes(run([{type: 'cluster', quorate: 0, nodes: 1}, member('a')], votes('a'))), ['quorum_lost']);
     assert.deepEqual(run(...three).map(line => [line.code, line.value]), [['quorum_kept', 'votes left: 2, needed: 2']]);
     // Without HA the guests of the other node go on, so this is no stop sign.
@@ -62,6 +62,8 @@ test('an incomplete answer about the cluster proves nothing', () => {
     const run = (status, list = votes('a', 'b')) => codes(M.quorumLines('a', status, list, {}, false));
     const whole = cluster(member('a'), member('b'));
     for (const status of [[], [member('b')], [member('a'), member('b')], whole.slice(0, 2), [whole[0]],
+        [member('a')], [{...member('a'), nodeid: 1}], [whole[0], member('a'), member('b', null)], [whole[0], member('a'), member('b', 'yes')],
+        [{...whole[0], quorate: undefined}, ...whole.slice(1)], [{...whole[0], quorate: 'no'}, ...whole.slice(1)],
         [whole[0], member('b'), member('b')], [{type: 'cluster', quorate: 1}, member('a')]]) {
         assert.deepEqual(run(status), ['unread'], JSON.stringify(status));
     }

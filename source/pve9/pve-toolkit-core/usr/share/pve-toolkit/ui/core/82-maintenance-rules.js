@@ -126,11 +126,16 @@
         return all === null ? null : {all, now: qdevice.State === 'Connected' ? all : 0};
     }
 
-    // Whether PVE gave one row for each node, among them this node.
+    // Whether PVE gave one row for each node, among them this node, with a
+    // clear yes or no for "online" and "quorate". A node without a cluster has
+    // the number 0, the nodes of a cluster count from 1.
     function completeStatus(node, status) {
         const cluster = status.find(row => row.type === 'cluster');
-        const names = status.filter(row => row.type === 'node').map(row => row.name);
-        return names.includes(node) && new Set(names).size === names.length && names.length === (cluster ? Number(cluster.nodes) : 1);
+        const rows = status.filter(row => row.type === 'node');
+        const names = rows.map(row => row.name);
+        const flag = value => ['0', '1'].includes(String(value));
+        if (!names.includes(node) || new Set(names).size !== names.length || !rows.every(row => flag(row.online))) { return false; }
+        return cluster ? flag(cluster.quorate) && names.length === Number(cluster.nodes) : names.length === 1 && String(rows[0].nodeid) === '0';
     }
 
     // Whether the settings of corosync name the same nodes with usable votes.
@@ -149,15 +154,15 @@
         // Without the row of this node nobody knows whether it is alone.
         if (!completeStatus(node, status)) { return [M.line(node, 'unread')]; }
         if (!cluster) { return [M.line(node, 'standalone')]; }
-        if (!cluster.quorate) { return [M.line(node, 'quorum_lost')]; }
+        if (Number(cluster.quorate) !== 1) { return [M.line(node, 'quorum_lost')]; }
         const others = status.filter(row => row.type === 'node' && row.name !== node);
-        const offline = others.filter(row => !row.online).map(row => row.name).sort();
+        const offline = others.filter(row => Number(row.online) !== 1).map(row => row.name).sort();
         const lines = offline.length ? [M.line(node, 'nodes_offline', {items: offline})] : [];
         if (!completeVotes(status, votes)) { return [...lines, M.line(node, 'unread')]; }
         const device = qdeviceVotes(qdevice, votes.length);
         if (!device) { return [...lines, M.line(node, 'qdevice_unknown')]; }
         const count = rows => rows.reduce((sum, row) => sum + Number(row.quorum_votes ?? 1), 0);
-        const online = new Set(others.filter(row => row.online).map(row => row.name));
+        const online = new Set(others.filter(row => Number(row.online) === 1).map(row => row.name));
         const needed = Math.floor((count(votes) + device.all) / 2) + 1;
         const left = count(votes.filter(row => online.has(row.name || row.node))) + device.now;
         const code = left >= needed ? 'quorum_kept' : haActive ? 'quorum_ha' : 'quorum_loss';
