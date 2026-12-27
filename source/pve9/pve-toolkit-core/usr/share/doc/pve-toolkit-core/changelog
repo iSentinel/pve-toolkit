@@ -9,6 +9,8 @@ pve-toolkit-core (0.1.0-1+pve9) unstable; urgency=medium
     modules fencing.py, remote_block.py and inventory_cache.py. Nothing
     in the Toolkit used them. A script of your own that calls the
     command must be changed before this update.
+  * The overview has a button "Source code". It opens the public
+    repository; the packages name the same address as their homepage.
   * Performance jobs start again: the package no longer makes the folder
     /var/tmp/pve-toolkit-performance, which blocked them.
 

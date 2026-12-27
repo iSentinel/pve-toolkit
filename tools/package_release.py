@@ -5,10 +5,15 @@ version, for example ``0.1.0-1+pve9``. A package that is kept for a node gets
 the UTC time of its commit in addition: ``0.1.0-1+pve9.20261226045855``. So a
 build of a later commit is an upgrade, and the same commit always gives the
 same package.
+
+Two commits can have the same time. The version alone is therefore not enough
+to find the source, and the field ``Homepage`` of a kept package names the
+full commit.
 """
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -41,6 +46,21 @@ def build_version(root: Path) -> str:
                          + ' first; the package version is the time of the commit')
     moment = _git(root, 'log', '-1', '--format=%cd', '--date=format-local:%Y%m%d%H%M%S')
     return f'{TARGET_VERSION}.{moment}'
+
+
+def build_commit(root: Path) -> str:
+    """Return the full ID of the checked-out commit."""
+    return _git(root, 'rev-parse', '--verify', 'HEAD')
+
+
+def set_source(control: Path, commit: str) -> None:
+    """Let the field Homepage of a staged package name the exact commit."""
+    text = control.read_text()
+    text, count = re.subn(r'^(Homepage: https://\S+)$', rf'\1/tree/{commit}',
+                          text, flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError('control file does not have one Homepage field')
+    control.write_text(text)
 
 
 def set_version(control: Path, version: str) -> None:

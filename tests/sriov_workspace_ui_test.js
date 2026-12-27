@@ -136,6 +136,11 @@ test('overview shows server reasons and job codes in the language of the user', 
     assert.match(panel.html, /<li>01:00\.0: vendor text<\/li>/);
 });
 
+test('the VM tab offers the source code to users without node access', () => {
+    const tab = fs.readFileSync(path.join(src, '36-vm-sriov.js'), 'utf8');
+    assert.match(tab, /tbar: .*'->', window\.PVEToolkit\.sourceButton\(\)\]/);
+    assert.ok(generated.includes(tab));
+});
 const restore = fs.readFileSync(path.join(src, '31-restore.js'), 'utf8');
 function restoreScope() {
     const desired = {pci:'01:00.0', iface_hint:'eth0', vf_count:1,

@@ -18,6 +18,13 @@
     };
     S.escape = function (v) { return Ext.String.htmlEncode(String(v === undefined || v === null ? '' : v)); };
 
+    // The offer of the source code for the overview and the Toolkit tabs of a VM.
+    // It needs no request to the node, so it works without any PVE privilege.
+    S.sourceButton = function () {
+        return {text: pvetkGettext('Source code'), itemId: 'sourceCodeBtn', iconCls: 'fa fa-code', handler: S.openSource,
+            tooltip: pvetkGettext('Free software, AGPL-3.0-or-later. Opens the source code in a new tab.')};
+    };
+
     S.showOperationalReport = function (config) {
         var rows = config.rows || [], esc = S.escape;
         var store = Ext.create('Ext.data.Store', {

@@ -5,7 +5,8 @@ By default no package file is kept. With ``--output DIR`` the first build of
 each standard package is copied to DIR under its normal Debian file name, so
 it can be installed on a lab node. ``--installer DIR`` creates a folder with
 the installer and these packages. Kept packages have the time of the commit in
-their version, so APT sees a later build as an upgrade. Publication stays on
+their version, so APT sees a later build as an upgrade. Their field Homepage
+names the full commit, so the source is always clear. Publication stays on
 hold (see PUBLICATION_HOLD).
 """
 import argparse
@@ -19,10 +20,12 @@ import tempfile
 
 if __package__:
     from .package_contract import describe, TARGET_VERSION
-    from .package_release import build_version, set_version, write_installer
+    from .package_release import (build_commit, build_version, set_source,
+                                  set_version, write_installer)
 else:
     from package_contract import describe, TARGET_VERSION
-    from package_release import build_version, set_version, write_installer
+    from package_release import (build_commit, build_version, set_source,
+                                 set_version, write_installer)
 
 EPOCH = '1795824000'
 SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
@@ -86,19 +89,23 @@ def package_mode(path: Path) -> int:
     return 0o644
 
 
-def prepare(package: Path, target: Path, version: str = TARGET_VERSION) -> None:
-    """Copy inputs, set the version and normalize mode/mtime in staging only."""
+def prepare(package: Path, target: Path, version: str = TARGET_VERSION,
+            commit: str | None = None) -> None:
+    """Copy inputs, set version and commit, normalize mode/mtime in staging only."""
     shutil.copytree(package, target)
     set_version(target / 'DEBIAN/control', version)
+    if commit:
+        set_source(target / 'DEBIAN/control', commit)
     for path in [target, *target.rglob('*')]:
         path.chmod(package_mode(path))
         os.utime(path, (int(EPOCH), int(EPOCH)))
 
 
-def build(package: Path, directory: Path, version: str = TARGET_VERSION) -> dict:
+def build(package: Path, directory: Path, version: str = TARGET_VERSION,
+          commit: str | None = None) -> dict:
     """Build and inspect archive metadata, without running package scripts."""
     staged = directory / 'tree'
-    prepare(package, staged, version)
+    prepare(package, staged, version, commit)
     archive = directory / 'private.deb'
     run(['/usr/bin/dpkg-deb', '--root-owner-group', '--uniform-compression',
          '-Zxz', '-z6', '--threads-max=1', '--build', str(staged), str(archive)])
@@ -125,7 +132,7 @@ def deb_name(package: Path, version: str = TARGET_VERSION) -> str:
 
 
 def check(root: Path, output: Path | None = None,
-          version: str = TARGET_VERSION) -> dict:
+          version: str = TARGET_VERSION, commit: str | None = None) -> dict:
     """Compare two isolated builds of every package.
 
     When ``output`` is given, the first archive of each standard package is
@@ -140,8 +147,8 @@ def check(root: Path, output: Path | None = None,
         package = root / row['scope'] / row['source']
         validate_tree(package)
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
-            first = build(package, Path(a), version)
-            second = build(package, Path(b), version)
+            first = build(package, Path(a), version, commit)
+            second = build(package, Path(b), version, commit)
             keep = output is not None and row['scope'] == STANDARD_SCOPE
             if keep and first == second:
                 output.mkdir(parents=True, exist_ok=True)
@@ -150,7 +157,7 @@ def check(root: Path, output: Path | None = None,
                         'reproducible': first == second})
     return {'packages': results, 'reproducible': all(r['reproducible'] for r in results),
             'epoch': EPOCH, 'builder': run(['/usr/bin/dpkg-deb', '--version']).decode().splitlines()[0],
-            'version': version, 'publication_allowed': False,
+            'version': version, 'commit': commit, 'publication_allowed': False,
             'archives_retained': output is not None}
 
 
@@ -158,12 +165,12 @@ def run_check(root: Path, output: Path | None, installer: Path | None) -> dict:
     """Build all packages; keep the DEB files or a complete installer."""
     if not output and not installer:
         return check(root)
-    version = build_version(root)
+    version, commit = build_version(root), build_commit(root)
     if not installer:
-        return check(root, output, version)
+        return check(root, output, version, commit)
     with tempfile.TemporaryDirectory() as folder:
         packages = output or Path(folder)
-        result = check(root, packages, version)
+        result = check(root, packages, version, commit)
         if result['reproducible']:
             write_installer(root, packages, installer, version)
     return result

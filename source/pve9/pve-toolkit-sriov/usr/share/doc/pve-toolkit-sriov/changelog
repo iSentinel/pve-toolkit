@@ -14,5 +14,6 @@ pve-toolkit-sriov (0.1.0-1+pve9) unstable; urgency=medium
     depends on python3-rich.
   * "Host reboot required" is shown only when a reboot would change
     something. A request for a snapshot that does not exist answers 404.
+  * Add the button "Source code" to the VM tab SR-IOV.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Mon, 30 Nov 2026 00:00:00 +0000

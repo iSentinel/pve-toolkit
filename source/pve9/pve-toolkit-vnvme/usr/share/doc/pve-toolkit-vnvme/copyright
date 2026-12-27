@@ -1,5 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: PVE Toolkit
+Source: https://github.com/iSentinel/pve-toolkit
 Comment:
  Private development build. This file states the licence of the package.
  It does not approve publication; see PUBLICATION_HOLD in the source.

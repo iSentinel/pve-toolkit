@@ -76,7 +76,7 @@
             me.openButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Go to'), iconCls: 'fa fa-chevron-right', disabled: true,
                 tooltip: pvetkGettext('Open the page for this problem'), handler: function () { me.openRecord(me.selectedRecord()); }});
             me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton, me.openButton, '->',
-                {xtype: 'tbtext', text: S.escape(pvetkGettext('Updates automatically'))}]};
+                {xtype: 'tbtext', text: S.escape(pvetkGettext('Updates automatically'))}, S.sourceButton()]};
             me.items = [me.summary, me.tabs];
             me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.tick(); }, interval: 1000}); },
                 beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
