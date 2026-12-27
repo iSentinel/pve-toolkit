@@ -7,9 +7,9 @@ import unittest
 
 from test_installer_recovery import load
 from tools.package_contract import TARGET_VERSION, parse_control
-from tools.package_release import (build_commit, build_version, set_source,
-                                   set_version, write_installer)
-from tools.private_build_check import build, deb_name
+from tools.package_release import (build_commit, build_version, check_previous,
+                                   set_source, set_version, write_installer)
+from tools.private_build_check import build, deb_name, run_check
 
 ROOT = Path(__file__).resolve().parents[1]
 STORAGE = ROOT / 'source/pve9/pve-toolkit-storage'
@@ -50,26 +50,74 @@ class VersionTests(unittest.TestCase):
     def test_dpkg_sees_a_later_commit_as_newer(self):
         first = self.commit('2026-12-26T06:58:55+02:00')
         second = self.commit('2026-12-26T05:00:00+00:00')
-        for older, newer in ((TARGET_VERSION, first), (first, second),
-                             (second, '0.1.0-2+pve9')):
+        self.assert_grows(TARGET_VERSION, first, second, '0.1.0-2+pve9')
+
+    def assert_grows(self, *versions):
+        """Check with dpkg that every version is newer than the one before."""
+        for older, newer in zip(versions, versions[1:]):
             subprocess.run(['dpkg', '--compare-versions', older, 'lt', newer], check=True)
 
-    def test_commits_with_the_same_time_name_different_sources(self):
-        """The version is equal then, the address of the source is not."""
-        found = []
-        for name in ('first', 'second'):
-            version = self.commit('2026-12-26T05:00:00+00:00')
-            folder = self.root.parent / f'{self.root.name}-{name}'
-            self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-            folder.mkdir()
-            commit = build_commit(self.root)
-            build(STORAGE, folder, version, commit)
-            fields = parse_control(folder / 'control/control')
+    def test_version_grows_when_the_clock_does_not(self):
+        """The three commits of issue 85: two equal times, then a step back."""
+        times = ('05:00:00', '05:00:00', '04:59:59')
+        versions = [self.commit(f'2026-12-26T{time}+00:00') for time in times]
+        self.assert_grows(*versions)
+        self.assertEqual(versions[0], f'{TARGET_VERSION}.20261226050000')
+        self.assertEqual(build_version(self.root), versions[-1])
+        self.assertEqual(self.commit('2026-12-26T06:00:00+00:00'),
+                         f'{TARGET_VERSION}.20261226060000')
+
+    def test_merge_is_newer_than_both_branches(self):
+        self.commit('2026-12-26T05:00:00+00:00')
+        self.git('branch', 'release')
+        first = self.commit('2026-12-26T09:00:00+00:00')
+        self.git('checkout', '-q', '-b', 'other', 'release')
+        second = self.commit('2026-12-26T08:00:00+00:00')
+        self.git('merge', '-q', '--no-ff', '-m', 'merge', '-',
+                 date='2026-12-26T07:00:00+00:00')
+        merged = build_version(self.root)
+        self.assert_grows(second, first, merged)
+
+    def test_incomplete_history_is_refused(self):
+        self.commit('2026-12-26T05:00:00+00:00')
+        self.commit('2026-12-26T05:00:00+00:00')
+        with tempfile.TemporaryDirectory() as folder:
+            self.git('clone', '-q', '--depth=1', f'file://{self.root}', folder)
+            with self.assertRaisesRegex(ValueError, 'unshallow'):
+                build_version(Path(folder))
+
+    def keep_package(self, folder):
+        """Build one package of the checked-out commit and keep it."""
+        version, commit = build_version(self.root), build_commit(self.root)
+        with tempfile.TemporaryDirectory() as work:
+            build(STORAGE, Path(work), version, commit)
+            fields = parse_control(Path(work) / 'control/control')
             self.assertEqual(fields['Homepage'], f'{REPOSITORY}/tree/{commit}')
-            self.assertRegex(commit, r'\A[0-9a-f]{40}\Z')
-            found.append((fields['Version'], commit))
-        self.assertEqual(found[0][0], found[1][0])
-        self.assertNotEqual(found[0][1], found[1][1])
+            shutil.copy(Path(work) / 'private.deb', folder / deb_name(STORAGE, version))
+        return version, commit
+
+    def test_build_is_compared_with_earlier_packages(self):
+        """Separate branches can have equal versions; that is refused."""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            with self.assertRaisesRegex(ValueError, 'no earlier packages'):
+                check_previous(folder, VERSION, 'a' * 40)
+            self.commit('2026-12-26T05:00:00+00:00')
+            self.git('branch', 'release')
+            self.commit('2026-12-26T06:00:00+00:00')
+            version, commit = self.keep_package(folder)
+            check_previous(folder, version, commit)
+            self.git('checkout', '-q', '-b', 'other', 'release')
+            (self.root / 'source/file').write_text('2')
+            self.assertEqual(self.commit('2026-12-26T06:00:00+00:00'), version)
+            with self.assertRaisesRegex(ValueError, 'not an upgrade'):
+                run_check(self.root, folder / 'new', None, folder)
+            check_previous(folder, self.commit('2026-12-26T05:00:00+00:00'),
+                           build_commit(self.root))
+
+    def test_comparison_needs_kept_packages(self):
+        with self.assertRaisesRegex(ValueError, '--previous needs'):
+            run_check(self.root, None, None, self.root)
 
     def test_uncommitted_change_is_refused(self):
         self.commit('2026-12-26T06:58:55+02:00')

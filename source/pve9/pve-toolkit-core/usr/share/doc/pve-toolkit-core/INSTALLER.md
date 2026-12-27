@@ -25,7 +25,7 @@ python3 tools/private_build_check.py --root . --output /tmp/pve-toolkit-debs --i
 
 The tool builds every package twice and checks that both builds are identical. `--output` keeps the five standard packages and the optional UPS package in a folder. `--installer` creates a new folder with `install.sh`, the packages and their checksums. Use one of them or both. Exit code 0 means all packages were built and are reproducible.
 
-The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. APT sees a build as an upgrade when this time is later. Two commits can have the same time, and the clock of a computer can be wrong, so compare the versions with `dpkg --compare-versions OLD lt NEW` before you give a build to others. Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
+The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. The time always grows from one commit to the next: if the clock of a computer was wrong, the next commit counts as one second later than the one before. So APT sees a build as an upgrade of every build from an earlier commit of the same branch. Builds from separate branches can have the same or a lower version. Add `--previous FOLDER` with the packages that you gave out before, and the tool stops if the new build is not an upgrade of them. The tool needs the whole Git history (`git fetch --unshallow`). Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
 
 ## Install on a lab node
 
