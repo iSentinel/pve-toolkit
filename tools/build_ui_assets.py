@@ -59,7 +59,7 @@ UPS_JS = UPS_PACKAGE / "share/pve-manager/js/pve-toolkit-ups.js"
 
 # Raise this number whenever the translation catalog changes. The browser
 # keeps the copy with the highest number when several files carry one.
-I18N_REVISION = 1000168
+I18N_REVISION = 1000169
 
 I18N_BLOCK = re.compile(
     r"/\* PVE_TOOLKIT I18N GENERATED BEGIN \*/.*?"
@@ -93,6 +93,7 @@ SRIOV_FILES = (
 TIMESYNC_FILES = (
     "00-core.js",
     "10-api.js",
+    "15-missing.js",
     "20-overview.js",
     "30-host.js",
     "40-vms.js",

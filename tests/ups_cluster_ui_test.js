@@ -67,26 +67,34 @@ test('UPSes of the same name on different NUT servers stay apart', () => {
     assert.deepEqual(plain(nodes.map(row => row.powered)), ['rack (a:3494)', 'rack (a), rack ([2001:db8::9]:3494)']);
 });
 
-test('the page says which nodes run on when a UPS fails', () => {
-    const {window} = load();
-    // Every source counts 1 unless "powers" says otherwise.
-    const node = (name, minimum, powers) => {
-        const report = summary(name, [], powers.map((_, i) => [['rack', 'desk'][i], 'a']));
-        report.minimum_supplies = minimum;
-        report.powered_by.forEach((row, i) => {row.power = powers[i];});
-        assert.ok(window.upsSummaryReport(report, name));
+// "readings" gives the current reading of each UPS, or null for none. Every
+// UPS is enrolled on the node "a".
+function supplied(clock, name, minimum, powers, {service = 'upsmon_running', readings = [{}, {}]} = {}) {
+    const names = ['rack', 'desk'].slice(0, powers.length);
+    const devices = name !== 'a' ? [] : names.map((ups, i) => readings[i] && device('a', ups, clock.now, {}, readings[i])).filter(Boolean);
+    const report = summary(name, devices, names.map(ups => [ups, 'a']), service);
+    report.minimum_supplies = minimum;
+    report.powered_by.forEach((row, i) => {row.power = powers[i];});
+    return report;
+}
+
+test('the page says what the settings allow when a UPS fails', () => {
+    const {window, clock} = load();
+    const node = (...options) => {
+        const report = supplied(clock, ...options);
+        assert.ok(window.upsSummaryReport(report, report.node));
         return answer(report);
     };
     const rows = (...answers) => {
         const {units, nodes} = window.upsClusterRows(answers, String);
         return [plain(units.map(row => row.powers)), plain(nodes.map(row => row.powered))];
     };
-    assert.deepEqual(rows(node('a', 1, [1, 1]), node('b', 1, [1])), [
-        ['a (runs on without it), b', 'a (runs on without it)'],
-        ['rack (a), desk (a): any one of them may fail', 'rack (a)']]);
-    assert.deepEqual(rows(node('a', 2, [1, 1])), [['a', 'a'], ['rack (a), desk (a): not every one of them may fail']]);
-    assert.deepEqual(rows(node('a', 2, [2, 1])), [
-        ['a', 'a (runs on without it)'], ['rack (a), desk (a): not every one of them may fail']]);
+    const spare = 'a (runs on without it by its settings)';
+    const every = 'rack (a), desk (a): by the settings any one of them may fail';
+    const some = 'rack (a), desk (a): by the settings not every one of them may fail';
+    assert.deepEqual(rows(node('a', 1, [1, 1]), node('b', 1, [1])), [[spare + ', b', spare], [every, 'rack (a)']]);
+    assert.deepEqual(rows(node('a', 2, [1, 1])), [['a', 'a'], [some]]);
+    assert.deepEqual(rows(node('a', 2, [2, 1])), [['a', spare], [some]]);
     // Two names of one UPS are one source with the power values of both.
     assert.deepEqual(rows(node('a', 1, [2])), [['a'], ['rack (a)']]);
     // Such a node never shuts down by itself, so nothing is claimed.
@@ -96,6 +104,38 @@ test('the page says which nodes run on when a UPS fails', () => {
     for (const [minimum, power] of [[-1, 1], ['1', 1], [1, 0], [1, '1']]) {
         assert.throws(() => node('a', minimum, [power]));
     }
+});
+
+test('the page does not promise more than is known at this moment', () => {
+    const {window, clock} = load();
+    const sure = 'a (runs on without it by its settings)', unsure = 'a (runs on without it by its settings, not confirmed now)';
+    const hint = 'rack (a), desk (a): by the settings any one of them may fail';
+    const check = (options, powers, missing, change = () => {}) => {
+        const report = supplied(clock, 'a', 1, [1, 1], options);
+        change(report);
+        const {units, nodes} = window.upsClusterRows([answer(report)], String);
+        const byName = Object.fromEntries(units.map(row => [row.ups, row.powers]));
+        assert.deepEqual([byName.rack, byName.desk], powers);
+        assert.equal(nodes[0].powered, hint + (missing ? '; not confirmed now: ' + missing : ''));
+    };
+    check({}, [sure, sure], '');
+    // Only the other UPS decides whether the node can do without one.
+    check({readings: [{}, {mode: 'off', flags: ['OFF']}]}, [unsure, sure], 'desk');
+    check({readings: [{}, {mode: 'battery', flags: ['OB']}]}, [unsure, sure], 'desk');
+    check({readings: [{}, null]}, [unsure, sure], 'desk');
+    check({}, [unsure, sure], 'desk', report => {report.devices[1].report.samples[0].time = new Date(clock.now - 180000).toISOString();});
+    check({}, [unsure, sure], 'desk', report => {Object.assign(report.devices[1], {state: 'busy', report: null});});
+    for (const service of ['upsmon_stopped', 'upsmon_unknown', 'settings_changed']) {
+        check({service}, [unsure, unsure], 'upsmon');
+    }
+    check({service: 'upsmon_not_at_boot'}, [sure, sure], '');
+    // An old reading loses its value while the page is open.
+    const answers = [answer(supplied(clock, 'a', 1, [1, 1]))];
+    clock.now += 180000;
+    const {units, nodes, status} = window.upsClusterRows(answers, String);
+    assert.deepEqual(plain(units.map(row => row.powers)), [unsure, unsure]);
+    assert.match(nodes[0].powered, /not confirmed now: rack, desk$/);
+    assert.equal(status.kind, 'warning');
 });
 
 test('the line above the tables is green only if upsmon runs on every node', () => {

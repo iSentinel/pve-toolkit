@@ -13,6 +13,7 @@ report either is not seen, because NUT does not remember it.
 """
 
 import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -44,14 +45,21 @@ PERIODS = (30, SHOWN_DAYS)
 # one of these two readings is missing or belongs to another boot.
 # "enrolled" tells from which enrollment of the UPS name a line comes.
 # "progress" has one row, see Progress.
-KIND = Format(0x5550534F, 1, (
+# "unread" lists the times for which the messages of upsmon are missing, so
+# a short power cut may be missing too. One line for each UPS may have
+# "lost" = 0: this time is tried again after the next reading.
+KIND = Format(0x5550534F, 2, (
     "CREATE TABLE outages (id INTEGER PRIMARY KEY, enrolled TEXT NOT NULL, "
     "started TEXT NOT NULL, ended TEXT, min_seconds REAL NOT NULL, "
     "max_seconds REAL, lowest_charge REAL)",
     "CREATE TABLE progress (since TEXT NOT NULL, enrolled TEXT NOT NULL, "
     "stamp TEXT NOT NULL, battery INTEGER NOT NULL, boot TEXT, "
     "monotonic REAL, mains_boot TEXT, mains_monotonic REAL)",
+    "CREATE TABLE unread (id INTEGER PRIMARY KEY, enrolled TEXT NOT NULL, "
+    "first TEXT NOT NULL, last TEXT NOT NULL, lost INTEGER NOT NULL)",
 ))
+# The first version had no table "unread".
+FIRST_KIND = KIND._replace(version=1, tables=KIND.tables[:2])
 
 # upsmon and the collector ask the UPS independently. So a message of the
 # last second before a reading may describe what came after it, and it is
@@ -60,6 +68,9 @@ SETTLE = timedelta(seconds=1)
 
 # The line of the power cut that lasts now, if there is one.
 OPEN = "ended IS NULL AND enrolled = ?"
+
+# Two readings on mains power that follow each other.
+Pair = tuple[Sample, Sample]
 
 
 class Progress(NamedTuple):
@@ -194,18 +205,18 @@ def on_mains(sample: Sample) -> bool:
     return sample.reading is not None and sample.reading["mode"] == "online"
 
 
-def mains_pairs(history: list[Sample], stamp: str) -> dict[str, Sample]:
+def mains_pairs(history: list[Sample], stamp: str) -> list[Pair]:
     """Find readings on mains power that follow each other.
 
-    The key is the time of the second one, which is later than stamp, the
-    value is the first one. With a reading on battery in between there is
-    no pair, because that reading already tells about the power cut.
+    The second one of each pair is later than stamp. With a reading on
+    battery in between there is no pair, because that reading already
+    tells about the power cut.
     """
-    mains, pairs = None, {}
+    mains, pairs = None, []
     for sample in history:
         if on_mains(sample):
             if mains and sample.stamp > stamp:
-                pairs[sample.stamp] = mains
+                pairs.append((mains, sample))
             mains = sample
         elif sample.reading and on_battery(False, sample.reading):
             mains = None
@@ -242,10 +253,123 @@ def add(db: sqlite3.Connection, last: Progress, now: Sample) -> Progress:
 
 def add_short_cuts(db: sqlite3.Connection, enrolled: str,
                    cuts: list[tuple]) -> None:
-    """Add a line for each power cut that only upsmon has seen."""
-    db.executemany("INSERT INTO outages (enrolled, started, ended, "
-                   "min_seconds, max_seconds) VALUES (?, ?, ?, ?, ?)",
-                   [(enrolled, *cut) for cut in cuts])
+    """Add a line for each power cut that only upsmon has seen.
+
+    A time that is read once more leads to the same start, so the line is
+    there already and is not added twice.
+    """
+    db.executemany(
+        "INSERT INTO outages (enrolled, started, ended, min_seconds, "
+        "max_seconds) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 "
+        "FROM outages WHERE enrolled = ?1 AND started = ?2)",
+        [(enrolled, *cut) for cut in cuts])
+
+
+def add_lost(db: sqlite3.Connection, enrolled: str, first: str,
+             last: str) -> None:
+    """Note a time whose messages are gone. Times in a row are one line."""
+    done = db.execute(
+        "UPDATE unread SET last = MAX(last, ?) WHERE lost AND enrolled = ? "
+        "AND first <= ? AND last >= ?", (last, enrolled, first, first))
+    if not done.rowcount:
+        db.execute("INSERT INTO unread (enrolled, first, last, lost) "
+                   "VALUES (?, ?, ?, 1)", (enrolled, first, last))
+
+
+def read_pairs(db: sqlite3.Connection, name: str, enrolled: str,
+               pairs: list[Pair], stop: float) -> list[Pair] | None:
+    """Add the short power cuts between these readings.
+
+    Return the pairs to try again, or None if upsmon does not watch the
+    UPS.
+    """
+    if not pairs:
+        return []
+    try:
+        found = ups_journal.read(name, settled(pairs[0][0]),
+                                 pairs[-1][1].stamp, stop)
+    except ups_journal.Unread:
+        return pairs
+    finally:
+        # The journal may need more time than one database operation may.
+        ups_database.limit_time(db, ups_database.QUERY_SECONDS)
+    if found is None:
+        return None
+    again = [pair for pair in pairs if settled(pair[0]) <= found.cut]
+    gone = found.kept
+    if again == pairs:
+        # Even the messages between the last two readings do not fit into
+        # one answer. A new try would end at the same message, so what came
+        # before it is lost, and the next try ends earlier.
+        again, gone = pairs[:-1], max(found.kept, found.cut)
+    for before, now in pairs[len(again):]:
+        first = settled(before)
+        if first < gone:
+            add_lost(db, enrolled, first, min(gone, settled(now)))
+        add_short_cuts(db, enrolled, short_cuts(found.events, before, now))
+    return again
+
+
+def take_unread(db: sqlite3.Connection, enrolled: str,
+                history: list[Sample]) -> list[Pair]:
+    """Return the readings around the time that was not read earlier.
+
+    Its line is removed. What the history does not cover any more, or what
+    belongs to an earlier enrollment, cannot be made up for and is lost.
+    """
+    db.execute("UPDATE unread SET lost = 1 WHERE enrolled != ?", (enrolled,))
+    row = db.execute("SELECT first, last FROM unread WHERE NOT lost"
+                     ).fetchone()
+    if row is None:
+        return []
+    db.execute("DELETE FROM unread WHERE NOT lost")
+    first, last = row
+    pairs = [(before, now) for before, now in mains_pairs(history, "")
+             if settled(now) > first and settled(before) < last]
+    begin = settled(pairs[0][0]) if pairs else last
+    if begin > first:
+        add_lost(db, enrolled, first, begin)
+    return pairs
+
+
+def add_from_journal(db: sqlite3.Connection, name: str, enrolled: str,
+                     history: list[Sample], stamp: str) -> None:
+    """Add the power cuts that only upsmon has seen.
+
+    The readings after stamp come first. A time that could not be read
+    earlier follows only if the journal answers, and with a smaller span
+    than both together, so that it fits in the end.
+    """
+    stop = time.monotonic() + ups_journal.TIMEOUT
+    old = take_unread(db, enrolled, history)
+    new = mains_pairs(history, stamp)
+    again = read_pairs(db, name, enrolled, new, stop)
+    if not new or again != new:
+        left = read_pairs(db, name, enrolled, old, stop)
+        old = old if left is None else left
+    waiting = old + (again or [])
+    if waiting:
+        db.execute("INSERT INTO unread (enrolled, first, last, lost) "
+                   "VALUES (?, ?, ?, 0)", (enrolled, settled(waiting[0][0]),
+                                           settled(waiting[-1][1])))
+
+
+def open_log(folder: Path, name: str, writable: bool) -> sqlite3.Connection:
+    """Open the log of one UPS. A log of the first version stays in use.
+
+    A writer adds the missing table to it.
+    """
+    path = folder / FOLDER / f"{name}.db"
+    try:
+        return connect(path, KIND, writable)
+    except ValueError:
+        db = connect(path, FIRST_KIND, writable)
+    if writable:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(KIND.tables[-1])
+            db.execute(f"PRAGMA user_version = {KIND.version}")
+    return db
 
 
 def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
@@ -258,8 +382,7 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
     the old one stays without an end, because nobody saw it.
     """
     enrolled = enrollment(samples)
-    with closing(connect(folder / FOLDER / f"{name}.db", KIND,
-                         True)) as db, db:
+    with closing(open_log(folder, name, True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT * FROM progress").fetchone()
         last = Progress(*row) if row else None
@@ -272,21 +395,16 @@ def update(folder: Path, name: str, samples: sqlite3.Connection) -> None:
             return
         if not same:
             last = Progress(last.since if last else found[0].stamp, enrolled)
-        pairs = mains_pairs(history, stamp)
-        events = ups_journal.read(name, settled(next(iter(pairs.values()))),
-                                 found[-1].stamp) if pairs else []
-        # The journal may need more time than one database operation may.
-        ups_database.limit_time(db, ups_database.QUERY_SECONDS)
         for sample in found:
             last = add(db, last, sample)
-            if sample.stamp in pairs:
-                add_short_cuts(db, enrolled, short_cuts(
-                    events, pairs[sample.stamp], sample))
         db.execute("DELETE FROM progress")
         db.execute("INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    last)
-        db.execute("DELETE FROM outages WHERE id IN (SELECT id FROM outages "
-                   "ORDER BY id DESC LIMIT -1 OFFSET ?)", (KEEP,))
+        add_from_journal(db, name, enrolled, history, stamp)
+        for table in ("outages", "unread"):
+            db.execute(f"DELETE FROM {table} WHERE id IN (SELECT id FROM "
+                       f"{table} ORDER BY id DESC LIMIT -1 OFFSET ?)",
+                       (KEEP,))
 
 
 def totals(rows: list[dict], now: datetime, days: int) -> dict:
@@ -307,26 +425,41 @@ def totals(rows: list[dict], now: datetime, days: int) -> dict:
             "longest_max_seconds": max(most, default=0) if known else None}
 
 
-def report(folder: Path, name: str, now: datetime) -> dict:
-    """Return the power cuts of the last year, newest first, with totals.
+def saved(folder: Path, name: str, first: str) -> tuple[str | None, list,
+                                                      list]:
+    """Return since when the log exists, its lines and its gaps.
 
-    A log that does not exist yet is empty and has no "since".
+    Lines that upsmon told late are saved late, so they are sorted by time.
+    A wrong clock may have dated earlier enrollments, so they come last.
     """
-    first = ups_history.utc_text(now - timedelta(days=SHOWN_DAYS))
-    since, found = None, []
     try:
-        with closing(connect(folder / FOLDER / f"{name}.db", KIND,
-                             False)) as db:
+        with closing(open_log(folder, name, False)) as db:
             db.execute("BEGIN")
             row = db.execute("SELECT since FROM progress").fetchone()
-            since = row[0] if row else None
             found = db.execute(
                 "SELECT started, ended, min_seconds, max_seconds, "
                 "lowest_charge, outages.enrolled != progress.enrolled "
                 "FROM outages, progress WHERE started >= ? "
-                "ORDER BY id DESC", (first,)).fetchall()
+                "ORDER BY outages.enrolled != progress.enrolled, "
+                "started DESC, id DESC", (first,)).fetchall()
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            gaps = db.execute(
+                "SELECT first, last, lost FROM unread WHERE last >= ? "
+                "ORDER BY first DESC LIMIT ?", (first, WINDOW)).fetchall(
+                ) if version == KIND.version else []
     except FileNotFoundError:
-        pass
+        return None, [], []
+    return row[0] if row else None, found, gaps
+
+
+def report(folder: Path, name: str, now: datetime) -> dict:
+    """Return the power cuts of the last year, newest first, with totals.
+
+    A log that does not exist yet is empty and has no "since". "gaps" are
+    the times without the messages of upsmon; "lost" means for good.
+    """
+    since, found, gaps = saved(
+        folder, name, ups_history.utc_text(now - timedelta(days=SHOWN_DAYS)))
     rows = [{"started": started, "ended": ended,
              "min_seconds": round(least, 3),
              "max_seconds": None if most is None else round(most, 3),
@@ -335,5 +468,7 @@ def report(folder: Path, name: str, now: datetime) -> dict:
             for started, ended, least, most, charge, earlier in found]
     return {"schema": SCHEMA, "device": name, "since": since,
             "short_cuts_seen": ups_journal.watched(name),
+            "gaps": [{"first": begin, "last": end, "lost": bool(lost)}
+                     for begin, end, lost in gaps],
             "reported_at": now.isoformat(), "outages": rows[:WINDOW],
             "totals": [totals(rows, now, days) for days in PERIODS]}

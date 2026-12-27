@@ -5,6 +5,7 @@ values, so nothing has to wait and no host service is contacted.
 """
 
 import json
+import sqlite3
 import subprocess
 import unittest
 from contextlib import closing
@@ -15,11 +16,22 @@ from unittest.mock import patch
 
 from tests.test_ups_enroll import FolderTest, answer, run
 from tools.ups_runtime import ups_api, ups_collect, ups_database, ups_history
-from tools.ups_runtime import ups_outages, ups_timeline
+from tools.ups_runtime import ups_outages, ups_store, ups_timeline
+from tools.ups_runtime import ups_trends
 from tools.ups_runtime import ups_journal, ups_upsmon
 from tools.ups_runtime import ups_observation as ups
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+
+def micros(second: float) -> str:
+    """Return a time after START the way the journal writes it."""
+    return str(int((START + timedelta(seconds=second)).timestamp() * 1e6))
+
+
+def saved_metrics(reading: dict) -> int:
+    """Count the measurements of a reading that the charts keep."""
+    return sum(reading[name] is not None for name in ups_trends.METRICS)
 
 
 class LogTest(FolderTest):
@@ -130,6 +142,45 @@ class PowerCutTests(LogTest):
                                  (510, "online")):
             self.reading(second, scenario)
         self.assertEqual(self.lines(), [(10, 510, True, 65)])
+
+    def test_same_gap_everywhere(self) -> None:
+        """History, log and charts agree which pause is too long.
+
+        Either clock may show it, and exactly 3 minutes are still no gap.
+        """
+        for wall, steady, joined in (
+                (179, 179, 1), (180, 180, 1), (181, 181, 0), (175, 185, 0),
+                (185, 175, 0), (180, 175, 1), (175, 180, 1)):
+            with self.subTest(wall=wall, steady=steady):
+                begin, name = START + timedelta(hours=wall + steady), (
+                    f"gap-{wall}-{steady}")
+                db = self.history(self.folder / f"{name}.db")
+                reading = ups.snapshot(ups.simulate("battery"))
+                for moment, clock in ((0, 0), (wall, steady)):
+                    ups_history.append(
+                        db, "nut:lab", begin + timedelta(seconds=moment),
+                        reading, acquired=("boot-a", 1000.0 + clock))
+                rows = ups_timeline.timeline(db)
+                self.assertEqual("sampling_gap" in rows[1]["events"],
+                                 not joined)
+                self.assertEqual(rows[1]["steady_seconds"],
+                                 steady if joined else None)
+                before, now = ups_store.saved_samples(db)
+                self.assertEqual(ups_store.seconds_between(before, now),
+                                 steady * joined)
+                for module, table, column in (
+                        (ups_outages, "outages", "MAX(min_seconds)"),
+                        (ups_trends, "hours", "SUM(seconds)")):
+                    module.update(self.folder, name, db)
+                    path = self.folder / module.FOLDER / f"{name}.db"
+                    with closing(sqlite3.connect(path)) as saved:
+                        found = saved.execute(
+                            f"SELECT {column} FROM {table}").fetchone()[0]
+                    if module is ups_outages:
+                        self.assertEqual(found, steady * joined)
+                    else:
+                        found /= saved_metrics(reading)
+                        self.assertEqual(found, 1 + (steady if joined else 1))
 
     def test_clock_moved(self) -> None:
         """A moved wall clock changes no upper limit and adds no time.
@@ -244,28 +295,33 @@ class ShortCutTests(LogTest):
         self.config.write_text(
             "MONITOR lab@localhost 1 observer secret primary\n")
         self.journal: list[str] = []
+        # When the oldest line of the journal was written.
+        self.oldest = micros(-3600)
         self.calls = self.enterContext(patch.object(
             ups_journal.subprocess, "run", side_effect=self.journalctl))
 
     def journalctl(self, command: list[str],
                    **_options: object) -> subprocess.CompletedProcess:
         """Return the messages of the asked time span, like journalctl."""
+        if "--lines=+1" in command:
+            return subprocess.CompletedProcess(command, 0, json.dumps(
+                {"__REALTIME_TIMESTAMP": self.oldest}), "")
         first, last = (
             next(int(part.split("@")[1]) * 1_000_000 for part in command
                  if part.startswith(option))
             for option in ("--since=", "--until="))
         found = [line for line in self.journal if first <= int(
             json.loads(line).get("__REALTIME_TIMESTAMP", first)) <= last]
+        found = found[-ups_journal.MAX_LINES:]
         return subprocess.CompletedProcess(command, 0, "\n".join(found), "")
 
     def say(self, second: float, text: str, boot: str = "boota",
             run: str = "1") -> None:
         """Write one message into the journal, like upsmon does."""
-        wall = int((START + timedelta(seconds=second)).timestamp() * 1e6)
         self.journal.append(json.dumps({
             "MESSAGE": text, "_BOOT_ID": boot,
             "_SYSTEMD_INVOCATION_ID": run,
-            "__REALTIME_TIMESTAMP": str(wall),
+            "__REALTIME_TIMESTAMP": micros(second),
             "__MONOTONIC_TIMESTAMP": str(int((1000 + second) * 1e6))}))
 
     def cut(self, first: float, last: float) -> None:
@@ -422,12 +478,182 @@ class ShortCutTests(LogTest):
             self.reading(second, scenario)
         self.assertEqual(self.lines(), [(0, 70, True, 65)])
 
+    def set_journal(self, error: Exception | None = None) -> None:
+        """Let the journal give no answer, or again the usual one."""
+        self.calls.side_effect = error or self.journalctl
+
+    def gaps(self) -> list[tuple]:
+        """Return (first, last, lost) in seconds for each gap."""
+        return [(*((datetime.fromisoformat(gap[key]) - START).total_seconds()
+                   for key in ("first", "last")), gap["lost"])
+                for gap in self.report()["gaps"]]
+
+    def test_journal_answers_again(self) -> None:
+        """What could not be read is made up for by the next reading."""
+        for error in (subprocess.TimeoutExpired("journalctl", 3),
+                      subprocess.CalledProcessError(1, "journalctl"),
+                      FileNotFoundError("journalctl"),
+                      PermissionError()):
+            with self.subTest(error=error):
+                start = START + timedelta(hours=len(self.lines()))
+                offset = (start - START).total_seconds()
+                self.reading(offset, "online")
+                self.cut(offset + 10, offset + 40)
+                self.set_journal(error)
+                self.reading(offset + 60, "online")
+                self.assertEqual(self.gaps(),
+                                 [(offset - 1, offset + 59, False)])
+                self.set_journal()
+                before = len(self.lines())
+                self.reading(offset + 120, "online")
+                for _ in range(2):
+                    ups_outages.update(self.folder, "lab", self.db)
+                self.assertEqual(len(self.lines()), before + 1)
+                self.assertEqual(self.lines()[0], (25, 41, True, None))
+                self.assertEqual(self.gaps(), [])
+
+    def test_long_failure(self) -> None:
+        """Several failures are one gap, also with a power cut inside."""
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+        self.cut(10, 40)
+        self.cut(310, 340)
+        for second, scenario in ((0, "online"), (60, "online"),
+                                 (120, "battery"), (180, "online"),
+                                 (240, None), (360, "online")):
+            self.reading(second, scenario)
+        self.assertEqual(self.lines(), [(0, 120, True, 65)])
+        self.assertEqual(self.gaps(), [(-1, 359, False)])
+        self.set_journal()
+        self.reading(420, "online")
+        # Before the second one, mains power was last read at 180 seconds.
+        self.assertEqual(self.lines(), [(25, 161, True, None),
+                                        (0, 120, True, 65),
+                                        (25, 41, True, None)])
+        self.assertEqual(self.gaps(), [])
+
+    def test_failure_before_a_reboot(self) -> None:
+        """The time to try again is saved, so a reboot does not lose it."""
+        self.reading(0, "online")
+        self.cut(10, 40)
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+        self.reading(60, "online")
+        self.set_journal()
+        self.reading(400, "online", boot="boot-b")
+        self.assertEqual(self.lines(), [(25, 41, True, None)])
+
+    def test_removed_messages(self) -> None:
+        """If the journal was shortened, the lost time is named for good."""
+        self.reading(0, "online")
+        self.cut(10, 20)
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+        self.reading(60, "online")
+        self.set_journal()
+        self.oldest = micros(30)
+        self.journal.clear()
+        self.cut(40, 50)
+        for second, scenario in ((120, "online"), (180, "battery"),
+                                 (190, "online"), (250, "online")):
+            self.reading(second, scenario)
+        self.assertEqual(self.lines(), [(0, 70, True, 65),
+                                        (5, 51, True, None)])
+        self.assertEqual(self.gaps(), [(-1, 30, True)])
+
+    def test_history_too_short(self) -> None:
+        """Readings that are gone cannot be compared with messages."""
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+        with patch.object(ups_database, "KEEP", 3):
+            for second in range(0, 301, 60):
+                self.reading(second, "online")
+            self.assertEqual(self.gaps(), [(179, 299, False),
+                                           (-1, 179, True)])
+
+    def test_too_many_messages(self) -> None:
+        """An answer without room for all messages is read in parts."""
+        with patch.object(ups_journal, "MAX_LINES", 3):
+            self.reading(0, "online")
+            self.cut(10, 20)
+            self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+            self.reading(60, "online")
+            self.cut(70, 80)
+            self.reading(120, "online")
+            self.cut(130, 140)
+            self.reading(180, "online")
+            self.set_journal()
+            for second, left in ((240, [(-1, 119, False)]),
+                                 (300, [(-1, 59, False)]), (360, [])):
+                self.reading(second, "online")
+                self.assertEqual(self.gaps(), left)
+        self.assertEqual(self.lines(), [(5, 21, True, None)] * 3)
+        self.assertEqual(self.gaps(), [])
+
+    def test_too_many_messages_between_two_readings(self) -> None:
+        """What cannot be split is named as lost and not read forever.
+
+        The newest messages still count, also with equal times.
+        """
+        with patch.object(ups_journal, "MAX_LINES", 4):
+            self.reading(0, "online")
+            self.cut(5, 10)
+            for _ in range(4):
+                self.say(30, "UPS lab@localhost battery is low")
+            self.cut(40, 50)
+            self.reading(60, "online")
+            self.assertEqual(self.lines(), [(5, 51, True, None)])
+            self.assertEqual(self.gaps(), [(-1, 30, True)])
+            self.calls.reset_mock()
+            self.reading(120, "online")
+        # Only the new readings: one question for messages, one for the age.
+        self.assertEqual(self.calls.call_count, 2)
+        self.assertEqual(self.gaps(), [(-1, 30, True)])
+
+    def test_flood_after_a_failure(self) -> None:
+        """A flood between the last readings does not hide earlier ones."""
+        with patch.object(ups_journal, "MAX_LINES", 4):
+            self.reading(0, "online")
+            self.cut(10, 20)
+            self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+            self.reading(60, "online")
+            for _ in range(9):
+                self.say(90, "UPS lab@localhost battery is low")
+            self.reading(120, "online")
+            self.set_journal()
+            for second in (180, 240):
+                self.reading(second, "online")
+        self.assertEqual(self.lines(), [(5, 21, True, None)])
+        self.assertEqual(self.gaps(), [(59, 90, True)])
+
+    def test_enrolled_again(self) -> None:
+        """What belongs to an earlier enrollment is not tried again."""
+        self.reading(0, "online")
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+        self.reading(60, "online")
+        self.set_journal()
+        self.db = self.history(self.folder / "new.db", "second")
+        self.cut(10, 40)
+        self.reading(120, "online")
+        self.reading(180, "online")
+        self.assertEqual(self.lines(), [])
+        self.assertEqual(self.gaps(), [(-1, 59, True)])
+
+    def test_log_of_the_first_version(self) -> None:
+        """An existing log stays readable and gets the new table."""
+        self.reading(0, "battery")
+        with closing(sqlite3.connect(self.log)) as db, db:
+            db.execute("DROP TABLE unread")
+            db.execute("PRAGMA user_version = 1")
+        self.assertEqual((len(self.lines()), self.gaps()), (1, []))
+        self.set_journal(subprocess.TimeoutExpired("journalctl", 3))
+        self.reading(60, "online")
+        self.reading(120, "online")
+        self.assertEqual(self.lines(), [(0, None, True, 65)])
+        self.assertEqual(self.gaps(), [(59, 119, False)])
+
     def test_journal_call(self) -> None:
         """Only messages of the service upsmon since the last reading."""
         self.reading(0, "online")
         self.calls.assert_not_called()
         self.reading(60, "online")
-        command = self.calls.call_args.args[0]
+        command = self.calls.call_args_list[0].args[0]
         first = int(START.timestamp()) - 1
         self.assertIn("_SYSTEMD_UNIT=nut-monitor" + ".service", command)
         self.assertIn(f"--since=@{first}", command)

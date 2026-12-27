@@ -35,6 +35,7 @@ function fixture(name) {
     };
     const Ext = {create, TaskManager:{start(){return {};},stop(){}}, Msg:{confirm:(title,text,fn)=>confirms.push({title,text,fn})}};
     const suite = {api:(node,route,method,params,resolve)=>permissions.push({node,route,resolve})};
+    vm.runInNewContext(read('15-missing.js'), {window:{PVEToolkitTimeSync:P},gettext:v=>v});
     vm.runInNewContext(read(name), {window:{PVEToolkitTimeSync:P,PVEToolkit:suite},Ext,gettext:v=>v,performance:{now:()=>100}});
     return {panel:P.views[name === '30-host.js' ? 'host' : 'vms'].factory('node'),requests,permissions,confirms,errors};
 }

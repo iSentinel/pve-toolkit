@@ -64,6 +64,53 @@ test('Time Sync names the first cause only', () => {
     }
 });
 
+test('a time state that could not be read is neither a fault nor healthy', () => {
+    const {S} = load();
+    const rows = data => plain(S.timesyncProblems('a', data));
+    const unread = 'A part of the time state could not be read';
+    const bus = 'systemctl ended with code 1: Failed to connect to bus';
+    const all = rows(clock({chrony_active: null, ntp_synchronized: null,
+        observation_errors: {chrony_active: bus, ntp_synchronized: 'timedatectl failed'}}));
+    assert.deepEqual(all.map(row => [row.message, row.reason, row.incomplete]), [[unread, bus + '; timedatectl failed', true]]);
+    assert.doesNotMatch(all[0].advice, /[Ss]tart/);
+    // A clear answer next to an unknown one keeps its own line.
+    assert.deepEqual(rows(clock({chrony_active: null, ntp_synchronized: false})).map(row => row.message),
+        ['The clock of the node is not synchronized', unread]);
+    assert.deepEqual(rows(clock({chrony_active: false, ntp_synchronized: null})).map(row => row.message),
+        ['The time service chrony does not run', unread]);
+    // chronyc gave no list, so nobody knows whether a source is selected.
+    assert.deepEqual(rows(clock({source_health: {selected: ''}, observation_errors: {source_health: 'timeout'}}))
+        .map(row => [row.message, row.reason]), [[unread, 'timeout']]);
+    // Without chrony its service does not matter.
+    assert.deepEqual(rows(clock({chrony_installed: false, chrony_active: null, source_health: {selected: ''}})), []);
+    // The page must not say that all is well.
+    const checked = [inventory('a', {timesync: ready('timesync')})];
+    load(() => clock({ntp_synchronized: null})).S.loadModuleProblems(checked, null, () => {});
+    assert.equal(checked[0].unchecked, true);
+});
+
+test('SR-IOV tells an unknown restore from a failed one and from none', () => {
+    const {S} = load();
+    const drift = {pci: '0000:01:00.0', observation: 'mac-drift', message: 'why'};
+    const expected = {completed: [], unconfirmed: [],
+        failed: [['The virtual functions were not restored when the node started', 'failed', false]],
+        unknown: [['It is not known whether the virtual functions were restored when the node started', 'unknown', true]]};
+    for (const [state, service] of Object.entries(expected)) {
+        for (const rows of [[], [drift]]) {
+            const lines = plain(S.sriovProblems('a', sriov(rows, state)));
+            assert.deepEqual(lines.slice(0, service.length).map(row => [row.message, row.reason, row.incomplete]), service, state);
+            assert.equal(lines.length, service.length + rows.length, state);
+            assert.ok(lines.every(row => !/[Rr]estart/.test(row.advice)), state);
+        }
+        const checked = [inventory('a', {sriov: ready('sriov')})];
+        load(() => sriov([], state)).S.loadModuleProblems(checked, null, () => {});
+        assert.equal(checked[0].unchecked === true, state === 'unknown', state);
+    }
+    // The notice about a manual check stays, whatever the service says.
+    const held = S.sriovProblems('a', sriov([], 'unknown', {required: true, manual_recovery_required: true}));
+    assert.equal(held[0].severity, 'critical'); assert.equal(held.length, 2);
+});
+
 test('SR-IOV lists each adapter that differs from its settings', () => {
     const {S} = load();
     const row = (observation, pci = '0000:01:00.0') => ({pci, observation, current_vfs: 0, desired_vfs: 4, message: 'why'});

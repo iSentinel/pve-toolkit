@@ -269,7 +269,7 @@ class ApiApplication:
             "reboot_hint": required,
             "reboot_reasons": reasons,
             "restore": restore,
-            "attention_required": not restore["ok"],
+            "attention_required": bool(restore["reasons"]),
             "attention_reasons": restore["reasons"],
             "adapters": adapters,
         }

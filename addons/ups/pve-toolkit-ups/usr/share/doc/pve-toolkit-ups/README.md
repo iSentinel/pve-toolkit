@@ -233,6 +233,11 @@ recognized. If `NOTIFYFLAG` for `ONBATT` or `ONLINE` has no `SYSLOG`, or an
 own text has no `%s`, short power cuts are not seen. The page says below
 the totals whether they can be seen. In the JSON this is `short_cuts_seen`.
 
+If the journal gives no answer, the collector reads the same time again after
+the next reading, for about a day. If the messages are gone by then, the page
+names the time for which a short power cut may be missing. In the JSON these
+times are `gaps`.
+
 What to keep in mind:
 
 - upsmon itself asks only every few seconds (`POLLFREQ`, 5 seconds if not
@@ -456,9 +461,12 @@ settings cannot be read. The command asks no UPS and no other system. Exit 0 mea
 that the report is complete, exit 1 that it failed, exit 2 wrong options.
 
 If several UPSes power a node, the page adds what happens when one fails:
-"runs on without it" next to the node in the table of UPSes, and "any one
-of them may fail" or "not every one of them may fail" in the table of
-nodes. This is worked out from `MINSUPPLIES` and the power values only. The
+"runs on without it by its settings" next to the node in the table of UPSes,
+and "by the settings any one of them may fail" or "by the settings not every
+one of them may fail" in the table of nodes. This is worked out from
+`MINSUPPLIES` and the power values only. "Not confirmed now" follows if
+upsmon does not run with these settings, or if a UPS has no current reading
+on mains power, for example because it is off or belongs to another system. The
 column "Powers nodes" ends with "not all nodes answered" while a node is offline
 or has no package, because that node may use the UPS as well.
 

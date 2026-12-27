@@ -98,9 +98,12 @@ def _add_adapter_checks(checks: list[dict], adapters: list[dict]) -> None:
 def _add_restore_checks(checks: list[dict], restore: dict) -> None:
     """Append boot-restore service and desired/runtime consistency checks."""
     service = restore["service"]
+    # Only a failed service is an error. Otherwise it has not run, or nobody
+    # knows how it ended.
+    level = "warning" if service["observation"] in ("unconfirmed", "unknown") else None
     _add(
         checks, "restore-service", "Boot restore service", service["ok"],
-        service["detail"],
+        service["detail"], level,
     )
     drift = restore["runtime_drift"]
     _add(

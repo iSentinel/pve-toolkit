@@ -44,6 +44,23 @@
             + '</div>';
     }
 
+    // How the service ended that restores the virtual functions at the start of
+    // the node, in the same words as the overview of the Toolkit.
+    var RESTORE_STATES = {completed: 'OK', failed: 'Needs attention', unconfirmed: 'Has not run yet'};
+
+    function restoreText(service) {
+        return pvetkGettext(RESTORE_STATES[service.observation] || 'Unknown');
+    }
+
+    // Not a problem: the service only runs when the node starts.
+    function notRunHtml(service) {
+        if (service.observation !== 'unconfirmed') { return ''; }
+        return '<div class="sriov-alert sriov-alert-info"><b>'
+            + pvetkGettext('The restore service has not finished a run since the node started') + '</b><div>'
+            + pvetkGettext('This is usual when the package was installed after the start. The service does its work at the next start of the node. This alone needs no restart.')
+            + '</div></div>';
+    }
+
     function admissionHtml(data) {
         var status = data.job_admission;
         if (status && status.schema === 1 && status.state === 'clear' && status.changes_allowed === true) { return ''; }
@@ -67,14 +84,14 @@
             ['PTP-capable PFs', count(data.ptp_capable_count)],
             ['Runtime drift', Array.isArray(restore.runtime_drift) ? restore.runtime_drift.length : unknown],
             ['Preflight ready', yesNo(data.ready)],
-            ['Boot restore', service.ok === true ? 'OK' : service.ok === false ? pvetkGettext('Needs attention') : unknown],
+            ['Boot restore', restoreText(service)],
             ['Reboot required', yesNo(data.reboot_required)],
             ['Manual recovery required', yesNo(data.manual_recovery_required)],
         ];
         return '<div class="pvt-workspace-header"><div><strong>SR-IOV</strong><span>'
             + encode(pvetkGettext('Node')) + ': ' + encode(text(data.node)) + '</span></div>'
             + '<span class="pvt-workspace-version">' + encode(text(data.version)) + '</span></div>'
-            + admissionHtml(data) + rebootHtml(data) + attentionHtml(data)
+            + admissionHtml(data) + rebootHtml(data) + attentionHtml(data) + notRunHtml(service)
             + '<div class="pvt-workspace-metrics" style="margin-top:10px">'
             + metrics.map(row => '<div class="pvt-workspace-metric"><span>'
                 + encode(pvetkGettext(row[0])) + '</span><strong>' + encode(row[1]) + '</strong></div>').join('')

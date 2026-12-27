@@ -97,7 +97,7 @@ function sriovStatus(node) {
         reboot_required: true, reboot_reasons: ['Kernel command line changes are not active yet.'],
         manual_recovery_required: false, attention_required: false,
         job_admission: {schema: 1, state: 'held', changes_allowed: false, reasons: ['unresolved-jobs']},
-        restore: {runtime_drift: [{}], service: {ok: true}}};
+        restore: {runtime_drift: [{}], service: {ok: true, observation: 'completed'}}};
 }
 
 function preflight(node) {
@@ -181,7 +181,8 @@ function timesync(node, path) {
             chrony_active: true, ntp_synchronized: true, reference_id: 'C0000201 (time-server-1.example.invalid)',
             last_offset: '+0.000012345 seconds', vmclock_supported: true, hardware_phc_count: 1,
             hardware_phcs: [{device: '/dev/ptp0', clock_name: 'mlx5_p2p_clock', pci: PF[0], netdevs: ['enp129s0f0np0']}]},
-        '/host': {node, chrony_installed: true, chrony_active: true, ntp_synchronized: false,
+        '/host': {node, chrony_installed: true, chrony_active: null, ntp_synchronized: false,
+            observation_errors: {chrony_active: 'systemctl ended with code 1: Failed to connect to system scope bus via local transport: Connection refused'},
             managed_sources: ['192.0.2.10', 'time-server-1.example.invalid'], dropin_supported: true,
             source_health: {selected: 'time-server-1.example.invalid', total: 4, usable: 3},
             tracking: 'Reference ID    : C0000201', sources_text: '^* time-server-1.example.invalid'},
@@ -284,7 +285,8 @@ function upsOutages(node, device) {
         longest_max_seconds: 765});
     return {schema: 'ups-outages-v1', node, device, since: ago(9e6), totals: [total(30, 1), total(365, 1)],
         outages: [{started: ago(180000), ended: ago(179250), min_seconds: 700, max_seconds: 765,
-            lowest_charge_percent: 71, earlier_enrollment: false}]};
+            lowest_charge_percent: 71, earlier_enrollment: false}],
+        gaps: [{first: ago(60), last: ago(0), lost: false}, {first: ago(180000), last: ago(172800), lost: true}]};
 }
 
 function upsSummary(node) {

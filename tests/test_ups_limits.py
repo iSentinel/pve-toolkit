@@ -13,7 +13,7 @@ from pathlib import Path
 from tools.ups_runtime import ups_api, ups_database, ups_inventory
 from tools.ups_runtime import ups_observation, ups_outages, ups_reader
 from tools.ups_runtime import ups_report, ups_shutdown, ups_summary
-from tools.ups_runtime import ups_trends, ups_upsmon
+from tools.ups_runtime import ups_timeline, ups_trends, ups_upsmon
 
 ROOT = Path(__file__).resolve().parents[1]
 UPS = ROOT / "addons/ups/pve-toolkit-ups/usr/share"
@@ -67,6 +67,9 @@ class SharedLimitTests(unittest.TestCase):
             with self.subTest(name=name):
                 found = _value(text, rf"const {name} = (\d+);")
                 self.assertEqual(int(found), expected)
+        for limit in (ups_timeline.FRESH_SECONDS, ups_timeline.GAP_SECONDS):
+            self.assertEqual(
+                int(_value(text, r"const STALE_MS = (\d+);")), limit * 1000)
         found = _value(text, r"const PERIODS = \{([^}]+)\};")
         self.assertEqual(tuple(map(int, re.findall(r"(\d+):", found))),
                          ups_outages.PERIODS)

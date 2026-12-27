@@ -18,6 +18,7 @@
         return {text: tr(title), dataIndex: key, flex: flex || 1, minWidth: minWidth || (reason ? 220 : 90), sortable: true, cellWrap: reason,
             renderer: reason ? reasonCell : key === 'status' ? stateCell : cell};
     }
+    function sizeCol(title, key) { return {text: tr(title), dataIndex: key, flex: 1, minWidth: 110, renderer: function (v) { return metric(v, S.formatBytes); }}; }
     function grid(title, fields, columns, id) { return Ext.create('Ext.grid.Panel', {title: tr(title), itemId: id, border: false, store: {fields: fields}, columns: columns, viewConfig: {emptyText: tr('No records available.'), deferEmptyText: false}}); }
     // A note above a table. Being a panel, it gets the background of the PVE theme.
     function topNote(config) { return Ext.create('Ext.panel.Panel', Ext.apply({region: 'north', border: false, bodyPadding: 10}, config)); }
@@ -433,7 +434,7 @@
             me.depth = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Depth'), labelWidth: 55, width: 115, value: 2, minValue: 1, maxValue: 5, allowDecimals: false});
             me.top = Ext.create('Ext.form.field.Number', {fieldLabel: tr('Top'), labelWidth: 55, width: 125, value: 25, minValue: 5, maxValue: 100, allowDecimals: false});
             me.note = topNote({ariaRole: 'status'});
-            me.fileGrid = grid('Disk usage', ['path', 'bytes', 'category', 'reason', 'raw'], [col('Path', 'path', 3), {text: tr('Size'), dataIndex: 'bytes', flex: 1, renderer: function (v) { return metric(v, S.formatBytes); }}, col('Type', 'category'), col('Reason', 'reason', 2)], 'diskEntries');
+            me.fileGrid = grid('Disk usage', ['path', 'allocated', 'bytes', 'category', 'reason', 'raw'], [col('Path', 'path', 3), sizeCol('Space on disk', 'allocated'), sizeCol('File length', 'bytes'), col('Type', 'category'), col('Reason', 'reason', 2)], 'diskEntries');
             me.raw = rawField();
             me.cancelBtn = Ext.create('Ext.button.Button', {text: tr('Cancel'), tooltip: tr('Start, status and cancellation require Sys.Modify on the selected node'), disabled: true, handler: function () { S.cancelPerformanceJob(me); }});
             me.runBtn = Ext.create('Ext.button.Button', {text: tr('Analyze disk'), disabled: true, handler: function () { me.runScan(); }});
@@ -458,10 +459,20 @@
             if (me.accessBtn) { me.accessBtn.setDisabled(busy || me.permissionPending || !node); }
             status(me.permissionNote, S.performancePermissionText(me, 'disk_scan') + ' · ' + tr('Start, status and cancellation require Sys.Modify on the selected node'));
         },
+        // Why the result does not cover everything below the path.
+        missingText: function (data) {
+            var skipped = data.skipped, texts = [];
+            if (data.truncated) { texts.push(tr('the scan stopped at its limit of entries')); }
+            if (!Number.isSafeInteger(skipped)) { texts.push(tr('this node does not report which entries it could not read')); }
+            else if (skipped > 0) { texts.push(PVEToolkitI18n.format('{0} entries could not be read', [skipped])); }
+            if (data.links_truncated) { texts.push(tr('some files with several names may be counted twice')); }
+            return texts.join(', ');
+        },
         renderResult: function (data, job) {
-            var me = this, rows = []; Ext.Array.each(['directories', 'files', 'findings'], function (kind) { Ext.Array.each(data[kind] || [], function (row) { rows.push(Ext.apply(Ext.apply({}, row), {category: kind, reason: row.message || row.reason || '', raw: row})); }); });
+            var me = this, rows = [], missing = me.missingText(data); Ext.Array.each(['directories', 'files', 'findings'], function (kind) { Ext.Array.each(data[kind] || [], function (row) { rows.push(Ext.apply(Ext.apply({}, row), {category: kind, reason: row.message || row.reason || '', raw: row})); }); });
             me.fileGrid.store.loadData(rows); me.raw.setValue(JSON.stringify(data, null, 2));
-            status(me.note, tr('Node') + ': ' + me.node.getValue() + ' · ' + data.path + ' · ' + (data.truncated ? tr('Partial') : tr('Completed')) + ' · ' + metric((data.filesystem || {}).percent, S.formatPct) + ' · ' + job);
+            status(me.note, tr('Node') + ': ' + me.node.getValue() + ' · ' + data.path + ' · ' + (missing ? tr('Partial') + ': ' + missing : tr('Completed')) + ' · ' + metric((data.filesystem || {}).percent, S.formatPct) + ' · ' + job
+                + ' · ' + tr('A file with several names counts once, in the folder where it is found first. Copies and snapshots may share space, so deleting a file can free less than shown.'), missing ? 'warning' : undefined);
         },
         runScan: function () {
             var me = this, node = me.node.getValue(); me.updateAccessActions(); if (me.running || me.runBtn.disabled || !node) { return; }

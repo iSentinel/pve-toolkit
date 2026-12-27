@@ -106,7 +106,9 @@ def restore_attention(adapters: list[dict]) -> dict:
     service = restore_service_state()
     drift = runtime_drift(adapters)
     reasons = []
-    if not service["ok"]:
+    # A service that has not run since the start of the node is usual after an
+    # installation. The page explains it, but nothing needs attention.
+    if not service["ok"] and service["observation"] != "unconfirmed":
         reasons.append(f"Boot restore service: {service['detail']}")
     reasons.extend(item["message"] for item in drift)
     return {

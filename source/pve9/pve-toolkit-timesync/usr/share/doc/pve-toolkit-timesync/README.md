@@ -13,6 +13,13 @@ and privileges and forwards the call to the right node. The
 `/run/pve-toolkit-timesyncd/` that only root can open. The service opens no
 network port. Run `pve-toolkit-timesyncd --help` for its options.
 
+## When a value is Unknown
+
+"Chrony active" and "Host synchronized" are Unknown if `systemctl` or
+`timedatectl` gave no clear answer. The page then names the reason, and in
+the API it is in `observation_errors`. Unknown does not mean that chrony is
+stopped or that the clock is wrong, so nothing has to be restarted for it.
+
 ## Changing the time sources of a node
 
 "Apply" on the page Host Clock writes

@@ -7,8 +7,12 @@ from datetime import datetime
 from . import ups_database
 from .ups_report import BREAKS
 
-# A longer pause between two readings counts as a gap.
+# A longer pause between two readings counts as a gap: at exactly this
+# time they still belong together.
 GAP_SECONDS = 180
+# A reading of this age is no longer current. The browser uses the same
+# limit (STALE_MS), and tests/test_ups_limits.py compares both.
+FRESH_SECONDS = 180
 # Within one boot, wall time and the steady clock may drift apart by
 # this many seconds between two samples before it counts as a jump.
 CLOCK_TOLERANCE = 30
@@ -101,6 +105,28 @@ def steady_seconds(before: tuple | None, after: tuple,
     return round(after[1] - before[1], 6)
 
 
+def interval(before: tuple | None, after: tuple, seconds: float,
+             strict: bool) -> tuple[list[str], float | None]:
+    """Describe the time between two samples in a row.
+
+    Return the events that break the comparison and the steady clock time,
+    or None if that is not certain. The history, the log of power cuts and
+    the charts all use this rule. Either clock may show the gap: a small
+    correction of the wall clock can hide part of a long steady interval.
+    """
+    events = clock_events(before, after, seconds, strict)
+    steady = steady_seconds(before, after, events)
+    if max(seconds, steady or 0) > GAP_SECONDS:
+        return [*events, "sampling_gap"], None
+    return events, steady
+
+
+def is_fresh(stamp: str, now: datetime) -> bool:
+    """Tell whether a reading of this time may be shown as current."""
+    age = now - datetime.fromisoformat(stamp)
+    return 0 <= age.total_seconds() < FRESH_SECONDS
+
+
 def timeline(db: sqlite3.Connection,
              limit: int = ups_database.KEEP) -> list[dict]:
     """Break comparisons across missing data and long polling intervals."""
@@ -118,13 +144,7 @@ def timeline(db: sqlite3.Connection,
         events, steady = [], None
         if last:
             seconds = (now - last).total_seconds()
-            events = clock_events(clock, acquired, seconds, strict)
-            steady = steady_seconds(clock, acquired, events)
-            # Either clock may show the gap: a small wall clock correction
-            # can hide part of a long steady interval.
-            if seconds > GAP_SECONDS or (steady or 0) > GAP_SECONDS:
-                events.append("sampling_gap")
-                steady = None
+            events, steady = interval(clock, acquired, seconds, strict)
         if any(event in BREAKS for event in events):
             previous = None
         if reading is None:
@@ -265,8 +285,7 @@ def report(rows: list[dict], now: datetime,
     withheld = any(item in WITHHELD for item in owner or [])
     fresh = False
     if not withheld and rows and rows[-1]["snapshot"] is not None:
-        age = now - datetime.fromisoformat(rows[-1]["time"])
-        fresh = 0 <= age.total_seconds() <= GAP_SECONDS
+        fresh = is_fresh(rows[-1]["time"], now)
     return {"schema": "ups-history-v1", "recent_sample": fresh,
             "current_reading_withheld": withheld,
             "owner_state": state, "owner_ready": state == "confirmed",
