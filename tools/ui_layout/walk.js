@@ -11,7 +11,7 @@ const guest = tab => ({name: 'vm ' + tab, select: 'qemu/101', tab});
 
 const PAGES = [
     ...['root', 'performance', 'ups'].map(id => datacenter('pve-toolkit-' + id)),
-    ...['root', 'performance', 'initiator', 'sriov', 'timesync', 'virtual-nvme', 'support', 'ups']
+    ...['root', 'maintenance', 'performance', 'initiator', 'sriov', 'timesync', 'virtual-nvme', 'support', 'ups']
         .map(id => node('pve-toolkit-' + id)),
     ...['virtual-nvme', 'sriov-vm-settings'].map(guest),
 ];
@@ -20,6 +20,7 @@ const PAGES = [
 // Some buttons are still switched off for users; their windows are checked too.
 const WINDOWS = [
     ['datacenter pve-toolkit-root', ['overviewAlerts'], ['fa-info-circle']],
+    ['node pve-toolkit-maintenance', [], ['fa-info-circle']],
     ['node pve-toolkit-sriov', ['2', '1'], ['fa-wrench']],
     ['node pve-toolkit-sriov', ['3', '2'], ['fa-cog']],
     ['node pve-toolkit-timesync', ['3'], ['fa-clock-o']],

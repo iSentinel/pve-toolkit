@@ -78,6 +78,21 @@ if (-f '/usr/share/pve-toolkit/optional-api/UPSHistory.pm') {
 
 sub _node { return get_standard_option('pve-node'); }
 
+# Whether corosync.conf names a QDevice, and its algorithm. The native status of
+# the QDevice is empty without one, but also when its service is stopped.
+# Returns undef if the file cannot be read.
+sub _configured_qdevice {
+    return eval {
+        require PVE::Corosync;
+        my $conf = PVE::Cluster::cfs_read_file('corosync.conf');
+        my $device = $conf->{main}->{quorum}->{device};
+        return { configured => JSON::PP::false } if ref($device) ne 'HASH';
+        my $model = $device->{ $device->{model} // '' };
+        return { configured => JSON::PP::true,
+            algorithm => ref($model) eq 'HASH' ? $model->{algorithm} : undef };
+    };
+}
+
 # Read current RPC user/token permissions at the selected node. This is a display
 # observation only: every execution route retains its native permission check.
 sub _node_execution_capabilities {
@@ -89,7 +104,7 @@ sub _node_execution_capabilities {
         ? JSON::PP::true : JSON::PP::false } qw(Sys.Audit Sys.Modify Sys.Syslog);
     my $audit = $priv{'Sys.Audit'}; my $modify = $priv{'Sys.Modify'};
     return { node => $node, read_only => JSON::PP::true, schema => 1,
-        privileges => \%priv, actions => {
+        qdevice => _configured_qdevice(), privileges => \%priv, actions => {
             disk_scan => ($audit && $modify) ? JSON::PP::true : JSON::PP::false,
             job_status => $modify, paired_benchmark => JSON::PP::false,
             benchmark => ($audit && $modify) ? JSON::PP::true : JSON::PP::false,
