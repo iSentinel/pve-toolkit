@@ -23,9 +23,20 @@ sub cfs_read_file { die "cannot read\n" if !$corosync; return $corosync }
 package main;
 use PVE::API2::PVEToolkit;
 my $class = 'PVE::API2::PVEToolkit';
-for my $path (qw(modules node-capabilities doctor)) {
+for my $path (qw(modules node-capabilities doctor disk-health disk-health-history)) {
     ok($class->find_handler('GET', $path, {}), "$path still registered");
 }
+# The disk history only reads, for every user who may look at the node.
+for my $path (qw(disk-health disk-health-history)) {
+    my (undef, $route) = $class->find_handler('GET', $path, {});
+    is_deeply($route->{permissions}, { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
+        "$path needs Sys.Audit on the node");
+    ok(!eval { $class->find_handler('POST', $path, {}) }, "$path has no method that changes");
+}
+my (undef, $history) = $class->find_handler('GET', 'disk-health-history', {});
+my $disk = qr/\A(?:$history->{parameters}{properties}{disk}{pattern})\z/;
+like('Example_SSD-S1-n1.nvme', $disk, 'a disk id of the list is accepted');
+unlike($_, $disk, "the disk id '$_' is refused") for ('../x.ata', 'a/b.nvme', 'a.csv', '');
 # The saved QDevice: no answer, none, and one with its algorithm.
 my $qdevice = \&PVE::API2::PVEToolkit::_configured_qdevice;
 is($qdevice->(), undef, 'an unreadable corosync.conf gives no answer');
