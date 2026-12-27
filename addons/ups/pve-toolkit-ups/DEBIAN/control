@@ -11,4 +11,4 @@ Description: Optional read-only UPS observations for PVE Toolkit
  Reads an existing local NUT client, records history and exports reports.
  Reports power changes through the Proxmox VE notification system.
  Includes offline simulation, an optional native GET route and ExtJS view.
- Private development build for lab testing; not published.
+ Not qualified for production use.

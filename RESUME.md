@@ -3,9 +3,10 @@
 State of `stage96bb3` after pull requests 1 to 52 (28 was closed without
 merging, 50 is open).
 
-- The five standard packages and the optional UPS package may be installed
-  on lab nodes. Publication, the optional QA package and QA campaign
-  admission stay on hold. Writes of Virtual NVMe stay switched off.
+- Version 0.1.0 is the first public version (owner, 2026-12-27). It holds the
+  five standard packages and the optional UPS package. The QA package is
+  internal, for testing and qualifying the product, and is not published;
+  QA campaign admission stays on hold. Writes of Virtual NVMe stay switched off.
 - All code belongs to the owner and was written by AI tools under the
   owner's direction. The licence is AGPL-3.0-or-later (decided 2026-12-23).
 - GitHub runs four checks: private data (docs/PRIVACY_AUDIT.md), offline

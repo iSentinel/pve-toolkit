@@ -2,4 +2,4 @@
 
 Use native Proxmox fencing authority. VF observation alone is not a fencing or assignment decision. Live qualification remains open.
 
-Private checkpoint: installation and publication HOLD.
+PVE Toolkit 0.1.0 is not qualified for production use.

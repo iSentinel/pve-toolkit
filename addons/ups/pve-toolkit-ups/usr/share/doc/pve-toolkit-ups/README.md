@@ -1,8 +1,8 @@
 # PVE Toolkit UPS
 
-Private prototype for lab nodes. It may be installed and removed there,
-also without a physical UPS; it is not published. It starts no service
-and never controls a UPS. The matching Core build supports an optional
+Optional package of PVE Toolkit 0.1.0. It is not qualified for production
+use: install it on lab nodes, also without a physical UPS. It starts no
+service and never controls a UPS. The matching Core build supports an optional
 node tab and native GET handler. The handler reads private local history
 only. Installing the package starts no collector; you turn regular
 collection on for each UPS. Native PVE qualification is pending.
@@ -18,7 +18,7 @@ the package refuses every UPS request with HTTP 501, also for nodes
 that have it.
 
 ```sh
-apt install ./pve-toolkit-ups_0.1.0-1+pve9_all.deb
+apt install ./pve-toolkit-ups_*_all.deb
 apt remove pve-toolkit-ups
 ```
 

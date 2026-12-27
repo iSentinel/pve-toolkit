@@ -1,7 +1,7 @@
 # PVE Toolkit 0.1.0 — development roadmap
 
 Target: Proxmox VE 9.3, Debian 13. Five standard packages and two optional packages (QA and UPS).
-Private development only. Lab installation and removal of the five standard packages and the optional UPS package are allowed; publication, the optional QA package and QA campaign admission are HOLD.
+Version 0.1.0 is published with the five standard packages and the optional UPS package, for lab nodes. The QA package is internal; QA campaign admission is HOLD.
 
 ## Toolkit audit and development plan, 2026-12-27
 
@@ -679,9 +679,9 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 - [x] PRV-5: example IPs in the Time Sync UI (`192.0.2.10`) and the unattended profile test (`198.51.100.117/24`) moved to documentation ranges. The bundle generator is not in the tree, so the generated `pve-toolkit-pve-timesync.js` received the same one-line change.
 - [x] PRV-6: package scan (`scan --build-debs`) passes for all seven packages now that each has a `copyright` file (2026-12-23, without gitleaks; CI runs gitleaks on the source).
 - [x] PRV-7 (part): CI workflow `.github/workflows/privacy-audit.yml` runs on GitHub for pull requests and pushes; green on the `stage96bb3` head `a9b6128` (2026-12-23). PRV-4 and PRV-6 are done; a release receipt still needs the release check with gitleaks and built packages on the exact candidate.
-- [x] PRV-8: recipients get the source from the public repository. The field `Homepage` of a built package names the full commit (AGPL-3.0 section 6), also when two commits have the same time. The overview and the VM tabs SR-IOV and Virtual NVMe have a button "Source code" (section 13), so users without `Sys.Audit` see it too. See docs/SOURCE_AND_RIGHTS.md. Offline tests; the button was not opened on a lab node. `PUBLICATION_HOLD` is an internal release gate, not an extra licence restriction.
+- [x] PRV-8: recipients get the source from the public repository. The field `Homepage` of a built package names the full commit (AGPL-3.0 section 6), also when two commits have the same time. The overview and the VM tabs SR-IOV and Virtual NVMe have a button "Source code" (section 13), so users without `Sys.Audit` see it too. See docs/SOURCE_AND_RIGHTS.md. Offline tests; the button was not opened on a lab node.
 - [x] Review of the historical library and prior repository: the owner confirmed on 2026-12-27 that the code is the owner's own. A comparison of all code versions in the Git history with Proxmox VE, NUT and mstflint found no copied file or function (docs/SOURCE_AND_RIGHTS.md). The earlier repository itself was not available.
-- [ ] Publication remains HOLD.
+- [x] The owner decided on 2026-12-27 to publish version 0.1.0 with the five standard packages and the optional UPS package. The QA package is internal. `PUBLICATION_HOLD` is removed. Steps: docs/RELEASING.md; contents and limits: docs/releases/0.1.0.md. QA admission stays on HOLD.
 
 ## Optional UPS monitoring for PVE 9.3
 

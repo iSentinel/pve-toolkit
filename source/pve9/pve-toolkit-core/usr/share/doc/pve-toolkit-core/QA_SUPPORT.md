@@ -1,4 +1,4 @@
-# PVE Toolkit QA — private development
+# PVE Toolkit QA
 
 QA is optional and remains blocked pending independent disposable VM identity,
 resource scope, ACL, evidence and lifecycle qualification. No previous campaign,

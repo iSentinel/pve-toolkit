@@ -1,1 +1,1 @@
-Read ROADMAP.md, RESUME.md and ENGINEERING_RULES.md before editing. Work in small verified stages; never report unexecuted acceptance as PASS. Publication HOLD.
+Read ROADMAP.md, RESUME.md and ENGINEERING_RULES.md before editing. Work in small verified stages; never report unexecuted acceptance as PASS. Publish only an exact version that the owner has approved.

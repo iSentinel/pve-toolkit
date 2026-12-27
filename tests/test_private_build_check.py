@@ -14,9 +14,9 @@ STORAGE = ROOT / 'source/pve9/pve-toolkit-storage'
 class PrivateBuildTests(unittest.TestCase):
     """Verify package checks and deterministic archive behavior offline."""
 
-    def test_reject_missing_hold(self):
+    def test_reject_other_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(ValueError, 'marker'):
+            with self.assertRaisesRegex(ValueError, 'not a source folder'):
                 check(Path(tmp))
 
     def test_reject_script_without_shell_line(self):
@@ -72,13 +72,14 @@ class PrivateBuildTests(unittest.TestCase):
         self.assertTrue(result['reproducible'])
         self.assertTrue(result['archives_retained'])
         self.assertFalse(result['publication_allowed'])
-        self.assertEqual(names, sorted(deb_name(p) for p in (ROOT / 'source/pve9').iterdir()))
+        published = [*(ROOT / 'source/pve9').iterdir(), ROOT / 'addons/ups/pve-toolkit-ups']
+        self.assertEqual(names, sorted(deb_name(p) for p in published))
         self.assertFalse(any('addon-qa' in name for name in names))
 
     def test_build_refuses_unexpected_tree_before_archive_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            (path / 'PUBLICATION_HOLD').touch()
+            (path / 'VERSION').touch()
             with patch('tools.private_build_check.run') as command:
                 with self.assertRaises(ValueError):
                     check(path)

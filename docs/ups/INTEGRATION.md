@@ -1,6 +1,6 @@
 # Power Management integration
 
-This is a private build. The Core and UPS packages must be tested as a
+The Core and UPS packages must be tested as a
 pair. Neither has been installed. The standard and QA installer profiles
 are unchanged. The optional package includes inactive systemd
 templates. It provides no driver, credentials or UPS control.
@@ -488,7 +488,7 @@ HTTP 403 at both checks and must never invoke the history command.
 ## Remaining acceptance
 
 Installation on lab nodes is authorized; a physical UPS is not needed
-for it. Publication stays on hold.
+for it.
 
 Done on two PVE 9.3 lab nodes without a physical UPS (2026-12-18 and
 2026-12-23): absence, installation on one node only, installation on

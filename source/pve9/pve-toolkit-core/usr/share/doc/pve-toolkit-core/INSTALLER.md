@@ -1,8 +1,10 @@
 # PVE Toolkit — INSTALLER
 
-Private development checkpoint, target 0.1.0, Proxmox VE 9.3.
+For PVE Toolkit 0.1.0 and Proxmox VE 9.3.
 
-The five standard packages may be installed and removed on lab nodes; they are not qualified for production use. Publication, the optional QA package and QA campaign admission remain on hold. Do not install on nodes with production workloads.
+Version 0.1.0 is not qualified for production use. Do not install it on nodes with production workloads. The QA package is internal: it tests the product and is not published.
+
+The optional UPS package `pve-toolkit-ups` is installed separately, after the standard packages: `apt-get install ./pve-toolkit-ups_*_all.deb`.
 
 ## Build the packages
 
@@ -12,7 +14,7 @@ On a Debian machine with `dpkg-deb`, from the source checkout:
 python3 tools/private_build_check.py --root . --output /tmp/pve-toolkit-debs --installer /tmp/pve-toolkit-installer
 ```
 
-The tool builds every package twice and checks that both builds are identical. `--output` keeps the five standard packages in a folder. `--installer` creates a new folder with `install.sh`, the packages and their checksums. Use one of them or both. Exit code 0 means all packages were built and are reproducible.
+The tool builds every package twice and checks that both builds are identical. `--output` keeps the five standard packages and the optional UPS package in a folder. `--installer` creates a new folder with `install.sh`, the packages and their checksums. Use one of them or both. Exit code 0 means all packages were built and are reproducible.
 
 The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. So APT sees a build of a later commit as an upgrade. Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
 

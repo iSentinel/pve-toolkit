@@ -258,7 +258,7 @@ maintenance nor shutdown can be enabled from the report.
 
 ## Scheduled collection preview
 
-Use the [private CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
+Use the [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
 for the registration requirements and exit codes. Inspect a plan from the
 repository without reading a database or contacting NUT.
 

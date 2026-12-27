@@ -72,4 +72,4 @@ The page reads its data every 30 seconds while it is visible. The selected line 
 
 Measured on two lab nodes with one open page (2026-12-24, PVE 9.3.1): one refresh took about one second and raised the CPU use of each node by about half a percent point.
 
-Private checkpoint: publication HOLD.
+PVE Toolkit 0.1.0 is not qualified for production use.

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Build every private DEB twice and compare the results.
+"""Build every DEB twice and compare the results.
 
 By default no package file is kept. With ``--output DIR`` the first build of
-each standard package is copied to DIR under its normal Debian file name, so
+each published package is copied to DIR under its normal Debian file name, so
 it can be installed on a lab node. ``--installer DIR`` creates a folder with
 the installer and these packages. Kept packages have the time of the commit in
 their version, so APT sees a later build as an upgrade. Their field Homepage
-names the full commit, so the source is always clear. Publication stays on
-hold (see PUBLICATION_HOLD).
+names the full commit, so the source is always clear.
 """
 import argparse
 import hashlib
@@ -33,9 +32,9 @@ SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
 # checkout (umask 002 gives 0664 and 0775). They are ignored when the source
 # tree is checked and removed when the package is staged.
 UMASK_BITS = 0o022
-# Only the five standard packages are kept with --output. The optional QA
-# package still refuses to install.
-STANDARD_SCOPE = 'source/pve9'
+# Folders of the published packages, which --output keeps: the five standard
+# packages and the optional UPS package. The QA package is internal.
+PUBLISHED_SCOPES = ('source/pve9', 'addons/ups')
 
 
 def check_script(path: Path) -> None:
@@ -135,12 +134,12 @@ def check(root: Path, output: Path | None = None,
           version: str = TARGET_VERSION, commit: str | None = None) -> dict:
     """Compare two isolated builds of every package.
 
-    When ``output`` is given, the first archive of each standard package is
+    When ``output`` is given, the first archive of each published package is
     copied there; otherwise all archives are deleted with their temporary
     folders.
     """
-    if not (root / 'PUBLICATION_HOLD').is_file():
-        raise ValueError('private checkpoint marker required')
+    if not (root / 'VERSION').is_file():
+        raise ValueError('not a source folder of PVE Toolkit')
     rows = describe(root)['packages']
     results = []
     for row in rows:
@@ -149,7 +148,7 @@ def check(root: Path, output: Path | None = None,
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             first = build(package, Path(a), version, commit)
             second = build(package, Path(b), version, commit)
-            keep = output is not None and row['scope'] == STANDARD_SCOPE
+            keep = output is not None and row['scope'] in PUBLISHED_SCOPES
             if keep and first == second:
                 output.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(Path(a) / 'private.deb', output / deb_name(package, version))
@@ -180,7 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Create the command-line parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True,
-                        help='source checkout that contains PUBLICATION_HOLD')
+                        help='source checkout of PVE Toolkit')
     parser.add_argument('--output', type=Path,
                         help='keep the built DEB files in this folder')
     parser.add_argument('--installer', type=Path,
