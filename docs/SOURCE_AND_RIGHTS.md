@@ -56,9 +56,10 @@ interface must offer them the source of the changed version. In that case:
    into the `Homepage` fields and into the `copyright` files.
 3. Run `python3 tools/build_ui_assets.py` and build the packages.
 
-The overview page needs the privilege `Sys.Audit`. Users who may only open a
-VM find the same button on the Toolkit tabs of the VM; it is there also when
-the tab cannot read its data.
+The overview page needs the privilege `Sys.Audit`, and the VM tab SR-IOV
+needs `Sys.Audit` or `Sys.Modify` on the node. Users who may only open a VM
+find the same button on the VM tab Virtual NVMe; it is there also when the
+tab cannot read its data.
 
 ## Check of the rights, 2026-12-27
 

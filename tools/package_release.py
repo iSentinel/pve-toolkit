@@ -2,14 +2,17 @@
 
 APT compares version numbers only. The source tree always has the same
 version, for example ``0.1.0-1+pve9``. A package that is kept for a node gets
-the UTC time of its commit in addition: ``0.1.0-1+pve9.20261226045855``. So a
-build with a later commit time is an upgrade, and the same commit always gives
-the same package.
+the UTC time of its commit in addition: ``0.1.0-1+pve9.20261226045855``. If a
+commit is not later than the commits it is based on, because the times are
+equal or a clock was wrong, it counts as one second later than the latest of
+them. So a build is an upgrade of every build from its own history, and the
+same commit always gives the same package.
 
-Two commits can have the same time. The version alone is therefore not enough
-to find the source, and the field ``Homepage`` of a kept package names the
-full commit.
+Commits of two separate branches can still get the same version. Therefore
+the field ``Homepage`` of a kept package names the full commit, and
+``check_previous`` compares a build with the packages that were given out.
 """
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -35,6 +38,26 @@ def _git(root: Path, *arguments: str) -> str:
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout.strip()
 
 
+def commit_moment(root: Path) -> int:
+    """Return the time of the checked-out commit in seconds since 1970.
+
+    The result is always later than for every earlier commit in its history.
+    """
+    if _git(root, 'rev-parse', '--is-shallow-repository') != 'false':
+        raise ValueError('the package version needs the whole Git history; '
+                         'run: git fetch --unshallow')
+    moments: dict[str, int] = {}
+    moment = 0
+    # Every line has a commit, its time and the commits it is based on. Those
+    # come first, so their results are already known.
+    history = _git(root, 'log', '--topo-order', '--reverse', '--format=%H %ct %P')
+    for line in history.splitlines():
+        commit, own_time, *parents = line.split()
+        moment = max([int(own_time), *(moments[parent] + 1 for parent in parents)])
+        moments[commit] = moment
+    return moment
+
+
 def build_version(root: Path) -> str:
     """Return the package version for the checked-out commit.
 
@@ -44,13 +67,39 @@ def build_version(root: Path) -> str:
     if _git(root, 'status', '--porcelain', '--', *SOURCES):
         raise ValueError('commit the changes in ' + ', '.join(SOURCES)
                          + ' first; the package version is the time of the commit')
-    moment = _git(root, 'log', '-1', '--format=%cd', '--date=format-local:%Y%m%d%H%M%S')
-    return f'{TARGET_VERSION}.{moment}'
+    moment = datetime.fromtimestamp(commit_moment(root), timezone.utc)
+    return f'{TARGET_VERSION}.{moment:%Y%m%d%H%M%S}'
 
 
 def build_commit(root: Path) -> str:
     """Return the full ID of the checked-out commit."""
     return _git(root, 'rev-parse', '--verify', 'HEAD')
+
+
+def _is_older(first: str, second: str) -> bool:
+    """Tell whether dpkg sees the first version as older than the second."""
+    result = subprocess.run(['/usr/bin/dpkg', '--compare-versions', first, 'lt', second],
+                            check=False, timeout=60)
+    return result.returncode == 0
+
+
+def check_previous(folder: Path, version: str, commit: str) -> None:
+    """Refuse a build that is not an upgrade of the packages in a folder.
+
+    Packages of the same version are accepted only if they were built from
+    the same commit.
+    """
+    packages = sorted(folder.rglob('pve-toolkit-*.deb'))
+    if not packages:
+        raise ValueError(f'no earlier packages in {folder}')
+    for package in packages:
+        fields = [subprocess.run(['/usr/bin/dpkg-deb', '-f', str(package), name],
+                                 check=True, timeout=60, stdout=subprocess.PIPE,
+                                 text=True).stdout.strip()
+                  for name in ('Version', 'Homepage')]
+        same = fields[0] == version and fields[1].endswith(f'/tree/{commit}')
+        if not same and not _is_older(fields[0], version):
+            raise ValueError(f'{version} is not an upgrade of {package.name}')
 
 
 def set_source(control: Path, commit: str) -> None:

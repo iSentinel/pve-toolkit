@@ -5,8 +5,9 @@ By default no package file is kept. With ``--output DIR`` the first build of
 each published package is copied to DIR under its normal Debian file name, so
 it can be installed on a lab node. ``--installer DIR`` creates a folder with
 the installer and these packages. Kept packages have the time of the commit in
-their version, so APT sees a later build as an upgrade. Their field Homepage
-names the full commit, so the source is always clear.
+their version, and it grows with every commit, so APT sees a later build as an
+upgrade. Their field Homepage names the full commit, so the source is always
+clear. ``--previous DIR`` compares the version with packages given out before.
 """
 import argparse
 import hashlib
@@ -19,12 +20,12 @@ import tempfile
 
 if __package__:
     from .package_contract import describe, TARGET_VERSION
-    from .package_release import (build_commit, build_version, set_source,
-                                  set_version, write_installer)
+    from .package_release import (build_commit, build_version, check_previous,
+                                  set_source, set_version, write_installer)
 else:
     from package_contract import describe, TARGET_VERSION
-    from package_release import (build_commit, build_version, set_source,
-                                 set_version, write_installer)
+    from package_release import (build_commit, build_version, check_previous,
+                                 set_source, set_version, write_installer)
 
 EPOCH = '1795824000'
 SCRIPTS = ('preinst', 'postinst', 'prerm', 'postrm')
@@ -160,11 +161,16 @@ def check(root: Path, output: Path | None = None,
             'archives_retained': output is not None}
 
 
-def run_check(root: Path, output: Path | None, installer: Path | None) -> dict:
+def run_check(root: Path, output: Path | None, installer: Path | None,
+              previous: Path | None = None) -> dict:
     """Build all packages; keep the DEB files or a complete installer."""
     if not output and not installer:
+        if previous:
+            raise ValueError('--previous needs --output or --installer')
         return check(root)
     version, commit = build_version(root), build_commit(root)
+    if previous:
+        check_previous(previous, version, commit)
     if not installer:
         return check(root, output, version, commit)
     with tempfile.TemporaryDirectory() as folder:
@@ -184,16 +190,20 @@ def build_parser() -> argparse.ArgumentParser:
                         help='keep the built DEB files in this folder')
     parser.add_argument('--installer', type=Path,
                         help='create this folder with install.sh and the packages')
+    parser.add_argument('--previous', type=Path,
+                        help='stop unless the build is an upgrade of all packages '
+                             'in this folder')
     return parser
 
 
 def main() -> int:
     """Report build results; exit 0 only when every package is reproducible."""
     args = build_parser().parse_args()
-    output, installer = (path.resolve() if path else None
-                         for path in (args.output, args.installer))
+    output, installer, previous = (
+        path.resolve() if path else None
+        for path in (args.output, args.installer, args.previous))
     try:
-        result = run_check(args.root.resolve(), output, installer)
+        result = run_check(args.root.resolve(), output, installer, previous)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
         print(json.dumps({'reproducible': False, 'error': 'private build check failed',

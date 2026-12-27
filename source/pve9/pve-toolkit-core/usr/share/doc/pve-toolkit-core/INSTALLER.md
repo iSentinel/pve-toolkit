@@ -10,10 +10,10 @@ The optional UPS package `pve-toolkit-ups` is installed separately, after the st
 deb=$(grep -o './pve-toolkit-ups_.*' SHA256SUMS)
 [ "$(grep -c ' ./pve-toolkit-ups_' SHA256SUMS)" = 1 ] &&
     grep -F "$deb" SHA256SUMS | sha256sum -c - &&
-    apt-get install "$deb"
+    apt-get -o DPkg::Lock::Timeout=600 install "$deb"
 ```
 
-It is installed only when `SHA256SUMS` names exactly one UPS package and its checksum is right. A package that you built yourself has no `SHA256SUMS`; install it with `apt-get install ./pve-toolkit-ups_*_all.deb`.
+It is installed only when `SHA256SUMS` names exactly one UPS package and its checksum is right. The command waits up to ten minutes if the first installer is still finishing its work. A package that you built yourself has no `SHA256SUMS`; install it with `apt-get install ./pve-toolkit-ups_*_all.deb`.
 
 ## Build the packages
 
@@ -25,7 +25,7 @@ python3 tools/private_build_check.py --root . --output /tmp/pve-toolkit-debs --i
 
 The tool builds every package twice and checks that both builds are identical. `--output` keeps the five standard packages and the optional UPS package in a folder. `--installer` creates a new folder with `install.sh`, the packages and their checksums. Use one of them or both. Exit code 0 means all packages were built and are reproducible.
 
-The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. APT sees a build as an upgrade when this time is later. Two commits can have the same time, and the clock of a computer can be wrong, so compare the versions with `dpkg --compare-versions OLD lt NEW` before you give a build to others. Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
+The version of a kept package ends with the UTC time of its commit, for example `0.1.0-1+pve9.20261226045855`. The time always grows from one commit to the next: if the clock of a computer was wrong, the next commit counts as one second later than the one before. So APT sees a build as an upgrade of every build from an earlier commit of the same branch. Builds from separate branches can have the same or a lower version. Add `--previous FOLDER` with the packages that you gave out before, and the tool stops if the new build is not an upgrade of them. The tool needs the whole Git history (`git fetch --unshallow`). Commit your changes first: with uncommitted changes the tool stops, because two different packages could get the same version.
 
 ## Install on a lab node
 
@@ -77,4 +77,4 @@ apt-get purge pve-toolkit-storage pve-toolkit-sriov pve-toolkit-timesync \
     pve-toolkit-vnvme pve-toolkit-core
 ```
 
-Purge restores the patched PVE files to their original bytes and deletes the Toolkit state folders.
+Purge restores the patched PVE files to their original bytes and deletes logs and most state folders. `/etc/pve-toolkit`, `/var/lib/pve-toolkit-sriov` and `/var/lib/pve-toolkit-installer` can stay; delete them by hand when you do not need their settings and records any more.
