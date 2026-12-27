@@ -214,6 +214,19 @@
             };
         },
 
+        // This is the configuration scope, not evidence of reachability.
+        configuredNodes: function (item) {
+            if (!Object.prototype.hasOwnProperty.call(item, 'nodes')) {
+                return pvetkGettext('All nodes');
+            }
+            const nodes = typeof item.nodes === 'string' ? item.nodes.split(',') : [];
+            if (!nodes.length || nodes.length > 256 || new Set(nodes).size !== nodes.length ||
+                !nodes.every(node => /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(node))) {
+                return null;
+            }
+            return nodes.join(', ');
+        },
+
         inventoryDetails: function (section, data, order = 0) {
             const text = value => typeof value === 'string' && value.length > 0 && value.length <= 256;
             const flag = value => [0, 1, false, true].includes(value);
@@ -231,6 +244,10 @@
                 if (plugin) {
                     if (!['builtin', 'custom'].includes(item.origin)) { return null; }
                     value = item.origin === 'custom' ? pvetkGettext('Custom') : pvetkGettext('Built-in');
+                } else if (section === 'storage_config') {
+                    const nodes = this.configuredNodes(item);
+                    value += ' · ' + pvetkGettext('Nodes') + ': ' + (nodes || pvetkGettext('Unknown'));
+                    if (!nodes) { level = 'warning'; }
                 } else if (section === 'storage_status') {
                     if (!flag(item.enabled) || !flag(item.active)) { return null; }
                     value += ' · ' + (!item.enabled ? pvetkGettext('Disabled') :
@@ -251,11 +268,32 @@
             return rows;
         },
 
+        // RDMA enumerates configured paths. iSER combines sessions and saved
+        // portals, so its denominator describes only this observation.
+        pathCounts: function (data) {
+            const groups = new Map();
+            for (const item of data) {
+                if (!groups.has(item.storage)) {
+                    groups.set(item.storage, {type: item.type, portals: new Set(), live: 0});
+                }
+                const group = groups.get(item.storage);
+                if (item.type !== group.type || !item.portal.trim() || group.portals.has(item.portal) ||
+                    !['live', 'waiting', 'missing'].includes(item.state)) {
+                    group.invalid = true;
+                }
+                if (item.volumes === 0) { group.empty = true; }
+                group.portals.add(item.portal);
+                if (item.state === 'live') { group.live++; }
+            }
+            return groups;
+        },
+
         // One row for each path of the storage types of this package, and one
         // warning when nodes see different volumes behind the same storage.
         pathDetails: function (data, order) {
             const rows = [];
             const warned = new Set();
+            const counts = this.pathCounts(data);
             const add = (item, level, value) => rows.push({
                 id: 'toolkit_paths:' + rows.length,
                 section: pvetkGettext('Storage') + ': ' + item.storage,
@@ -266,6 +304,16 @@
             data.forEach(item => {
                 const [label, level] = this.describeConnection('toolkit_paths', item);
                 const reason = typeof item.error === 'string' ? ' · ' + this.diagnostic(item.error) : '';
+                const group = counts.get(item.storage);
+                if (group) {
+                    const scope = group.type === 'pvetk-nvme-rdma' ?
+                        pvetkGettext('Configured') : pvetkGettext('Observed');
+                    const count = group.invalid ? pvetkGettext('Unknown') :
+                        group.live + ' · ' + scope + ': ' + group.portals.size;
+                    add(item, group.invalid || group.empty || group.live !== group.portals.size ? 'warning' : 'good',
+                        pvetkGettext('Connected Paths') + ': ' + count);
+                    counts.delete(item.storage);
+                }
                 add(item, level, item.portal + ' · ' + pvetkGettext(label) + reason);
                 if (!Array.isArray(item.differs) || !item.differs.length || warned.has(item.storage)) { return; }
                 warned.add(item.storage);

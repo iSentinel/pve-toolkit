@@ -117,7 +117,7 @@ test('configuration and node status are separate observations', () => {
     panel.refreshSan();
     respond(requests[8], [{storage: 'remote', type: 'example-custom', password: 'never-copy'}]);
     respond(requests[9], [{storage: 'remote', type: 'example-custom', enabled: 1, active: 0}]);
-    assert.equal(rows.get('storage_config:0').value, 'example-custom');
+    assert.equal(rows.get('storage_config:0').value, 'example-custom · Nodes: All nodes');
     assert.equal(rows.get('storage_status:0').value, 'example-custom · Inactive');
     assert.ok(!JSON.stringify([...rows.values()]).includes('never-copy'));
 });
@@ -138,7 +138,7 @@ test('registry failure cannot erase independent configured storage observation',
     requests[7].failure({message: 'private'});
     respond(requests[8], [{storage: 'remote', type: 'example-custom'}]);
     assert.equal(rows.get('plugins').state, 'Unavailable');
-    assert.equal(rows.get('storage_config:0').value, 'example-custom');
+    assert.equal(rows.get('storage_config:0').value, 'example-custom · Nodes: All nodes');
 });
 
 test('refresh removes old inventory and ignores late plugin responses', () => {
@@ -456,12 +456,14 @@ test('every Toolkit path has a row with its state and the reason of a failure', 
         toolkitPath('198.51.100.1:4420', 'missing', {error: 'this node has no RDMA device'})]);
     assert.equal(rows.get('toolkit_paths').value, '2 · Connected: 1, Not connected: 1');
     assert.equal(rows.get('toolkit_paths').state, 'Warning');
-    assert.equal(rows.get('toolkit_paths:0').value, '192.0.2.1:4420 · Connected');
-    assert.equal(rows.get('toolkit_paths:0').state, 'Observed');
-    assert.equal(rows.get('toolkit_paths:1').value,
+    assert.equal(rows.get('toolkit_paths:0').value, 'Connected Paths: 1 · Configured: 2');
+    assert.equal(rows.get('toolkit_paths:0').level, 'warning');
+    assert.equal(rows.get('toolkit_paths:1').value, '192.0.2.1:4420 · Connected');
+    assert.equal(rows.get('toolkit_paths:1').state, 'Observed');
+    assert.equal(rows.get('toolkit_paths:2').value,
         '198.51.100.1:4420 · Not connected · this node has no RDMA device');
-    assert.equal(rows.get('toolkit_paths:1').group, 'Toolkit storage paths');
-    assert.ok(!rows.has('toolkit_paths:2'));
+    assert.equal(rows.get('toolkit_paths:2').group, 'Toolkit storage paths');
+    assert.ok(!rows.has('toolkit_paths:3'));
 });
 
 test('other volumes on another node are reported once for each storage', () => {
@@ -527,4 +529,46 @@ test('refresh discards previously visible capacity when access is lost', () => {
     requests[19].failure({status: 403});
     assert.equal(rows.get('storage_status').value, 'No permission');
     assert.ok(!rows.has('storage_status:0'));
+});
+
+test('configuration shows node restrictions and masks malformed scopes', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[8], ['pve-01,pve-02', 'pve-01,pve-01', null, 'private=value', ''].map(
+        (nodes, i) => ({type: 'dir', storage: 'pool' + i, nodes})));
+    assert.equal(rows.get('storage_config:0').value, 'dir · Nodes: pve-01, pve-02');
+    for (let i = 1; i < 5; i++) {
+        assert.equal(rows.get('storage_config:' + i).value, 'dir · Nodes: Unknown');
+    }
+    assert.equal(rows.get('storage_config').level, 'warning');
+});
+
+test('interleaved RDMA and iSER observations keep separate denominators', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [toolkitPath('a', 'missing'),
+        toolkitPath('a', 'live', {type: 'pvetk-iser', storage: 'san2'}),
+        toolkitPath('b', 'waiting')]);
+    assert.equal(rows.get('toolkit_paths:0').value, 'Connected Paths: 0 · Configured: 2');
+    assert.equal(rows.get('toolkit_paths:2').value, 'Connected Paths: 1 · Observed: 1');
+    assert.equal(rows.size, 15);
+});
+
+test('ambiguous path reports never imply redundancy', () => {
+    for (const extra of [[], ['b', 'unknown'], ['b', 'live', {type: 'pvetk-iser'}], ['', 'live']]) {
+        const {panel, rows, requests} = fixture();
+        panel.refreshSan();
+        respond(requests[6], [toolkitPath('a', 'live'),
+            extra.length ? toolkitPath(...extra) : toolkitPath('a', 'live')]);
+        assert.equal(rows.get('toolkit_paths:0').value, 'Connected Paths: Unknown');
+        assert.equal(rows.get('toolkit_paths').level, 'warning');
+    }
+});
+
+test('live path without volumes retains the warning in the path summary', () => {
+    const {panel, rows, requests} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [toolkitPath('a', 'live', {volumes: 0})]);
+    assert.equal(rows.get('toolkit_paths:0').level, 'warning');
+    assert.equal(rows.get('toolkit_paths:1').level, 'warning');
 });
