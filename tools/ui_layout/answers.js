@@ -315,6 +315,33 @@ function ups(node, query) {
     return {schema: 'ups-devices-v1', node, devices: ['rack-ups-left-side', 'cabinet'], unavailable: 0};
 }
 
+// ---- Maintenance check --------------------------------------------------
+
+// One of three nodes is offline, so the quorum is lost with the next one.
+const MAINTENANCE = {
+    '/access/permissions': {'/vms': {'VM.Audit': 1, 'VM.Backup': 1}, '/storage': {'Datastore.AllocateSpace': 1},
+        '/nodes': {'Sys.Audit': 1}},
+    '/cluster/status': [{type: 'cluster', id: 'cluster', name: 'example', nodes: 3, quorate: 1},
+        ...NODES.map((name, index) => ({type: 'node', id: 'node/' + name, name, online: index < 2 ? 1 : 0}))],
+    '/cluster/config/nodes': NODES.map(node => ({node, name: node, quorum_votes: '1'})),
+    '/cluster/config/qdevice': {},
+    '/cluster/ha/status/current': [{id: 'quorum', type: 'quorum', node: 'pve1', status: 'OK', quorate: 1},
+        {id: 'service:vm:102', type: 'service', sid: 'vm:102', node: 'pve1', state: 'started', crm_state: 'started',
+            request_state: 'started', status: 'vm:102 (pve1, started)'},
+        {id: 'service:vm:203', type: 'service', sid: 'vm:203', node: 'pve-storage-02', state: 'error', crm_state: 'error',
+            request_state: 'started', status: 'vm:203 (pve-storage-02, error)'}],
+};
+
+function maintenance(rest) {
+    return {
+        tasks: [{upid: 'UPID:pve1:00000001:00000001:00000001:vzdump:101:root@pam:', type: 'vzdump', id: '101', user: 'root@pam',
+            starttime: now() - 600}],
+        'qemu/102/migrate': {running: 1, allowed_nodes: ['pve-storage-02'], not_allowed_nodes: {}, local_disks: [],
+            local_resources: ['hostpci0'], 'mapped-resource-info': {}},
+        'storage/local-lvm-thin-pool/content': [{volid: 'local-lvm-thin-pool:backup/example', vmid: 102, ctime: now() - 20 * 86400}],
+    }[rest];
+}
+
 // ---- Routes -------------------------------------------------------------
 
 function toolkit(node, path, query) {
@@ -338,8 +365,9 @@ const NODE_STATUS = {uptime: 912345, wait: 0, cpu: 0.12, loadavg: ['0.10', '0.20
 
 // Requests that PVE itself sends while a Toolkit page is open.
 const PVE = {
+    ...MAINTENANCE,
     '/cluster/tasks': [], '/access/domains': [{realm: 'pam', type: 'pam'}], '/version': {version: '9.3.1', release: '9.3'},
-    '/cluster/options': {'allowed-tags': []}, '/cluster/ha/status/current': [], '/cluster/multipath/wwid': [], '/storage': STORAGES,
+    '/cluster/options': {'allowed-tags': []}, '/cluster/multipath/wwid': [], '/storage': STORAGES,
     '/plugins/storage/plugin': PLUGINS,
     '/cluster/san/status': {nodes: Object.fromEntries(NODES.map(node => [node, {state: 'ok', time: now()}])), luns: [{wwid: '3600000000000000000000000000000001', explicit: 1, state: 'degraded',
         'used-by-storage': 'production-volume-01',
@@ -357,6 +385,7 @@ function answer(method, path, query) {
     if (!node) { return PVE[path]; }
     if (rest.startsWith('toolkit/')) { return toolkit(node, rest.slice(8), query); }
     if (rest.startsWith('san/')) { return san(rest.slice(4)); }
+    if (maintenance(rest)) { return maintenance(rest); }
     const row = resources().find(item => item.id === (rest.match(/^qemu\/\d+/) || ['node/' + node])[0]);
     return {rrddata: rrd(), storage: STORAGES, version: PVE['/version'], journal: [], status: NODE_STATUS,
         [`${row?.id}/status/current`]: {...row, qmpstatus: 'stopped', ha: {managed: 0}},

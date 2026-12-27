@@ -27,6 +27,10 @@ under [#64](https://github.com/iSentinel/pve-toolkit/issues/64).
   RDMA and clock recovery in the lab. Retain the DEV-03 write hold.
 - [ ] DEV-16 — Prototype the incident timeline, maintenance preflight
   and configuration comparison using read-only native observations.
+  - [ ] Maintenance preflight: the page "Maintenance check" of a node
+    (operations/maintenance-check.md in the Core package). Offline tests
+    and the layout check pass. Lab run: NOT_RUN.
+  - [ ] Incident timeline and configuration comparison: not started.
 
 Code review and hardware acceptance have separate outcomes. No stage
 here lifts the publication, QA or Virtual NVMe write holds.
