@@ -23,6 +23,55 @@ The page **PVE Toolkit > Storage inventory** of a node only reads. Next to the n
 
 An enabled storage that is not active on the node is a warning too. The page does not refresh by itself: press **Refresh** to see the current state. It does not name the target with the problem; use the native SAN views of PVE for that.
 
+## Compare storage across nodes
+
+In **Storage inventory**, click **All nodes**. The table groups visible nodes
+by storage ID and type. **Refresh** returns to the single-node inventory.
+This action only reads data. It does not discover targets, activate storage,
+start services or write to the cluster file system.
+
+- **Plugin** reports registration on the node. It does not test a connection
+  or run the storage plugin. A node that cannot report a type, including a
+  node with an older Toolkit, cannot establish that the plugin is absent.
+- For ordinary pools, the source is the cluster resource report.
+  Availability, capacity and usage are the values PVE last reported per node.
+  Shared values are shown separately, never added together. Missing or
+  filtered entries are **Not seen**. This view does not test I/O.
+- For native NVMe/TCP and Toolkit NVMe/RDMA, the denominator counts configured
+  addresses and ports. For native iSCSI the table counts logged-in sessions
+  among the observed software TCP sessions for the target. It does not count
+  the discovery address as a session. For iSER the denominator counts observed
+  and saved iSER portals. iSER stays experimental and disabled by default.
+  A fully disconnected target cannot contribute a volume identity.
+- **WWID · OK** means at least two assigned nodes reported the same nonempty
+  set of world wide identifiers for this storage and target, and all assigned
+  nodes supplied usable evidence. A path can still be degraded. When sets
+  differ, each row names the peers with a different set. No majority is
+  assumed to be correct. **Not verified** means the comparison is incomplete.
+  Check the status of every node before investigating the storage system.
+- **Namespace / LUN**, **Size** and **Block / Format** are compared separately
+  for identical WWID sets. Each namespace ID or LUN number, size in sectors
+  and pair of logical/physical block sizes stays associated with its WWID.
+  For example, `LUN 0 · 4.0 MiB · 512/4096 B` has 512-byte logical blocks
+  and 4096-byte physical blocks. The preview shows up to four volumes.
+  Up to 256 volumes are compared for layout. Larger sets can still be checked
+  for WWID equality up to 4096 entries. A missing layout field cannot prove
+  agreement. Multiple sessions reaching the same LUN do not add capacity.
+
+The explicit `compare=1` request on `storage-paths` requires the existing
+node permission and filters storage by `Datastore.Audit`. It sends a
+target-bound fingerprint instead of the individual WWIDs. The page ignores
+the saved peer lists from the ordinary inventory. Missing permissions,
+older packages, empty volume lists, mixed NVMe transports on the same NQN
+and path changes during enumeration can prevent verification.
+
+The browser checks storage revisions and node membership again before
+displaying results. A changed scope invalidates the comparison. Read limits
+are 64 nodes, 4096 storage and node combinations, four concurrent requests
+and 45 seconds overall. This is an observation across separate reads.
+It does not qualify an array or authorize maintenance. Hardware iSCSI offload,
+userspace iSCSI and Fibre Channel require separate evidence.
+
 ## Inspect storage references of VMs and containers
 
 Select a node, open **PVE Toolkit > Storage inventory** and click **Inspect visible guests**.
@@ -97,7 +146,7 @@ pvesm add lvm san1-lvm --vgname vg_san1 --shared 1 --content images,rootdir
 | The storage system restarts, or the RDMA adapter disappears and returns | The paths are connected again by the status check of PVE, within about a minute. |
 | The node restarts | All paths are connected before virtual machines start. The node waits at most 90 seconds for them; then it starts the virtual machines in any case and keeps trying. A virtual machine whose disk was still missing has to be started by hand later. |
 
-A path that could not be connected is tried again after a minute. The page **PVE Toolkit > Storage inventory** shows every path and the reason of the last failure. It also warns when nodes see different volumes behind the same storage. The attempts are in the system log: `journalctl -u 'pve-toolkit-storage-connect*'`.
+A path that could not be connected is tried again after a minute. The page **PVE Toolkit > Storage inventory** shows every path and the reason of the last failure. Its peer warnings use last-published data that can be stale. Use **All nodes** for a fresh comparison. The attempts are in the system log: `journalctl -u 'pve-toolkit-storage-connect*'`.
 
 ### iSER
 
