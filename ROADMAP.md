@@ -954,9 +954,10 @@ remaining safety gates before adding new management functions.
   (2026-12-26, e705e6b, two nodes, six cuts of 5, 8 and 11 s: the shortest
   time was never above the real cut). The value is safe but loose: a 5 s
   cut is recorded as at least 0.001 s.
-- [ ] A collector that was killed during a reading (SIGKILL) saves nothing
-  more until `enroll --resume`. This is by design, but a sudden loss of
-  power may do the same. Decide whether it may continue by itself.
+- [x] A collector that was killed during a reading (SIGKILL, loss of power)
+  continues with the next regular reading, which checks the UPS again
+  (owner decision, 2026-12-27). Before, `enroll --resume` was needed.
+  Offline tests only, no lab run and no real loss of power.
 - [x] UPS-07: export counts of nodes and power sources from the Datacenter
   without names, addresses or individual readings. Offline tests cover
   partial access, shared sources, expired readings and access withdrawal.

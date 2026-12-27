@@ -114,8 +114,8 @@ def main() -> int:
                         "Another unit of the same model could then not "
                         "be told apart; the history says so")
     parser.add_argument("--resume", action="store_true",
-                        help="Confirm the owner after an interrupted check "
-                        "(the collector reports UNCONFIRMED)")
+                        help="Check the UPS now after an interrupted check, "
+                        "without waiting for the next regular reading")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show the plan without reading or writing")
     args = parser.parse_args()

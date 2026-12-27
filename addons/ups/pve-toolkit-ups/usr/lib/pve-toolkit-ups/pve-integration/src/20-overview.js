@@ -38,7 +38,7 @@
         let text;
         let command;
         if (report.owner_state === 'unconfirmed') {
-            text = t('The last check of the UPS was interrupted. To check it again, run on this node:');
+            text = t('The last check of the UPS was interrupted. The next regular reading checks it again. If this message stays, run on this node:');
             command = 'pve-toolkit-ups enroll --ups ' + name + ' --resume';
         } else if (historyOnly && !withheld(report) && collectionStopped(report)) {
             text = t('To collect every minute, also after a reboot, run on this node:');

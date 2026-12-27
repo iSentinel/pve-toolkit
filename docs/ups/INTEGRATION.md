@@ -107,17 +107,22 @@ The GET route remains read-only and does not require an active timer.
 
 ### Recovery after a collector stops
 
-An unfinished owner check survives loss of the process lock. The timer
-keeps returning `UNCONFIRMED` until an operator verifies the connection
-and runs `pve-toolkit-ups enroll --ups NAME --resume`. A failed attempt to
-record a different UPS can leave the same marker as an interrupted read.
-This is why the timer cannot clear the marker when the old device returns.
+An unfinished owner check survives loss of the process lock. The next
+regular reading compares the UPS with the enrolled one and closes the check
+(owner decision, 2026-12-27). `pve-toolkit-ups enroll --ups NAME --resume`
+does the same at once. A failed attempt to record a different UPS leaves the
+same marker as an interrupted read. If the enrolled UPS answers again
+before the next reading, that change is only visible as a failed collection
+in the journal. No reading of the other UPS is saved in any case.
+
+An interrupted check counts as a missed reading for the notifications: the
+message `no-data` follows only when readings stay away for 3 minutes.
 
 Run `python3 -B -m unittest tests.test_ups_enroll.IdentityTests` to check
 recovery. One child process receives SIGKILL inside a simulated NUT query
 while holding the lock on a temporary history. The test checks that the
-next collection makes no query, that the API withholds the reading and
-that a successful resume preserves the saved samples. This exercises
+API withholds the reading, that the next collection asks the UPS again and
+that the saved samples are preserved. This exercises
 process interruption only. A physical loss of power remains untested.
 
 ### One collector per UPS

@@ -64,8 +64,8 @@ ALERTS = {
 REASONS = (
     ("device_changed", "A different UPS answers to this name. "
                        "Nothing is recorded until it is enrolled again."),
-    ("owner_unconfirmed", "The last check of the UPS was interrupted. "
-                          "Run: pve-toolkit-ups enroll --ups {} --resume"),
+    ("owner_unconfirmed", "The last check of the UPS was interrupted. See: "
+                          "journalctl -u pve-toolkit-ups-collect@{}"),
     ("driver_disconnected", "The NUT driver is not connected to the UPS."),
     ("driver_stale", "The NUT driver has no fresh data from the UPS."),
     ("driver_starting", "The NUT driver is still starting."),
@@ -79,9 +79,11 @@ def newest_reading(report: dict) -> dict | None:
     """Return the newest row with a usable, recent reading, or None.
 
     One or two missed readings are normal, so an earlier reading counts
-    until it is FRESH_SECONDS old.
+    until it is FRESH_SECONDS old. An interrupted check is such a missed
+    reading, because the next one checks the UPS again.
     """
-    if report["current_reading_withheld"]:
+    if (report["current_reading_withheld"] and "owner_unconfirmed"
+            not in report["diagnostics"]["findings"]):
         return None
     now = datetime.fromisoformat(report["reported_at"])
     for row in reversed(report["samples"]):
