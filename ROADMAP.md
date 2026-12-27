@@ -12,7 +12,10 @@ Private development only. Lab installation and removal of the five standard pack
   - [x] Unreachable code outside SR-IOV and QA is removed (2026-12-26, about 900 lines): the Core modules `fencing.py`, `remote_block.py` and `inventory_cache.py`, which nothing imported; the command `pve-toolkit-fencing-fence-agent-proof`, whose only consumer was `fencing.py`, with its `Suggests: fence-agents`; functions without any caller in `performance.py` (start and stop of measurement servers), Time Sync `guest_time.py` and `task_runner.py`, the Virtual NVMe engine, and the second node-level route `register_into_nodes()` of `VirtualNVMe.pm`. No reachable behavior changed; offline tests only.
   - [ ] Still to decide: code that only tests call (the Performance listener functions, the support bundle jobs of `suite_support.py`, the Time Sync `logs_support.py`). It belongs to features on HOLD and is kept until they are qualified or dropped.
   - [x] SR-IOV: the package is written for one adapter family (module `mellanox.py`, dependency `mstflint`, vendor names in texts). The owner keeps it as an explicit exception to the rule "no vendor-specific integration" (2026-12-26, ENGINEERING_RULES.md).
-  - [x] SR-IOV: unreachable Python code is removed (2026-12-26, about 1600 lines): the modules `workflow.py`, `ui.py`, `preflight.py` and `support.py`, the writer of per-interface boot services in `service.py`, and single functions and constants that nothing called. The command `pve-toolkit-sriov` stays and still answers that it is retired. The dependency `python3-rich` is dropped. Offline tests only; not installed on a lab node.
+  - [x] SR-IOV: unreachable Python code is removed (2026-12-26, about 1600 lines): the modules `workflow.py`, `ui.py`, `preflight.py` and `support.py`, the writer of per-interface boot services in `service.py`, and single functions and constants that nothing called. The command `pve-toolkit-sriov` stays and still answers that it is retired. The dependency `python3-rich` is dropped. Offline tests.
+  - [x] SR-IOV: lab install of that change (2026-12-27, af8dcd1, two PVE 9.3.1 nodes, no adapter). Upgrade over the earlier packages, `dpkg --audit`, absence of the removed files, import of all 42 modules, the daemon and the boot restore service after a reboot, the read-only commands of `pve-toolkit-sriovctl`, the read-only API routes and all pages in a real browser in English and Russian: PASS. The old command answers that it is retired when an adapter or `--interactive` is given; without arguments it prints its usage hint and exits with code 2, as before. Work with a real adapter: NOT_RUN. Nodes were rolled back and the snapshots deleted.
+  - [x] SR-IOV, found in that run and present before the change, now fixed: a request for a snapshot that does not exist answers 404 instead of 500; missing IOMMU parameters or kernel modules no longer show "Host reboot required", because a reboot does not add them. The notice still appears when configured boot parameters are not active yet and after the preflight repair has changed the boot files. Offline tests.
+  - [x] Lab repeat of both fixes (2026-12-27, af8dcd1 with the two fixes, two PVE 9.3.1 nodes, no adapter, real browser, English and Russian). No notice while IOMMU parameters and modules are missing, and the Preflight tab still lists them: PASS on both nodes. After the preflight repair on one node the notice appears with its reasons and is gone after the reboot: PASS. Readiness and plan of a snapshot that does not exist answer 404: PASS on both nodes; with an existing backup folder checked on one node. No traceback in the daemon journal. Reboot reasons of adapter firmware and a restore with an unknown snapshot id: NOT_RUN. Nodes were rolled back and the snapshots deleted.
   - [ ] SR-IOV: `JobManager.recovery_observation()` is called only by tests. Fields of result records that only the API output carries were left alone. The browser files of the package were not scanned; they are being changed for the status contract.
   - [ ] QA add-on: reviewed (2026-12-26), nothing removed. Its command line tools answer `QA_MIGRATION_PENDING` before any work, so most of their helper functions cannot be reached (about 260 names in 30 files, 6300 lines). Removing them or keeping them for the planned migration is the owner's decision.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution. Owner statement, licence choice and package `copyright` files are recorded under PRV-4; the final review before distribution is still open.
@@ -693,9 +696,15 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
   node and asks to check the connection first, because the browser cannot
   tell a script of another build from a broken connection. A node without
   the package keeps its entry when the web node
-  has the package; the page says what to install. Offline browser tests;
-  the repeat on the lab is NOT_RUN. The Datacenter entry still needs the
-  package on the web node.
+  has the package; the page says what to install. Offline browser tests.
+  The Datacenter entry still needs the package on the web node.
+- [x] Lab repeat of both messages (2026-12-26, build 7f29b7b, two PVE
+  9.3.1 nodes, real browser, English and Russian; run by the status
+  contract work). Different script on the other node: the message names
+  both nodes, PASS. Package removed on the other node: its menu entry
+  stays through the web page of the node that has the package and says
+  what to install, PASS. Through the web page of the node without the
+  package there is no entry for that node or for Datacenter, as designed.
 - [x] Report power changes through the notification system of PVE:
   battery operation, low battery, battery replacement, missing readings
   and the end of each. Own templates and service, no patched PVE file.

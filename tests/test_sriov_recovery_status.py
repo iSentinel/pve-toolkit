@@ -94,6 +94,29 @@ class RecoveryStatus(unittest.TestCase):
             self.assertFalse(data['restore_evidence']['release_allowed'])
             self.assertEqual(data['job_admission']['state'], 'held')
 
+    def test_missing_snapshot_answers_not_found(self):
+        """A snapshot that does not exist is 404, with or without the folder."""
+        route = '/backups/20260101T000000Z-absent/readiness'
+        for folder in (False, True):
+            if folder:
+                backups.BACKUP_DIR.mkdir(mode=0o700)
+            with self.subTest(folder=folder), \
+                    patch.object(app, 'authorize', return_value=True), \
+                    self.assertRaises(app.ApiError) as error:
+                self.application._route('GET', route, {}, self.user)
+            self.assertEqual(error.exception.status, 404)
+
+    def test_missing_preflight_items_are_not_a_reboot_reason(self):
+        """A reboot is asked for only when it would change something."""
+        report = Mock(boot={'reboot_required': False},
+                      missing_iommu_params=['intel_iommu=on'],
+                      missing_modules=['vfio'])
+        with patch.object(app, 'reboot_state', return_value={'reasons': []}):
+            self.assertEqual(app._reboot_reasons(report, []), [])
+            report.boot = {'reboot_required': True}
+            self.assertEqual(app._reboot_reasons(report, []), [
+                'Configured boot parameters are not active yet.'])
+
     def test_live_unresolved_job_blocks_submission(self):
         job = self.manager._new_job('adapter-apply', 'operator@pam', {})
         self.manager._publish(job)
