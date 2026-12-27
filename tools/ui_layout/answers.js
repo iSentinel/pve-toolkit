@@ -46,7 +46,7 @@ function rrd() {
         maxcpu: 32, memused: (40 + i / 5) * GIB, memtotal: 128 * GIB, netin: 10000, netout: 20000}));
 }
 
-const CAPABILITIES = {schema: 1, scope: 'selected-node', read_only: true, execution_rechecks_permissions: true,
+const CAPABILITIES = {schema: 1, scope: 'selected-node', read_only: true, execution_rechecks_permissions: true, qdevice: {configured: false},
     privileges: {'Sys.Audit': true, 'Sys.Modify': true},
     actions: {benchmark: true, disk_scan: true, job_status: true, cancel: true}};
 
@@ -102,7 +102,7 @@ function sriovStatus(node) {
 
 function preflight(node) {
     const line = 'root=ZFS=rpool/ROOT/pve-1 boot=zfs intel_iommu=on iommu=pt quiet';
-    return {schema: 1, node, read_only: true, execution_rechecks_permissions: true,
+    return {schema: 1, node, read_only: true, execution_rechecks_permissions: true, qdevice: {configured: false},
         actions: {boot: true, repair: true, install_mlxup: true, firmware: true},
         report: {cpu_vendor: 'GenuineIntel', missing_packages: ['mstflint'], missing_modules: ['vfio_pci'],
             missing_iommu_params: [], firmware_tool: '/usr/bin/mlxup', firmware_update_supported: true,

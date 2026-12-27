@@ -37,19 +37,21 @@ const codes = lines => Array.from(lines, line => line.code);
 const member = (name, online = 1) => ({type: 'node', name, online});
 const cluster = (...members) => [{type: 'cluster', quorate: 1, nodes: members.length}, ...members];
 const votes = (...names) => names.map(name => ({node: name, name, quorum_votes: '1'}));
+const quorum = (quorate = 1) => ({type: 'quorum', id: 'quorum', node: 'a', quorate});
+const NO_DEVICE = {configured: false};
 const service = (sid, node, more) => ({type: 'service', sid, node, state: 'started', crm_state: 'started', request_state: 'started', ...more});
 
 test('the quorum counts the votes that stay without the node', () => {
     const {M} = load();
-    const run = (status, list, device = {}, ha = false) => plain(M.quorumLines('a', status, list, device, ha));
+    const run = (status, list, ha = [quorum()]) => plain(M.quorumLines('a', {status, votes: list, qdevice: {}, saved: NO_DEVICE, ha}));
     const two = [cluster(member('a'), member('b')), votes('a', 'b')];
     const three = [cluster(member('a'), member('b'), member('c')), votes('a', 'b', 'c')];
     assert.deepEqual(codes(run([{...member('a'), nodeid: 0}], [])), ['standalone']);
-    assert.deepEqual(codes(run([{type: 'cluster', quorate: 0, nodes: 1}, member('a')], votes('a'))), ['quorum_lost']);
+    assert.deepEqual(codes(run([{type: 'cluster', quorate: 0, nodes: 1}, member('a')], votes('a'), [])), ['quorum_lost']);
     assert.deepEqual(run(...three).map(line => [line.code, line.value]), [['quorum_kept', 'votes left: 2, needed: 2']]);
     // Without HA the guests of the other node go on, so this is no stop sign.
     assert.deepEqual(run(...two).map(line => [line.code, line.severity]), [['quorum_loss', 'warning']]);
-    assert.deepEqual(run(...two, {}, true).map(line => [line.code, line.severity]), [['quorum_ha', 'critical']]);
+    assert.deepEqual(run(...two, [quorum(), service('vm:1', 'b')]).map(line => [line.code, line.severity]), [['quorum_ha', 'critical']]);
     const down = run(cluster(member('a'), member('b'), member('c', 0)), votes('a', 'b', 'c'));
     assert.deepEqual(down.map(line => [line.code, line.items]), [['nodes_offline', ['c']], ['quorum_loss', []]]);
     // One node may have more votes than the others.
@@ -59,7 +61,7 @@ test('the quorum counts the votes that stay without the node', () => {
 
 test('an incomplete answer about the cluster proves nothing', () => {
     const {M} = load();
-    const run = (status, list = votes('a', 'b')) => codes(M.quorumLines('a', status, list, {}, false));
+    const run = (status, list = votes('a', 'b')) => codes(M.quorumLines('a', {status, votes: list, qdevice: {}, saved: NO_DEVICE, ha: [quorum()]}));
     const whole = cluster(member('a'), member('b'));
     for (const status of [[], [member('b')], [member('a'), member('b')], whole.slice(0, 2), [whole[0]],
         [member('a')], [{...member('a'), nodeid: 1}], [whole[0], member('a'), member('b', null)], [whole[0], member('a'), member('b', 'yes')],
@@ -96,11 +98,36 @@ test('a module missing in the list is not taken as not installed', async () => {
 test('a QDevice votes only while it is connected', () => {
     const {M} = load();
     const status = cluster(member('a'), member('b'));
-    const run = device => codes(M.quorumLines('a', status, votes('a', 'b'), device, false));
+    const run = (qdevice, saved) => codes(M.quorumLines('a', {status, votes: votes('a', 'b'), qdevice, saved, ha: [quorum()]}));
     assert.deepEqual(run({State: 'Connected', Algorithm: 'Fifty-Fifty split'}), ['quorum_kept']);
-    assert.deepEqual(run({State: 'Connect failed', Algorithm: 'Fifty-Fifty split'}), ['quorum_loss']);
+    assert.deepEqual(run({State: 'Connect failed', Algorithm: 'Fifty-Fifty split'}), ['qdevice_offline', 'quorum_loss']);
     assert.deepEqual(run({State: 'Connected', Algorithm: 'LMS'}), ['quorum_kept']);
     assert.deepEqual(run({State: 'Connected', Algorithm: 'new'}), ['qdevice_unknown']);
+});
+
+test('a stopped service of the QDevice is not taken for a cluster without one', () => {
+    const {M} = load();
+    const run = (names, saved) => codes(M.quorumLines('a', {status: cluster(...names.map(name => member(name))), votes: votes(...names),
+        qdevice: {}, saved, ha: [quorum()]}));
+    const three = ['a', 'b', 'c'], lms = {configured: true, algorithm: 'lms'};
+    assert.deepEqual(run(three, NO_DEVICE), ['quorum_kept']);
+    assert.deepEqual(run(three, lms), ['qdevice_offline', 'quorum_loss']);
+    assert.deepEqual(run([...three, 'd', 'e'], lms), ['qdevice_offline', 'quorum_loss']);
+    assert.deepEqual(run([...three, 'd'], {configured: true, algorithm: 'ffsplit'}), ['qdevice_offline', 'quorum_kept']);
+    // Without a clear answer about corosync.conf nothing is claimed.
+    for (const saved of [undefined, null, {}, {configured: true}, {configured: true, algorithm: 'new'}]) {
+        assert.deepEqual(run(three, saved), ['qdevice_unknown'], JSON.stringify(saved));
+    }
+});
+
+test('the current quorum of the HA state wins over the older one', () => {
+    const {M} = load();
+    const run = (quorate, ha) => codes(M.quorumLines('a', {status: [{type: 'cluster', quorate, nodes: 3}, member('a'), member('b'), member('c')],
+        votes: votes('a', 'b', 'c'), qdevice: {}, saved: NO_DEVICE, ha}));
+    assert.deepEqual(run(1, [quorum(0)]), ['quorum_lost']);
+    assert.deepEqual(run(0, [quorum(1)]), ['quorum_kept']);
+    assert.deepEqual([run(1, null), run(1, []), run(1, [quorum(null)])], [['unread'], ['unread'], ['unread']]);
+    assert.deepEqual([run(0, null), run(0, [])], [['quorum_lost'], ['quorum_lost']]);
 });
 
 test('HA resources of the node follow its maintenance mode and the shutdown policy', () => {
@@ -171,7 +198,7 @@ test('running tasks and locked guests are listed, ended tasks and consoles are n
 test('only the newest backup of a guest counts', () => {
     const {M} = load();
     const now = 1000 * DAY, row = (vmid, days, state) => ({vmid, ctime: now - days * DAY, ...(state && {verification: {state}})});
-    const run = (guests, rows) => plain(M.backupLines('a', guests.map(vmid => ({vmid})), rows, now)).map(line => [line.code, line.items]);
+    const run = (guests, rows) => plain(M.backupLines('a', guests.map(vmid => ({vmid})), rows, now, true)).map(line => [line.code, line.items]);
     assert.deepEqual(run([1, 2], [row(1, 30, 'failed'), row(1, 1, 'ok'), row(2, 7)]), [['backup_ok', []]]);
     assert.deepEqual(run([1, 2, 3], [row(1, 20), row(2, 1, 'failed')]),
         [['backup_missing', ['3']], ['backup_old', ['1: 20 days']], ['backup_failed', ['2']]]);
@@ -201,7 +228,8 @@ function healthy(changes = {}) {
             {type: 'qemu', vmid: 9, node: 'a', status: 'stopped', template: 1}, {type: 'qemu', vmid: 8, node: 'b', status: 'running'}],
         '/access/permissions': {'/vms': {'VM.Audit': 1, 'VM.Backup': 1}, '/storage': {'Datastore.AllocateSpace': 1}, '/nodes': {'Sys.Audit': 1}},
         '/cluster/status': cluster(member('a'), member('b'), member('c')), '/cluster/config/nodes': votes('a', 'b', 'c'),
-        '/cluster/config/qdevice': {}, '/cluster/ha/status/current': [], '/cluster/options': {},
+        '/cluster/config/qdevice': {}, '/cluster/ha/status/current': [quorum()], '/cluster/options': {},
+        '/nodes/a/toolkit/node-capabilities': {node: 'a', qdevice: NO_DEVICE},
         '/nodes/a/qemu/7/migrate': {not_allowed_nodes: {}, local_disks: [], local_resources: []},
         '/nodes/a/tasks?source=active&limit=500': [], '/nodes/a/storage?content=backup&enabled=1': [{storage: 'pbs', active: 1}],
         '/nodes/a/storage/pbs/content?content=backup': [{vmid: 7, ctime: now - DAY}],
@@ -243,6 +271,20 @@ test('a user who does not see everything is told so', async () => {
     assert.deepEqual(found['Memory of the other nodes'], ['guests_hidden']);
     assert.deepEqual(found.Backups, ['backup_hidden']);
     assert.deepEqual(found.Tasks, ['tasks_none']);
+});
+
+test('backups that the user may not see are not called missing', async () => {
+    const hidden = {'/access/permissions': {'/vms': {'VM.Audit': 1}, '/nodes': {'Sys.Audit': 1}}, '/nodes/a/storage/pbs/content?content=backup': []};
+    assert.deepEqual(byCheck(await run(hidden)).Backups, ['backup_unseen', 'backup_hidden']);
+    const all = await run({'/nodes/a/storage/pbs/content?content=backup': []});
+    assert.deepEqual(byCheck(all).Backups, ['backup_missing']);
+});
+
+test('a volume that PVE does not manage and a node without adapters are named', async () => {
+    const lines = await run({'/nodes/a/toolkit/sriov/adapters': {data: []},
+        '/cluster/san/status': {nodes: {a: {state: 'ok', 'other-maps': 1}, b: {state: 'ok'}, c: {state: 'ok'}}, luns: []}});
+    assert.deepEqual([byCheck(lines)['SAN paths'], byCheck(lines)['SR-IOV']], [['san_other'], ['sriov_none']]);
+    assert.deepEqual(plain(lines.find(line => line.code === 'san_other').items), ['a: 1']);
 });
 
 test('virtual functions without saved settings and lost SAN paths are found', async () => {

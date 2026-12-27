@@ -39,11 +39,11 @@
     async function checkQuorum(context) {
         const {node} = context;
         const status = await get('/cluster/status', Array.isArray);
-        if (!status.some(row => row.type === 'cluster')) { return M.quorumLines(node, status, [], {}, false); }
-        // Without the state of HA the worse case is shown.
-        const haActive = context.ha.then(M.haActive, () => true);
-        const [votes, qdevice] = await Promise.all([get('/cluster/config/nodes', Array.isArray), get('/cluster/config/qdevice', isObject)]);
-        return M.quorumLines(node, status, votes, qdevice, await haActive);
+        if (!status.some(row => row.type === 'cluster')) { return M.quorumLines(node, {status}); }
+        const [votes, qdevice, own, ha] = await Promise.all([
+            get('/cluster/config/nodes', Array.isArray), get('/cluster/config/qdevice', isObject),
+            get(S.toolkitPath(node, 'node-capabilities'), isObject).catch(() => ({})), context.ha.catch(() => null)]);
+        return M.quorumLines(node, {status, votes, qdevice, saved: own.qdevice, ha});
     }
 
     async function checkHa({node, ha}) {
@@ -91,7 +91,7 @@
             M.allowed(permissions, '/storage', 'Datastore.AllocateSpace');
         if (!complete) { missing.push(M.line(node, 'backup_hidden')); }
         if (!storages.length || unread.length === storages.length) { return missing; }
-        const lines = M.backupLines(node, guests, lists.flat(), Date.now() / 1000);
+        const lines = M.backupLines(node, guests, lists.flat(), Date.now() / 1000, !missing.length);
         // Do not claim more than was seen.
         return [...lines.filter(line => line.severity !== 'ok' || !missing.length), ...missing];
     }
@@ -132,6 +132,7 @@
         if (!problems) { return [M.line(node, 'not_installed')]; }
         const answer = await S.toolkitRequest(node, 'sriov/adapters').catch(error => { throw S.failure(error, error.message); });
         if (!Array.isArray(answer.data)) { throw S.failure({result: {message: 'Invalid server response'}}); }
+        if (!answer.data.length && !problems.length) { return [M.line(node, 'sriov_none')]; }
         const unsaved = M.unsavedAdapters(answer.data);
         if (unsaved.length) { problems.push(M.line(node, 'sriov_unsaved', {items: unsaved})); }
         return problems.length ? problems : [M.line(node, 'sriov_ok')];

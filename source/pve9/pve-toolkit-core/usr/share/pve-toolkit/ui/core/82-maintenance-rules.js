@@ -28,6 +28,7 @@
         quorum_ha: ['critical', 'The remaining nodes lose the quorum, and nodes with HA resources then restart themselves', 'Bring other nodes back first, or disarm HA on the page HA of the Datacenter', CLUSTER],
         quorum_loss: ['warning', 'The remaining nodes lose the quorum. Running guests go on, but nothing can be started or changed', 'Bring other nodes back first, or change nothing until this node is back', CLUSTER],
         qdevice_unknown: ['unknown', 'The votes of the QDevice are not known', 'Look in the node shell: pvecm status', CLUSTER],
+        qdevice_offline: ['warning', 'The QDevice does not answer, so its votes are not counted', 'Look in the shell of each node: systemctl status corosync-qdevice', CLUSTER],
         nodes_offline: ['warning', 'Other nodes are offline already', 'Bring them back before you take one more node away', CLUSTER],
 
         ha_none: ['ok', 'No active HA resource is on this node', '', HA],
@@ -61,6 +62,7 @@
         backup_none: ['ok', 'There are no guests on this node', '', BACKUP],
         backup_ok: ['ok', 'All guests have a backup that is not older than 7 days', '', BACKUP],
         backup_missing: ['warning', 'No backup was found for these guests', 'Make a backup before the maintenance', BACKUP],
+        backup_unseen: ['unknown', 'No backup of these guests was found, but not all backups could be read', 'Check by hand whether the guests have a backup', BACKUP],
         backup_old: ['warning', 'The newest backup of these guests is older than 7 days', 'Make a new backup before the maintenance', BACKUP],
         backup_failed: ['warning', 'The check of the newest backup of these guests has failed', 'Make a new backup before the maintenance', BACKUP],
         backup_no_storage: ['unknown', 'No storage for backups can be seen from this node', 'Check by hand whether the guests have a backup', BACKUP],
@@ -69,10 +71,12 @@
 
         san_ok: ['ok', 'All known paths to SAN volumes work', '', {tab: 'san'}],
         san_none: ['ok', 'No SAN volume with several paths is known', '', {tab: 'san'}],
+        san_other: ['unknown', 'Proxmox VE does not manage some volumes with several paths on these nodes, so their paths are not known', 'Look in the node shell: multipath -ll', {dctab: 'san'}],
         san_unknown: ['unknown', 'The paths are not known for all nodes', 'Check the services multipathd and pvestatd on the nodes', {dctab: 'san'}],
         sriov_ok: ['ok', 'The virtual functions are as in the saved settings', '', SRIOV],
+        sriov_none: ['info', 'No adapter with virtual functions was found', '', SRIOV],
         sriov_unsaved: ['warning', 'The virtual functions of these adapters are not saved and are gone after a restart', 'Save the number of virtual functions on the page SR-IOV of the node', SRIOV],
-        ups_ok: ['ok', 'No problem with the UPS was found', '', {tab: 'pve-toolkit-ups'}]
+        ups_ok: ['ok', 'No problem with a UPS was found, or no UPS is set up', '', {tab: 'pve-toolkit-ups'}]
     };
     M.RULES = RULES;
 
@@ -119,11 +123,25 @@
 
     // Votes of the QDevice: {all, now}, or null if they are not known. PVE
     // gives it one vote, or one less than there are nodes with "LMS".
-    function qdeviceVotes(qdevice, nodeCount) {
-        const algorithm = String(qdevice.Algorithm || '');
-        if (!Object.keys(qdevice).length) { return {all: 0, now: 0}; }
+    // "qdevice" is what its service says, "saved" what corosync.conf says. PVE
+    // gives an empty answer without a QDevice, but also if its service is
+    // stopped, so only "saved" tells them apart.
+    function qdeviceVotes(qdevice, saved, nodeCount) {
+        const running = Object.keys(qdevice).length > 0;
+        if (!running && (!saved || typeof saved.configured !== 'boolean')) { return null; }
+        if (!running && !saved.configured) { return {all: 0, now: 0}; }
+        const algorithm = String((running ? qdevice.Algorithm : saved.algorithm) || '');
         const all = /fifty|ffsplit/i.test(algorithm) ? 1 : /lms|last man/i.test(algorithm) ? nodeCount - 1 : null;
         return all === null ? null : {all, now: qdevice.State === 'Connected' ? all : 0};
+    }
+
+    // Whether the cluster has the quorum now: true, false, or null if only the
+    // older answer says yes. PVE renews "quorate" in /cluster/status only when
+    // a node comes or goes. The row in the state of HA is always current.
+    function quorateNow(cluster, ha) {
+        const row = (ha || []).find(entry => entry.type === 'quorum');
+        if (row && ['0', '1'].includes(String(row.quorate))) { return Number(row.quorate) === 1; }
+        return Number(cluster.quorate) === 1 ? null : false;
     }
 
     // Whether PVE gave one row for each node, among them this node, with a
@@ -147,25 +165,31 @@
             votes.every(row => /^\d+$/.test(row.quorum_votes ?? 1));
     }
 
-    // "status" is /cluster/status, "votes" is /cluster/config/nodes. "haActive"
-    // tells whether HA guards resources anywhere in the cluster.
-    M.quorumLines = function (node, status, votes, qdevice, haActive) {
+    // "status" is /cluster/status, "votes" is /cluster/config/nodes, "ha" is
+    // /cluster/ha/status/current or null. For "qdevice" and "saved" see
+    // qdeviceVotes().
+    M.quorumLines = function (node, {status, votes, qdevice, saved, ha}) {
         const cluster = status.find(row => row.type === 'cluster');
         // Without the row of this node nobody knows whether it is alone.
         if (!completeStatus(node, status)) { return [M.line(node, 'unread')]; }
         if (!cluster) { return [M.line(node, 'standalone')]; }
-        if (Number(cluster.quorate) !== 1) { return [M.line(node, 'quorum_lost')]; }
+        const quorate = quorateNow(cluster, ha);
+        if (quorate === false) { return [M.line(node, 'quorum_lost')]; }
         const others = status.filter(row => row.type === 'node' && row.name !== node);
         const offline = others.filter(row => Number(row.online) !== 1).map(row => row.name).sort();
         const lines = offline.length ? [M.line(node, 'nodes_offline', {items: offline})] : [];
         if (!completeVotes(status, votes)) { return [...lines, M.line(node, 'unread')]; }
-        const device = qdeviceVotes(qdevice, votes.length);
+        const device = qdeviceVotes(qdevice, saved, votes.length);
         if (!device) { return [...lines, M.line(node, 'qdevice_unknown')]; }
+        if (device.now < device.all) { lines.push(M.line(node, 'qdevice_offline')); }
         const count = rows => rows.reduce((sum, row) => sum + Number(row.quorum_votes ?? 1), 0);
         const online = new Set(others.filter(row => Number(row.online) === 1).map(row => row.name));
         const needed = Math.floor((count(votes) + device.all) / 2) + 1;
         const left = count(votes.filter(row => online.has(row.name || row.node))) + device.now;
-        const code = left >= needed ? 'quorum_kept' : haActive ? 'quorum_ha' : 'quorum_loss';
+        // Enough votes mean nothing if the quorum may be lost already.
+        if (left >= needed && quorate === null) { return [...lines, M.line(node, 'unread')]; }
+        // Without the state of HA the worse case is shown.
+        const code = left >= needed ? 'quorum_kept' : !ha || M.haActive(ha) ? 'quorum_ha' : 'quorum_loss';
         return [...lines, M.line(node, code, {value: PVEToolkitI18n.format('votes left: {0}, needed: {1}', [left, needed])})];
     };
 
@@ -281,12 +305,14 @@
     }
 
     // "rows" are the backups of all storages, "now" is the time in seconds.
-    M.backupLines = function (node, guests, rows, now) {
-        const newest = newestBackups(rows), groups = {backup_missing: [], backup_old: [], backup_failed: []};
+    // "complete" tells whether the user sees all backups.
+    M.backupLines = function (node, guests, rows, now, complete) {
+        const absent = complete ? 'backup_missing' : 'backup_unseen';
+        const newest = newestBackups(rows), groups = {[absent]: [], backup_old: [], backup_failed: []};
         guests.forEach(guest => {
             const backup = newest.get(Number(guest.vmid)), name = M.guestName(guest);
             const days = backup && Math.floor((now - backup.ctime) / 86400);
-            if (!backup) { groups.backup_missing.push(name); return; }
+            if (!backup) { groups[absent].push(name); return; }
             if (backup.verification && backup.verification.state === 'failed') { groups.backup_failed.push(name); }
             if (now - backup.ctime > M.BACKUP_DAYS * 86400) {
                 groups.backup_old.push(name + ': ' + PVEToolkitI18n.format('{0} days', [days]));
@@ -315,6 +341,9 @@
         if (san.failed) { return [M.unread(node, {reason: 'failed', text: san.failed})]; }
         const lines = S.sanProblems(san, online).map(alert => M.fromAlert(node, alert));
         if (S.sanIncomplete(san, online)) { lines.push(M.line(node, 'san_unknown')); }
+        // PVE only counts the volumes that it does not manage.
+        const other = online.filter(name => san.nodes[name] && Number(san.nodes[name]['other-maps']) > 0);
+        if (other.length) { lines.push(M.line(node, 'san_other', {items: other.map(name => name + ': ' + san.nodes[name]['other-maps'])})); }
         return lines.length ? lines : [M.line(node, san.luns.length ? 'san_ok' : 'san_none')];
     };
 

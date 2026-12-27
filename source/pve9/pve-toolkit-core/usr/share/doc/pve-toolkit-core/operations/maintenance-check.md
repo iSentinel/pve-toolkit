@@ -20,7 +20,7 @@ The arrow at the end of a line, or the button **Go to**, opens the page of Proxm
 
 | Area | Source | Warning or critical |
 | --- | --- | --- |
-| Quorum | Votes of the online nodes and of a QDevice | Other nodes are offline already. The remaining votes are not enough: critical if HA guards resources, because nodes without quorum then restart themselves, otherwise a warning |
+| Quorum | Votes of the online nodes and of a QDevice, the current quorum from the HA status | The cluster has no quorum now: critical. Other nodes are offline already. The QDevice does not answer. The remaining votes are not enough: critical if HA guards resources, because nodes without quorum then restart themselves, otherwise a warning |
 | High availability | HA status and the shutdown policy of the Datacenter | Active HA resources that are not moved before the node goes down, HA is disarmed, resources in an error state |
 | Running guests | The answer of Proxmox VE that the window Migrate uses, for each running guest | The guest uses a device or a CD of the node, such as a virtual function, or no other online node can take it |
 | Memory of the other nodes | Configured memory of the running guests, free memory of the other online nodes | All guests together, or the largest one, do not fit |
@@ -31,6 +31,8 @@ The arrow at the end of a line, or the button **Go to**, opens the page of Proxm
 | Power Management | Package pve-toolkit-ups | The same problems as in the overview, for example a UPS on battery |
 
 SR-IOV and Power Management are not checked if their package is not installed on the node. The line says so.
+
+The SAN check knows only the paths of volumes that Proxmox VE manages. If a node has other volumes with several paths, the status is Unknown.
 
 ## Permissions
 
