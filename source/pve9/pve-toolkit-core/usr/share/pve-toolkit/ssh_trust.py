@@ -23,7 +23,7 @@ NODE_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,62}')
 
 def run(argv: list[str], timeout: int = 8) -> subprocess.CompletedProcess:
     """No shell, bounded duration, batch environment; no untrusted argv commands."""
-    from performance import run as bounded_run
+    from perf_process import run as bounded_run
     return bounded_run(argv, timeout)
 
 

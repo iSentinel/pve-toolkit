@@ -280,18 +280,3 @@ def _ensure_modules() -> None:
     updated += "\n".join(missing) + "\n"
     guard_write()
     atomic_write(path, updated)
-
-
-def _add_kernel_parameters(content: str, parameters: list[str]) -> str:
-    """Add missing values inside GRUB_CMDLINE_LINUX_DEFAULT quotes."""
-    import re
-    pattern = re.compile(
-        r'^(GRUB_CMDLINE_LINUX_DEFAULT=")([^"]*)(")$',
-        flags=re.MULTILINE,
-    )
-    match = pattern.search(content)
-    if not match:
-        raise ValueError("GRUB_CMDLINE_LINUX_DEFAULT was not found.")
-    values = match.group(2).split()
-    values.extend(item for item in parameters if item not in values)
-    return pattern.sub(rf"\g<1>{' '.join(values)}\g<3>", content, count=1)

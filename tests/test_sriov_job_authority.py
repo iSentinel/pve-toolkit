@@ -7,7 +7,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 from test_sriov_retired_diagnostics import app, jobs, server
-from pve_toolkit_sriov import reboot_state
 
 
 class JobAuthority(unittest.TestCase):
@@ -120,12 +119,6 @@ class JobAuthority(unittest.TestCase):
             with self.assertRaises(app.ApiError) as error:
                 self.request('/recovery/ack', 'POST')
             self.assertEqual(error.exception.status, 409)
-        marker = Path(self.temp.name) / 'recovery.json'
-        marker.write_text('evidence')
-        with patch.object(reboot_state, 'RECOVERY_MARKER', marker), \
-             self.assertRaises(ValueError):
-            reboot_state.acknowledge_recovery('I CONFIRM BOOT RECOVERY')
-        self.assertEqual(marker.read_text(), 'evidence')
 
     def test_owner_filtered_before_window(self):
         own = self.record(0)

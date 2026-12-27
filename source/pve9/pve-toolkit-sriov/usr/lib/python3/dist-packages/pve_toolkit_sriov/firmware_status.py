@@ -159,18 +159,3 @@ def _field(block: str, name: str) -> str:
     match = re.search(rf"^\s*{re.escape(name)}:\s*(.*?)\s*$", block,
                       flags=re.MULTILINE)
     return match.group(1) if match else ""
-
-
-def log_firmware_status() -> None:
-    """Query firmware and write a concise summary through Loguru."""
-    try:
-        statuses = query_firmware_status()
-    except CommandError as exc:
-        logger.warning("Could not check adapter firmware: {}", exc)
-        return
-    if not statuses:
-        logger.warning("Firmware tools did not report any firmware versions.")
-        return
-    for status in statuses:
-        logger.info("Firmware {}: {} -> {}", status.device, status.current,
-                    status.available)

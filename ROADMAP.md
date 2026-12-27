@@ -12,8 +12,9 @@ Private development only. Lab installation and removal of the five standard pack
   - [x] Unreachable code outside SR-IOV and QA is removed (2026-12-26, about 900 lines): the Core modules `fencing.py`, `remote_block.py` and `inventory_cache.py`, which nothing imported; the command `pve-toolkit-fencing-fence-agent-proof`, whose only consumer was `fencing.py`, with its `Suggests: fence-agents`; functions without any caller in `performance.py` (start and stop of measurement servers), Time Sync `guest_time.py` and `task_runner.py`, the Virtual NVMe engine, and the second node-level route `register_into_nodes()` of `VirtualNVMe.pm`. No reachable behavior changed; offline tests only.
   - [ ] Still to decide: code that only tests call (the Performance listener functions, the support bundle jobs of `suite_support.py`, the Time Sync `logs_support.py`). It belongs to features on HOLD and is kept until they are qualified or dropped.
   - [x] SR-IOV: the package is written for one adapter family (module `mellanox.py`, dependency `mstflint`, vendor names in texts). The owner keeps it as an explicit exception to the rule "no vendor-specific integration" (2026-12-26, ENGINEERING_RULES.md).
-  - [ ] SR-IOV: the unused-code scan of this package (56 candidates). The emulation work on it has ended.
-  - [ ] QA add-on: 219 candidates, not reviewed; the add-on is not installed or published.
+  - [x] SR-IOV: unreachable Python code is removed (2026-12-26, about 1600 lines): the modules `workflow.py`, `ui.py`, `preflight.py` and `support.py`, the writer of per-interface boot services in `service.py`, and single functions and constants that nothing called. The command `pve-toolkit-sriov` stays and still answers that it is retired. The dependency `python3-rich` is dropped. Offline tests only; not installed on a lab node.
+  - [ ] SR-IOV: `JobManager.recovery_observation()` is called only by tests. Fields of result records that only the API output carries were left alone. The browser files of the package were not scanned; they are being changed for the status contract.
+  - [ ] QA add-on: reviewed (2026-12-26), nothing removed. Its command line tools answer `QA_MIGRATION_PENDING` before any work, so most of their helper functions cannot be reached (about 260 names in 30 files, 6300 lines). Removing them or keeping them for the planned migration is the owner's decision.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution. Owner statement, licence choice and package `copyright` files are recorded under PRV-4; the final review before distribution is still open.
 - [x] Install hold lifted for the five standard packages on lab nodes (2026-12-15). Publication, the optional QA package and QA campaign admission stay on hold.
 - [x] Core preinst checks Debian 13, Proxmox VE 9.3–9.x, free space and PVE file sizes, also for direct dpkg; the installer records a root-only receipt and staged DEBs before changing packages and resumes only a recorded interrupted run. Lab run on PVE 9.3.1 (PR 10, 2026-12-17): supported and unsupported host, full install, resume after an interrupted run, missing receipt and unsafe state folder PASS on one lab node at the merged head; the earlier head also ran on both nodes.
@@ -771,6 +772,18 @@ remaining safety gates before adding new management functions.
 - [x] DEV-05, fourth part: VirtualNVMe.pm keeps the API methods. The subs
   moved without a change to Helper.pm, Access.pm, Worker.pm and Move.pm in
   PVE/VirtualNVMe. Move and migration are not checked on a lab node.
+- [x] Lab run of DEV-05 and DEV-06 on two PVE 9.3.1 nodes (2026-12-26,
+  7f29b7b): installation twice, all pages in English and Russian, one
+  pveperf and one disk usage job, the Virtual NVMe reads, a user without
+  Sys.Audit, a node that does not answer and a node without the UPS package.
+  PASS, except the SSH trust window. It failed because ssh_trust.py still
+  imported `run` from performance.py. The import is corrected and
+  `tests/test_module_imports.py` now finds such names. NOT_RUN: the window
+  after this repair, the detail window of "Requires attention" (it did not
+  open within 15 s) and the answer of a service to a refused caller.
+- [ ] Performance: an empty /var/tmp/pve-toolkit-performance left by a build
+  of 2026-12-15 stops all jobs with "Previous performance namespace requires
+  reconciliation". The message must say what to do.
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
   Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only
@@ -787,7 +800,7 @@ remaining safety gates before adding new management functions.
   Time Sync, Storage inventory and the UPS pages (docs/PRODUCT_DESIGN.md,
   "Status format"). Offline evidence only, no lab run.
 - [x] DEV-06, second part: Performance, Network / RDMA and Virtual NVMe use
-  the same format. Offline evidence only, no lab run. Open: SR-IOV.
+  the same format. Lab run: see DEV-05. Open: SR-IOV.
 - [ ] DEV-05/06: smaller source modules, common
   severity/coverage/freshness contract.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
