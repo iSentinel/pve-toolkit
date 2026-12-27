@@ -78,6 +78,12 @@ class VersionTests(unittest.TestCase):
         merged = build_version(self.root)
         self.assert_grows(second, first, merged)
 
+    def test_replaced_commit_does_not_change_the_version(self):
+        self.commit('2026-12-26T09:00:00+00:00')
+        version = self.commit('2026-12-26T05:00:00+00:00')
+        self.git('replace', '--graft', 'HEAD')
+        self.assertEqual(build_version(self.root), version)
+
     def test_incomplete_history_is_refused(self):
         self.commit('2026-12-26T05:00:00+00:00')
         self.commit('2026-12-26T05:00:00+00:00')

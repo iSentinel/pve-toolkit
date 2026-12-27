@@ -359,8 +359,8 @@ class IdentityTests(FolderTest):
         self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
         self.query.assert_not_called()
 
-    def test_failed_block(self) -> None:
-        """If saving the block fails, the next reading decides again."""
+    def fail_block(self) -> list[dict]:
+        """Let another UPS answer while the block cannot be saved."""
         before = self.rows()
         self.query.return_value = answer(SECOND)
         with patch.object(history, "block",
@@ -369,6 +369,20 @@ class IdentityTests(FolderTest):
         self.assertEqual(self.rows(), before)
         self.assertEqual(history.pending_finding(self.path),
                          "owner_unconfirmed")
+        return before
+
+    def test_first_ups_returns_after_a_failed_block(self) -> None:
+        """Recording goes on, without any reading of the other UPS."""
+        before = self.fail_block()
+        self.query.return_value = answer()
+        self.assertEqual(self.collect(), (0, {"result": "PASS",
+                                              "recorded": True}))
+        self.assertEqual(self.rows()[:-1], before)
+        self.assertEqual(len(self.rows()), len(before) + 1)
+
+    def test_failed_block(self) -> None:
+        """If saving the block fails, the next reading decides again."""
+        before = self.fail_block()
         self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
         self.assertEqual(self.rows(), before)
 
