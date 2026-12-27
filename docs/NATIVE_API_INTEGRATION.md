@@ -221,6 +221,7 @@ the same lab (2026-12-26):
 | `/nodes/{node}/toolkit/sriov/...` | `PVE::API2::PVEToolkit::SRIOV` | SR-IOV |
 | `/nodes/{node}/toolkit/timesync/...` | `PVE::API2::PVEToolkit::TimeSync` | Time Sync |
 | `/nodes/{node}/toolkit/virtual-nvme/...` | `PVE::API2::VirtualNVMe` | Virtual NVMe |
+| `/nodes/{node}/toolkit/storage-paths` | `PVE::API2::PVEToolkit::StoragePaths` | Storage |
 
 Optional classes are attached only when their package is installed.
 

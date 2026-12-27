@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Switch the experimental iSER storage type on or off for this node.
+
+iSER is iSCSI over an RDMA network. In tests the kernel of the node crashed
+after the network of all iSER paths was lost for 30 seconds. A crash stops
+every virtual machine of the node, so iSER is off until an administrator
+switches it on. NVMe/RDMA does not need this switch.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+MARKER = Path('/etc/pve-toolkit/storage-iser.enabled')
+WARNING = (
+    'WARNING: iSER is experimental. When the storage network is lost, this '
+    'node can crash and all its virtual machines stop.')
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_USAGE = 2
+
+
+def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
+    """Read the command line."""
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='Exit codes: 0 done, 1 file error, 2 wrong use or missing '
+               '--confirm.')
+    parser.add_argument('action', choices=('status', 'enable', 'disable'),
+                        help='show, switch on or switch off')
+    parser.add_argument('--confirm', action='store_true',
+                        help='accept the risk of a node crash (for enable)')
+    parser.add_argument('--dry-run', action='store_true',
+                        help='only show what would be done')
+    return parser.parse_args(arguments)
+
+
+def show_status() -> None:
+    """Print whether iSER is on."""
+    print('iSER on this node:', 'on' if MARKER.exists() else 'off')
+
+
+def switch(enable: bool, dry_run: bool) -> None:
+    """Create or remove the marker file that the storage type looks for."""
+    if dry_run:
+        print('Would', 'create' if enable else 'remove', MARKER)
+        return
+    if enable:
+        MARKER.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        MARKER.touch(mode=0o644)
+    else:
+        MARKER.unlink(missing_ok=True)
+    show_status()
+
+
+def main(arguments: list[str] | None = None) -> int:
+    """Run the chosen action and return the exit code."""
+    options = parse_arguments(arguments)
+    if options.action == 'status':
+        show_status()
+        return EXIT_OK
+    enable = options.action == 'enable'
+    if enable:
+        print(WARNING, file=sys.stderr)
+        if not options.confirm and not options.dry_run:
+            print('Nothing was changed. Repeat with --confirm.',
+                  file=sys.stderr)
+            return EXIT_USAGE
+    try:
+        switch(enable, options.dry_run)
+    except OSError as error:
+        print(f'Cannot change {MARKER}: {error}', file=sys.stderr)
+        return EXIT_FAILED
+    if not enable:
+        print('Paths that are connected now stay connected until the node '
+              'restarts.')
+    return EXIT_OK
+
+
+if __name__ == '__main__':
+    sys.exit(main())

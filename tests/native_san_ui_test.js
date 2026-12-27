@@ -48,6 +48,7 @@ test('only verified GET routes, no mutation, and native panel registration', () 
         '/nodes/pve-01/san/luns', '/nodes/pve-01/san/nvmeof/controller',
         '/nodes/pve-01/san/nvmeof/status', '/nodes/pve-01/san/iscsi/target',
         '/nodes/pve-01/san/iscsi/status', '/cluster/multipath/wwid',
+        '/nodes/pve-01/toolkit/storage-paths',
         '/plugins/storage/plugin', '/storage', '/nodes/pve-01/storage',
     ]);
     assert.ok(requests.every(r => r.method === 'GET' && r.timeout === 15000));
@@ -77,7 +78,7 @@ test('late response cannot overwrite newer refresh', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
     panel.refreshSan();
-    respond(requests[9], [{devpath: '/dev/a', wwid: 'a', usage: 'unused', multipath: 'none'},
+    respond(requests[10], [{devpath: '/dev/a', wwid: 'a', usage: 'unused', multipath: 'none'},
         {devpath: '/dev/b', wwid: 'b', usage: 'unused', multipath: 'none'}]);
     respond(requests[0], []);
     assert.equal(rows.get('luns').value, '2 · State not reported: 2');
@@ -96,14 +97,14 @@ test('destroyed panel ignores pending callbacks', () => {
     respond(requests[0], []);
     panel.refreshSan();
     assert.equal(rows.get('luns').value, '—');
-    assert.equal(requests.length, 9);
+    assert.equal(requests.length, 10);
 });
 
 
 test('unknown custom plugin is discovered without a vendor mapping', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[6], [{type: 'lvm', origin: 'builtin'},
+    respond(requests[7], [{type: 'lvm', origin: 'builtin'},
         {type: 'example-custom', origin: 'custom', schema: {secret: 'never-copy'}}]);
     assert.equal(rows.get('plugins').value, '2');
     assert.equal(rows.get('plugins:1').section, 'Plugin: example-custom');
@@ -114,8 +115,8 @@ test('unknown custom plugin is discovered without a vendor mapping', () => {
 test('configuration and node status are separate observations', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[7], [{storage: 'remote', type: 'example-custom', password: 'never-copy'}]);
-    respond(requests[8], [{storage: 'remote', type: 'example-custom', enabled: 1, active: 0}]);
+    respond(requests[8], [{storage: 'remote', type: 'example-custom', password: 'never-copy'}]);
+    respond(requests[9], [{storage: 'remote', type: 'example-custom', enabled: 1, active: 0}]);
     assert.equal(rows.get('storage_config:0').value, 'example-custom');
     assert.equal(rows.get('storage_status:0').value, 'example-custom · Inactive');
     assert.ok(!JSON.stringify([...rows.values()]).includes('never-copy'));
@@ -124,18 +125,18 @@ test('configuration and node status are separate observations', () => {
 test('malformed and duplicate plugin metadata fail closed', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[6], [{type: 'example', origin: 'custom'}, {type: 'example', origin: 'builtin'}]);
+    respond(requests[7], [{type: 'example', origin: 'custom'}, {type: 'example', origin: 'builtin'}]);
     assert.equal(rows.get('plugins').state, 'Unavailable');
     assert.equal(rows.has('plugins:0'), false);
-    respond(requests[8], [{storage: 'remote', type: 'example', enabled: 1}]);
+    respond(requests[9], [{storage: 'remote', type: 'example', enabled: 1}]);
     assert.equal(rows.get('storage_status').state, 'Unavailable');
 });
 
 test('registry failure cannot erase independent configured storage observation', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    requests[6].failure({message: 'private'});
-    respond(requests[7], [{storage: 'remote', type: 'example-custom'}]);
+    requests[7].failure({message: 'private'});
+    respond(requests[8], [{storage: 'remote', type: 'example-custom'}]);
     assert.equal(rows.get('plugins').state, 'Unavailable');
     assert.equal(rows.get('storage_config:0').value, 'example-custom');
 });
@@ -143,10 +144,10 @@ test('registry failure cannot erase independent configured storage observation',
 test('refresh removes old inventory and ignores late plugin responses', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[6], [{type: 'example', origin: 'custom'}]);
+    respond(requests[7], [{type: 'example', origin: 'custom'}]);
     panel.refreshSan();
-    respond(requests[15], []);
-    respond(requests[6], [{type: 'late', origin: 'custom'}]);
+    respond(requests[17], []);
+    respond(requests[7], [{type: 'late', origin: 'custom'}]);
     assert.equal(rows.get('plugins').value, '0');
     assert.equal(rows.has('plugins:0'), false);
 });
@@ -200,8 +201,8 @@ test('complete storage asset registers only native panel and is safe to load twi
 test('ACL-filtered empty storage response is an observation, not absence', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[7], []);
-    requests[8].failure({status: 403, message: 'sensitive failure'});
+    respond(requests[8], []);
+    requests[9].failure({status: 403, message: 'sensitive failure'});
     assert.equal(rows.get('storage_config').section, 'Visible storage configurations');
     assert.equal(rows.get('storage_config').state, 'Observed');
     assert.equal(rows.get('storage_config').value, '0');
@@ -215,9 +216,9 @@ test('ACL-filtered empty storage response is an observation, not absence', () =>
 test('registry, configuration, node status and SAN are distinct groups', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[6], [{type: 'custom-test', origin: 'custom', content: {supported: ['images', 'rootdir']}}]);
-    respond(requests[7], [{storage: 'store1', type: 'custom-test', content: 'images,rootdir'}]);
-    respond(requests[8], [{storage: 'store1', type: 'custom-test', enabled: 1, active: 1, content: 'images'}]);
+    respond(requests[7], [{type: 'custom-test', origin: 'custom', content: {supported: ['images', 'rootdir']}}]);
+    respond(requests[8], [{storage: 'store1', type: 'custom-test', content: 'images,rootdir'}]);
+    respond(requests[9], [{storage: 'store1', type: 'custom-test', enabled: 1, active: 1, content: 'images'}]);
     assert.equal(rows.get('plugins').group, 'Plugin registry');
     assert.equal(rows.get('plugins:0').group, 'Plugin registry');
     assert.equal(rows.get('storage_config:0').group, 'Storage configuration');
@@ -241,8 +242,8 @@ test('oversized inventory and repeated callbacks cannot pollute observations', (
     panel.refreshSan();
     respond(requests[0], Array(4097).fill({}));
     assert.equal(rows.get('luns').state, 'Unavailable');
-    respond(requests[6], [{type: 'custom-test', origin: 'custom'}]);
-    respond(requests[6], [{type: 'duplicate', origin: 'custom'}, {type: 'late', origin: 'custom'}]);
+    respond(requests[7], [{type: 'custom-test', origin: 'custom'}]);
+    respond(requests[7], [{type: 'duplicate', origin: 'custom'}, {type: 'late', origin: 'custom'}]);
     assert.equal(rows.get('plugins').value, '1');
     assert.equal(rows.has('plugins:1'), false);
 });
@@ -352,7 +353,7 @@ test('a connected target without volumes is a warning, a discovery controller is
     assert.equal(rows.get('nvmeof').state, 'Warning');
     assert.equal(rows.get('iscsi').state, 'Warning');
     panel.refreshSan();
-    respond(requests[10], [controller(1, 'live', 0, 'nqn.2014-08.org.nvmexpress.discovery')]);
+    respond(requests[11], [controller(1, 'live', 0, 'nqn.2014-08.org.nvmexpress.discovery')]);
     assert.equal(rows.get('nvmeof').value, '1 · Connected: 1');
     assert.equal(rows.get('nvmeof').state, 'Observed');
 });
@@ -368,7 +369,7 @@ test('an unlisted controller state is unknown and never copied', () => {
 test('an enabled storage that is not active is a warning, a disabled one is not', () => {
     const {panel, requests, rows} = fixture();
     panel.refreshSan();
-    respond(requests[8], [{storage: 'down', type: 'iscsi', enabled: 1, active: 0},
+    respond(requests[9], [{storage: 'down', type: 'iscsi', enabled: 1, active: 0},
         {storage: 'off', type: 'iscsi', enabled: 0, active: 0}]);
     assert.equal(rows.get('storage_status:0').state, 'Warning');
     assert.equal(rows.get('storage_status:1').state, 'Observed');
@@ -415,8 +416,8 @@ test('a node that does not answer is a warning, a refused request is not', () =>
     requests[1].failure({status: 596, statusText: 'private'});
     requests[3].failure({status: 200, result: {success: 0, status: 500, message: 'private'}});
     requests[5].failure({status: 200, result: {success: 0, status: 403, message: 'private'}});
-    requests[6].failure({status: 501});
-    requests[7].failure({status: 403});
+    requests[7].failure({status: 501});
+    requests[8].failure({status: 403});
     assert.equal(rows.get('storage_config').value, 'No permission');
     for (const id of ['luns', 'nvmeof', 'iscsi']) {
         assert.equal(rows.get(id).state, 'Unavailable');
@@ -433,8 +434,8 @@ test('a node that does not answer is a warning, a refused request is not', () =>
 test('rows older than five minutes are marked and keep their values', () => {
     const {panel, requests, rows, timers} = fixture();
     panel.refreshSan();
-    requests[6].success({result: {data: [{type: 'custom'}]}});
-    requests[7].failure({status: 596});
+    requests[7].success({result: {data: [{type: 'custom'}]}});
+    requests[8].failure({status: 596});
     const value = rows.get('plugins').value;
     [...timers.values()][0]();
     for (const id of ['plugins', 'storage_config']) {
@@ -443,6 +444,34 @@ test('rows older than five minutes are marked and keep their values', () => {
     assert.equal(rows.get('plugins').value, value);
     panel.refreshSan();
     assert.equal(rows.get('plugins').state, 'Loading...');
+});
+
+const toolkitPath = (portal, state, extra = {}) => Object.assign(
+    {storage: 'san1', type: 'pvetk-nvme-rdma', portal: portal, state: state, volumes: 1, differs: []}, extra);
+
+test('every Toolkit path has a row with its state and the reason of a failure', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[6], [toolkitPath('192.0.2.1:4420', 'live'),
+        toolkitPath('198.51.100.1:4420', 'missing', {error: 'this node has no RDMA device'})]);
+    assert.equal(rows.get('toolkit_paths').value, '2 · Connected: 1, Not connected: 1');
+    assert.equal(rows.get('toolkit_paths').state, 'Warning');
+    assert.equal(rows.get('toolkit_paths:0').value, '192.0.2.1:4420 · Connected');
+    assert.equal(rows.get('toolkit_paths:0').state, 'Observed');
+    assert.equal(rows.get('toolkit_paths:1').value,
+        '198.51.100.1:4420 · Not connected · this node has no RDMA device');
+    assert.equal(rows.get('toolkit_paths:1').group, 'Toolkit storage paths');
+    assert.ok(!rows.has('toolkit_paths:2'));
+});
+
+test('other volumes on another node are reported once for each storage', () => {
+    const {panel, requests, rows} = fixture();
+    panel.refreshSan();
+    respond(requests[6], ['192.0.2.1:4420', '198.51.100.1:4420'].map(portal =>
+        toolkitPath(portal, 'live', {differs: ['pve-02']})));
+    const warnings = [...rows.values()].filter(row => row.value === 'Other volumes are seen on: pve-02');
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].level, 'error');
 });
 
 test('groups follow the order of the routes, SAN first', () => {

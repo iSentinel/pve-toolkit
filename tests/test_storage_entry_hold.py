@@ -36,8 +36,13 @@ class StorageEntryHoldTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_no_autoconnect_unit_or_logrotate(self):
-        self.assertFalse(list(STORAGE.rglob('*.service')))
+    def test_only_own_connect_units_and_no_logrotate(self):
+        """The retired autoconnect service stays gone. The two units only
+        serve the storage types of this package."""
+        self.assertEqual(
+            sorted(path.name for path in STORAGE.rglob('*.service')),
+            ['pve-toolkit-storage-connect.service',
+             'pve-toolkit-storage-connect@.service'])
         self.assertFalse((STORAGE / 'etc/logrotate.d/pve-toolkit-storage').exists())
 
     def test_core_module_assets_match_package(self):
@@ -57,16 +62,17 @@ class StorageEntryHoldTests(unittest.TestCase):
             self.assertNotIn(name, text)
         self.assertIn('/usr/sbin/pve-toolkit-rdma-inventory', text)
 
-    def test_storage_lifecycle_only_requests_core_refresh(self):
-        """Storage has no service or state; its scripts only ask Core to
-        rebuild the PVE page loader."""
+    def test_storage_lifecycle_never_changes_connections(self):
+        """Package scripts enable the boot unit, but never start it, and
+        never disconnect a path. A removal of the package is refused while a
+        storage needs it (see test_storage_paths.py)."""
         debian = STORAGE / 'DEBIAN'
         self.assertFalse((debian / 'preinst').exists())
-        self.assertFalse((debian / 'prerm').exists())
         self.assertIn('pvetk_request_refresh', (debian / 'postinst').read_text())
         self.assertIn('dpkg-trigger --no-await pve-toolkit-pve-refresh',
                       (debian / 'postrm').read_text())
-        for name in ('postinst', 'postrm'):
+        for name in ('postinst', 'prerm', 'postrm'):
             text = (debian / name).read_text()
-            for command in ('rm ', 'systemctl', 'deb-systemd', 'apt-get'):
+            for command in ('pvetk_service', 'invoke start', 'nvme disconnect',
+                            'iscsiadm', 'apt-get'):
                 self.assertNotIn(command, text)

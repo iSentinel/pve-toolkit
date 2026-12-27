@@ -335,7 +335,8 @@ test('a storage that only connects a SAN needs no size', () => {
         id: `storage/${node}/${name}`, node, storage: name, status, shared: 1, disk: size / 2, maxdisk: size, plugintype}));
     const inventories = [inventory('a', {}), inventory('b', {})];
     const build = (...storages) => S.buildSnapshot([...nodes, ...storages.flat()], inventories);
-    const healthy = build(rows('lun', 'iscsi', 0), rows('nvme', 'nvmeof', 0), rows('lvm', 'lvm', 100));
+    const healthy = build(rows('lun', 'iscsi', 0), rows('nvme', 'nvmeof', 0),
+        rows('rdma', 'pvetk-nvme-rdma', 0), rows('iser', 'pvetk-iser', 0), rows('lvm', 'lvm', 100));
     assert.deepEqual([healthy.alerts.length, healthy.state, healthy.storage], [0, 'Healthy', 50]);
     // Other storages still need a size, and a lost connection is a problem.
     assert.equal(build(rows('nfs', 'nfs', 0)).alerts.length, 1);

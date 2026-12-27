@@ -5,4 +5,12 @@ set -e
 if [ "${1:-}" = remove ] && command -v dpkg-trigger >/dev/null 2>&1; then
     dpkg-trigger --no-await pve-toolkit-pve-refresh || true
 fi
+# Forget the enable state, so that a later install enables the unit again.
+if [ "${1:-}" = purge ]; then
+    if command -v deb-systemd-helper >/dev/null 2>&1; then
+        deb-systemd-helper purge pve-toolkit-storage-connect.service >/dev/null || true
+        deb-systemd-helper unmask pve-toolkit-storage-connect.service >/dev/null || true
+    fi
+    rm -f /etc/pve-toolkit/storage-iser.enabled
+fi
 exit 0

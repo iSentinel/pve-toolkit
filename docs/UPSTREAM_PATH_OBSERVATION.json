@@ -31,6 +31,8 @@
     "/usr/share/perl5": "directory",
     "/usr/share/perl5/PVE": "directory",
     "/usr/share/perl5/PVE/API2": "directory",
+    "/usr/share/perl5/PVE/Storage": "directory",
+    "/usr/share/perl5/PVE/Storage/Custom": "absent",
     "/usr/share/pve-manager": "directory",
     "/usr/share/pve-manager/css": "directory",
     "/usr/share/pve-manager/js": "directory",

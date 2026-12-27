@@ -25,7 +25,8 @@ References:
 | SCSI multipath configuration and expected paths | Native PVE; never write competing generated configuration |
 | Shared LVM on iSCSI, FC and NVMe/TCP | Native guided setup; no replacement backend |
 | NVMe/TCP ordinary discovery, portals and reconnect | Native nvmeof; no parallel session manager |
-| NVMe/RDMA and advanced transport options | Investigate gaps and preserve existing useful behavior; do not claim native support |
+| NVMe/RDMA and iSER | Not in PVE 9.3.1; own storage types through the plugin interface of PVE, see docs/RDMA_STORAGE.md |
+| Other advanced transport options | Investigate gaps and preserve existing useful behavior; do not claim native support |
 | NVMe authentication and TLS | Initial native plugin lacks them; no security downgrade or silent fallback |
 | iSCSI CHAP, digest and per-interface binding | Verify installed schemas; keep only demonstrably absent features |
 | Wipe unused SAN LUN | Native guarded operation; no second destructive workflow |

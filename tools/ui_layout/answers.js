@@ -373,6 +373,13 @@ function diskHistory() {
 
 // ---- Routes -------------------------------------------------------------
 
+// One working and one lost path of a storage that is connected over RDMA.
+function storagePaths() {
+    const path = {storage: 'san-rdma-01', type: 'pvetk-nvme-rdma', volumes: 1, differs: ['pve2']};
+    return [{...path, portal: '192.0.2.10:4420', state: 'live'},
+        {...path, portal: '198.51.100.10:4420', state: 'missing', error: 'this node has no RDMA device'}];
+}
+
 function toolkit(node, path, query) {
     const [, module, rest] = /^([^/]+)(.*)$/.exec(path);
     const vmid = Number(query.get('vmid'));
@@ -382,7 +389,8 @@ function toolkit(node, path, query) {
         modules: modules, 'node-capabilities': () => ({...CAPABILITIES, node}), doctor: () => doctor(node),
         logs: () => ({ok: true, lines: LOG_LINES.map(line => JSON.stringify(line))}), ups: () => ups(node, query),
         'ssh-trust': () => sshTrust(node), 'disk-health': diskHealth, 'disk-health-history': diskHistory,
-        'performance-network-inventory': () => network(node), 'virtual-nvme': () => virtualNvme(rest, vmid),
+        'performance-network-inventory': () => network(node), 'storage-paths': storagePaths,
+        'virtual-nvme': () => virtualNvme(rest, vmid),
         sriov: () => deeper(sriov(node, rest)), timesync: () => deeper(timesync(node, rest)),
     }[module]?.();
 }
