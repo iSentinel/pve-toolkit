@@ -68,10 +68,12 @@ class DistributionBoundaryTests(unittest.TestCase):
             self.assertNotIn(command, text)
         self.assertIn('pending qualification', text)
 
-    def test_publication_hold(self):
-        self.assertTrue((ROOT / 'PUBLICATION_HOLD').is_file())
-        self.assertEqual((ROOT / 'VERSION').read_text().strip(), '0.1.0')
-        self.assertIn('Never publish', (ROOT / 'PUBLICATION_HOLD').read_text())
+    def test_published_version(self):
+        """The version has release notes, which name the limits of its use."""
+        version = (ROOT / 'VERSION').read_text().strip()
+        self.assertEqual(version, '0.1.0')
+        notes = (ROOT / f'docs/releases/{version}.md').read_text()
+        self.assertIn('not qualified for production use', notes)
 
 
 if __name__ == '__main__':

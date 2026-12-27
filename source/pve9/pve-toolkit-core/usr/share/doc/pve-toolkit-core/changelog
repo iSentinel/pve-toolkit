@@ -1,7 +1,6 @@
 pve-toolkit-core (0.1.0-1+pve9) unstable; urgency=medium
 
-  * Initial private development checkpoint for Proxmox VE 9.3.
-  * Installation and publication remain on hold pending qualification.
+  * First public version, for Proxmox VE 9.3. Not qualified for production use.
   * Blank lines that earlier builds left after "1;" in Storage/Scan.pm
     stay until the next libpve-storage-perl update replaces the file.
   * State the licence (AGPL-3.0-or-later) in the copyright file.

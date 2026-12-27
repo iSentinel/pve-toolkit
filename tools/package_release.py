@@ -3,8 +3,8 @@
 APT compares version numbers only. The source tree always has the same
 version, for example ``0.1.0-1+pve9``. A package that is kept for a node gets
 the UTC time of its commit in addition: ``0.1.0-1+pve9.20261226045855``. So a
-build of a later commit is an upgrade, and the same commit always gives the
-same package.
+build with a later commit time is an upgrade, and the same commit always gives
+the same package.
 
 Two commits can have the same time. The version alone is therefore not enough
 to find the source, and the field ``Homepage`` of a kept package names the

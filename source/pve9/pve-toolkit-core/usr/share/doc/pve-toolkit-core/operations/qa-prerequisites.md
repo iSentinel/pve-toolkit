@@ -2,4 +2,4 @@
 
 Use an isolated disposable PVE 9.3 lab for future qualification. Native task, ACL, storage and hardware checks remain required. No production QA campaign is authorized.
 
-Private checkpoint: installation and publication HOLD.
+PVE Toolkit 0.1.0 is not qualified for production use.

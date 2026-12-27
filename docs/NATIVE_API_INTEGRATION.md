@@ -1,7 +1,7 @@
 # Native PVE API integration
 
 Status: tested on a nested two-node PVE 9.3.1 lab (see the lab results
-below). The install hold is lifted for lab nodes; publication stays on hold.
+below). Version 0.1.0 is not qualified for production use.
 
 ## Why
 

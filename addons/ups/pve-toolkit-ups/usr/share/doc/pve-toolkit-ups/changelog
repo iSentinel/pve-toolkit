@@ -1,10 +1,10 @@
 pve-toolkit-ups (0.1.0-1+pve9) unstable; urgency=medium
 
-  * Initial private build with local snapshots, inventory and history.
+  * First public version, not qualified for production use, with local
+    snapshots, inventory and history.
   * Add the private node GET handler and optional ExtJS history window.
   * Add inactive collection templates for registered local histories.
   * Distinguish a disconnected NUT driver from a stale reading.
-  * Allow installation and removal on lab nodes; keep publication disabled.
   * Keep saved histories on removal and purge.
   * Answer 404 instead of 500 for a UPS name with no history.
   * State the licence (AGPL-3.0-or-later) in the copyright file.

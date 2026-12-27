@@ -85,5 +85,4 @@ the tab cannot read its data.
   AI tool may have repeated from an unknown source cannot be excluded by such
   a check.
 
-Publication stays on hold (`PUBLICATION_HOLD`) until the owner approves an
-exact version.
+The owner decided on 2026-12-27 to publish version 0.1.0 (docs/RELEASING.md).

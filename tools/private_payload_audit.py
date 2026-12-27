@@ -105,8 +105,8 @@ def compare_archive(package: Path, raw: bytes) -> int:
 
 def audit(root: Path) -> dict:
     """Inspect fresh disposable archives and reject cross-package collisions."""
-    if not (root / 'PUBLICATION_HOLD').is_file():
-        raise ValueError('private checkpoint marker required')
+    if not (root / 'VERSION').is_file():
+        raise ValueError('not a source folder of PVE Toolkit')
     packages = [root / row['scope'] / row['source'] for row in describe(root)['packages']]
     for package in packages:
         validate_tree(package)

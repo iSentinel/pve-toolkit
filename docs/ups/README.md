@@ -2,7 +2,7 @@
 
 The optional [pve-toolkit-ups package](../../addons/ups/pve-toolkit-ups/)
 may be installed and removed on lab nodes, also without a physical UPS.
-It is not published. Its [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
+It is published together with the standard packages. Its [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
 covers lab installation and checks in an extracted archive.
 The repository commands below import the same package sources.
 
@@ -258,7 +258,7 @@ maintenance nor shutdown can be enabled from the report.
 
 ## Scheduled collection preview
 
-Use the [private CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
+Use the [CLI guide](../../addons/ups/pve-toolkit-ups/usr/share/doc/pve-toolkit-ups/README.md)
 for the registration requirements and exit codes. Inspect a plan from the
 repository without reading a database or contacting NUT.
 
