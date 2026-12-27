@@ -37,6 +37,8 @@ use PVE::Tools qw(file_get_contents file_set_contents run_command);
 
 our $RUN_DIR = '/run/pve-toolkit-storage';
 our $CLUSTER_DIR = '/etc/pve/nodes';
+# The cluster file system keeps its data here, also while it is not running.
+our $CLUSTER_DB = '/var/lib/pve-cluster/config.db';
 our $SERVICE = 'pve-toolkit-storage-connect';
 # Seconds before a failed path is tried again.
 our $RETRY_AFTER = 60;
@@ -161,13 +163,16 @@ sub connect_storage($storeid) {
     my $scfg = local_storages()->{$storeid}
         // die "storage '$storeid' is not a Toolkit storage of this node\n";
     my $class = PVE::Storage::Plugin->lookup($scfg->{type});
+    my $portals = due_portals($storeid, $class->path_states($scfg));
+    return 1 if !@$portals;
+    eval { $class->prepare($scfg) };
+    my $not_ready = $@;
+    # The preparation can find more portals of the storage system.
+    $portals = due_portals($storeid, $class->path_states($scfg)) if !$not_ready;
     my $failed = 0;
-    for my $portal (due_portals($storeid, $class->path_states($scfg))->@*) {
-        eval {
-            $class->prepare($scfg);
-            $class->connect_path($scfg, $portal);
-        };
-        my $error = $@ || undef;
+    for my $portal (@$portals) {
+        eval { $class->connect_path($scfg, $portal) } if !$not_ready;
+        my $error = $not_ready || $@ || undef;
         if (defined($error)) {
             $error =~ s/\s+/ /g;
             $error =~ s/ $//;
@@ -179,11 +184,14 @@ sub connect_storage($storeid) {
     return !$failed;
 }
 
-# True when a storage has a working path and no path is left to connect.
+# True when every path of a storage works.
 my sub is_complete($scfg) {
     my $states = PVE::Storage::Plugin->lookup($scfg->{type})->path_states($scfg);
-    return has_live($states) && !grep { $_->{state} eq 'missing' } @$states;
+    return @$states && !grep { $_->{state} ne 'live' } @$states;
 }
+
+# Time between two looks at the paths while the node starts.
+sub pause() { sleep(5); return }
 
 # Connect all storages at boot. Returns the storages that are not complete
 # when the time is over. Guests start in any case.
@@ -201,9 +209,12 @@ sub connect_all() {
             # Networks and storage systems may still be starting, so a failed
             # path is tried again without the usual pause.
             clear_results($storeid);
-            start_service($storeid, 0);
+            my $scfg = $storages->{$storeid};
+            my $states = PVE::Storage::Plugin->lookup($scfg->{type})->path_states($scfg);
+            # The kernel itself restores a path that it still knows.
+            start_service($storeid, 0) if due_portals($storeid, $states)->@*;
         }
-        sleep(5);
+        pause();
     }
 }
 
@@ -225,9 +236,26 @@ sub register_node($storeid = undef, $volumes = undef) {
     return;
 }
 
+# Withdraw this node before the package is removed. Dies when a storage still
+# needs the package or when the cluster configuration cannot be read. Storages
+# are added under the same lock, so none can appear between check and withdrawal.
 sub unregister_node() {
-    my $file = node_file(PVE::INotify::nodename());
-    unlink($file) or $!{ENOENT} or die "cannot remove '$file' - $!\n";
+    # PVE was never started here, for example in a container.
+    return if !-e $CLUSTER_DB;
+    PVE::Cluster::check_cfs_is_mounted();
+    PVE::Storage::lock_storage_config(
+        sub {
+            PVE::Cluster::cfs_update(1);
+            my $ids = PVE::Storage::config()->{ids};
+            my @used = grep { $TYPES{ $ids->{$_}->{type} } } sort keys %$ids;
+            die "these storages need the package: " . join(', ', @used)
+                . ". Remove them in Datacenter > Storage first. Their data is not deleted.\n"
+                if @used;
+            my $file = node_file(PVE::INotify::nodename());
+            unlink($file) or $!{ENOENT} or die "cannot remove '$file' - $!\n";
+        },
+        'the package cannot be withdrawn from the cluster',
+    );
     return;
 }
 

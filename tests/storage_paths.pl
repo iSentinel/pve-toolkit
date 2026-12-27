@@ -4,7 +4,7 @@
 use v5.36;
 use JSON::PP;
 
-our (@COMMANDS, $IDS, @NODES, $CONTROLLERS, $ON_COMMAND);
+our (@COMMANDS, $IDS, @NODES, $CONTROLLERS, $ON_COMMAND, $BROKEN);
 my ($scenario, $dir) = @ARGV;
 my $JSON = JSON::PP->new->canonical;
 
@@ -13,7 +13,11 @@ BEGIN {
     $INC{"PVE/$_.pm"} = 1 for qw(Cluster INotify Tools JSONSchema NVMeOF Storage
         ISCSI/Topology Storage/Plugin Storage/NVMeOFPlugin);
 }
-package PVE::Cluster { sub get_nodelist { return [@main::NODES] } }
+package PVE::Cluster {
+    sub get_nodelist { return [@main::NODES] }
+    sub check_cfs_is_mounted { die "not mounted\n" if $main::BROKEN eq 'mount' }
+    sub cfs_update { die "cannot read\n" if $main::BROKEN eq 'read' }
+}
 package PVE::INotify { sub nodename { return 'node1' } }
 package PVE::Tools {
     use Exporter 'import';
@@ -67,7 +71,15 @@ package PVE::Storage::NVMeOFPlugin {
     sub on_add_hook { return }
     sub properties { return { portals => {}, subsysnqn => {}, 'fast-io-fail-tmo' => {} } }
 }
-package PVE::Storage { sub config { return { ids => $main::IDS } } }
+package PVE::Storage {
+    our $locked = 0;
+    sub config { return { ids => $main::IDS } }
+    sub lock_storage_config($code, $message) {
+        die "$message: no quorum\n" if $main::BROKEN eq 'lock';
+        local $locked = 1;
+        $code->();
+    }
+}
 
 package main;
 
@@ -80,6 +92,7 @@ my $ISER = 'PVE::Storage::Custom::PVEToolkitISER';
     no warnings 'once';
     $PVE::PVEToolkit::StoragePaths::RUN_DIR = "$dir/run";
     $PVE::PVEToolkit::StoragePaths::CLUSTER_DIR = "$dir/nodes";
+    $PVE::PVEToolkit::StoragePaths::CLUSTER_DB = "$dir/config.db";
     $PVE::Storage::Custom::PVEToolkitISER::SYSFS = "$dir/sys";
     $PVE::Storage::Custom::PVEToolkitISER::NODE_DIR = "$dir/iscsi";
     $PVE::Storage::Custom::PVEToolkitISER::ENABLED_FILE = "$dir/iser.enabled";
@@ -90,6 +103,7 @@ my $input = $JSON->decode(do { local $/; <STDIN> } || '{}');
 $IDS = $input->{ids} // {};
 @NODES = ($input->{nodes} // ['node1'])->@*;
 $CONTROLLERS = $input->{controllers} // {};
+$BROKEN = $input->{broken} // '';
 my $scfg = $IDS->{san};
 
 # A controller appears in the kernel when nvme connect or its service ran.
@@ -119,8 +133,26 @@ my %SCENARIOS = (
     report => sub { return $PATHS->can('report')->() },
     boot => sub {
         no warnings 'once';
-        $PVE::PVEToolkit::StoragePaths::BOOT_WAIT = 0;
+        $PVE::PVEToolkit::StoragePaths::BOOT_WAIT = $input->{wait} // 0;
+        # With "recovers" the kernel restores its paths during the first pause.
+        no warnings 'redefine';
+        local *PVE::PVEToolkit::StoragePaths::pause = sub {
+            $_->{state} = 'live' for $input->{recovers} ? values %$CONTROLLERS : ();
+            sleep(1);
+        };
         return $PATHS->can('connect_all')->();
+    },
+    unregister => sub { $PATHS->can('unregister_node')->(); 1 },
+    iser_connect => sub {
+        $ON_COMMAND = sub ($command) {
+            my $target = $scfg->{target};
+            return if "@$command" !~ /--mode discovery/;
+            for my $address ('192.0.2.1', '198.51.100.1') {
+                system('mkdir', '-p', "$dir/iscsi/$target/$address,3260,1");
+                PVE::Tools::file_set_contents("$dir/iscsi/$target/$address,3260,1/iser", '');
+            }
+        };
+        return $PATHS->can('connect_storage')->('san');
     },
     plugindata => sub {
         return { map { $_->type() => { api => $_->api(), data => $_->plugindata(),

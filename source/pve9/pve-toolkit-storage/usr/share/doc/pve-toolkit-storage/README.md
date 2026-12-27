@@ -83,6 +83,6 @@ The other portals of the target are found automatically. `pve-toolkit-storage-is
 
 ### Remove a storage or the package
 
-Remove the LVM storage first and then the RDMA storage in **Datacenter > Storage**. The data stays on the volume. Like the types of PVE, the paths stay connected until the node restarts or you disconnect them. The package cannot be removed while a storage of these types is configured. Version 0.1.0 does not know these types either: remove the storages before you go back to it.
+Remove the LVM storage first and then the RDMA storage in **Datacenter > Storage**. The data stays on the volume. Like the types of PVE, the paths stay connected until the node restarts or you disconnect them. The package cannot be removed while a storage of these types is configured, or while the cluster configuration cannot be read or changed (no quorum, or `pve-cluster` does not run). Version 0.1.0 does not know these types either: remove the storages before you go back to it.
 
 Not included: NVMe passwords and encryption, and starting a node from such a volume.

@@ -2,14 +2,13 @@
 set -e
 [ "${1:-}" = remove ] || exit 0
 # Without this package PVE does not know these storages and would drop them
-# from the configuration of the whole cluster at its next change.
-if grep -Eq '^pvetk-(nvme-rdma|iser):' /etc/pve/storage.cfg 2>/dev/null; then
-    echo 'pve-toolkit-storage: storages of the type pvetk-nvme-rdma or pvetk-iser are still configured.' >&2
-    echo 'Remove them in Datacenter > Storage first. Their data is not deleted by that.' >&2
+# from the configuration of the whole cluster at its next change. The helper
+# fails while a storage needs the package, and also when the cluster
+# configuration cannot be read or changed. Nothing is removed then.
+if ! timeout 60 /usr/lib/pve-toolkit-storage/connect --unregister; then
+    echo 'pve-toolkit-storage: the package was not removed, see the reason above. Without quorum or without a running pve-cluster service, repair the cluster first.' >&2
     exit 1
 fi
-timeout 30 /usr/lib/pve-toolkit-storage/connect --unregister \
-    || echo 'pve-toolkit-storage: this node could not be removed from the cluster list.' >&2
 if command -v deb-systemd-invoke >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
     deb-systemd-invoke stop pve-toolkit-storage-connect.service >/dev/null 2>&1 || true
 fi

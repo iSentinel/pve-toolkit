@@ -14,7 +14,8 @@ Usage: connect --all | --register | --unregister | STORAGE
   --all         connect all Toolkit storages of this node and wait for them
                 (at most 90 seconds, used at boot before guests start)
   --register    tell the cluster that this node has the package
-  --unregister  withdraw that information (used when the package is removed)
+  --unregister  withdraw that information before the package is removed; fails
+                while a storage of the cluster needs the package
   --help        show this text
 
 Exit codes: 0 done, 1 failed or not all paths connected, 2 wrong arguments.

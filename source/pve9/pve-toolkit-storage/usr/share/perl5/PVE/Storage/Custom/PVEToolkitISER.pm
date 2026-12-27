@@ -139,27 +139,15 @@ sub prepare($class, $scfg) {
     return;
 }
 
-sub connect_path($class, $scfg, $first_portal) {
-    # At the first contact all portals that were just found are connected.
-    my $sessions = sessions($scfg);
-    my $stored = stored_portals($scfg);
-    my $known = grep { $_ eq $first_portal } @$stored;
-    my @portals = $known ? ($first_portal) : grep { !defined($sessions->{$_}) } @$stored;
-    my @errors;
-    for my $portal (@portals) {
-        my @record = ('--mode', 'node', '--targetname', $scfg->{target}, '--portal', $portal,
-            '--interface', 'iser');
-        eval {
-            # Only this storage type starts the session, never the iSCSI
-            # service at boot. One attempt is enough, the next one follows.
-            iscsiadm(@record, '--op', 'update', '--name', 'node.startup', '--value', 'manual');
-            iscsiadm(@record, '--op', 'update', '--name', 'node.session.initial_login_retry_max',
-                '--value', '0');
-            iscsiadm(@record, '--login');
-        };
-        push @errors, "$portal: $@" if $@;
-    }
-    die join('; ', @errors) if @errors;
+sub connect_path($class, $scfg, $portal) {
+    my @record = ('--mode', 'node', '--targetname', $scfg->{target}, '--portal', $portal,
+        '--interface', 'iser');
+    # Only this storage type starts the session, never the iSCSI service at
+    # boot. One attempt is enough, the next one follows.
+    iscsiadm(@record, '--op', 'update', '--name', 'node.startup', '--value', 'manual');
+    iscsiadm(@record, '--op', 'update', '--name', 'node.session.initial_login_retry_max',
+        '--value', '0');
+    iscsiadm(@record, '--login');
     return;
 }
 

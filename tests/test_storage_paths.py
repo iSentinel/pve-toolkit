@@ -7,6 +7,7 @@ temporary folder.
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -199,6 +200,42 @@ class IserTests(StoragePathCase):
         self.assertEqual(answer['result'], ['san'])
 
 
+    def test_first_contact_connects_every_portal(self):
+        """The way the default port is written makes no difference."""
+        self.write('iser.enabled', '')
+        for portal in ('192.0.2.1', '192.0.2.1:3260'):
+            with self.subTest(portal=portal):
+                storage = {**ISER, 'portal': portal}
+                answer = self.run_scenario('iser_connect', ids={'san': storage})
+                self.assertIsNone(answer['error'])
+                logins = [c for c in answer['commands'] if '--login' in c]
+                self.assertEqual(len(logins), 2)
+                shutil.rmtree(self.dir / 'iscsi')
+
+
+class BootTests(StoragePathCase):
+    """Guests wait until every path works, but only for a limited time."""
+
+    def boot(self, state: str, **data) -> dict:
+        return self.run_scenario('boot', ids={'san': NVME}, controllers={
+            'a': controller('192.0.2.1'),
+            'b': controller('198.51.100.1', state)}, **data)
+
+    def test_all_paths_work(self):
+        self.assertEqual(self.boot('live')['result'], [])
+
+    def test_waiting_path_is_not_complete_and_left_to_the_kernel(self):
+        answer = self.boot('connecting', wait=2)
+        self.assertEqual(answer['result'], ['san'])
+        self.assertEqual(answer['commands'], [])
+
+    def test_waiting_path_that_returns_ends_the_wait(self):
+        started = time.monotonic()
+        answer = self.boot('connecting', wait=60, recovers=1)
+        self.assertEqual(answer['result'], [])
+        self.assertLess(time.monotonic() - started, 15)
+
+
 class ClusterTests(StoragePathCase):
     """The type must be known on every node before a storage uses it."""
 
@@ -258,22 +295,44 @@ class PackageTests(StoragePathCase):
         self.assertRegex(unit, r'(?m)^TimeoutStartSec=\d+$')
         self.assertNotIn('RequiredBy', unit)
 
-    def test_removal_is_refused_while_a_storage_is_configured(self):
-        config = self.dir / 'storage.cfg'
+    def run_prerm(self, helper: str, action: str = 'remove') -> int:
+        """Run the removal script with another program as its helper."""
         script = (STORAGE / 'DEBIAN/prerm').read_text()
-        script = script.replace('/etc/pve/storage.cfg', str(config))
-        script = script.replace('/usr/lib/pve-toolkit-storage/connect', 'true')
+        script = script.replace('/usr/lib/pve-toolkit-storage/connect', helper)
+        script = script.replace('timeout 60', 'timeout 1')
         script = script.replace('deb-systemd-invoke', 'no-such-command')
-        for text, action, code in (
-                ('pvetk-iser: a\n', 'remove', 1),
-                ('pvetk-nvme-rdma: a\n', 'remove', 1),
-                ('pvetk-nvme-rdma: a\n', 'upgrade', 0),
-                ('nvmeof: a\n', 'remove', 0)):
-            with self.subTest(text=text, action=action):
-                config.write_text(text)
-                done = subprocess.run(['sh', '-c', script, 'prerm', action],
-                                      capture_output=True, timeout=10)
-                self.assertEqual(done.returncode, code, done.stderr)
+        return subprocess.run(['sh', '-c', script, 'prerm', action],
+                              capture_output=True, timeout=10).returncode
+
+    def test_removal_needs_a_withdrawn_node(self):
+        hanging = self.dir / 'hanging'
+        hanging.write_text('#!/bin/sh\nexec sleep 5\n')
+        hanging.chmod(0o755)
+        self.assertEqual(self.run_prerm('true'), 0)
+        self.assertEqual(self.run_prerm('false'), 1)
+        self.assertEqual(self.run_prerm(str(hanging)), 1)
+        self.assertEqual(self.run_prerm('false', 'upgrade'), 0)
+
+    def test_node_is_withdrawn_only_when_nothing_needs_the_package(self):
+        marker = self.dir / 'nodes/node1/pve-toolkit-storage.json'
+        marker.write_text('{}')
+        # Without a cluster database there is no cluster to protect.
+        self.assertIsNone(self.run_scenario('unregister')['error'])
+        self.write('config.db', '')
+        for data, reason in (
+                ({'ids': {'san': NVME}}, 'need the package: san'),
+                ({'ids': {'san': ISER}}, 'need the package: san'),
+                ({'broken': 'mount'}, 'not mounted'),
+                ({'broken': 'read'}, 'cannot read'),
+                ({'broken': 'lock'}, 'no quorum')):
+            with self.subTest(reason=reason, data=data):
+                answer = self.run_scenario('unregister', **data)
+                self.assertIn(reason, answer['error'])
+                self.assertTrue(marker.exists())
+        native = {'tcp': {'type': 'nvmeof', 'subsysnqn': NQN}}
+        self.assertIsNone(self.run_scenario('unregister', ids=native)['error'])
+        self.assertFalse(marker.exists())
+        self.assertIsNone(self.run_scenario('unregister')['error'])
 
     def test_iser_switch(self):
         tool = (STORAGE / 'usr/sbin/pve-toolkit-storage-iser').read_text()
