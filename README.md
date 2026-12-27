@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Proxmox%20VE-9.3-E57000?style=for-the-badge&logo=proxmox&logoColor=white" alt="Proxmox VE 9.3">
-  <img src="https://img.shields.io/badge/Version-0.1.0%20in%20preparation-F59E0B?style=for-the-badge" alt="Version 0.1.0, in preparation">
+  <a href="https://github.com/iSentinel/pve-toolkit/releases/latest"><img src="https://img.shields.io/github/v/release/iSentinel/pve-toolkit?style=for-the-badge&color=0A84FF" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--or--later-22C55E?style=for-the-badge" alt="License: AGPL-3.0-or-later"></a>
 </p>
 <p align="center">
@@ -23,9 +23,10 @@
 <p align="center"><sub>The overview lists each problem with the next step. All pictures show the real PVE 9.3.1 interface with made-up data.</sub></p>
 
 > [!WARNING]
-> **Version 0.1.0 is the first version, and its release is still being
-> prepared.** Development continues after it. Use it on lab nodes, not on nodes
-> with production workloads. See [what is checked and what is not](#what-is-checked).
+> **0.1.0 is the first version and is not qualified for production use.** Use it
+> on lab nodes. Changes of Virtual NVMe are switched off, and SR-IOV was only
+> tested with an emulated adapter. See
+> [what is checked and what is not](#what-is-checked).
 
 ## What it adds
 
@@ -99,31 +100,43 @@ flowchart LR
 - **PVE does the security work.** It checks sign-in, tokens and permissions
   before a request reaches the Toolkit. The services open no network ports.
 - **Few changes to PVE.** Four PVE files get small marked blocks. Removing the
-  packages gives back the original files, byte for byte.
-- **PVE updates keep working.** After an update of a patched PVE package, dpkg
-  applies the blocks again. A daily check tests this with the public PVE
-  packages.
+  packages takes the blocks out again. With the tested versions this gave back
+  the original files, byte for byte.
+- **Made for PVE updates.** After an update of a patched PVE package, dpkg
+  applies the blocks again. If a new version has an unknown layout, the Toolkit
+  leaves the file as it is and reports an error. Tested on
+  lab nodes with pve-manager 9.3.1 and qemu-server 9.2.24. A daily check in a
+  container covers new public versions.
 
 Details and known risks: [native API integration](docs/NATIVE_API_INTEGRATION.md).
 
 ## Try it on a lab node
 
-You need Proxmox VE 9.3 or a later 9.x (only 9.3 was tested) on Debian 13. Build the packages on a
-Debian machine from a clone of this repository:
+You need Proxmox VE 9.3 on Debian 13. The installer also accepts later 9.x
+versions, but only 9.3 was tested. Run as root in an empty folder on the node:
 
 ```sh
-python3 tools/private_build_check.py --root . --installer /tmp/pve-toolkit-installer
+wget https://github.com/iSentinel/pve-toolkit/releases/download/v0.1.0/pve-toolkit-0.1.0-installer.tar.gz
+wget https://github.com/iSentinel/pve-toolkit/releases/download/v0.1.0/SHA256SUMS
+grep -F ./pve-toolkit-0.1.0-installer.tar.gz SHA256SUMS | sha256sum -c - &&
+    tar -xzf pve-toolkit-0.1.0-installer.tar.gz
 ```
 
-Copy the new folder to the lab node and run there as root:
+The check must end with `OK`. If it fails, nothing is unpacked: download the
+files again. Then install the five standard packages:
 
 ```sh
-./install.sh --all --dry-run   # show what would change
-./install.sh --all --yes       # install the five standard packages
+./pve-toolkit-0.1.0-installer/install.sh --all --yes --dry-run   # only shows what would change
+./pve-toolkit-0.1.0-installer/install.sh --all --yes
 ```
+
+The optional UPS package is not in the installer. The
+[release page](https://github.com/iSentinel/pve-toolkit/releases/tag/v0.1.0)
+has the package and the commands that check and install it. Install the same
+version on all nodes of a cluster.
 
 The [installation guide](source/pve9/pve-toolkit-core/usr/share/doc/pve-toolkit-core/INSTALLER.md)
-covers updates, checks and removal. The UPS package has
+covers building from source, updates, checks and removal. The UPS package has
 [its own guide](docs/ups/README.md).
 
 ## What is checked
@@ -152,7 +165,8 @@ The [roadmap](ROADMAP.md) lists every result and the open work.
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). PVE Toolkit is an independent project and is not
+[AGPL-3.0-or-later](LICENSE); see [source code and rights](docs/SOURCE_AND_RIGHTS.md).
+PVE Toolkit is an independent project and is not
 affiliated with Proxmox Server Solutions GmbH. Proxmox is a registered
 trademark of Proxmox Server Solutions GmbH.
 
