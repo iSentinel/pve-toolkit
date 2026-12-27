@@ -22,7 +22,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from . import ups_api, ups_collect, ups_database, ups_history
+from . import ups_api, ups_collect, ups_database
 from . import ups_observation as ups
 
 TIMER = "pve-toolkit-ups-collect@{}.timer"
@@ -49,23 +49,16 @@ def command(name: str, enable: bool) -> list[str]:
 def require_enrolled(name: str, folder: Path) -> None:
     """Refuse a UPS whose readings the collector would not save.
 
-    The history is only read. A check that is open because a collector
-    runs right now is accepted. One that was interrupted is not: until
-    it is confirmed, the collector saves nothing.
+    The history is only read. An open check is accepted: a collector runs
+    right now, or the next reading checks the UPS again.
     """
     path = ups_api.inventory(folder).get(name)
     if path is None:
         raise ValueError(f"UPS is not enrolled; run 'pve-toolkit-ups "
                          f"enroll --ups {name}' first")
     ups_database.require_current(path)
-    try:
-        with closing(ups_database.connect(path, False)) as db:
-            ups_collect.verify_stream(db, name)
-    except ups_history.OwnerUnconfirmed:
-        if ups_history.pending_finding(path) == "owner_unconfirmed":
-            raise ValueError(f"an earlier check was interrupted; run "
-                             f"'pve-toolkit-ups enroll --ups {name} "
-                             f"--resume' first") from None
+    with closing(ups_database.connect(path, False)) as db:
+        ups_collect.verify_stream(db, name)
 
 
 def ask(question: str, name: str) -> str:

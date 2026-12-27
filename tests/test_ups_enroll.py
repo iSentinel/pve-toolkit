@@ -245,7 +245,7 @@ class IdentityTests(FolderTest):
         self.query.reset_mock()
 
     def test_killed_collector(self) -> None:
-        """The lock is released on SIGKILL but the pending marker survives."""
+        """After SIGKILL the next reading checks the UPS and goes on."""
         before = self.rows()
         root = Path(__file__).resolve().parents[1]
         done = subprocess.run(
@@ -253,16 +253,35 @@ class IdentityTests(FolderTest):
              str(self.folder)], capture_output=True, timeout=10)
         self.assertEqual(done.returncode, -signal.SIGKILL, done.stderr)
         self.query.reset_mock()
-        self.assertEqual(self.collect()[1]["result"], "UNCONFIRMED")
-        self.query.assert_not_called()
         report = ups_reader.read_window(self.path, "pve1", "lab")
         self.assertTrue(report["current_reading_withheld"])
         self.assertEqual(report["owner_state"], "unconfirmed")
-        self.assertEqual(self.resume()[0], 0)
+        self.assertEqual(self.collect(), (0, {"result": "PASS",
+                                              "recorded": True}))
         self.query.assert_called_once_with("lab")
+        self.assertEqual(self.rows()[:-1], before)
+        report = ups_reader.read_window(self.path, "pve1", "lab")
+        self.assertEqual(report["owner_state"], "confirmed")
+        self.assertFalse(report["current_reading_withheld"])
+
+    def test_other_ups_after_an_interruption(self) -> None:
+        """The next reading blocks the history if the UPS was swapped."""
+        self.interrupt()
+        before = self.rows()
+        self.query.return_value = answer(SECOND)
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+        self.query.return_value = answer()
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
         self.assertEqual(self.rows(), before)
+
+    def test_driver_starts_after_an_interruption(self) -> None:
+        """After a loss of power the driver may need longer than the node."""
+        self.interrupt()
+        self.query.return_value = b"ups.status: WAIT\n"
+        self.assertEqual(self.collect(), (
+            1, {"result": "UNAVAILABLE", "recorded": True}))
+        self.query.return_value = answer()
         self.assertEqual(self.collect()[0], 0)
-        self.assertEqual(len(self.rows()), len(before) + 1)
 
     def test_resume_needs_a_reading(self) -> None:
         """A missing or stale answer neither confirms nor replaces the UPS."""
@@ -276,7 +295,8 @@ class IdentityTests(FolderTest):
             with self.subTest(size=len(raw)):
                 self.query.return_value = raw
                 self.assertEqual(self.resume()[0], 1)
-                self.assertEqual(self.collect()[1]["result"], "UNCONFIRMED")
+                self.assertEqual(history.pending_finding(self.path),
+                                 "owner_unconfirmed")
                 self.assertEqual(self.rows(), before)
         self.query.return_value = answer()
         self.assertEqual(self.resume()[0], 0)
@@ -339,24 +359,18 @@ class IdentityTests(FolderTest):
         self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
         self.query.assert_not_called()
 
-    def test_failed_block_is_not_forgotten(self) -> None:
-        """If saving the block fails, the next run still saves nothing."""
+    def test_failed_block(self) -> None:
+        """If saving the block fails, the next reading decides again."""
+        before = self.rows()
         self.query.return_value = answer(SECOND)
         with patch.object(history, "block",
                           side_effect=sqlite3.OperationalError("disk full")):
             self.assertEqual(self.collect()[1]["result"], "FAIL")
-        # The first UPS answers again, as after a restart.
-        self.query.reset_mock()
-        self.query.return_value = answer()
-        before = self.rows()
-        self.assertEqual(self.collect(), (
-            1, {"result": "UNCONFIRMED", "recorded": False}))
-        self.query.assert_not_called()
         self.assertEqual(self.rows(), before)
-        with patch.object(ups_api.socket, "gethostname",
-                          return_value="pve1"):
-            report = ups_api.response("pve1", "lab")
-        self.assertIn("owner_unconfirmed", report["diagnostics"]["findings"])
+        self.assertEqual(history.pending_finding(self.path),
+                         "owner_unconfirmed")
+        self.assertEqual(self.collect()[1]["result"], "DEVICE_CHANGED")
+        self.assertEqual(self.rows(), before)
 
     def test_resume_same_ups(self) -> None:
         """Resume with the enrolled UPS lets collection continue."""
@@ -502,7 +516,7 @@ class OwnerReadinessTests(FolderTest):
         self.assert_withheld(self.read(), "device_changed", "changed")
 
     def test_unfinished_check(self) -> None:
-        """An open check with no writer running needs --resume."""
+        """An open check with no writer running was interrupted."""
         self.set_pending()
         self.assert_withheld(self.read(), "owner_unconfirmed",
                              "unconfirmed")

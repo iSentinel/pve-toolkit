@@ -1623,7 +1623,7 @@
   "The guests and the HA settings of this node cannot be read": "Не удалось прочитать список гостей и настройки HA этого узла",
   "The iSCSI iface has no verifiable network binding": "Не удалось подтвердить сетевую привязку iface iSCSI",
   "The job list is full.": "Список заданий заполнен.",
-  "The last check of the UPS was interrupted. To check it again, run on this node:": "Последняя проверка ИБП была прервана. Чтобы проверить его снова, выполните на этом узле:",
+  "The last check of the UPS was interrupted. The next regular reading checks it again. If this message stays, run on this node:": "Последняя проверка ИБП была прервана. Следующее измерение проверит его снова. Если сообщение не исчезает, выполните на этом узле:",
   "The last job record is not confirmed as saved.": "Сохранение последней записи о задании не подтверждено.",
   "The line is the mean, the band goes from the lowest to the highest value. A gap means that there are no readings.": "Линия показывает среднее, полоса идёт от наименьшего до наибольшего значения. Разрыв означает, что данных нет.",
   "The list of change jobs cannot be read.": "Не удалось прочитать список заданий.",

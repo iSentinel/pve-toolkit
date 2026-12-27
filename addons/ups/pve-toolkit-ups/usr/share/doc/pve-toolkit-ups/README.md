@@ -106,7 +106,7 @@ while the state stays the same:
 | `on-battery` | The UPS runs on battery. A battery test does not count. | warning |
 | `low-battery` | The UPS says that its battery is low. | error |
 | `replace-battery` | The UPS asks for a new battery. | warning |
-| `no-data` | No usable reading for 3 minutes, another UPS answers to the name, or the last check was interrupted. The message names the reason. | warning |
+| `no-data` | No usable reading for 3 minutes, or another UPS answers to the name. The message names the reason. | warning |
 
 The end of each state is reported as well, with `-ended` after the event
 name and the severity `notice`, for example `on-battery-ended` when mains
@@ -561,9 +561,9 @@ done then, for example `"boot": "enabled", "timer": "inactive"`. Look at
 `systemctl status pve-toolkit-ups-collect@lab.timer` and repeat the
 command. Exit 2 means wrong options. A reading that is being taken while
 you turn collection off is still finished and saved.
-`--enable` refuses a UPS that is not enrolled, whose history is blocked or
-whose last check was interrupted, because nothing would be saved. The
-reason names the command that helps. Histories are never changed.
+`--enable` refuses a UPS that is not enrolled or whose history is blocked,
+because nothing would be saved. The reason names the command that helps.
+Histories are never changed.
 
 If no reading was saved for 3 minutes, the tab says that collection has
 stopped and shows the command that turns it on again. A UPS that does not
@@ -620,9 +620,13 @@ A different serial still blocks the history, even during driver startup.
 Before each NUT query the collector saves an open check, and it closes
 that check in the same write that saves the result (a sample, or the
 block). If the collector stops in between, for example after a power
-cut or a full disk, it is not known which UPS answered. The next run
-then saves nothing and reports UNCONFIRMED and exit 1; the tab says that
-the UPS is not confirmed and shows this command, which confirms it:
+cut, it is not known which UPS answered, and that answer is not saved.
+The next regular reading checks the UPS again: the enrolled UPS lets
+recording continue, a different one blocks the history. Until then the tab
+says that the UPS is not confirmed and hides the current values.
+
+You can also check the UPS at once, for example while regular collection
+is turned off:
 
 ```sh
 usr/bin/pve-toolkit-ups enroll --ups lab --resume
@@ -636,10 +640,10 @@ cannot confirm the owner. Retry after the driver has recovered. A different
 identity, or a usable reading missing the enrolled identity, blocks the
 history. A device enrolled without a serial number remains unverified.
 
-The timer never confirms an interrupted check by itself. A power failure
-and a failed attempt to save a device change can leave the same open
-check. Even if the original UPS answers again, a timer cannot tell which
-happened. Verify the physical connection before running the command.
+One rare case is not noticed: a different UPS answered, the block could not
+be saved, for example because the disk was full, and the enrolled UPS is
+back before the next reading. The journal then only shows a failed
+collection. Readings of the other UPS are never saved.
 
 Every report states the owner separately from the readings.
 `owner_state` is `confirmed` (enrolled with a serial number, no open
@@ -656,7 +660,7 @@ finding `current_reading_withheld`, and the view leaves the current
 values blank. The saved samples stay visible as history. An open check seen
 while the collector is running is named `owner_check_running`, because
 it normally closes within seconds. An open check with no collector
-running is `owner_unconfirmed` and needs the command above.
+running is `owner_unconfirmed` until the next reading.
 
 A dry run shows the command without opening the directory. An actual poll
 returns PASS and exit 0 on success. UNAVAILABLE and exit 1 mean a missing

@@ -157,18 +157,14 @@ class ScheduleTests(FolderTest):
         self.assertEqual(self.systemd.changes, [])
 
     def test_open_check(self) -> None:
-        """A running check is accepted, an interrupted one is explained."""
+        """A running and an interrupted check are both accepted."""
         self.enroll()
         with closing(ups_database.connect(self.path, True)) as db:
             ups_history.set_owner_state(db, "pending",
                                         datetime.now(timezone.utc))
         with ups_database.locked(self.path):  # a collector is at work
             self.assertEqual(self.schedule("--enable")[0], 0)
-        self.systemd.changes.clear()
-        status, result = self.schedule("--enable")
-        self.assertEqual(status, 1)
-        self.assertIn("enroll --ups lab --resume", result["error"])
-        self.assertEqual(self.systemd.changes, [])
+        self.assertEqual(self.schedule("--enable")[0], 0)
 
     def test_dry_run_and_names(self) -> None:
         """A dry run only shows the call; bad names never reach systemd."""

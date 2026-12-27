@@ -42,14 +42,6 @@ class ClockBehind(ValueError):
                          f"({kind})")
 
 
-class OwnerUnconfirmed(Exception):
-    """An earlier owner check was interrupted before its result was saved.
-
-    That check may have seen a different UPS, so nothing is recorded
-    until "enroll --ups NAME --resume" confirms the owner again.
-    """
-
-
 def boot_id() -> str | None:
     """Return the random id Linux gives the current boot, if readable."""
     try:
@@ -206,8 +198,8 @@ def owner_findings(db: sqlite3.Connection) -> list[str]:
     "identity_unverified" means the UPS reported no serial number at
     enrollment. "device_changed" means a different UPS was seen and the
     history is no longer written. "owner_unconfirmed" means a check was
-    interrupted and must be confirmed with enroll --resume. Format 0
-    histories have no owner.
+    interrupted; the next reading or enroll --resume checks the UPS
+    again. Format 0 histories have no owner.
     """
     if db.execute("PRAGMA user_version").fetchone()[0] != ups_database.VERSION:
         return ["owner_unknown"]
@@ -233,8 +225,8 @@ def pending_finding(path: Path, busy: float = 2.0) -> str:
     check while it runs. "owner_check_running" means a writer holds
     the history lock now, or the check closed while this was asked.
     "owner_unconfirmed" means the check is still open while no writer
-    runs: it was interrupted and needs enroll --resume. The shared lock
-    is held only for one short read, and only in this case.
+    runs: it was interrupted, and the UPS must be checked again. The
+    shared lock is held only for one short read, and only in this case.
     """
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
