@@ -656,6 +656,24 @@ Based on the external privacy audit of `d746763`. These steps do not touch the V
 
 ## Optional UPS monitoring for PVE 9.3
 
+The [UPS Manager audit](docs/ups/AUDIT_2026-12-27.md) documents the
+reproductions and acceptance checks. Follow [issue #64](https://github.com/iSentinel/pve-toolkit/issues/64)
+for progress. These are proposed stages, with hardware qualification tracked
+separately from code review.
+
+- [ ] UPS-09 — Correct the nine audit findings.
+- [ ] UPS-10 — Share one status contract.
+- [ ] UPS-11 — Redesign the read-only overview.
+- [ ] UPS-12 — Recover missing journal intervals.
+- [ ] UPS-13 — Map power dependencies.
+- [ ] UPS-14 — Track battery health and power history.
+- [ ] UPS-15 — Diagnose notification delivery.
+- [ ] UPS-16 — Measure and improve polling cost.
+- [ ] UPS-17 — Build a read-only shutdown simulator.
+- [ ] UPS-18 — Record physical acceptance separately.
+
+### Existing UPS work and acceptance
+
 - [x] Add a private, read-only add-on for an existing local NUT server.
   Keep all standard installer profiles unchanged and lifecycle guards active.
   See [the UPS guide](docs/ups/README.md).
