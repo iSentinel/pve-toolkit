@@ -17,7 +17,7 @@ PVE 9.3.1 connects NVMe-oF over TCP only (`PVE::Storage::NVMeOFPlugin`), and its
 ## Decisions
 
 - **An attempt runs in its own service.** An RDMA connection can hang in the kernel. In pvestatd or an API worker it would block the status of the whole node. A lock that the started command inherits prevents a second attempt while the first one still hangs.
-- **All paths of a storage are tried at the same time.** One attempt on a dead path takes over a minute. One after another, dead paths could use up the 90 seconds at boot before a working path is tried.
+- **An NVMe attempt ends after 10 seconds.** The kernel connects only one NVMe path of a node at a time, and an attempt on a dead path takes over a minute. Without the limit dead paths could use up the 90 seconds at boot before a working path is tried. Attempts of several storages wait for each other, so that the limit covers only the attempt itself. Trying the paths at the same time was tested and does not help.
 - **The kernel is told never to give up** (`--ctrl-loss-tmo=-1`). It still forgets a path when the storage system refuses it or the RDMA device disappears. pvestatd asks every storage about every ten seconds; missing paths are connected again then, a failed one after a minute.
 - **No content types.** The volumes are used through LVM. PVE checks the use of a volume only for its own types `iscsi` and `nvmeof`, so guest disks directly on our volumes would miss these checks.
 - **The package must be on all nodes.** A node that does not know a storage type drops its storages when it writes `storage.cfg`. Every node publishes `/etc/pve/nodes/<node>/pve-toolkit-storage.json`; adding a storage is refused while one is missing, and the package cannot be removed while a storage uses it. The file also lists the volumes a node sees, so the page can compare the nodes.
@@ -73,6 +73,6 @@ In the first run of the storage system restart two blocks read as zeros. The pro
 
 While all paths are lost, the storage status of the node takes about 15 s per request for the first two minutes, also for other storages, because the `vgs` command of PVE waits for the lost volume.
 
-The run led to three changes made after 4300fe5: all paths are tried at the same time, a boot with a missing path no longer leaves the node "degraded", and the messages are clearer. Their check on the lab nodes: NOT_RUN.
+The run led to changes made after 4300fe5: a short limit for each attempt, a boot with a missing path no longer leaves the node "degraded", and the messages are clearer. A first version tried all paths at the same time (966c5df) and failed on the lab nodes: with the first path cut, the working path was not connected at boot and the VM did not start. Check of the present version on the lab nodes: NOT_RUN.
 
 It is not known whether iSER or the software adapter causes the crash. iSER stays experimental until at least 20 losses in a row pass on a real adapter.

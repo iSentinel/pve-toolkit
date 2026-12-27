@@ -132,10 +132,6 @@ class ConnectTests(StoragePathCase):
                          'portal refused')
         self.assertNotIn('198.51.100.1:4420', self.results())
 
-    def test_paths_are_tried_at_the_same_time(self):
-        answer = self.run_scenario('connect', ids={'san': NVME}, together=1)
-        self.assertEqual(answer['result'], 1)
-
     def test_kernel_never_gives_up_a_connected_path(self):
         answer = self.run_scenario('connect', ids={'san': NVME})
         self.assertEqual(answer['result'], 1)

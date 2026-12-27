@@ -18,9 +18,10 @@ use base qw(PVE::Storage::NVMeOFPlugin);
 
 push @PVE::Storage::Plugin::SHARED_STORAGE, 'pvetk-nvme-rdma';
 
-# Longest time in seconds for one connection attempt. The kernel gives up by
-# itself after about a minute.
-our $CONNECT_TIMEOUT = 75;
+# Longest time in seconds for one connection attempt. A working path needs far
+# less. The kernel connects only one NVMe path of the node at a time, and a dead
+# path would hold up all others for more than a minute.
+our $CONNECT_TIMEOUT = 10;
 
 sub api { return 17 }
 
@@ -97,22 +98,21 @@ sub prepare($class, $scfg) {
 sub connect_path($class, $scfg, $portal) {
     my $path = PVE::NVMeOF::parse_portal($portal);
     my $host = PVE::NVMeOF::host_identity();
-    run_command(
-        [
-            $PVE::NVMeOF::NVME, 'connect', '--transport=rdma',
-            '--nqn', $scfg->{subsysnqn},
-            '--traddr', $path->{traddr},
-            '--trsvcid', $path->{trsvcid},
-            '--hostnqn', $host->{nqn},
-            '--hostid', $host->{id},
-            # Never give up: the path returns by itself after any outage.
-            '--ctrl-loss-tmo=-1',
-            '--fast_io_fail_tmo', $scfg->{'fast-io-fail-tmo'} // 120,
-        ],
-        timeout => $CONNECT_TIMEOUT,
-        errmsg => 'nvme connect',
-        outfunc => sub { },
+    my @command = (
+        $PVE::NVMeOF::NVME, 'connect', '--transport=rdma',
+        '--nqn', $scfg->{subsysnqn},
+        '--traddr', $path->{traddr},
+        '--trsvcid', $path->{trsvcid},
+        '--hostnqn', $host->{nqn},
+        '--hostid', $host->{id},
+        # Never give up: the path returns by itself after any outage.
+        '--ctrl-loss-tmo=-1',
+        '--fast_io_fail_tmo', $scfg->{'fast-io-fail-tmo'} // 120,
     );
+    # Wait for the turn here, so that the time limit covers only this attempt.
+    PVE::PVEToolkit::StoragePaths::run_alone(sub {
+        run_command(\@command, timeout => $CONNECT_TIMEOUT, errmsg => 'nvme connect');
+    });
     # nvme-cli can report success without a connection.
     die "no controller appeared\n"
         if !defined(PVE::NVMeOF::path_controller(rdma_controllers($scfg), $path));

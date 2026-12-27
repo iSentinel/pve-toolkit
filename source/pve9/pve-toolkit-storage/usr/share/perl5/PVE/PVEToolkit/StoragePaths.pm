@@ -29,9 +29,7 @@ use v5.36;
 
 use Fcntl qw(:flock F_SETFD);
 use File::Path qw(make_path);
-use IO::Handle;
 use JSON::PP;
-use POSIX ();
 
 use PVE::Cluster;
 use PVE::INotify;
@@ -156,23 +154,13 @@ sub activate($class, $storeid, $scfg, $cache) {
     die "no working path - " . failure_reason($storeid, $states) . "\n";
 }
 
-# Start connecting one path in its own process. Returns a handle to read the
-# reason of a failure from. Closing the handle waits for the process.
-my sub start_attempt($class, $scfg, $portal) {
-    my $pid = open(my $attempt, '-|') // die "cannot start a process - $!\n";
-    return $attempt if $pid;
-    eval { $class->connect_path($scfg, $portal) };
-    print $@;
-    STDOUT->flush();
-    # Leave at once, the clean-up belongs to the main process.
-    POSIX::_exit($@ ? 1 : 0);
-}
-
-# Wait for the end of an attempt. Returns the reason of a failure or undef.
-my sub finish_attempt($attempt) {
-    my $output = do { local $/; <$attempt> };
-    return undef if close($attempt);
-    return $output || 'the attempt was stopped';
+# Run $code while no other storage of this node connects a path.
+sub run_alone($code) {
+    # No storage name starts with a dot, so the file belongs to no storage.
+    open(my $lock, '>>', "$RUN_DIR/.connect.lock") or die "cannot open lock file - $!\n";
+    flock($lock, LOCK_EX) or die "cannot lock - $!\n";
+    $code->();
+    return;
 }
 
 # Try all missing paths of one storage. Runs inside the connect service.
@@ -193,13 +181,10 @@ sub connect_storage($storeid) {
     my $not_ready = $@;
     # The preparation can find more portals of the storage system.
     $portals = due_portals($storeid, $class->path_states($scfg)) if !$not_ready;
-    # An attempt can take more than a minute. All paths are tried at the same
-    # time, so that a dead path does not delay a working one.
-    my %attempts = $not_ready ? ()
-        : map { $_ => start_attempt($class, $scfg, $_) } @$portals;
     my $failed = 0;
     for my $portal (@$portals) {
-        my $error = $not_ready || finish_attempt($attempts{$portal});
+        eval { $class->connect_path($scfg, $portal) } if !$not_ready;
+        my $error = $not_ready || $@ || undef;
         if (defined($error)) {
             $error =~ s/\s+/ /g;
             $error =~ s/ $//;
