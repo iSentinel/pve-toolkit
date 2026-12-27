@@ -12,5 +12,7 @@ pve-toolkit-sriov (0.1.0-1+pve9) unstable; urgency=medium
     reach them: the command pve-toolkit-sriov already answers that it
     is retired and names pve-toolkit-sriovctl. The package no longer
     depends on python3-rich.
+  * "Host reboot required" is shown only when a reboot would change
+    something. A request for a snapshot that does not exist answers 404.
 
  -- PVE Toolkit Maintainer <noreply@localhost>  Mon, 30 Nov 2026 00:00:00 +0000
