@@ -336,6 +336,71 @@ test('virtual functions without saved settings and lost SAN paths are found', as
     assert.equal(M.resultText(path), 'Some paths to this SAN volume do not work (1 / 2): lun, b');
 });
 
+// The NVMe/RDMA and iSER storages of PVE Toolkit: PVE lists none of their paths.
+const RDMA = [{storage: 'rdma', type: 'pvetk-nvme-rdma', shared: 1}];
+const SEES_STORAGES = {'/vms': {'VM.Audit': 1, 'VM.Backup': 1}, '/storage': {'Datastore.AllocateSpace': 1, 'Datastore.Audit': 1}, '/nodes': {'Sys.Audit': 1}};
+const paths = (...states) => states.map((state, index) => ({storage: 'rdma', type: 'pvetk-nvme-rdma', portal: '192.0.2.' + index + ':4420', state}));
+const live = Object.fromEntries(['a', 'b', 'c'].map(node => ['/nodes/' + node + '/toolkit/storage-paths', paths('live', 'live')]));
+const rdma = changes => run({'/storage': RDMA, '/access/permissions': SEES_STORAGES, ...live, ...changes});
+const sanCheck = lines => lines.filter(line => line.check === 'SAN paths').map(line => [line.code, plain(line.items)]);
+
+test('a lost Toolkit path on a node that takes the guests is named', async () => {
+    // PVE itself reports healthy nodes and no volume.
+    assert.deepEqual(sanCheck(await rdma()), [['rdma_ok', []]]);
+    const degraded = await rdma({'/nodes/b/toolkit/storage-paths': paths('live', 'missing')});
+    assert.deepEqual(sanCheck(degraded), [['rdma_degraded', ['rdma (b): 1 / 2']]]);
+    const {M} = load();
+    assert.equal(M.verdict(degraded).state, 'Action required');
+    assert.equal(M.resultText(degraded.find(line => line.code === 'rdma_degraded')),
+        'Some paths to these NVMe/RDMA or iSER storages do not work: rdma (b): 1 / 2');
+    // A path that waits for its next attempt does not work either.
+    assert.deepEqual(sanCheck(await rdma({'/nodes/a/toolkit/storage-paths': paths('waiting', 'live')})), [['rdma_degraded', ['rdma (a): 1 / 2']]]);
+});
+
+test('a storage without any path stays critical when another node gives no answer', async () => {
+    const lines = await rdma({'/nodes/b/toolkit/storage-paths': paths('missing', 'waiting'), '/nodes/c/toolkit/storage-paths': 596});
+    assert.deepEqual(sanCheck(lines), [['rdma_lost', ['rdma (b): 0 / 2']], ['rdma_unknown', ['c']]]);
+    const {M} = load();
+    assert.equal(M.verdict(lines).state, 'Degraded');
+});
+
+test('a refused or missing path report of a configured storage is not a good result', async () => {
+    for (const status of [403, 500, 501, 595]) {
+        const lines = await rdma({'/nodes/c/toolkit/storage-paths': status});
+        assert.deepEqual(sanCheck(lines), [['rdma_unknown', ['c']]], 'status ' + status);
+        assert.equal(load().M.verdict(lines).state, 'Partial');
+    }
+    // An answer of another kind is no report.
+    assert.deepEqual(sanCheck(await rdma({'/nodes/c/toolkit/storage-paths': {}})), [['rdma_unknown', ['c']]]);
+    // Only the nodes of a storage are asked, and a switched-off storage is none.
+    const limited = [{...RDMA[0], nodes: 'a,b'}];
+    assert.deepEqual(sanCheck(await rdma({'/storage': limited, '/nodes/c/toolkit/storage-paths': 500})), [['rdma_ok', []]]);
+    assert.deepEqual(sanCheck(await rdma({'/storage': [{...RDMA[0], disable: 1}], '/nodes/c/toolkit/storage-paths': 500})), [['san_none', []]]);
+});
+
+test('nodes without such a storage keep their result and are not asked', async () => {
+    const {S, asked} = healthy({'/storage': [{storage: 'local', type: 'dir'}], '/access/permissions': SEES_STORAGES});
+    const lines = Array.from(await S.loadMaintenance('a', () => true));
+    assert.deepEqual(sanCheck(lines), [['san_none', []]]);
+    assert.ok(!asked.some(request => request.url.endsWith('/storage-paths')));
+    // The native problems stay next to the lines of the Toolkit storages.
+    const report = {state: 'degraded', 'paths-active': 1, 'paths-total': 2};
+    const both = await rdma({'/cluster/san/status': {nodes: {a: {state: 'ok'}, b: {state: 'ok'}, c: {state: 'ok'}}, luns: [{wwid: 'w', name: 'lun', nodes: {b: report}}]}});
+    assert.deepEqual(both.filter(line => line.check === 'SAN paths').map(line => line.message),
+        ['Some paths to this SAN volume do not work', 'All paths of the NVMe/RDMA and iSER storages work']);
+});
+
+test('a user who does not see all storages gets the paths of every node asked', async () => {
+    // The storage is hidden, but the nodes still report its paths.
+    const hidden = {'/storage': [], '/access/permissions': {'/vms': {'VM.Audit': 1, 'VM.Backup': 1}, '/nodes': {'Sys.Audit': 1}}};
+    assert.deepEqual(sanCheck(await rdma({...hidden, '/nodes/b/toolkit/storage-paths': paths('missing')})), [['rdma_lost', ['rdma (b): 0 / 1']]]);
+    // Without the package a node has no such page (501): nothing to report.
+    const none = Object.fromEntries(Object.keys(live).map(url => [url, 501]));
+    assert.deepEqual(sanCheck(await rdma({...hidden, ...none})), [['san_none', []]]);
+    // Any other failure may hide a storage.
+    assert.deepEqual(sanCheck(await rdma({...hidden, ...none, '/nodes/b/toolkit/storage-paths': 403})), [['rdma_unknown', ['b']]]);
+});
+
 test('a node that is not online is not judged', async () => {
     const rows = [{type: 'node', node: 'a', status: 'offline'}, {type: 'node', node: 'b', status: 'online'}];
     await assert.rejects(run({'/cluster/resources': rows}), {text: 'The node is not online, so it cannot be checked'});

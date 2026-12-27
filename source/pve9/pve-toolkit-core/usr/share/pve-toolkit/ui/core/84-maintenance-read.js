@@ -18,7 +18,8 @@
     // object of S.failure(). "valid" refuses an answer of another kind.
     function get(url, valid, timeout) {
         return new Promise((resolve, reject) => {
-            const fail = response => reject(S.failure(response, 'No answer'));
+            // Some checks need the HTTP status: 501 means that a page does not exist on the node.
+            const fail = response => reject({...S.failure(response, 'No answer'), status: S.apiStatus(response)});
             const send = url.startsWith('/nodes/') ? S.nodeRequest : S.requestOnce;
             send({url, method: 'GET', timeout: timeout || 30000, failure: fail, success: response => {
                 const data = response && response.result && response.result.data;
@@ -117,10 +118,22 @@
         return [...lines.filter(line => line.severity !== 'ok' || !missing.length), ...missing];
     }
 
-    function checkSan({node, others}) {
-        return new Promise(resolve => {
-            S.loadSanStatus(san => resolve(M.sanLines(node, san, [node, ...others.map(row => row.node)])));
-        });
+    // The paths of the NVMe/RDMA and iSER storages on the given nodes.
+    async function toolkitPaths(node, nodes, permissions) {
+        const storages = await get('/storage', Array.isArray).catch(() => null);
+        const complete = Boolean(storages) && M.allowed(permissions, '/storage', 'Datastore.Audit');
+        const reports = await Promise.all(M.pathNodes(storages, nodes, complete).map(row =>
+            get(S.toolkitPath(row.node, 'storage-paths'), Array.isArray).then(rows => ({...row, rows}), failure => ({...row, failure}))));
+        return M.toolkitPathLines(node, reports);
+    }
+
+    // Guests move to the other nodes, so the paths of all online nodes count.
+    async function checkSan({node, others, permissions}) {
+        const nodes = [node, ...others.map(row => row.node)];
+        const [san, toolkit] = await Promise.all([
+            new Promise(resolve => { S.loadSanStatus(answer => resolve(M.sanLines(node, answer, nodes))); }),
+            toolkitPaths(node, nodes, permissions)]);
+        return M.pathLines(san, toolkit);
     }
 
     // ---- Modules --------------------------------------------------------

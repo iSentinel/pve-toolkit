@@ -2143,5 +2143,12 @@
   "The file is too large, so a part of this period was not read": "Файл слишком большой, поэтому часть этого периода не прочитана",
   "The list of connected disks could not be read": "Список подключённых дисков не удалось прочитать",
   "Refresh the page": "Обновите страницу",
-  "Wear": "Износ"
+  "Wear": "Износ",
+  "All paths of the NVMe/RDMA and iSER storages work": "Все пути хранилищ NVMe/RDMA и iSER работают",
+  "Some paths to these NVMe/RDMA or iSER storages do not work": "Часть путей к этим хранилищам NVMe/RDMA или iSER не работает",
+  "Check the network and the port of the storage system for the lost path. The page Storage inventory of the node shows the reason": "Проверьте сеть и порт системы хранения для потерянного пути. Причину показывает страница «Инвентаризация хранилищ» узла",
+  "No path works to these NVMe/RDMA or iSER storages": "К этим хранилищам NVMe/RDMA или iSER не работает ни один путь",
+  "Check the storage system and the network to it. The page Storage inventory of the node shows the reason": "Проверьте систему хранения и сеть до неё. Причину показывает страница «Инвентаризация хранилищ» узла",
+  "The paths of the NVMe/RDMA and iSER storages are not known for these nodes": "Пути хранилищ NVMe/RDMA и iSER для этих узлов неизвестны",
+  "Open the page Storage inventory of these nodes": "Откройте страницу «Инвентаризация хранилищ» этих узлов"
 }

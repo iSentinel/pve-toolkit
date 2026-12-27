@@ -13,6 +13,7 @@
     // A longer list of guests is cut in the table. The details show all.
     const MAX_NAMES = 8;
 
+    const STORAGE = {tab: 'pve-toolkit-initiator'};
     const GUESTS = {tab: 'search'}, SUMMARY = {tab: 'summary'}, TASKS = {tab: 'tasks'}, SRIOV = {tab: 'pve-toolkit-sriov'};
     const CLUSTER = {dctab: 'cluster'}, HA = {dctab: 'ha'}, BACKUP = {dctab: 'backup'};
     // The words for each result: how serious it is, what was found, what to
@@ -74,6 +75,10 @@
         san_none: ['ok', 'No SAN volume with several paths is known', '', {tab: 'san'}],
         san_other: ['unknown', 'Proxmox VE does not manage some volumes with several paths on these nodes, so their paths are not known', 'Look in the node shell: multipath -ll', {dctab: 'san'}],
         san_unknown: ['unknown', 'The paths are not known for all nodes', 'Check the services multipathd and pvestatd on the nodes', {dctab: 'san'}],
+        rdma_ok: ['ok', 'All paths of the NVMe/RDMA and iSER storages work', '', STORAGE],
+        rdma_degraded: ['warning', 'Some paths to these NVMe/RDMA or iSER storages do not work', 'Check the network and the port of the storage system for the lost path. The page Storage inventory of the node shows the reason', STORAGE],
+        rdma_lost: ['critical', 'No path works to these NVMe/RDMA or iSER storages', 'Check the storage system and the network to it. The page Storage inventory of the node shows the reason', STORAGE],
+        rdma_unknown: ['unknown', 'The paths of the NVMe/RDMA and iSER storages are not known for these nodes', 'Open the page Storage inventory of these nodes', STORAGE],
         sriov_ok: ['ok', 'The virtual functions are as in the saved settings', '', SRIOV],
         sriov_none: ['info', 'No adapter with virtual functions was found', '', SRIOV],
         sriov_unsaved: ['warning', 'The virtual functions of these adapters are not saved and are gone after a restart', 'Save the number of virtual functions on the page SR-IOV of the node', SRIOV],
@@ -349,6 +354,61 @@
         const other = online.filter(name => san.nodes[name] && Number(san.nodes[name]['other-maps']) > 0);
         if (other.length) { lines.push(M.line(node, 'san_other', {items: other.map(name => name + ': ' + san.nodes[name]['other-maps'])})); }
         return lines.length ? lines : [M.line(node, san.luns.length ? 'san_ok' : 'san_none')];
+    };
+
+    // ---- NVMe/RDMA and iSER storages of PVE Toolkit --------------------------
+
+    // PVE does not list their paths with the SAN volumes; each node reports
+    // them in /nodes/{node}/toolkit/storage-paths.
+    const PATH_TYPES = ['pvetk-nvme-rdma', 'pvetk-iser'];
+
+    // The nodes whose paths have to be asked: [{node, configured}].
+    // "storages" is the list of PVE, or null if it could not be read.
+    // "complete" tells whether the user sees all storages. If not, every node
+    // is asked, because a hidden storage may be one of these types.
+    M.pathNodes = function (storages, nodes, complete) {
+        const own = (storages || []).filter(row => PATH_TYPES.includes(row.type) && !Number(row.disable));
+        return nodes.map(node => ({node, configured: own.filter(row => !row.nodes || String(row.nodes).split(',').includes(node))
+            .map(row => row.storage)})).filter(row => row.configured.length || !complete);
+    };
+
+    // Count the working paths of each storage in the report of one node.
+    function pathCounts(rows) {
+        const storages = {};
+        rows.forEach(row => {
+            const count = storages[row.storage] = storages[row.storage] || {live: 0, total: 0};
+            count.total += 1;
+            if (row.state === 'live') { count.live += 1; }
+        });
+        return storages;
+    }
+
+    // "reports" are the answers of the asked nodes: {node, configured, rows},
+    // or {node, configured, failure} with the object of S.failure() and the
+    // HTTP status. A node without the package (status 501) and without a
+    // configured storage has no such paths; any other failure is not known.
+    M.toolkitPathLines = function (node, reports) {
+        const groups = {rdma_lost: [], rdma_degraded: [], rdma_unknown: []};
+        let seen = 0;
+        reports.forEach(report => {
+            if (report.failure) {
+                if (report.configured.length || report.failure.status !== 501) { groups.rdma_unknown.push(report.node); }
+                return;
+            }
+            Object.entries(pathCounts(report.rows)).forEach(([storage, count]) => {
+                seen += 1;
+                const code = !count.live ? 'rdma_lost' : count.live < count.total ? 'rdma_degraded' : null;
+                if (code) { groups[code].push(storage + ' (' + report.node + '): ' + count.live + ' / ' + count.total); }
+            });
+        });
+        const lines = Object.keys(groups).filter(code => groups[code].length).map(code => M.line(node, code, {items: groups[code]}));
+        return lines.length || !seen ? lines : [M.line(node, 'rdma_ok')];
+    };
+
+    // The lines of the SAN check: those of PVE and those of the Toolkit
+    // storages. "No SAN volume is known" would be wrong next to the latter.
+    M.pathLines = function (san, toolkit) {
+        return toolkit.length ? [...san.filter(line => line.code !== 'san_none'), ...toolkit] : san;
     };
 
     // Adapters with virtual functions that no saved setting brings back.
