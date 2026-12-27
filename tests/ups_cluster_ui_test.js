@@ -217,7 +217,7 @@ function openPage(nodes, answers) {
         api(node, route, method, params, ok, fail) {
             asked.push([node, route, method, params.report]);
             const found = answers(node, page.clock.now);
-            if (typeof found === 'number') {fail({status: found});} else {ok(found);}
+            if (typeof found === 'number') {fail({status: found});} else if (typeof found === 'function') {found(ok);} else {ok(found);}
         }};
     const panel = page.window.PVEToolkitUPS.createCluster(suite, String);
     const [status, units, table] = ['Status', 'Units', 'Nodes'].map(id => panel.parts['#upsCluster' + id]);
@@ -444,6 +444,52 @@ test('the page refreshes itself, lets old readings expire and stops when closed'
     assert.equal(page.table.rows[0].service, 'You have no permission to read this node');
     page.panel.listeners.beforedestroy();
     assert.equal(page.timers.size, 0);
+});
+
+test('readings expire while a slow node is still being asked', async () => {
+    let reply;
+    let result = (node, now) => summary(node, [device(node, 'rack', now)]);
+    const page = openPage([{node: 'a', status: 'online'}], (...args) => result(...args));
+    page.panel.listeners.afterrender();
+    await settle();
+    // The second answer comes only when the test lets it through.
+    result = node => ok => {reply = () => ok(summary(node, [device(node, 'rack', page.clock.now)]));};
+    const step = async time => {
+        page.clock.now += time;
+        page.tick();
+        await settle();
+        const [{state, charge}] = page.units.rows;
+        return [state, charge, page.asked.length];
+    };
+    assert.deepEqual(await step(175000), ['On mains power', 100, 2]);
+    assert.deepEqual(await step(5000), ['Collection has stopped', undefined, 2]);
+    reply();
+    await settle();
+    assert.deepEqual([page.units.rows[0].charge, page.asked.length], [100, 2]);
+});
+
+test('a battery test does not lead to the advice for a power cut', async () => {
+    const {window, clock} = load();
+    const advice = async (mode, ...flags) => {
+        const report = summary('a', [device('a', 'rack', clock.now, {}, {mode, flags})]);
+        const suite = {api(node, route, method, params, ok) {ok(report);}};
+        return plain(await window.PVEToolkitUPS.nodeProblems(suite, 'a', String)).map(row => [row.severity, row.advice.slice(0, 15)]);
+    };
+    assert.deepEqual(await advice('battery', 'OB'), [['warning', 'Check the mains']]);
+    assert.deepEqual(await advice('battery', 'OB', 'CAL'), [['warning', 'Look at the pag']]);
+    assert.deepEqual(await advice('battery', 'OB', 'CAL', 'LB'), [['critical', 'Check the mains']]);
+    assert.deepEqual(await advice('battery', 'OB', 'CAL', 'FSD'), [['critical', 'Check the mains']]);
+    assert.deepEqual(await advice('online', 'OL'), []);
+});
+
+test('a load above 100 % is a problem in the Datacenter and in the overview', async () => {
+    const {window, clock} = load();
+    const report = summary('a', [device('a', 'rack', clock.now, {}, {load_percent: 120})]);
+    const suite = {api(node, route, method, params, ok) {ok(report);}};
+    assert.deepEqual(plain(window.upsClusterRows([answer(report)], String).status),
+        {kind: 'warning', text: 'rack (a): On mains power · Load above 100 %'});
+    const [row] = await window.PVEToolkitUPS.nodeProblems(suite, 'a', String);
+    assert.deepEqual([row.severity, row.message], ['warning', 'On mains power · Load above 100 %']);
 });
 
 test('a page without a list of nodes shows no old rows', async () => {

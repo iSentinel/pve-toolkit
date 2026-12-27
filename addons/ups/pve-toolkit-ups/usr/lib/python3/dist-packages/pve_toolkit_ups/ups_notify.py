@@ -121,6 +121,16 @@ def shown(value: float | None, unit: str) -> str:
     return "" if value is None else f"{value:.0f} {unit}"
 
 
+def shown_time(seconds: float | None) -> str:
+    """Write a time for people. A short time left must not become 0 min."""
+    if seconds is None:
+        return ""
+    minutes, rest = divmod(int(seconds), 60)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min {rest} s" if rest else f"{minutes} min"
+
+
 def message(name: str, event: str, active: bool, report: dict) -> dict:
     """Build one message for the sender. All template values are text."""
     if event == "test":
@@ -135,12 +145,10 @@ def message(name: str, event: str, active: bool, report: dict) -> dict:
     row = newest_reading(report)
     if row:
         reading = row["snapshot"]
-        runtime = reading["runtime_seconds"]
-        minutes = None if runtime is None else runtime // 60
         stamp = datetime.fromisoformat(row["time"]).astimezone()
         data |= {"time": stamp.strftime("%Y-%m-%d %H:%M:%S %Z"),
                  "charge": shown(reading["charge_percent"], "%"),
-                 "runtime": shown(minutes, "min"),
+                 "runtime": shown_time(reading["runtime_seconds"]),
                  "load": shown(reading["load_percent"], "%")}
     else:
         data["reason"] = missing_reason(name, report)

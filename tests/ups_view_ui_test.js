@@ -437,6 +437,20 @@ test('the heading colour follows the state of the UPS', () => {
     }
 });
 
+test('a load above 100 % is a warning, also without the flag OVER', () => {
+    for (const [flags, load, kind, text] of [
+        [['OL'], 100, 'success', 'On mains power'], [['OL'], null, 'success', 'On mains power'],
+        [['OL'], 120, 'warning', 'On mains power · Load above 100 %'],
+        [['OL', 'OVER'], 120, 'warning', 'On mains power · Overload'],
+        [['OB', 'LB'], 120, 'error', 'On battery · Battery low · Load above 100 %'],
+    ]) {
+        const report = live('a');
+        report.samples[0].snapshot = {mode: flags[0] === 'OL' ? 'online' : 'battery', flags, load_percent: load};
+        const html = view(report).items[0].dockedItems[0].html;
+        assert.ok(html.includes('pvetk-suite-status-' + kind + '"') && html.includes(text + '<'), text + ': ' + html);
+    }
+});
+
 test('an automatic refresh keeps the page until new data arrives', async () => {
     let answer = live('a');
     const log = [];
