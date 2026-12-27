@@ -78,7 +78,7 @@
         rdma_ok: ['ok', 'All paths of the NVMe/RDMA and iSER storages work', '', STORAGE],
         rdma_degraded: ['warning', 'Some paths to these NVMe/RDMA or iSER storages do not work', 'Check the network and the port of the storage system for the lost path. The page Storage inventory of the node shows the reason', STORAGE],
         rdma_lost: ['critical', 'No path works to these NVMe/RDMA or iSER storages', 'Check the storage system and the network to it. The page Storage inventory of the node shows the reason', STORAGE],
-        rdma_unknown: ['unknown', 'The paths of the NVMe/RDMA and iSER storages are not known for these nodes', 'Open the page Storage inventory of these nodes', STORAGE],
+        rdma_unknown: ['unknown', 'The paths of the NVMe/RDMA and iSER storages are not known for these nodes or storages', 'Open the page Storage inventory of these nodes', STORAGE],
         sriov_ok: ['ok', 'The virtual functions are as in the saved settings', '', SRIOV],
         sriov_none: ['info', 'No adapter with virtual functions was found', '', SRIOV],
         sriov_unsaved: ['warning', 'The virtual functions of these adapters are not saved and are gone after a restart', 'Save the number of virtual functions on the page SR-IOV of the node', SRIOV],
@@ -372,30 +372,47 @@
             .map(row => row.storage)})).filter(row => row.configured.length || !complete);
     };
 
+    // A row of the report that can be judged: it names a storage and a state.
+    const pathRow = row => Boolean(row) && typeof row.storage === 'string' && row.storage !== '' && typeof row.state === 'string';
+
     // Count the working paths of each storage in the report of one node.
+    // Returns a Map: storage -> {live, total}.
     function pathCounts(rows) {
-        const storages = {};
-        rows.forEach(row => {
-            const count = storages[row.storage] = storages[row.storage] || {live: 0, total: 0};
+        const storages = new Map();
+        rows.filter(pathRow).forEach(row => {
+            const count = storages.get(row.storage) || {live: 0, total: 0};
             count.total += 1;
             if (row.state === 'live') { count.live += 1; }
+            storages.set(row.storage, count);
         });
         return storages;
     }
 
+    // What the answer of one node leaves open: the node itself if its report
+    // failed or has a row that cannot be judged, and each storage of the
+    // node that the report does not name. The node may have another
+    // configuration than the cluster at the time of the read.
+    // A node without the package (status 501) and without a configured
+    // storage has no such paths.
+    function pathGaps(report, counts) {
+        if (report.failure) {
+            return report.configured.length || report.failure.status !== 501 ? [report.node] : [];
+        }
+        const gaps = report.configured.filter(storage => !counts.has(storage)).map(storage => storage + ' (' + report.node + ')');
+        return report.rows.every(pathRow) ? gaps : [report.node, ...gaps];
+    }
+
     // "reports" are the answers of the asked nodes: {node, configured, rows},
     // or {node, configured, failure} with the object of S.failure() and the
-    // HTTP status. A node without the package (status 501) and without a
-    // configured storage has no such paths; any other failure is not known.
+    // HTTP status. A lost path that one node reports stays next to the
+    // nodes and storages that are not known.
     M.toolkitPathLines = function (node, reports) {
         const groups = {rdma_lost: [], rdma_degraded: [], rdma_unknown: []};
         let seen = 0;
         reports.forEach(report => {
-            if (report.failure) {
-                if (report.configured.length || report.failure.status !== 501) { groups.rdma_unknown.push(report.node); }
-                return;
-            }
-            Object.entries(pathCounts(report.rows)).forEach(([storage, count]) => {
+            const counts = pathCounts(report.failure ? [] : report.rows);
+            groups.rdma_unknown.push(...pathGaps(report, counts));
+            counts.forEach((count, storage) => {
                 seen += 1;
                 const code = !count.live ? 'rdma_lost' : count.live < count.total ? 'rdma_degraded' : null;
                 if (code) { groups[code].push(storage + ' (' + report.node + '): ' + count.live + ' / ' + count.total); }

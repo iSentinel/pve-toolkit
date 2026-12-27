@@ -36,7 +36,7 @@ If Proxmox VE does not know the state of a guest, the line names it as Unknown, 
 
 The SAN check knows only the paths of volumes that Proxmox VE manages. If a node has other volumes with several paths, the status is Unknown.
 
-Proxmox VE does not list the paths of NVMe/RDMA and iSER storages, so each node that uses such a storage is asked for them. The line names the storage, the node and the working paths, for example `rdma (pve2): 1 / 2`. If a node does not answer or refuses, the status is Unknown; a problem that another node has reported stays. If you may not see all storages, every online node is asked.
+Proxmox VE does not list the paths of NVMe/RDMA and iSER storages, so each node that uses such a storage is asked for them. The line names the storage, the node and the working paths, for example `rdma (pve2): 1 / 2`. If a node does not answer or refuses, or its report does not name a storage that is set up for it, the status is Unknown; a problem that another node has reported stays. If you may not see all storages, every online node is asked.
 
 ## Permissions
 

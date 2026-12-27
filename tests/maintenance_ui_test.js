@@ -378,6 +378,23 @@ test('a refused or missing path report of a configured storage is not a good res
     assert.deepEqual(sanCheck(await rdma({'/storage': [{...RDMA[0], disable: 1}], '/nodes/c/toolkit/storage-paths': 500})), [['san_none', []]]);
 });
 
+test('a storage that a successful report does not name is not a good result', async () => {
+    const url = node => '/nodes/' + node + '/toolkit/storage-paths';
+    // An empty report of one node, and of all nodes.
+    assert.deepEqual(sanCheck(await rdma({[url('b')]: []})), [['rdma_unknown', ['rdma (b)']]]);
+    const empty = Object.fromEntries(['a', 'b', 'c'].map(node => [url(node), []]));
+    assert.deepEqual(sanCheck(await rdma(empty)), [['rdma_unknown', ['rdma (a)', 'rdma (b)', 'rdma (c)']]]);
+    // A report that names only one of the two storages of the node.
+    const two = [...RDMA, {storage: 'iser', type: 'pvetk-iser', nodes: 'b'}];
+    assert.deepEqual(sanCheck(await rdma({'/storage': two})), [['rdma_unknown', ['iser (b)']]]);
+    // What was seen stays: a lost path, a missing storage and a failed node.
+    const mixed = await rdma({'/storage': two, [url('a')]: 596, [url('b')]: paths('missing', 'missing'), [url('c')]: []});
+    assert.deepEqual(sanCheck(mixed), [['rdma_lost', ['rdma (b): 0 / 2']], ['rdma_unknown', ['a', 'iser (b)', 'rdma (c)']]]);
+    // A row that cannot be judged leaves the node open; names of object keys are plain storages.
+    const odd = await rdma({[url('b')]: [...paths('live'), {storage: 'rdma'}, null], [url('c')]: [...paths('live'), {storage: '__proto__', state: 'missing'}]});
+    assert.deepEqual(sanCheck(odd), [['rdma_lost', ['__proto__ (c): 0 / 1']], ['rdma_unknown', ['b']]]);
+});
+
 test('nodes without such a storage keep their result and are not asked', async () => {
     const {S, asked} = healthy({'/storage': [{storage: 'local', type: 'dir'}], '/access/permissions': SEES_STORAGES});
     const lines = Array.from(await S.loadMaintenance('a', () => true));
