@@ -722,6 +722,32 @@ __PACKAGE__->register_method({
     code => sub { my ($p)=@_; return _qa_run(['archive-request-status','--request',$p->{request}],60,0,0); },
 });
 
+# Health history of the local disks, from the files that smartd of PVE writes.
+# Both routes only read; "disk" is an id from the list, checked again by the tool.
+my @DISK_HEALTH = ('/usr/bin/python3', '/usr/share/pve-toolkit/disk_health.py');
+my $DISK_DAYS = { type => 'integer', optional => 1, default => 30, minimum => 1, maximum => 366 };
+for my $route (['disk-health', 'list'], ['disk-health-history', 'readings']) {
+    my ($path, $command) = @$route;
+    my $history = $command eq 'readings';
+    (my $name = "pve_toolkit_suite_$path") =~ tr/-/_/;
+    __PACKAGE__->register_method({
+        name => $name, path => $path, method => 'GET', protected => 1, proxyto => 'node',
+        permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
+        parameters => { additionalProperties => 0, properties => {
+            node => _node(), days => $DISK_DAYS,
+            ($history ? (disk => { type => 'string', maxLength => 205,
+                pattern => '[A-Za-z0-9_-]{1,200}\\.(?:ata|scsi|nvme)' }) : ()),
+        } },
+        returns => { type => 'object', additionalProperties => 1 },
+        code => sub {
+            my ($p) = @_;
+            my @args = ($command, '--days', $p->{days} // 30);
+            push @args, ('--disk', $p->{disk}) if $history;
+            return _run_json([@DISK_HEALTH, @args], 20, 1);
+        },
+    });
+}
+
 # Directory index of /nodes/{node}/toolkit, as shown by pvesh and the API viewer.
 __PACKAGE__->register_method({
     name => 'index', path => '', method => 'GET',
@@ -732,7 +758,7 @@ __PACKAGE__->register_method({
         properties => { name => { type => 'string' } } },
         links => [{ rel => 'child', href => '{name}' }] },
     code => sub {
-        my @names = (qw(node-capabilities modules doctor logs ssh-trust), @REGISTERED_MODULES);
+        my @names = (qw(node-capabilities modules doctor logs ssh-trust disk-health), @REGISTERED_MODULES);
         return [map { { name => $_ } } @names];
     },
 });

@@ -42,6 +42,35 @@ under [#64](https://github.com/iSentinel/pve-toolkit/issues/64).
 Code review and hardware acceptance have separate outcomes. No stage
 here lifts the publication, QA or Virtual NVMe write holds.
 
+### Order of the new features (owner, 2026-12-27)
+
+The plans [#99](https://github.com/iSentinel/pve-toolkit/issues/99),
+[#105](https://github.com/iSentinel/pve-toolkit/issues/105) (ST-01–16) and
+[#106](https://github.com/iSentinel/pve-toolkit/issues/106) (VM-01–12) are
+all accepted. The goal is a strong add-on for the management of storage
+and virtual machines that adds useful functions which Proxmox VE does not
+have. Items 2 to 5 are a plan only: their work starts when the owner
+says so. The order:
+
+1. Disk health history (#99, part of ST-08).
+   - [x] The page "Disk health" of a node reads the files that smartd of
+     PVE writes (operations/disk-health.md in the Core package). No
+     service and no database of the Toolkit. Offline tests pass. NOT_RUN:
+     a node with real disks; the lab nodes are virtual machines, where
+     smartd does not start. Used life of SATA disks is not in the files.
+2. Storage, read-only: dashboard and node comparison (ST-01, ST-02), then
+   advisor, dependencies and multipath (ST-03 to ST-05).
+3. VM Manager, read-only: inventory, device views, diff engine (VM-01 to
+   VM-03), then the creation planner (VM-04).
+4. Storage connect preflight and backend coverage (ST-06 to ST-10).
+5. Changes: VM creation and edits, VF assignment (VM-05 to VM-09) and
+   storage maintenance (ST-12), each after its own lab qualification.
+
+The maintenance check also gets the Toolkit paths of NVMe/RDMA and iSER
+(review note in #99) once both features are merged. Release integrity
+(#99) is done before the next published version. The Virtual NVMe write
+hold stays (VM-10). ST-16 needs real hardware.
+
 ## Current source and architecture
 - [x] Product-specific package metadata, version, names, UI and private proxy routes.
 - [x] Native-first observation workspace, storage inventory and diagnostic delegation.
