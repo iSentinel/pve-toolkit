@@ -1402,6 +1402,7 @@
   "SR-IOV recovery": "Восстановление SR-IOV",
   "SR-IOV runtime needs attention": "SR-IOV требует внимания",
   "SR-IOV service": "Служба SR-IOV",
+  "SR-IOV snapshot was not found.": "Снимок SR-IOV не найден.",
   "SR-IOV view is unavailable.": "Страница SR-IOV недоступна.",
   "SSH": "SSH",
   "SSH check failed": "Проверка SSH не пройдена",
