@@ -115,7 +115,9 @@
     // package is not installed.
     async function moduleProblems(node, id) {
         const module = (await inventory(node))[id];
-        if (!module || module.state === 'absent') { return null; }
+        // Only a clear answer counts as "not installed", not a missing row.
+        if (!module) { throw {reason: 'failed', text: 'Module observation is missing'}; }
+        if (module.state === 'absent' && module.installed === false) { return null; }
         if (module.ready !== true || module.installed !== true) {
             throw {reason: 'failed', text: module.readiness_reason || 'Readiness has not been verified'};
         }

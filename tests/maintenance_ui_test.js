@@ -35,7 +35,7 @@ function load(answers = () => 595) {
 
 const codes = lines => Array.from(lines, line => line.code);
 const member = (name, online = 1) => ({type: 'node', name, online});
-const cluster = (...members) => [{type: 'cluster', quorate: 1}, ...members];
+const cluster = (...members) => [{type: 'cluster', quorate: 1, nodes: members.length}, ...members];
 const votes = (...names) => names.map(name => ({node: name, name, quorum_votes: '1'}));
 const service = (sid, node, more) => ({type: 'service', sid, node, state: 'started', crm_state: 'started', request_state: 'started', ...more});
 
@@ -45,7 +45,7 @@ test('the quorum counts the votes that stay without the node', () => {
     const two = [cluster(member('a'), member('b')), votes('a', 'b')];
     const three = [cluster(member('a'), member('b'), member('c')), votes('a', 'b', 'c')];
     assert.deepEqual(codes(run([member('a')], [])), ['standalone']);
-    assert.deepEqual(codes(run([{type: 'cluster', quorate: 0}, member('a')], votes('a'))), ['quorum_lost']);
+    assert.deepEqual(codes(run([{type: 'cluster', quorate: 0, nodes: 1}, member('a')], votes('a'))), ['quorum_lost']);
     assert.deepEqual(run(...three).map(line => [line.code, line.value]), [['quorum_kept', 'votes left: 2, needed: 2']]);
     // Without HA the guests of the other node go on, so this is no stop sign.
     assert.deepEqual(run(...two).map(line => [line.code, line.severity]), [['quorum_loss', 'warning']]);
@@ -55,6 +55,40 @@ test('the quorum counts the votes that stay without the node', () => {
     // One node may have more votes than the others.
     const strong = [{name: 'a', quorum_votes: 1}, {name: 'b', quorum_votes: 2}];
     assert.deepEqual(codes(run(two[0], strong)), ['quorum_kept']);
+});
+
+test('an incomplete answer about the cluster proves nothing', () => {
+    const {M} = load();
+    const run = (status, list = votes('a', 'b')) => codes(M.quorumLines('a', status, list, {}, false));
+    const whole = cluster(member('a'), member('b'));
+    for (const status of [[], [member('b')], [member('a'), member('b')], whole.slice(0, 2), [whole[0]],
+        [whole[0], member('b'), member('b')], [{type: 'cluster', quorate: 1}, member('a')]]) {
+        assert.deepEqual(run(status), ['unread'], JSON.stringify(status));
+    }
+    for (const list of [[], votes('a'), votes('a', 'c'), votes('a', 'a'), [...votes('a'), {name: 'b', quorum_votes: 'x'}],
+        [...votes('a'), {name: 'b', quorum_votes: -1}]]) {
+        assert.deepEqual(run(whole, list), ['unread'], JSON.stringify(list));
+    }
+    // Corosync counts one vote if the setting is missing.
+    assert.deepEqual(run(cluster(member('a'), member('b'), member('c')), ['a', 'b', 'c'].map(name => ({name}))), ['quorum_kept']);
+});
+
+test('a right without propagation does not cover the objects below', async () => {
+    const {M} = load();
+    for (const value of [0, '0', undefined]) {
+        assert.equal(M.allowed({'/vms': {'VM.Audit': value}}, '/vms', 'VM.Audit'), false);
+        const vms = await run({'/access/permissions': {'/vms': {'VM.Audit': value, 'VM.Backup': 1}, '/storage': {'Datastore.AllocateSpace': 1}, '/nodes': {'Sys.Audit': 1}}});
+        assert.ok(byCheck(vms)['Running guests'].includes('guests_hidden'));
+        const storage = await run({'/access/permissions': {'/vms': {'VM.Audit': 1, 'VM.Backup': 1}, '/storage': {'Datastore.AllocateSpace': value}, '/nodes': {'Sys.Audit': 1}}});
+        assert.deepEqual(byCheck(storage).Backups, ['backup_hidden']);
+    }
+    // On the object itself the right counts, with or without propagation.
+    assert.equal(M.allowed({'/nodes/a': {'Sys.Audit': 0}}, '/nodes', 'Sys.Audit', 'a'), true);
+});
+
+test('a module missing in the list is not taken as not installed', async () => {
+    const lines = await run({'/nodes/a/toolkit/modules': {modules: [{id: 'sriov', installed: false, state: 'absent'}]}});
+    assert.deepEqual([byCheck(lines)['SR-IOV'], byCheck(lines)['Power Management']], [['not_installed'], ['unread']]);
 });
 
 test('a QDevice votes only while it is connected', () => {
@@ -99,7 +133,9 @@ test('each running guest is judged by what PVE says about its migration', () => 
     assert.equal(code({local_disks: [{volid: 'local:vm-7-cloudinit', cdrom: 1}]}), 'guests_disks');
     // A storage that is missing there does not stop a move, a device does.
     const refused = {b: {unavailable_storages: ['x']}, c: {'unavailable-resources': ['hostpci0']}};
-    assert.equal(code({not_allowed_nodes: refused}), 'guests_disks');
+    assert.equal(code({not_allowed_nodes: refused}), 'guests_storage');
+    assert.equal(M.RULES.guests_storage[0], 'unknown');
+    assert.equal(code({not_allowed_nodes: refused}, ['b', 'd']), 'guests_free');
     assert.equal(code({not_allowed_nodes: refused}, ['c']), 'guests_no_target');
     assert.equal(M.guestCode(lxc, {'not-allowed-nodes': {}}, ['b']), 'guests_container');
     assert.equal(M.guestCode(lxc, {'not-allowed-nodes': {b: {'blocking-ha-resources': [{}]}}}, ['b']), 'guests_no_target');

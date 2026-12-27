@@ -42,6 +42,7 @@
         guests_alone: ['info', 'No other node is online, so these guests stop during the maintenance', 'Shut them down before the maintenance', GUESTS],
         guests_free: ['ok', 'These guests can move to another node while they run', '', GUESTS],
         guests_disks: ['info', 'These guests can move, but their local disks must be copied, which takes longer', '', GUESTS],
+        guests_storage: ['unknown', 'These guests can move only if another node has a suitable storage for their disks', 'Choose the storage in the window Migrate of the guest', GUESTS],
         guests_container: ['info', 'These containers restart when they are moved', '', GUESTS],
         guests_device: ['warning', 'These guests use a device or a CD of this node and cannot move while they run', 'Shut them down before the maintenance', GUESTS],
         guests_no_target: ['warning', 'No other online node can take these guests', 'Shut them down before the maintenance, or see in the window Migrate what is missing', GUESTS],
@@ -111,7 +112,7 @@
     // below the path, and 0 for one that counts for the path alone.
     M.allowed = function (permissions, base, privilege, object) {
         const own = object && permissions[base + '/' + object];
-        return own ? own[privilege] !== undefined : Boolean((permissions[base] || {})[privilege]);
+        return own ? own[privilege] !== undefined : Number((permissions[base] || {})[privilege]) === 1;
     };
 
     // ---- Quorum ---------------------------------------------------------
@@ -125,15 +126,34 @@
         return all === null ? null : {all, now: qdevice.State === 'Connected' ? all : 0};
     }
 
+    // Whether PVE gave one row for each node, among them this node.
+    function completeStatus(node, status) {
+        const cluster = status.find(row => row.type === 'cluster');
+        const names = status.filter(row => row.type === 'node').map(row => row.name);
+        return names.includes(node) && new Set(names).size === names.length && names.length === (cluster ? Number(cluster.nodes) : 1);
+    }
+
+    // Whether the settings of corosync name the same nodes with usable votes.
+    // Corosync counts one vote for a node without a number.
+    function completeVotes(status, votes) {
+        const names = votes.map(row => row.name || row.node);
+        return names.length === status.filter(row => row.type === 'node').length && new Set(names).size === names.length &&
+            status.every(row => row.type !== 'node' || names.includes(row.name)) &&
+            votes.every(row => /^\d+$/.test(row.quorum_votes ?? 1));
+    }
+
     // "status" is /cluster/status, "votes" is /cluster/config/nodes. "haActive"
     // tells whether HA guards resources anywhere in the cluster.
     M.quorumLines = function (node, status, votes, qdevice, haActive) {
         const cluster = status.find(row => row.type === 'cluster');
+        // Without the row of this node nobody knows whether it is alone.
+        if (!completeStatus(node, status)) { return [M.line(node, 'unread')]; }
         if (!cluster) { return [M.line(node, 'standalone')]; }
         if (!cluster.quorate) { return [M.line(node, 'quorum_lost')]; }
         const others = status.filter(row => row.type === 'node' && row.name !== node);
         const offline = others.filter(row => !row.online).map(row => row.name).sort();
         const lines = offline.length ? [M.line(node, 'nodes_offline', {items: offline})] : [];
+        if (!completeVotes(status, votes)) { return [...lines, M.line(node, 'unread')]; }
         const device = qdeviceVotes(qdevice, votes.length);
         if (!device) { return [...lines, M.line(node, 'qdevice_unknown')]; }
         const count = rows => rows.reduce((sum, row) => sum + Number(row.quorum_votes ?? 1), 0);
@@ -192,13 +212,15 @@
         const refused = answer && answer[container ? 'not-allowed-nodes' : 'not_allowed_nodes'];
         if (!refused || !container && !(Array.isArray(answer.local_disks) && Array.isArray(answer.local_resources))) { return 'guests_unread'; }
         if (!container && usesLocalDevice(guest, answer)) { return 'guests_device'; }
-        // PVE can copy a disk to another storage while the VM runs, so a
-        // storage that is missing on the other node does not stop it.
+        // PVE can copy a disk to another storage while the VM runs. So a
+        // storage that is missing on the other node does not rule it out, but
+        // this answer does not tell whether another storage fits there.
         const reasons = name => Object.keys(refused[name] || {});
         const targets = others.filter(name => reasons(name).every(reason => reason === 'unavailable_storages'));
         if (!targets.length) { return 'guests_no_target'; }
         if (container) { return 'guests_container'; }
-        return answer.local_disks.length || targets.every(name => reasons(name).length) ? 'guests_disks' : 'guests_free';
+        if (targets.every(name => reasons(name).length)) { return 'guests_storage'; }
+        return answer.local_disks.length ? 'guests_disks' : 'guests_free';
     };
 
     // "answers" has one {guest, answer} for each running guest.

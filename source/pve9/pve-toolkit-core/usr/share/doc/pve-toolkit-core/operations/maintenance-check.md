@@ -46,6 +46,7 @@ Without one of them the check says that some data may be missing. An exception t
 
 - The memory check is an estimate. HA rules, memory shared between guests and other limits are not part of it.
 - A backup in the list proves only that it exists. Test a restore to be sure. A storage that is used by several clusters can hold a backup of another guest with the same ID.
+- If a storage of a running VM is missing on the other nodes, the status is Unknown: Proxmox VE can copy the disks to another storage, but the check does not know whether one fits. Free space for copied disks is not checked either.
 - Proxmox VE does not say whether the volumes of a container exist on the other nodes. The window Migrate or the task shows it.
 - Virtual NVMe disks of a VM are not checked. Move or stop such a VM by hand.
 - The quorum check uses the votes in the configuration. Special corosync settings, such as `last_man_standing`, are not part of it.
