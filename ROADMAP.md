@@ -784,16 +784,21 @@ remaining safety gates before adding new management functions.
   blocks new jobs. The package now removes it when it is empty, and the
   message for a folder with old records says what to do.
 - [x] Lab run of these repairs and of the SR-IOV status format on two
-  PVE 9.3.1 nodes (2026-12-27, a682d24, English and Russian). PASS: jobs
+  PVE 9.3.1 nodes (2026-12-27, local commit a682d24, English and Russian). PASS: jobs
   start without a manual step after an upgrade and after a new
   installation, the SSH trust window, the SR-IOV pages with a stopped
   service, without Sys.Audit and with stale data. The detail window of
   "Requires attention" opens for eight kinds of rows; in the run before the
-  test script pressed the button while the list was empty. FAIL, repaired
-  afterwards with offline tests only: the refusal of a performance job
-  stayed English in Russian, and the SR-IOV backups reported a failed read
-  in a message window and as "No retained backups". NOT_RUN: attention rows
-  for UPS, SAN paths, SR-IOV drift, high memory and different versions.
+  test script pressed the button while the list was empty. FAIL: the
+  refusal of a performance job stayed English in Russian, and the SR-IOV
+  backups reported a failed read in a message window and as "No retained
+  backups". Both are repaired; the repeat on the same day PASS on a build
+  that joins this work with PR 63 (local commit 5b33602): six packages installed twice,
+  70 views per language and node without a JavaScript error, one pveperf
+  job. NOT_RUN: attention rows for UPS, SAN paths, SR-IOV drift, high memory
+  and different versions.
+- [ ] A refused performance job is introduced with "Start response
+  unavailable; job outcome unknown", although nothing was started.
 - [ ] DEV-03: Virtual NVMe capability negotiation is done (PR 32, PR 35);
   mutation stays on HOLD until durable recovery is qualified on lab nodes.
   Lab run on two PVE 9.3.1 nodes (2026-12-26, e705e6b): the read-only
