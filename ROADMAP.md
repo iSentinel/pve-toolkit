@@ -827,7 +827,8 @@ remaining safety gates before adding new management functions.
   the same format. Lab run: see DEV-05.
 - [x] DEV-06, third part: SR-IOV uses the same format. The cluster table
   shows a value that a node did not report as "Unknown", not as "No" or 0.
-  Offline tests and the layout check in a real browser; no lab run yet.
+  Lab run see above. Added after it, with offline tests only: late answers
+  are ignored in all views, and the cluster table marks partial answers.
 - [x] DEV-07: a busy API worker no longer loses Toolkit requests; it answers
   HTTP 503 instead (docs/NATIVE_API_INTEGRATION.md, "Many requests at
   once"), and the pages repeat the request. Checked with the real PVE web

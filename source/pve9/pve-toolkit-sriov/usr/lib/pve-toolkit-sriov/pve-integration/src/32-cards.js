@@ -105,15 +105,19 @@
             ]
         });
 
-        var note = S.readNote(grid);
+        var generation = 0, note = S.readNote(grid);
         function reload() {
-            grid.setLoading(true); note.loading();
+            var request = ++generation;
+            function current() { return !grid.destroyed && request === generation; }
+            store.removeAll(); grid.setLoading(true); note.loading();
             S.api.get(node, '/cards').then(function (result) {
-                if (!grid.destroyed) { store.loadData(result.data || []); note.loaded(); }
+                if (!current()) { return; }
+                if (!result || !Array.isArray(result.data)) { throw new Error(pvetkGettext('Invalid server response')); }
+                store.loadData(result.data); note.loaded();
             }).catch(function (error) {
-                if (!grid.destroyed) { store.removeAll(); note.failed(error); }
+                if (current()) { store.removeAll(); note.failed(error); }
             }).finally(function () {
-                if (!grid.destroyed) { grid.setLoading(false); }
+                if (current()) { grid.setLoading(false); }
             });
         }
 

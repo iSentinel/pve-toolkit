@@ -167,7 +167,10 @@ seconds.
 
 In SR-IOV a line above the view (`S.readNote` in `15-status.js`) tells why the
 data is missing or that it is old. A table without data shows "no records"
-only after a successful read.
+only after a successful read. A late answer of an older request changes
+nothing. In the cluster table a node is "Available" only when it reported all
+values, "Partial" when some are missing, and "Unavailable" without a valid
+answer; the line above the table counts the nodes that are not "Available".
 
 ## Diagnostics visible log observations
 

@@ -15,7 +15,8 @@
 
     // The line above a view. It tells why the data is missing or that it is
     // old. A table without data shows its "no records" text only after a
-    // successful read. Call loading(), then loaded() or failed(error).
+    // successful read. Call loading(), then loaded() or failed(error). loaded() takes a
+    // text when a part of the data is missing.
     S.readNote = function (panel) {
         var suite = window.PVEToolkit;
         var view = panel.getView ? panel.getView() : null, emptyText = view && view.emptyText;
@@ -24,7 +25,11 @@
         var shown = suite.staleTimer(panel, function () { show(suite.statusHtml('warning', suite.staleText())); });
         return {
             loading: function () { shown(false); note.hide(); },
-            loaded: function () { if (view) { view.emptyText = emptyText; view.refresh(); } shown(true); },
+            loaded: function (missing) {
+                if (view) { view.emptyText = emptyText; view.refresh(); }
+                if (missing) { show(suite.statusHtml('warning', missing)); }
+                shown(true);
+            },
             failed: function (error) {
                 if (view) { view.emptyText = ''; view.refresh(); }
                 show(S.failureHtml(error));

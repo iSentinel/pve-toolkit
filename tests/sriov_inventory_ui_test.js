@@ -119,10 +119,10 @@ test('the cluster table keeps unknown values and names the reason for each node'
     grid.afterrender(); requests[0].resolve({data:[{node:'pve01'}, {node:'pve02'}, {node:'pve03'}]}); await flush();
     requests[1].reject(refused(500, 'broken')); await flush();
     assert.deepEqual(requests.slice(2).map(r => r.node), ['pve01', 'pve02', 'pve03']);
-    requests[2].resolve({data:{version:'0.1.0', ready:false, adapter_count:0}});
+    requests[2].resolve({data:{node:'pve01', version:'0.1.0', ready:false, adapter_count:0}});
     requests[3].reject(refused(403, 'x')); requests[4].reject(refused(595, 'x')); await flush();
     const [first, second, third] = grid.store.rows;
-    assert.equal(first.state, 'Available'); assert.equal(first.error, '');
+    assert.equal(first.state, 'Partial'); assert.equal(first.error, 'Not reported: Configured, Reboot');
     assert.equal(column(grid, 'ready').renderer(first.ready), 'No');
     assert.equal(column(grid, 'adapter_count').renderer(first.adapter_count), '0');
     assert.equal(column(grid, 'reboot_required').renderer(first.reboot_required), 'Unknown');
@@ -130,8 +130,50 @@ test('the cluster table keeps unknown values and names the reason for each node'
     assert.equal(column(grid, 'ready').renderer(second.ready), 'Unknown');
     assert.equal(column(grid, 'configured_count').renderer(second.configured_count), 'Unknown');
     assert.match(third.error, /cannot be reached/);
-    assert.equal(noted(grid), ''); [...core.timers.values()][0]();
+    assert.match(noted(grid), /status-warning">Partial \/ unknown: 3 node/); [...core.timers.values()][0]();
     assert.match(noted(grid), /status-warning">Stale snapshot/);
+});
+const answers = {cards: [{card_id: 'old'}], health: {checks: [{id: 'old'}], safe_fix_available: false}};
+test('a late answer changes neither a newer refusal nor a newer loading state', async () => {
+    for (const name of ['cards', 'health']) {
+        const {S, requests} = fixture(), loading = [], grid = S.views[name].factory('node');
+        grid.setLoading = value => loading.push(value); S.setLoadingSafe = (panel, value) => loading.push(value);
+        const reload = grid.afterrender;
+        reload(); reload();
+        requests[0].resolve({data: answers[name]}); await flush();
+        assert.equal(grid.store.rows.length, 0, name); assert.ok(loading.at(-1), name);
+        requests[1].reject(refused(403, 'x')); await flush();
+        assert.match(noted(grid), /You have no permission/, name); assert.equal(loading.at(-1), false, name);
+        // Now the refusal is answered first and the older success last.
+        reload(); reload();
+        requests[3].reject(refused(403, 'x')); await flush();
+        requests[2].resolve({data: answers[name]}); await flush();
+        assert.equal(grid.store.rows.length, 0, name); assert.match(noted(grid), /You have no permission/, name);
+        // An old refusal does not remove newer data.
+        reload(); reload();
+        requests[5].resolve({data: answers[name]}); await flush();
+        requests[4].reject(refused(403, 'x')); await flush();
+        assert.equal(grid.store.rows.length, 1, name); assert.equal(noted(grid), '', name);
+    }
+});
+test('an answer without data is not a successful read', async () => {
+    for (const name of ['cards', 'health', 'cluster']) {
+        const {S, requests} = fixture(), grid = S.views[name].factory('node');
+        grid.afterrender(); requests[0].resolve({}); await flush();
+        assert.match(noted(grid), /Invalid server response/, name);
+    }
+});
+test('a node is available only when it reported all values under its own name', async () => {
+    const full = {version: '0.1.0', ready: true, adapter_count: 2, configured_count: 0, reboot_required: false};
+    const {S, requests} = fixture(), grid = S.views.cluster.factory('a');
+    grid.afterrender(); requests[0].resolve({data: ['a', 'b', 'c', 'd'].map(node => ({node}))}); await flush();
+    requests[1].resolve({data: {node: 'a', ...full}}); await flush();
+    requests[2].resolve({data: {node: 'a', ...full}}); requests[3].resolve({});
+    requests[4].resolve({data: {node: 'other', ...full}}); requests[5].resolve({data: {node: 'd', ...full, adapter_count: '2'}}); await flush();
+    assert.deepEqual([...grid.store.rows].map(r => r.state), ['Available', 'Unavailable', 'Unavailable', 'Partial']);
+    assert.match(grid.store.rows[1].error, /Invalid server response/);
+    assert.equal(grid.store.rows[3].adapter_count, undefined);
+    assert.match(noted(grid), /Partial \/ unknown: 3 node/);
 });
 test('generated Core asset includes exact inventory fragments', () => {
     const generated = fs.readFileSync(path.join(root, 'pve-toolkit-core/usr/share/pve-manager/js/pve-toolkit.js'), 'utf8');

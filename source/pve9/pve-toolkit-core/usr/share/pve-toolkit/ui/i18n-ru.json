@@ -981,6 +981,7 @@
   "Not measured by this run": "Не измерялось в этом тесте",
   "Not refreshed yet": "Ещё не проверялось",
   "Not reported by the UPS driver": "Драйвер ИБП его не сообщает",
+  "Not reported: {0}": "Не сообщается: {0}",
   "Not seen": "Не замечен",
   "Not tested. Native pin presence does not prove authentication.": "Не проверено. Наличие сохранённого ключа хоста не доказывает возможность входа.",
   "Not verified": "Не проверено",
