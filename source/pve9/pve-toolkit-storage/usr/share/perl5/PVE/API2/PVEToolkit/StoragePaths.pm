@@ -46,6 +46,15 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
                 } } },
             layout => { type => 'array', optional => 1, description => 'Volume layout in WWID order.',
                 items => { type => 'object', properties => {
+                    dm_policy => { type => 'object', optional => 1,
+                        description => 'Explicit Proxmox map settings for this node, not daemon status.',
+                        properties => {
+                            expected => { type => 'integer', optional => 1, minimum => 1 },
+                            retry => { type => 'string', optional => 1 },
+                        } },
+                    command_seconds => { type => 'array', optional => 1,
+                        description => 'Stable SCSI command timeouts on verified DM members.',
+                        items => { type => 'integer', minimum => 0 } },
                     iopolicy => { type => 'string', optional => 1, enum => ['numa', 'round-robin', 'queue-depth'] },
                     access => { type => 'object', optional => 1,
                         description => 'Observed per-volume kernel access states on the attributed paths.',
@@ -76,10 +85,11 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
         my $rpcenv = PVE::RPCEnvironment::get();
         my $user = $rpcenv->get_user();
         require PVE::PVEToolkit::StorageComparison;
+        my $audit = $rpcenv->check($user, '/', ['Sys.Audit'], 1);
         return PVE::PVEToolkit::StorageComparison::report(sub {
             my ($storeid) = @_;
             return $rpcenv->check($user, "/storage/$storeid", ['Datastore.Audit'], 1);
-        });
+        }, $audit);
     },
 }));
 

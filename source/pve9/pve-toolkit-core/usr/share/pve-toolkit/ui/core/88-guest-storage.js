@@ -13,7 +13,8 @@
     const transport = new Set(['iscsi', 'nvmeof', 'pvetk-iser', 'pvetk-nvme-rdma']);
     function tr(text) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(text) : gettext(text); }
 
-    G.validGuest = (node, vmid) => typeof node === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(node) &&
+    G.validNode = node => typeof node === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(node);
+    G.validGuest = (node, vmid) => G.validNode(node) &&
         ['string', 'number'].includes(typeof vmid) && /^[1-9][0-9]{2,8}$/.test(String(vmid));
 
     // Never put the returned volume reference in a grid. It is only used for

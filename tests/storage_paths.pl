@@ -13,7 +13,7 @@ my $JSON = JSON::PP->new->canonical;
 # Small stand-ins for the PVE modules. They record commands and never run them.
 BEGIN {
     $INC{"PVE/$_.pm"} = 1 for qw(Cluster INotify Tools JSONSchema NVMeOF Storage RESTHandler RPCEnvironment PVEToolkit/Bridge
-        ISCSI/Topology Storage/Plugin Storage/NVMeOFPlugin);
+        ISCSI/Topology Multipath/Config Storage/Plugin Storage/NVMeOFPlugin);
 }
 package PVE::JSONSchema {
     use Exporter 'import';
@@ -26,8 +26,22 @@ package PVE::RPCEnvironment {
     sub get { return bless {}, __PACKAGE__ }
     sub get_user { return 'reader' }
     sub check($self, $user, $path, $rights, $noerr) {
+        return $main::INPUT->{allowed}->{'/'}
+            if $user eq 'reader' && $path eq '/' && $rights->[0] eq 'Sys.Audit' && $noerr;
         die "unexpected permission check" if $user ne 'reader' || $rights->[0] ne 'Datastore.Audit';
         return $main::INPUT->{allowed}->{$path};
+    }
+}
+package PVE::Multipath::Config {
+    my $reads = 0;
+    sub read_config {
+        die "unauthorized read" unless $main::INPUT->{allowed}->{'/'};
+        my $key = $reads++ && exists($main::INPUT->{changed}) ? 'changed' : 'maps';
+        return { ids => $main::INPUT->{$key} // {} };
+    }
+    sub wwids_for_node($cfg, $node) {
+        return [grep { my $nodes = $cfg->{ids}->{$_}->{nodes}; !$nodes || $nodes->{$node} }
+            keys $cfg->{ids}->%*];
     }
 }
 package PVE::ISCSI::Topology {

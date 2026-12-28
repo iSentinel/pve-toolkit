@@ -81,6 +81,8 @@
         return result;
     }
 
+    D.resources = resources;
+
     function pool(id, target, data, plugin, digest, type) {
         const matching = limit(data) && data.filter(r => r?.storage === id && r.node === target);
         const rows = limit(plugin) && plugin.filter(r => r?.storage === id);

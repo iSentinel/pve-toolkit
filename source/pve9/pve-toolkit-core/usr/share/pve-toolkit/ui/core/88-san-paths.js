@@ -10,7 +10,32 @@
     const missing = (value = unknown()) => ({level: 'warning', value, devices: []});
     const severity = (a, b) => [a, b].includes('error') ? 'error' : [a, b].includes('warning') ? 'warning' : 'neutral';
 
-    function access(type, counts, live) {
+    function dmDetails(state, item, total) {
+        const {expected, retry} = item.dm_policy || {};
+        const valid = Number.isInteger(expected) && expected > 0 && expected <= 999999999;
+        const policy = typeof retry === 'string' && /^(queue|fail|[0-9]{1,9})$/.test(retry) ? retry : unknown();
+        const notes = [tr('DM members / expected') + ': ' + total + ' / ' + (valid ? expected : unknown()),
+            tr('Configured no_path_retry') + ': ' + policy];
+        if (valid && total < expected) {
+            notes.push(tr('Missing') + ': ' + (expected - total));
+            state.level = severity(state.level, 'warning');
+        }
+        const times = item.command_seconds;
+        let value = unknown();
+        if (Array.isArray(times) && times.length && times.length <= total &&
+            times.every(t => Number.isInteger(t) && t >= 0 && t <= 2147483647)) {
+            const min = Math.min(...times), max = Math.max(...times);
+            value = (min === max ? min : min + '–' + max) + ' s (' + times.length + ' / ' + total + ')';
+            if (min !== max) { notes.push(tr('Timeouts differ')); }
+            if (min !== max || times.length < total) { state.level = severity(state.level, 'warning'); }
+        }
+        notes.push(tr('SCSI command timeout') + ': ' + value);
+        state.note += ' · ' + notes.join(' · ');
+        return state;
+    }
+
+    function access(type, item, live) {
+        const counts = item.access;
         const keys = ['optimized', 'nonoptimized', 'standby', 'unavailable', 'changing', 'unknown'];
         if (counts?.kind !== (scsi(type) ? 'dm' : 'nvme') ||
             keys.some(k => !Number.isInteger(counts[k]) || counts[k] < 0 || counts[k] > 64)) { return null; }
@@ -21,8 +46,9 @@
         const partial = active < 2 || !counts.optimized || active !== total || total !== live;
         const detail = [tr('Optimized'), tr('Non-optimized'), tr('Standby'), tr('Unavailable'),
             tr('Transitioning'), tr('Unknown')].map((label, i) => label + ': ' + counts[keys[i]]);
-        return {level: failed ? 'error' : partial ? 'warning' : 'neutral',
+        const state = {level: failed ? 'error' : partial ? 'warning' : 'neutral',
             value: tr('Active') + ': ' + active + ' / ' + total, note: detail.join(' · ')};
+        return scsi(type) ? dmDetails(state, item, total) : state;
     }
 
     function geometry(item) {
@@ -45,7 +71,7 @@
             }
             seen.add(n);
             const label = (scsi(type) ? 'LUN ' : 'NSID ') + n;
-            const info = access(type, item.access, live);
+            const info = access(type, item, live);
             const state = info || {level: 'warning', value: unknown(), note: tr('Kernel path state not verified')};
             if (!scsi(type)) {
                 const policy = ['numa', 'round-robin', 'queue-depth'].includes(item.iopolicy) ? item.iopolicy : unknown();

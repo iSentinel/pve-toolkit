@@ -699,3 +699,143 @@ test('ambiguous, denied and unsupported NUMA evidence never falls back to anothe
     delete data.supports1024;
     assert.equal(row(numaResult({hugepages: 'any'}, data), 'Huge pages').current, 'Not verified');
 });
+
+function proposal(settings = {}, change = () => {}, lang = 'en') {
+    const {S, requests} = load(lang);
+    const draft = {...S.vmCreate.profiles.win11, pool: 'lab', storage: 'local-lvm-thin-pool',
+        bridge: 'vmbr0', vlan: '120', ...settings};
+    let rows, error, calls = 0;
+    S.vmCreate.read('pve1', draft, (value, message) => { rows = value; error = message; calls++; });
+    const seen = new Map();
+    for (const [i, request] of requests.entries()) {
+        assert.ok(i < 16 && requests.length - i <= 4);
+        assert.equal(request.method, 'GET');
+        assert.equal(request.timeout, 8000);
+        assert.ok(!request.params && !request.jsonData);
+        const url = new URL(request.url, 'https://example.invalid');
+        const data = answer('GET', url.pathname, url.searchParams);
+        const n = (seen.get(request.url) || 0) + 1;
+        seen.set(request.url, n);
+        if (!change(request, data, n)) { ok(request, data); }
+    }
+    assert.equal(calls, 1);
+    assert.doesNotMatch(JSON.stringify({rows, error}), /private|secret|wwid|vm-101-/);
+    return {rows, error, urls: requests.map(r => r.url)};
+}
+
+test('node planner checks an editable new guest without reading a source VM or reserving an ID', () => {
+    for (const lang of ['en', 'ru']) {
+        const {rows, urls} = proposal({}, undefined, lang);
+        assert.equal(row(rows, 'VMID').current, '305');
+        assert.equal(row(rows, 'scsi0').current, '80 GiB');
+        assert.ok(rows.some(r => r.current === 'Windows 11'));
+        assert.ok(rows.some(r => r.current === 'vmbr0 · VLAN 120'));
+        assert.ok(rows.some(r => r.current === '90112 MiB'));
+        assert.ok(rows.some(r => r.current === '8192 / 89088'));
+        assert.ok(urls.includes('/cluster/nextid?vmid=305'));
+        assert.equal(urls.filter(url => url === '/nodes').length, 2);
+        assert.equal(urls.filter(url => url === '/storage').length, 2);
+        assert.doesNotMatch(urls.join(' '), /qemu|win11|vmbr0|8192|virtio|VLAN|password/);
+        if (lang === 'en') {
+            assert.equal(row(rows, 'VM.Allocate').current, 'Granted');
+            assert.equal(row(rows, 'Datastore.AllocateSpace').current, 'Granted');
+            assert.equal(row(rows, 'pve1').current, 'Review');
+        }
+    }
+});
+
+test('only the final native check can confirm a proposed VMID, including late collisions', () => {
+    for (const [mode, expected] of [['occupied', 'VMID already in use'], ['rejected', 'VMID rejected by PVE'],
+        ['denied', 'No ID reserved'], ['wrong', 'No ID reserved']]) {
+        const {rows, urls} = proposal({vmid: '543'}, req => {
+            if (!req.url.startsWith('/cluster/nextid?')) { return; }
+            if (mode === 'wrong') { ok(req, 544); }
+            else { req.failure({status: 200, result: {success: 0, status: mode === 'denied' ? 403 : 400,
+                errors: {vmid: mode === 'occupied' ? 'guest ID 543 is already in use' : 'private'}}}); }
+            return true;
+        });
+        assert.ok(!urls.includes('/cluster/nextid'));
+        assert.equal(row(rows, 'VMID').note, expected);
+        assert.equal(row(rows, 'pve1').current, ['denied', 'wrong'].includes(mode) ? 'Review' : 'Blocked');
+    }
+});
+
+test('new guest profiles contain no identity and reject unsafe proposals before the first read', () => {
+    const {S, requests} = load(), C = S.vmCreate;
+    for (const profile of Object.values(C.profiles)) {
+        assert.ok(C.parse(profile));
+        assert.ok(!['vmid', 'pool', 'storage', 'bridge', 'mac', 'uuid', 'hostpci0'].some(k => k in profile));
+    }
+    for (const bad of [{vmid: '99'}, {vmid: '300?x=1'}, {args: 'private'}, {pool: '../a'},
+        {memory: '1.5'}, {cores: 0}, {pages: ['any']}, {bridge: '', vlan: '1'}, {vlan: '4095'},
+        {storage: 'local:private'}, {hostpci0: 'private'}, {mac: 'private'}, {uuid: 'private'}]) {
+        assert.equal(proposal(bad).urls.length, 0);
+    }
+    C.read('../node', C.profiles.linux, rows => assert.equal(rows, null));
+    assert.equal(requests.length, 0);
+});
+
+test('node and ACL rechecks discard unavailable observations including storage aliases', () => {
+    const offline = proposal({}, (req, data) => { if (req.url === '/nodes') { data[0].status = 'offline'; } });
+    assert.equal(offline.rows, null);
+    assert.ok(!offline.urls.some(u => u.startsWith('/nodes/')));
+    const moved = proposal({}, (req, data, n) => { if (req.url === '/nodes' && n === 2) { data.shift(); } });
+    assert.equal(moved.rows, null);
+    const stale = proposal({}, (req, data, n) => {
+        if (req.url === '/storage' && n === 2) { data.forEach(r => { r.digest = 'c'.repeat(40); }); }
+        if (req.url === '/pools' || req.url.startsWith('/nodes/') || req.url.startsWith('/access/')) {
+            req.failure({status: 403, message: 'private'});
+            return true;
+        }
+    });
+    assert.equal(row(stale.rows, 'Disk storage').current, 'Not verified');
+    assert.equal(row(stale.rows, 'Host NUMA nodes').note, 'No permission');
+    assert.doesNotMatch(JSON.stringify(stale.rows), /local-lvm|90112|vmbr0|lab|Granted/);
+});
+
+test('sizing reuses per-node budgets, distinguishes shortfalls and blocks explicit conflicts', () => {
+    const input = {numa: 'on', pages: '1024', sockets: 2, memory: 12288, disk: 128};
+    const {rows} = proposal(input, (req, data) => {
+        if (req.url.endsWith('/numa-memory')) { data.nodes = hostNuma().nodes; }
+    });
+    assert.match(row(rows, 'NUMA 1 · 1024 MiB').note, /3072 MiB/);
+    assert.match(row(rows, 'Reported free space').note, /40960 MiB/);
+    assert.equal(row(rows, 'pve1').current, 'Review');
+    for (const changed of [{firmware: 'seabios'}, {tpm: 'off'}, {pages: '2', numa: 'off'}, {disk: 32}]) {
+        assert.equal(row(proposal(changed).rows, 'pve1').current, 'Blocked');
+    }
+    const blocked = proposal({}, (req, data) => {
+        if (req.url === '/storage') { data[0].nodes = 'other'; }
+        if (req.url.includes('/network?')) { data[0].active = 0; }
+    });
+    assert.equal(row(blocked.rows, 'Disk storage').blocked, true);
+    assert.equal(row(blocked.rows, 'Network bridge').blocked, true);
+});
+
+test('explicit shared LVM base triggers passive SAN comparison only for a visible connection', () => {
+    for (const visible of [true, false]) {
+        const {rows, urls} = proposal({}, (req, data) => {
+            if (req.url === '/storage') {
+                data[0].type = 'lvm';
+                data[0].base = (visible ? 'san-rdma-01' : 'secret') + ':private-ref';
+            }
+            if (req.url.includes('/storage-paths?')) { data.slice(1).forEach(r => { r.state = 'missing'; }); }
+        });
+        assert.equal(urls.some(u => u.includes('/storage-paths?compare=1')), visible);
+        if (visible) { assert.equal(row(rows, 'pve1').current, 'Blocked'); }
+        else { assert.equal(row(rows, 'Storage connection').current, 'Not verified'); }
+    }
+});
+
+test('cancelled or timed out creation proposals never display a late result', () => {
+    for (const timeout of [true, false]) {
+        const {S, requests, timers} = load();
+        const calls = [];
+        const stop = S.vmCreate.read('pve1', S.vmCreate.profiles.linux, (...args) => calls.push(args));
+        if (timeout) { [...timers.values()][0].run(); } else { stop(); }
+        for (const req of requests) { ok(req, []); }
+        assert.equal(requests.length, 2);
+        assert.equal(calls.length, timeout ? 1 : 0);
+        if (timeout) { assert.equal(calls[0][1], 'Timed out'); }
+    }
+});

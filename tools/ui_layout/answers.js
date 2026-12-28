@@ -433,6 +433,14 @@ function answer(method, path, query) {
         const type = query.get('type');
         return resources().filter(row => !type || row.type === type || (type === 'vm' && ['qemu', 'lxc'].includes(row.type)));
     }
+    if (path === '/cluster/nextid') { return Number(query.get('vmid') || 305); }
+    if (path === '/pools') { return [{poolid: 'lab'}]; }
+    if (path === '/access/permissions' && query.get('path') === '/pool/lab') {
+        return {'/pool/lab': {'VM.Allocate': 0}};
+    }
+    if (path === '/access/permissions' && query.get('path') === '/storage/local-lvm-thin-pool') {
+        return {'/storage/local-lvm-thin-pool': {'Datastore.AllocateSpace': 1}};
+    }
     if (path === '/storage') {
         const san = {storage: 'san-rdma-01', type: 'pvetk-nvme-rdma', nodes: 'pve1,pve-storage-02'};
         return [...STORAGES, san].map(item => ({...item, digest: 'b'.repeat(40)}));
@@ -443,6 +451,7 @@ function answer(method, path, query) {
     if (path === '/nodes') { return NODES.map(nodeRow); }
     const [, node, rest] = /^\/nodes\/([^/]+)\/(.*)$/.exec(path) || [];
     if (!node) { return PVE[path]; }
+    if (rest === 'network' && query.get('type') === 'any_bridge') { return [{iface: 'vmbr0', active: 1}]; }
     if (rest === 'apt/versions') {
         return ['pve-manager', 'qemu-server', 'pve-qemu-kvm'].map(Package =>
             ({Package, CurrentState: 'Installed', OldVersion: '9.3.1-1'}));

@@ -87,6 +87,17 @@ visible configuration and node state again before displaying the rows.
   multipath holder with exactly the attributed SCSI devices as slaves.
   A different holder, additional legs, a missing handler or unreadable
   access state cannot confirm optimized access.
+- **DM members / expected** compares the number of verified map legs
+  with the explicit PVE path count for that LUN on this node. A shortfall
+  is a warning even when all visible paths are optimized. The configured
+  `no_path_retry` value is a retry count, `queue` or `fail`. It does not
+  establish the policy currently applied by multipathd. Both settings
+  require Sys.Audit on / as well as visibility of the storage. The worker
+  checks up to 4,096 explicit entries twice and discards changed policy.
+- **SCSI command timeout** shows the minimum and maximum in seconds
+  across the verified DM legs and the number of usable readings. These
+  kernel timers differ from the session recovery timeout. Unstable
+  timers do not invalidate independent ALUA evidence.
 - An NVMe namespace shows the kernel I/O policy when its subsystem NQN
   matches. The timeout rows summarize controller loss, fast I/O fail and
   reconnect delay for live controllers. For iSCSI and iSER the recovery
@@ -109,7 +120,7 @@ visible configuration and node state again before displaying the rows.
 
 No scan, device activation, multipath daemon command, I/O test or tuning
 is performed. A state reported by the kernel cannot prove I/O success.
-DM checker, selector, queuing, failback, retry policy and shared physical
+DM checker, selector, effective queueing, failback and shared physical
 failure domains still need independent checks.
 
 ## Configuration advisor

@@ -74,8 +74,9 @@ Later operations still require their own qualification. The order:
    - [ ] ST-05 started. Multipath separates observed DM/ALUA and native
      NVMe ANA access by volume from controller and session counts. It now
      shows NVMe I/O policy, controller timers and iSCSI/iSER recovery
-     timers. DM policy, additional SCSI timers and shared failure domains
-     remain open.
+     timers. Verified DM legs now include SCSI command timeouts, expected
+     path counts and explicit PVE retry settings. Effective daemon policy,
+     additional transport timers and shared failure domains remain open.
 3. VM Manager, read-only: inventory, device views, diff engine (VM-01 to
    VM-03), then the creation planner (VM-04).
    - [ ] VM-01 started. Select a QEMU guest for current and pending settings,
@@ -92,6 +93,12 @@ Later operations still require their own qualification. The order:
      use per-node free counts and display observed VF counts. Installed
      schema, hotplug, reservations, actual device placement and lifecycle
      qualification remain open.
+   - [ ] VM-04 started. The node-level VM creation planner offers four
+     editable profiles, native VMID checks, firmware, CPU, NUMA, memory,
+     disk, bridge and VLAN proposals. It checks one host and visible
+     storage including explicit LVM base paths. Next steps include media,
+     machine versions, additional disks, PCI mappings, boot order, guest
+     agent, cloud-init, multiple destinations and the final diff.
 4. Storage connect preflight and backend coverage (ST-06 to ST-10).
 5. Changes: VM creation and edits, VF assignment (VM-05 to VM-09) and
    storage maintenance (ST-12), each after its own lab qualification.

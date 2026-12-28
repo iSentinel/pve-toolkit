@@ -41,8 +41,8 @@ Refresh starts a new observation. Up to four requests run together with
 an eight-second request timeout and a 45-second batch deadline. A change
 of VM revision or conflicting projected settings discards the observation.
 A failed storage recheck hides the storage IDs. Expired results are cleared.
-To evaluate a different host, use the destination preview below. New
-guest creation remains separate work.
+To evaluate a different host, use the destination preview below. To plan a new guest,
+open the node-level planner. Creation remains separate work.
 
 ### Inspect devices
 
@@ -157,3 +157,39 @@ or page size. Free counters can include reservations, and PVE may allocate
 pages at start. No pages are reserved and a shortfall alone does not
 block the preview. A missing required node, unsupported page size or
 inconsistent static memory layout blocks the proposal.
+
+## Plan a new VM on one node
+
+Select a node, then **PVE Toolkit → VM creation planner → Plan a new VM**.
+No existing guest is needed. Pick General Linux, Windows 11, Storage QA
+or Low latency and click **Load suggestions**. Edit the suggested hardware
+and enter the exact storage ID, optional resource pool and network bridge.
+Leave VMID empty to ask PVE for a suggestion. A blank bridge means that
+no NIC is planned. A VLAN tag requires a bridge.
+
+Choose **Preview** to see the proposed platform, CPU, memory, NUMA,
+huge pages, VirtIO SCSI controller and first disk. The Windows 11 preset
+checks its own conservative minimums of two vCPUs, 4 GiB RAM, a 64 GiB
+disk, OVMF, Secure Boot and TPM 2.0. Check machine version, CPU flags,
+drivers and enrolled keys separately. A conflicting profile is marked
+**Blocked**. **Review** always requires further checks.
+
+- The native next-ID GET checks the candidate again before display. No
+  ID is reserved. A collision or rejection blocks this plan. A failed
+  read cannot confirm that the ID is free.
+- The planner checks the selected node twice and hides storage evidence
+  on a changed or denied storage inventory. It checks visible pool,
+  bridge and permission records. VM.Allocate and Datastore.AllocateSpace
+  alone cannot authorize a complete VM configuration.
+- Disk sizing compares the new disk with reported free space on that
+  node. It excludes EFI and TPM space, thin metadata and reservations.
+  A visible explicit LVM base adds a passive SAN path check.
+- The browser uses at most four concurrent GETs and a 45-second
+  deadline. VMID and ACL paths are queried by identifier. No proposed
+  hardware settings, device assignments, credentials or MACs are sent.
+  **Refresh** repeats the checks. **Clear plan**, expiry after five
+  minutes or closing the page discards the in-memory proposal.
+
+This first stage covers one node. It does not select installation media,
+resolve PCI mappings, define boot order or send a create request. Use
+native PVE for actual operations.

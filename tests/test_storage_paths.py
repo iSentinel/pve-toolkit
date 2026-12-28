@@ -258,6 +258,44 @@ class IserTests(StoragePathCase):
         self.assertNotIn('private', json.dumps(reply))
         return reply['result'][0]['layout'][0]
 
+    def test_dm_policy_needs_exact_map_acl_and_stable_scope(self) -> None:
+        """The cluster policy is optional and separate from live evidence."""
+        devices = {}
+        for i, dev in enumerate(('sda', 'sdb'), 1):
+            self.add_session(i, 'iscsi_tcp', f'192.0.2.{i}', 'LOGGED_IN')
+            devices[dev] = {'session': i, 'target': IQN, 'lun': 0}
+            self.write(f'sys/block/{dev}/device/wwid', 'private-id')
+            self.write(f'sys/block/{dev}/device/timeout', str(i * 30))
+            self.write(f'sys/block/{dev}/holders/dm-4', '')
+            self.write(f'sys/block/dm-4/slaves/{dev}', '')
+        self.write('sys/block/dm-4/dm/uuid', 'mpath-private-map')
+        policy = {'no-path-retry': 'queue', 'paths-expected': 4,
+                  'alias': 'private-alias', 'nodes': {'node1': 1}}
+
+        def read(audit: bool = True, **options) -> dict:
+            """Read the storage through the packaged API method."""
+            maps = options.pop('maps', {'private-map': policy})
+            reply = self.run_scenario(
+                'compare', ids={'san': {**ISER, 'type': 'iscsi'}},
+                devices=devices, digest='b' * 40, maps=maps,
+                allowed={'/storage/san': True, '/': audit}, **options)
+            self.assertIsNone(reply['error'])
+            self.assertEqual(reply['commands'], [])
+            self.assertNotIn('private', json.dumps(reply))
+            return reply['result'][0]['layout'][0]
+
+        self.assertEqual(read()['dm_policy'], {'expected': 4, 'retry': 'queue'})
+        for result in (read(False), read(changed={}),
+                       read(maps={'private-id': policy}),
+                       read(maps={'private-map': {**policy, 'nodes': {'n': 1}}})):
+            self.assertNotIn('dm_policy', result)
+            self.assertEqual(result['command_seconds'], [30, 60])
+        self.write('sys/block/sda/device/timeout', '-1')
+        self.assertEqual(read()['command_seconds'], [60])
+        self.write('sys/block/dm-4/slaves/sdc', '')
+        self.assertNotIn('command_seconds', read())
+        self.assertNotIn('dm_policy', read())
+
     def test_dm_requires_exact_membership_and_alua_handler(self) -> None:
         """Reject non-multipath holders and a map containing unrelated legs."""
         devices = {}
