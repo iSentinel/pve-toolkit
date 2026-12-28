@@ -101,3 +101,32 @@ Preview uses 14 GET requests in the normal case, with the same concurrency
 limit and deadline as inventory. A change of guest revision, runtime state
 or runtime lock invalidates the result. Refresh, expiry and switching to
 device inspection remove the proposal. There is no Apply action.
+
+### Check a destination
+
+In **Preview CPU and memory**, optionally enter the exact name of a
+different cluster node. For a check with the existing settings, leave all
+numeric fields blank. If memory has a pending value, the comparison uses
+that value unless a proposal supplies a different size. Pending edits
+continue to block the plan. The native check always concerns the existing VM.
+
+- Only a visible online destination is contacted. A second node list
+  checks its state and membership before display. The view compares
+  virtual CPU capacity with host threads and requested memory with total
+  minus used memory. A current shortfall can change. A request larger than
+  physical RAM blocks this plan. CPU model, overcommit, NUMA placement and
+  huge pages require separate checks.
+- The native GET of migration preconditions requires VM.Migrate. Look for
+  storage, mapping, identity and HA restrictions. A listed node still
+  requires checks for local resources, disk copying and device support.
+  A denied request leaves this result unverified.
+- Visible current and pending disk references are checked against target
+  placement, plugin registration and reported storage availability. For
+  a SAN store or explicit LVM base, both nodes supply fresh path and
+  volume observations. A different WWID set, NSID or LUN mapping, geometry
+  or loss of all observed paths blocks the plan. A match concerns a
+  target's volumes collectively. It cannot establish the physical extent
+  of a VM disk. Open **Storage inventory > Multipath** on each node for
+  details. Older workers may lack per-volume evidence.
+- The check adds up to six GETs to the normal preview. It cannot approve
+  migration, reserve capacity, change configuration or run a migration.

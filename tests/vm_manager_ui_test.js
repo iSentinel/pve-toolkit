@@ -476,7 +476,7 @@ test('the preview dialog never sends input, rejects empty fields and expires wit
     for (const language of ['en', 'ru']) {
         const {grid, requests, Ext, timers} = load(language);
         let dialog, rows, column, invalid = false;
-        const fields = {cores: '', sockets: '', memory: ''};
+        const fields = {cores: '', sockets: '', memory: '', target: ''};
         const page = Object.assign({}, grid, {nodename: 'pve1', vmid: 101,
             getStore: () => ({loadData: data => { rows = data; }}),
             down: id => id === '#vmProposal' ? {setVisible: visible => { column = visible; }} : null});
@@ -504,5 +504,130 @@ test('the preview dialog never sends input, rejects empty fields and expires wit
         [...timers.values()][0].run();
         assert.equal(column, false);
         assert.equal(rows.length, 1);
+    }
+});
+
+function destinationData() {
+    const config = {scsi0: 'pool:private-vol', efidisk0: 'local:private-efi', unused1: 'secret:private-unused'};
+    const data = previewSample(config);
+    const stores = ['pool', 'san', 'local'].map((storage, i) => ({storage, digest: 'b'.repeat(40),
+        type: ['lvm', 'nvmeof', 'dir'][i], base: i ? undefined : 'san:private-base'}));
+    const member = {node: 'node2', status: 'online', mem: 12 * 2 ** 30, maxmem: 16 * 2 ** 30, maxcpu: 12};
+    const migration = {running: 1, allowed_nodes: ['node2'], not_allowed_nodes: {node2: {}},
+        local_resources: ['private-mapping'], local_disks: [{volid: 'private-vol'}]};
+    const reports = stores.map(s => ({storage: s.storage, type: s.type, plugin: 'registered', config_digest: s.digest}));
+    const access = {kind: 'nvme', optimized: 1, nonoptimized: 1, unavailable: 0, standby: 0, changing: 0, unknown: 0};
+    Object.assign(reports[1], {portal: 'private-portal', state: 'live', wwid_set: 'c'.repeat(64), volumes: 1});
+    reports.push({...reports[1], portal: 'private-next'});
+    reports[1].layout = [{address: 4, logical: 512, physical: 4096, sectors: '8192', access}];
+    data[0][1] = data[2][1] = stores;
+    data[0].push([member]);
+    data[2].push([{...member}]);
+    data[1].push(migration, ['pool', 'local'].map(storage => ({node: 'node2', storage, status: 'available'})),
+        reports, structuredClone(reports));
+    return data;
+}
+
+test('destination joins the explicit LVM base, topology and numeric RAM shortfall without leaking identifiers', () => {
+    const data = destinationData();
+    const {V} = load();
+    const rows = V.project(guest, ...data, {memory: 12288, sockets: 2}, 'node2');
+    const target = byGroup(rows, 'Destination check');
+    assert.equal(row(target, 'node2').current, 'Not verified');
+    assert.equal(row(target, 'vCPUs / host threads').current, '8 / 12');
+    assert.equal(row(target, 'Memory (MiB)').current, '12288 / 4096');
+    assert.match(row(target, 'Memory (MiB)').note, /Shortfall: 8192 MiB/);
+    assert.equal(row(target, 'PVE migration check').current, 'Listed by PVE');
+    assert.equal(row(target, 'pool').current, 'Available');
+    assert.match(row(target, 'san').note, /Volume layout matches/);
+    assert.equal(row(target, 'Storage inventory').current, 'Not verified');
+    assert.doesNotMatch(JSON.stringify(rows), /private|secret|cccccccc|bbbbbbbb/);
+    const excess = V.project(guest, ...data, {memory: 32768}, 'node2');
+    assert.equal(row(excess, 'node2').current, 'Blocked');
+});
+
+test('migration refusals, mismatched geometry, lost paths and missing pool plugin remain distinct', () => {
+    const {V} = load();
+    for (const change of ['native', 'volume', 'geometry', 'paths', 'plugin', 'placement']) {
+        const data = destinationData();
+        const pre = data[1][5], report = data[1][8];
+        if (change === 'native') {
+            pre.allowed_nodes = [];
+            pre.not_allowed_nodes.node2 = {'unavailable-resources': ['private-pci'],
+                'blocking-ha-resources': [{sid: 'private-owner'}], 'private-reason': true};
+        }
+        if (change === 'volume') { report[1].wwid_set = report[3].wwid_set = 'd'.repeat(64); }
+        if (change === 'geometry') { report[1].layout[0].sectors = '16384'; }
+        if (change === 'paths') { report[1].state = report[3].state = 'missing'; }
+        if (change === 'plugin') { report[0].plugin = 'missing'; }
+        if (change === 'placement') { data[0][1][0].nodes = 'node1'; }
+        const rows = byGroup(V.project(guest, ...data, null, 'node2'), 'Destination check');
+        assert.equal(row(rows, 'node2').current, 'Blocked', change);
+        if (change === 'native') { assert.match(row(rows, 'PVE migration check').note, /mapping.*HA restriction/); }
+        if (change === 'geometry') { assert.match(row(rows, 'san').note, /layout mismatch/); }
+        if (change === 'paths') { assert.match(row(rows, 'san').note, /0 \/ 2/); }
+        assert.doesNotMatch(JSON.stringify(rows), /private|dddddddd/);
+    }
+});
+
+test('destination requires stable membership, storage scope and unambiguous evidence', () => {
+    const {V} = load();
+    const data = destinationData();
+    data[1][8][1].config_digest = 'f'.repeat(40);
+    assert.equal(row(V.project(guest, ...data, null, 'node2'), 'san').current, 'Review');
+    data[2][1] = data[0][1].slice(1);
+    assert.doesNotMatch(JSON.stringify(V.project(guest, ...data, null, 'node2')), /"pool"|"san"|"local"/);
+    data[2][5][0].status = 'offline';
+    assert.equal(V.project(guest, ...data, null, 'node2'), null);
+});
+
+test('only a visible online target is contacted, with optional VM.Migrate and no proposal in any URL', () => {
+    for (const mode of ['online', 'offline', 'hidden', 'cancel']) {
+        const {V, requests} = load();
+        const data = destinationData();
+        if (mode === 'offline') { data[0][4][0].status = data[2][5][0].status = 'offline'; }
+        if (mode === 'hidden') { data[0][4] = data[2][5] = []; }
+        if (mode !== 'online') { data[1].splice(5); }
+        let result;
+        const stop = V.read(guest, rows => { result = rows; }, false, {memory: 12345}, 'node2');
+        if (mode === 'cancel') { stop(); }
+        for (const [i, value] of data.flat().entries()) {
+            if (mode === 'cancel' && i === 4) { break; }
+            assert.ok(requests.length - i <= 4);
+            if (requests[i].url.endsWith('/migrate')) { requests[i].failure({status: 403, message: 'private'}); }
+            else { ok(requests[i], value); }
+        }
+        const urls = requests.map(r => r.url);
+        assert.ok(requests.every(r => r.method === 'GET' && !r.params && !r.url.includes('12345')));
+        assert.equal(urls.includes('/nodes/node2/toolkit/storage-paths?compare=1'), mode === 'online');
+        if (mode === 'online') {
+            assert.equal(row(result, 'PVE migration check').note, 'No permission');
+            assert.equal(row(result, 'pool').current, 'Available');
+        }
+        if (mode === 'offline') { assert.equal(row(result, 'node2').current, 'Blocked'); }
+        if (mode === 'hidden') { assert.doesNotMatch(JSON.stringify(result), /node2/); }
+        if (mode === 'cancel') { assert.equal(result, undefined); }
+    }
+    const {V, requests} = load();
+    for (const target of ['node1', 'pve/../x', '?x=1', ['node2']]) {
+        V.read(guest, rows => assert.equal(rows, null), false, null, target);
+    }
+    assert.equal(requests.length, 0);
+});
+
+test('browser destination preview uses target memory and native refusals in both languages', () => {
+    for (const lang of ['en', 'ru']) {
+        const {V, requests} = load(lang);
+        let rows;
+        V.read({node: 'pve1', vmid: 101}, data => { rows = data; }, false, {memory: 12288}, 'pve-storage-02');
+        for (const req of requests) {
+            const url = new URL(req.url, 'https://example.invalid');
+            ok(req, answer('GET', url.pathname, url.searchParams));
+        }
+        assert.equal(requests.length, 20);
+        assert.ok(rows.some(item => item.current === '12288 / 10240'));
+        assert.equal(row(rows, 'memory').proposal, '12288 MiB');
+        assert.equal(row(rows, 'memory').next, '16384 MiB');
+        if (lang === 'en') { assert.match(row(rows, 'PVE migration check').note, /Missing resource mapping/); }
     }
 });

@@ -243,6 +243,45 @@ class IserTests(StoragePathCase):
         devices['sdb']['lun'] = 2
         self.assertNotIn('wwid_set', read()[0])
 
+    def dm_layout(self, devices: dict) -> dict:
+        """Read the first LUN without running multipathd."""
+        reply = self.run_scenario(
+            'compare', ids={'san': {**ISER, 'type': 'iscsi'}},
+            devices=devices, digest='a' * 40, allowed={'/storage/san': True})
+        self.assertIsNone(reply['error'])
+        self.assertEqual(reply['commands'], [])
+        self.assertNotIn('private', json.dumps(reply))
+        return reply['result'][0]['layout'][0]
+
+    def test_dm_requires_exact_membership_and_alua_handler(self) -> None:
+        """Reject non-multipath holders and a map containing unrelated legs."""
+        devices = {}
+        for i, dev in enumerate(('sda', 'sdb'), 1):
+            self.add_session(i, 'iscsi_tcp', f'192.0.2.{i}', 'LOGGED_IN')
+            devices[dev] = {'session': i, 'target': IQN, 'lun': 0}
+            base = f'sys/block/{dev}'
+            self.write(f'{base}/device/wwid', 'private-id')
+            self.write(f'{base}/device/state', 'running')
+            self.write(f'{base}/device/dh_state', 'alua')
+            state = 'active/optimized' if i == 1 else 'standby'
+            self.write(f'{base}/device/access_state', state)
+            self.write(f'{base}/holders/dm-9', '')
+            self.write(f'sys/block/dm-9/slaves/{dev}', '')
+        uuid = 'sys/block/dm-9/dm/uuid'
+        self.write(uuid, 'LVM-private')
+        self.assertNotIn('access', self.dm_layout(devices))
+        self.write(uuid, 'mpath-private')
+        self.assertEqual(self.dm_layout(devices)['access'], {
+            'kind': 'dm', 'optimized': 1, 'nonoptimized': 0,
+            'changing': 0, 'unknown': 0, 'standby': 1, 'unavailable': 0})
+        self.write('sys/block/sda/device/dh_state', 'other')
+        self.write('sys/block/sdb/device/state', 'offline')
+        access = self.dm_layout(devices)['access']
+        self.assertEqual(access['unknown'], 1)
+        self.assertEqual(access['unavailable'], 1)
+        self.write('sys/block/dm-9/slaves/sdc', '')
+        self.assertNotIn('access', self.dm_layout(devices))
+
     def test_off_by_default_and_reason_is_translated(self):
         answer = self.run_scenario('iser_prepare', ids={'san': ISER})
         self.assertEqual(answer['commands'], [])
@@ -454,6 +493,37 @@ class NativeStorageTests(StoragePathCase):
             {'address': 7, 'sectors': '4096', 'logical': 512, 'physical': 4096}])
         self.assertNotIn('uuid.', json.dumps(row))
         self.assertNotIn(NQN, json.dumps(row))
+
+    def test_ana_binds_each_live_path_to_wwid_and_nsid(self) -> None:
+        """A live controller need not expose the expected namespace."""
+        controllers = {'nvme3': controller('192.0.2.1'),
+                       'nvme7': controller('198.51.100.1')}
+        self.block('nvme0n0', 4096, 512, 21)
+        for index in (3, 7):
+            base = f'sys/class/nvme-fabrics/ctl/nvme{index}/nvme0c{index}n0'
+            self.write(f'{base}/wwid', 'uuid.1')
+            self.write(f'{base}/nsid', '21')
+            state = 'optimized' if index == 3 else 'non-optimized'
+            self.write(f'{base}/ana_state', state)
+
+        def counts() -> dict:
+            """Get the projected counts only."""
+            rows = self.compare(NVME, controllers=controllers)
+            self.assertNotIn('uuid.', json.dumps(rows))
+            return rows[0]['layout'][0]['access']
+
+        self.assertEqual(counts(), {
+            'kind': 'nvme', 'optimized': 1, 'nonoptimized': 1,
+            'changing': 0, 'unknown': 0, 'standby': 0, 'unavailable': 0})
+        self.write(f'{base}/ana_state', 'persistent-loss')
+        self.assertEqual(counts()['unavailable'], 1)
+        self.write(f'{base}/ana_state', 'change')
+        self.assertEqual(counts()['changing'], 1)
+        self.write(f'{base}/nsid', '22')
+        self.assertEqual(counts()['unknown'], 1)
+        self.write(f'{base}/nsid', '21')
+        self.write(f'{base}/wwid', 'uuid.2')
+        self.assertEqual(counts()['unknown'], 1)
 
     def test_sparse_or_invalid_layout_preserves_wwid_only(self) -> None:
         """Invalid geometry is not substituted with a default sector size."""

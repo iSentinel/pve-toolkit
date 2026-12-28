@@ -1306,3 +1306,84 @@ test('a core version without service observations still renders its partial disk
     assert.equal(rows[0].state, 'Partial');
     assert.equal(rows[1].value, 'pool');
 });
+
+function accessPaths(type = 'nvme', changes = {}) {
+    const access = {kind: type, optimized: 1, nonoptimized: 1, changing: 0,
+        unknown: 0, standby: 0, unavailable: 0, ...changes};
+    const config = {type: type === 'dm' ? 'iscsi' : sanStore.type};
+    const first = pathReport('1', config)[0], other = pathReport('1', config)[0];
+    other.portal = 'private-second';
+    delete other.layout;
+    first.layout[0].address = type === 'dm' ? 0 : 7;
+    first.layout[0].access = access;
+    return [first, other];
+}
+
+function multipath(report, change = false) {
+    const {panel, rows, requests} = fixture('node1');
+    const stores = [{...sanStore, type: report[0].type}, {storage: 'local', digest: revision, type: 'dir'}];
+    panel.compareNodes(false, true);
+    respond(requests[0], stores);
+    respond(requests[1], peers);
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].url, '/nodes/node1/toolkit/storage-paths?compare=1');
+    respond(requests[2], report);
+    respond(requests[3], change ? stores.slice(1) : stores);
+    respond(requests[4], peers);
+    assert.equal(requests.length, 5);
+    assert.ok(requests.every(r => r.method === 'GET'));
+    return rows;
+}
+
+test('multipath separates controller or session counts from per-volume ANA and DM access states', () => {
+    for (const type of ['nvme', 'dm']) {
+        const rows = multipath(accessPaths(type));
+        assert.equal(rows.get('paths:1').section, type === 'dm' ? 'DM / ALUA' : 'NVMe / ANA');
+        assert.match(rows.get('paths:1').value, type === 'dm' ? /Observed paths/ : /Configured paths/);
+        assert.equal(rows.get('paths:2').section, type === 'dm' ? 'LUN 0' : 'NSID 7');
+        assert.match(rows.get('paths:2').value, /2 \/ 2/);
+        assert.match(rows.get('paths:2').content, /Optimized: 1 · Non-optimized: 1/);
+        assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|1111111|aaaaaaa|node2/);
+    }
+});
+
+test('two live connections with no accessible path warn in the advisor and fail the volume check', () => {
+    const report = accessPaths('nvme', {optimized: 0, nonoptimized: 0, unavailable: 2});
+    const view = multipath(report);
+    assert.equal(view.get('paths:2').level, 'error');
+    const {requests, rows, finish} = compare([sanStore], peers, true);
+    respond(requests[2], report);
+    respond(requests[3], accessPaths());
+    finish();
+    assert.equal(rows.get('advice:san1:node1').level, 'error');
+    assert.match(rows.get('advice:san1:node1').content, /multipath/);
+    assert.doesNotMatch(rows.get('advice:san1:node1').content, /Volume mismatch/);
+});
+
+test('older workers, impossible counts and stale scope cannot supply multipath evidence', () => {
+    for (const changes of [{optimized: 2}, {unknown: -1}, {kind: 'dm'}, {optimized: '1'}, {standby: 1}]) {
+        const rows = multipath(accessPaths('nvme', changes));
+        assert.equal(rows.get('paths:2').value, 'Not verified');
+    }
+    const report = accessPaths();
+    delete report[0].layout[0].access;
+    assert.equal(multipath(report).get('paths:2').level, 'warning');
+    report[1].state = 'waiting';
+    assert.match(multipath(report).get('paths:1').value, /Waiting: 1/);
+    assert.match(multipath(report, true).get('compare').value, /Stale/);
+    report[0].config_digest = 'c'.repeat(40);
+    assert.equal(multipath(report).size, 2);
+});
+
+test('the browser multipath fixture shows partial ANA access and no raw portal', () => {
+    const {answer} = require('../tools/ui_layout/answers');
+    const {panel, requests, rows} = fixture('pve1');
+    panel.compareNodes(false, true);
+    for (const req of requests) {
+        const url = new URL(req.url, 'https://example.invalid');
+        respond(req, answer('GET', url.pathname, url.searchParams));
+    }
+    assert.equal(rows.get('paths:2').section, 'NSID 7');
+    assert.equal(rows.get('paths:2').level, 'warning');
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /192\.0|198\.51|cccccccc/);
+});
