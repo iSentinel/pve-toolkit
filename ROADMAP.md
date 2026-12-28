@@ -67,8 +67,10 @@ Later operations still require their own qualification. The order:
      evidence, MTU, policy, thin metadata, backup and snapshot checks.
    - [ ] ST-04 started. Disk dependencies follows one VM or CT through
      current slots, pending changes and up to 16 recent snapshots to visible
-     storage and explicit LVM base connections. Physical paths, other host
-     consumers, HA, replication and job coverage remain open.
+     storage and explicit LVM base connections. Guest services now covers
+     HA placement, visible replication configuration and explicit disk
+     exclusions. Physical paths, host consumers, actual sync results and
+     backup jobs remain open.
 3. VM Manager, read-only: inventory, device views, diff engine (VM-01 to
    VM-03), then the creation planner (VM-04).
    - [ ] VM-01 started. Select a QEMU guest for current and pending settings,
@@ -77,6 +79,10 @@ Later operations still require their own qualification. The order:
    - [ ] VM-02 started. Inspect devices correlates Virtual NVMe namespaces,
      SR-IOV assignments and visible storage. Named PCI mappings, physical
      controller identification and hardware qualification remain open.
+   - [ ] VM-03 started. Preview CPU and memory compares current, pending
+     and proposed values locally. It checks locks, templates, vcpus and
+     balloon limits and shows HA and replication dependencies. Installed
+     schema, hotplug, lifecycle and destination qualification remain open.
 4. Storage connect preflight and backend coverage (ST-06 to ST-10).
 5. Changes: VM creation and edits, VF assignment (VM-05 to VM-09) and
    storage maintenance (ST-12), each after its own lab qualification.

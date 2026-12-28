@@ -112,6 +112,30 @@ async function visitWindow(page, target, visit) {
     await page.evaluate(() => window.layoutWalk.windows().forEach(item => item.close()));
 }
 
+async function visitProposal(page, visit, name) {
+    await page.evaluate(() => window.layoutWalk.pressButton('fa-calculator'));
+    await page.waitForFunction(() => window.layoutWalk.windows().some(win => win.itemId === 'vmPreview'));
+    await page.evaluate(() => {
+        const win = window.layoutWalk.windows().find(w => w.itemId === 'vmPreview');
+        win.down('#cores').setValue('6');
+        win.down('#memory').setValue('12288');
+    });
+    await settle(page);
+    await visit(name + ' / input');
+    await page.evaluate(() => {
+        const win = window.layoutWalk.windows().find(w => w.itemId === 'vmPreview');
+        win.down('#preview').handler();
+    });
+    await settle(page);
+    await page.waitForFunction(() => {
+        const grid = window.layoutWalk.card();
+        return grid.down('#vmProposal').isVisible() && grid.getStore().getRange().some(row =>
+            row.get('key') === 'memory' && row.get('current') === '8192 MiB' &&
+            row.get('next') === '16384 MiB' && row.get('proposal') === '12288 MiB');
+    });
+    await visit(name + ' / preview');
+}
+
 // Call visit(name) for every page, every tab and every listed window.
 async function walk(page, visit) {
     // "GuiCap" holds the rights of the user. PVE stores them after the login.
@@ -130,12 +154,16 @@ async function walk(page, visit) {
                     rows.some(r => r.get('current') === 'PF #1 · VF 1');
             });
             await visit(target.name + ' / devices');
+            await visitProposal(page, visit, target.name);
         }
         if (target.tab === 'pve-toolkit-initiator') {
             await page.evaluate(() => window.layoutWalk.card().down('pveToolkitNativeSan').traceGuest('101'));
             await settle(page);
-            await page.waitForFunction(() => window.layoutWalk.card().down('pveToolkitNativeSan')
-                .getStore().getById('trace:4')?.get('value') === 'local-lvm-thin-pool');
+            await page.waitForFunction(() => {
+                const store = window.layoutWalk.card().down('pveToolkitNativeSan').getStore();
+                return store.getById('trace:4')?.get('value') === 'local-lvm-thin-pool' &&
+                    store.getById('service:1')?.get('value').includes('1 / 2');
+            });
             await visit(target.name + ' / dependencies');
         }
     }

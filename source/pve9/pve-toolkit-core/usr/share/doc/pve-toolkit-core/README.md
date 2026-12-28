@@ -67,3 +67,37 @@ Missing, denied, malformed or inconsistent answers leave that section
 unverified or unavailable. Device details describe current observations.
 Check pending edits before drawing conclusions. The view never changes a
 VF assignment, edits QEMU arguments or releases a recovery lock.
+
+### Preview CPU and memory
+
+In **VM Manager**, choose **Preview CPU and memory**. Enter sockets,
+cores per socket or memory in MiB and click **Preview**. Leave other
+fields blank. The form accepts positive whole numbers, with at least
+16 MiB for memory. These are input checks only. The installed schema,
+host limits and available resources still need verification.
+
+The grid compares current PVE settings, pending edits and the local
+proposal. A dash means no explicit value in that column. For a CPU
+change it also compares sockets times cores. A missing factor defaults
+to one, while a legacy smp setting makes the calculation unverified.
+The proposal contains numbers only and stays in this browser. Nested
+memory options and unrecognized properties are never rewritten.
+
+- Pending changes anywhere on the VM, including a disk change, block the
+  plan. The preview keeps the pending value visible even if it differs
+  from the proposal. Resolve pending changes in PVE and preview again.
+- A lock, template, vcpus above the proposed capacity or a balloon target
+  above the proposed RAM also blocks the plan. Review NUMA bindings, huge
+  pages, permissions and custom arguments when indicated.
+- For a running VM, budget a shutdown for CPU topology changes or memory
+  reduction. This is planning advice. Hotplug, migration, snapshots,
+  cloning, backup and restore compatibility remain unverified. All
+  existing Virtual NVMe guards stay in effect.
+- The preview samples HA and replication configuration twice, as in
+  Storage inventory. These are guest-wide dependencies. A job does not
+  confirm disk coverage or a successful sync.
+
+Preview uses 14 GET requests in the normal case, with the same concurrency
+limit and deadline as inventory. A change of guest revision, runtime state
+or runtime lock invalidates the result. Refresh, expiry and switching to
+device inspection remove the proposal. There is no Apply action.

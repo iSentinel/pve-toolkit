@@ -861,7 +861,7 @@
             const snapshots = data.snapshots === undefined ? unknown : data.inspected + ' / ' + data.snapshots;
             const value = pvetkGettext('Pending changes') + ': ' + (data.pending ?? unknown) +
                 ' · ' + pvetkGettext('Snapshots') + ': ' + snapshots;
-            const rows = [{id: 'trace', order: 0, group, section: type + ' ' + guest.vmid + ' · ' + status,
+            const rows = [{id: 'trace', order: -3, group, section: type + ' ' + guest.vmid + ' · ' + status,
                 level: 'warning', state: pvetkGettext('Partial'), value,
                 content: pvetkGettext('Configuration references only. Other consumers may exist.')}];
             for (const item of data.rows) {
@@ -870,6 +870,12 @@
                     state: item.verified ? pvetkGettext('Observed') : unknown,
                     value: item.storage, content: item.backend});
             }
+            data.services?.forEach((service, index) => {
+                rows.push({id: 'service:' + index, order: index - 2, group: pvetkGettext('Guest services'),
+                    section: service.key, level: service.warning ? 'warning' : 'neutral',
+                    state: service.warning ? pvetkGettext('Review') : pvetkGettext('Observed'),
+                    value: service.value, content: service.note});
+            });
             return rows;
         },
 

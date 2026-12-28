@@ -325,6 +325,8 @@ const MAINTENANCE = {
         ...NODES.map((name, index) => ({type: 'node', id: 'node/' + name, name, online: index < 2 ? 1 : 0}))],
     '/cluster/config/nodes': NODES.map(node => ({node, name: node, quorum_votes: '1'})),
     '/cluster/config/qdevice': {},
+    '/cluster/replication': [{id: '101-0', guest: 101, jobnum: 0, type: 'local', target: 'pve-storage-02'},
+        {id: '101-1', guest: 101, jobnum: 1, type: 'local', target: 'pve3', disable: 1}],
     '/cluster/ha/status/current': [{id: 'quorum', type: 'quorum', node: 'pve1', status: 'OK', quorate: 1},
         {id: 'service:vm:102', type: 'service', sid: 'vm:102', node: 'pve1', state: 'started', crm_state: 'started',
             request_state: 'started', status: 'vm:102 (pve1, started)'},

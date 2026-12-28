@@ -1098,6 +1098,7 @@ function traceAnswers(kind = 'qemu') {
         [{key: 'mp1', value: config.mp1, delete: 1}];
     return {
         '/cluster/resources?type=vm': [guest(229, kind)], '/storage': traceStores,
+        '/cluster/ha/status/current': [], '/cluster/replication': [],
         '/config?current=1': config, '/pending': changes,
         '/snapshot': [{name: 'current', digest: traceRevision}, {name: 'private_backup', snaptime: 100}],
         '/snapshot/private_backup/config': {snaptime: 100, [kind === 'qemu' ? 'virtio0' : 'mp2']: 'archive:private-old'},
@@ -1124,7 +1125,7 @@ function traceWith(data, modify = () => false, kind = 'qemu') {
 
 test('trace keeps a stopped VM, pending, forced removal and snapshot references separate', () => {
     const {rows, requests} = traceWith(traceAnswers());
-    assert.equal(requests.length, 9);
+    assert.equal(requests.length, 13);
     assert.equal(rows.get('trace').section, 'VM 229 · Stopped');
     assert.equal(rows.get('trace').state, 'Partial');
     assert.equal(rows.get('trace').value, 'Pending changes: 2 · Snapshots: 1 / 1');
@@ -1173,9 +1174,9 @@ test('malformed snapshot names and inconsistent pending records cannot imply ful
     data['/snapshot'][1].name = '../private';
     data['/pending'][0].value = 'archive:changed';
     const {rows, requests} = traceWith(data);
-    assert.equal(requests.length, 8);
+    assert.equal(requests.length, 12);
     assert.equal(rows.get('trace').value, 'Pending changes: Not verified · Snapshots: Not verified');
-    assert.equal(rows.size, 4);
+    assert.equal(rows.size, 6);
 });
 
 test('only the newest sixteen snapshots are considered, with busy and failed reads counted as gaps', () => {
@@ -1189,9 +1190,9 @@ test('only the newest sixteen snapshots are considered, with busy and failed rea
         else { respond(req, {virtio0: 'pool:private-disk'}); }
         return true;
     });
-    assert.equal(requests.length, 23);
-    assert.match(requests[5].url, /snapshot\/s21\/config/);
-    assert.match(requests.at(-4).url, /snapshot\/s6\/config/);
+    assert.equal(requests.length, 27);
+    assert.match(requests[7].url, /snapshot\/s21\/config/);
+    assert.match(requests.at(-6).url, /snapshot\/s6\/config/);
     assert.match(rows.get('trace').value, /Snapshots: 14 \/ 22$/);
 });
 
@@ -1222,5 +1223,86 @@ test('browser dependency fixture includes current and historical PVE references'
         respond(req, answer('GET', url.pathname, url.searchParams));
     }
     assert.equal(rows.get('trace:4').value, 'local-lvm-thin-pool');
+    assert.equal(rows.get('service:1').value, 'Enabled: 1 / 2');
     assert.match(rows.get('trace:4').group, /Snapshot #1/);
+});
+
+function services(kind = 'qemu') {
+    const data = traceAnswers(kind);
+    const job = (guest, jobnum) => ({guest, id: guest + '-' + jobnum, jobnum, target: 'private-node',
+        comment: 'private-comment', type: 'local'});
+    data['/cluster/ha/status/current'] = [{type: 'quorum'}, {type: 'service', sid: 'vm:2290', crm_state: 'error'},
+        {type: 'service', sid: kind === 'lxc' ? 'ct:229' : 'vm:229', node: 'pve-01', status: 'private',
+            request_state: 'started', crm_state: 'started'}];
+    data['/cluster/replication'] = [job(2290, 0), job(229, 0), {...job('229', 1), disable: '1'},
+        {...job(229, 2), disable: true, remove_job: 'full'}];
+    return data;
+}
+
+test('HA and configured replication jobs are scoped to the exact VM or container, with no status side effects', () => {
+    for (const kind of ['qemu', 'lxc']) {
+        const data = services(kind);
+        const config = data['/config?current=1'];
+        config[kind === 'lxc' ? 'mp2' : 'scsi1'] = 'pool:private-disk,replicate=0,backup=0';
+        const {rows, requests} = traceWith(data, (req, url, attempt) => {
+            if (attempt === 2 && url === '/cluster/replication') { respond(req, [...data[url]].reverse()); return true; }
+        }, kind);
+        assert.equal(rows.get('service:0').value, 'started');
+        assert.equal(rows.get('service:1').value, 'Enabled: 1 / 3');
+        assert.match(rows.get('service:1').content, /Disabled: 1 · Removal pending: 1 · Last sync not checked/);
+        const slot = [...rows.values()].find(r => r.group === 'Current' && r.section === (kind === 'lxc' ? 'mp2' : 'scsi1'));
+        assert.match(slot.content, /Replication excluded · Backup excluded/);
+        assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|2290|229-1|error/);
+        assert.equal(requests.filter(r => r.url === '/cluster/replication').length, 2);
+        assert.ok(requests.every(r => !r.url.match(/^\/nodes\/.*replication/)));
+    }
+});
+
+test('service changes, timeouts and ACL loss hide only affected optional evidence', () => {
+    for (const reason of ['changed', 'denied', 'timeout']) {
+        const data = services();
+        const {rows} = traceWith(data, (req, url, attempt) => {
+            if (attempt !== 2 || !['/cluster/replication', '/cluster/ha/status/current'].includes(url)) { return false; }
+            if (reason !== 'changed') { req.failure({status: reason === 'denied' ? 403 : 504, message: 'private'}); }
+            else if (url === '/cluster/replication') { respond(req, data[url].map(row => ({...row, target: 'other'}))); }
+            else { respond(req, []); }
+            return true;
+        });
+        for (const key of ['service:0', 'service:1']) {
+            assert.equal(rows.get(key).value, 'Not verified');
+            assert.equal(rows.get(key).content, {changed: 'Changed during check', denied: 'No permission',
+                timeout: 'Incomplete observation'}[reason]);
+        }
+        assert.equal(rows.get('trace:2').value, 'pool');
+    }
+});
+
+test('invalid or ambiguous jobs and HA resources never imply no dependencies', () => {
+    for (const mutate of [
+        (ha, jobs) => { ha.push(ha[2]); jobs.push(jobs[1]); },
+        (ha, jobs) => { ha[2].sid = 'ct:229'; jobs[1].guest = 230; },
+        (ha, jobs) => { ha[2].id = 'service:vm:230'; jobs[1].disable = 'false'; },
+        (ha, jobs) => { ha[2].sid = 'invalid'; jobs[1].jobnum = 12; },
+    ]) {
+        const data = services();
+        mutate(data['/cluster/ha/status/current'], data['/cluster/replication']);
+        const {rows} = traceWith(data);
+        assert.equal(rows.get('service:0').value, 'Not verified');
+        assert.equal(rows.get('service:1').value, 'Not verified');
+    }
+    const data = services();
+    Object.assign(data['/cluster/ha/status/current'][2], {crm_state: 'fence', node: 'private-peer'});
+    const {rows} = traceWith(data);
+    assert.equal(rows.get('service:0').level, 'warning');
+    assert.match(rows.get('service:0').content, /different node/);
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private/);
+    assert.equal(traceWith(traceAnswers()).rows.get('service:1').value, 'No visible entry');
+});
+
+test('a core version without service observations still renders its partial disk trace', () => {
+    const rows = fixture().panel.dependencyRows({guest: guest(229), inspected: 0, snapshots: 0, pending: 0,
+        rows: [{section: 'Current', slot: 'scsi0', storage: 'pool', backend: 'lvm', verified: true}]});
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].state, 'Partial');
+    assert.equal(rows[1].value, 'pool');
 });
