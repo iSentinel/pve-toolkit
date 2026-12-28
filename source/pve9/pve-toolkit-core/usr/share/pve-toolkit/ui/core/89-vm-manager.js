@@ -14,25 +14,12 @@
     const tracked = key => fields.includes(key) || disk.test(key) || pci.test(key);
     const unknown = () => tr('Not verified');
 
-    V.validGuest = (node, vmid) => typeof node === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(node) &&
-        ['string', 'number'].includes(typeof vmid) && /^[1-9][0-9]{2,8}$/.test(String(vmid));
-
-    // A missing or filtered storage list must never reveal a backing ID.
-    function storageScope(data) {
-        if (!Array.isArray(data) || data.length > 4096) { return null; }
-        const ids = new Set();
-        for (const row of data) {
-            if (typeof row?.storage !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,255}$/.test(row.storage) ||
-                ids.has(row.storage) || !revision(row.digest) || row.digest !== data[0].digest) { return null; }
-            ids.add(row.storage);
-        }
-        return {digest: data[0]?.digest, ids: [...ids].sort()};
-    }
+    const G = S.guestStorage;
+    V.validGuest = G.validGuest;
 
     function storageId(value, visible) {
-        const parts = value.split(',').filter(part => part.startsWith('file=') || !/^[A-Za-z0-9_-]+=/.test(part));
-        const match = parts.length === 1 && /^(?:file=)?([a-zA-Z][a-zA-Z0-9_.-]*):.+$/.exec(parts[0]);
-        return match && visible.has(match[1]) ? match[1] : unknown();
+        const id = G.volume('qemu', value)?.storage;
+        return id && visible.has(id) ? id : unknown();
     }
 
     // Only allowlisted fields and validated tokens enter the Ext store.
@@ -138,6 +125,17 @@
         return rows;
     }
 
+    function annotateDisks(rows, scope) {
+        for (const row of rows) {
+            if (!disk.test(row.key)) { continue; }
+            const stores = [row.current, row.next].filter(id => scope?.stores[id]);
+            if (!stores.length) { continue; }
+            const notes = row.note === '—' ? [] : [row.note];
+            notes.push(...[...new Set(stores)].map(id => id + ' · ' + G.backend(scope, id)));
+            row.note = notes.join(' · ');
+        }
+    }
+
     V.project = function (vm, first, middle, last) {
         const [current, storage] = first, [effective, pending, status, versions, access] = middle;
         const [final, finalStorage] = last;
@@ -149,22 +147,31 @@
             item.value !== current.digest)) { return null; }
         const changes = pendingMap(pending);
         if (!changes) { return null; }
-        const scope = storageScope(storage);
-        const verified = JSON.stringify(scope) === JSON.stringify(storageScope(finalStorage)) ? scope : null;
+        const scope = G.scope(storage);
+        const verified = JSON.stringify(scope) === JSON.stringify(G.scope(finalStorage)) ? scope : null;
         const rows = settingRows(current, effective, changes, new Set(verified?.ids));
         if (!rows) { return null; }
+        if (middle.length === 7) {
+            annotateDisks(rows, verified);
+            const context = {vm, scope: verified, current, changes, runtime: status.status};
+            rows.push(...S.vmDevices.project(context, middle[5], middle[6]));
+        }
         return [...overview(vm, current, status, changes, verified), ...rows, ...capabilities(versions, access, vm.vmid)]
             .map((row, order) => ({next: '—', note: '—', ...row, order}));
     };
 
     // Requests have separate timeouts and share the Toolkit queue. No raw error
     // body, disk options, guest name or QEMU command line is passed to the grid.
-    V.read = function (vm, done) {
+    V.read = function (vm, done, devices = false) {
         let active = true;
         const node = '/nodes/' + vm.node, base = node + '/qemu/' + vm.vmid;
         const edges = [base + '/config?current=1', '/storage'];
         const middle = [base + '/config', base + '/pending', base + '/status/current',
             node + '/apt/versions', '/access/permissions?path=/vms/' + vm.vmid];
+        if (devices) {
+            middle.push(node + '/toolkit/virtual-nvme/layout?vmid=' + vm.vmid,
+                node + '/toolkit/sriov/vms/' + vm.vmid + '/sriov');
+        }
         const stop = () => { active = false; window.clearTimeout(timer); };
         const finish = (rows, error) => { if (active) { stop(); done(rows, error); } };
         const timer = window.setTimeout(() => finish(null, tr('Timed out')), 45000);
@@ -174,6 +181,7 @@
                 success: reply => { if (active) { next(reply?.result?.data); } },
                 failure: reply => {
                     if (!active) { return; }
+                    if (url.startsWith(node + '/toolkit/')) { next(S.vmDevices.failure(reply)); return; }
                     if (!url.startsWith(base + '/')) { next(null); return; }
                     const reason = S.failure(reply).reason;
                     finish(null, reason === 'forbidden' ? tr('No permission') :
@@ -229,6 +237,7 @@
                 tbar: {enableOverflow: true, items: [
                     {text: tr('Refresh'), iconCls: 'fa fa-refresh', handler: () => me.reload()},
                     link(me, 'virtual-nvme', 'Virtual NVMe'), link(me, 'sriov-vm-settings', 'SR-IOV'),
+                    {text: tr('Inspect devices'), iconCls: 'fa fa-microchip', handler: () => me.reload(true)},
                 ]},
                 bbar: [{xtype: 'component', flex: 1, html: S.escape(tr('Read only. Disk slots show visible storage IDs. A reference does not verify access to the volume.'))}],
                 listeners: {afterrender: () => me.reload(), beforedestroy: () => { me.cancelRead?.(); me.expire(false); }},
@@ -242,7 +251,7 @@
                 this.down('#open-' + id)?.setDisabled(!rows || !provider(this, id));
             }
         },
-        reload: function () {
+        reload: function (devices = false) {
             this.cancelRead?.();
             const vm = {node: this.nodename, vmid: this.vmid};
             this.replace(null, tr('Loading...'));
@@ -255,7 +264,7 @@
                     return;
                 }
                 this.replace(rows, message);
-            });
+            }, devices);
         },
     });
 }());

@@ -214,7 +214,7 @@ const PLUGINS = [{type: 'lvmthin', origin: 'builtin', content: {supported: ['ima
 // ---- Virtual NVMe -------------------------------------------------------
 
 function virtualNvme(action, vmid) {
-    const device = index => ({index, controller: 'nvme' + index, nsid: 1, logical_block_size: 4096, format: 'raw',
+    const device = index => ({index, controller: 'nvme' + index, nsid: 1, logical_block_size: 4096, physical_block_size: 4096, format: 'raw',
         slot: 'unused' + index, volid: `local-lvm-thin-pool:vm-${vmid}-disk-${index}`, state: index ? 'warning' : 'ok',
         path: `/dev/pve/vm-${vmid}-disk-${index}`, linked: true, path_exists: true});
     return {
@@ -415,7 +415,8 @@ function answer(method, path, query) {
     if (method === 'POST' && path === '/access/ticket') { return login(); }
     if (method !== 'GET') { return undefined; }
     if (path === '/cluster/resources') {
-        return resources().filter(row => !query.get('type') || row.type === query.get('type'));
+        const type = query.get('type');
+        return resources().filter(row => !type || row.type === type || (type === 'vm' && ['qemu', 'lxc'].includes(row.type)));
     }
     if (path === '/storage') { return STORAGES.map(item => ({...item, digest: 'b'.repeat(40)})); }
     if (path === '/access/permissions' && query.get('path') === '/vms/101') {
@@ -430,7 +431,14 @@ function answer(method, path, query) {
     }
     if (rest === 'qemu/101/config') {
         return {digest: 'a'.repeat(40), cores: 4, memory: query.get('current') ? 8192 : 16384,
-            machine: 'pc-q35-10.1', bios: 'ovmf', scsi0: 'local-lvm-thin-pool:vm-101-disk-0', hostpci0: 'mapping=demo'};
+            machine: 'pc-q35-10.1', bios: 'ovmf', scsi0: 'local-lvm-thin-pool:vm-101-disk-2', hostpci0: 'mapping=demo',
+            unused0: 'local-lvm-thin-pool:vm-101-disk-0', unused1: 'local-lvm-thin-pool:vm-101-disk-1'};
+    }
+    if (rest === 'qemu/101/snapshot') {
+        return [{name: 'current', digest: 'a'.repeat(40)}, {name: 'before', snaptime: 1767225600}];
+    }
+    if (rest === 'qemu/101/snapshot/before/config') {
+        return {scsi0: 'local-lvm-thin-pool:vm-101-disk-2', snaptime: 1767225600};
     }
     if (rest === 'qemu/101/pending') { return [{key: 'memory', value: 8192, pending: 16384}]; }
     if (rest.startsWith('toolkit/')) { return toolkit(node, rest.slice(8), query); }

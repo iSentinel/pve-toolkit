@@ -852,7 +852,56 @@
             });
         },
 
+        dependencyRows: function (data) {
+            const guest = data.guest, group = pvetkGettext('Disk dependencies');
+            const type = guest.type === 'qemu' ? 'VM' : 'CT';
+            const status = guest.status === 'running' ? pvetkGettext('Running') :
+                guest.status === 'stopped' ? pvetkGettext('Stopped') : pvetkGettext('Unknown');
+            const unknown = pvetkGettext('Not verified');
+            const snapshots = data.snapshots === undefined ? unknown : data.inspected + ' / ' + data.snapshots;
+            const value = pvetkGettext('Pending changes') + ': ' + (data.pending ?? unknown) +
+                ' · ' + pvetkGettext('Snapshots') + ': ' + snapshots;
+            const rows = [{id: 'trace', order: 0, group, section: type + ' ' + guest.vmid + ' · ' + status,
+                level: 'warning', state: pvetkGettext('Partial'), value,
+                content: pvetkGettext('Configuration references only. Other consumers may exist.')}];
+            for (const item of data.rows) {
+                rows.push({id: 'trace:' + rows.length, order: rows.length, group: item.section,
+                    section: item.slot, level: item.verified ? 'neutral' : 'warning',
+                    state: item.verified ? pvetkGettext('Observed') : unknown,
+                    value: item.storage, content: item.backend});
+            }
+            return rows;
+        },
+
+        traceGuest: function (vmid) {
+            if (this.destroyed || this.destroying) { return; }
+            const core = window.PVEToolkit, node = this.nodename;
+            this.cancelGuestRead();
+            this.cancelComparison();
+            const generation = this.sanGeneration = (this.sanGeneration || 0) + 1;
+            this.shown = this.shown || core.staleTimer(this, () => this.markStale());
+            this.shown(false);
+            const message = (state, value) => this.getStore().loadData([{id: 'trace', order: 0,
+                group: pvetkGettext('Disk dependencies'), section: pvetkGettext('Guests'),
+                state, value, content: '—', level: 'neutral'}]);
+            if (!core.guestStorage) {
+                message(pvetkGettext('Unavailable'), pvetkGettext('Not verified'));
+                return;
+            }
+            message(pvetkGettext('Loading...'), '—');
+            this.stopTrace = core.guestStorage.read(node, vmid, (data, error) => {
+                if (this.destroyed || this.destroying || generation !== this.sanGeneration || node !== this.nodename) {
+                    return;
+                }
+                if (!data) { message(pvetkGettext('Unavailable'), error); return; }
+                this.getStore().loadData(this.dependencyRows(data));
+                this.shown(true);
+            });
+        },
+
         cancelGuestRead: function () {
+            this.stopTrace?.();
+            this.stopTrace = null;
             if (!this.guestRead) { return; }
             window.clearTimeout(this.guestRead.timer);
             this.guestRead = null;
@@ -920,6 +969,12 @@
 
         // The values stay, but their state is no longer known.
         markStale: function () {
+            if (this.getStore().getById('trace')) {
+                this.getStore().loadData([{id: 'trace', order: 0, group: pvetkGettext('Disk dependencies'),
+                    section: pvetkGettext('Guests'), state: pvetkGettext('Stale'),
+                    value: window.PVEToolkit.staleText(), content: '—', level: 'neutral'}]);
+                return;
+            }
             this.getStore().each(row => {
                 if (row.get('level')) { row.set({state: pvetkGettext('Stale'), level: 'neutral'}); }
             });
@@ -1051,6 +1106,10 @@
                         handler: () => me.compareNodes(true)},
                     {text: pvetkGettext('Inspect visible guests'), iconCls: 'fa fa-search',
                         handler: () => me.refreshSan(true)},
+                    {text: pvetkGettext('Disk dependencies'), iconCls: 'fa fa-link', handler: () => {
+                        Ext.Msg.prompt(pvetkGettext('Disk dependencies'), pvetkGettext('VM or CT ID on this node'),
+                            (action, input) => { if (action === 'ok') { me.traceGuest(input.trim()); } });
+                    }},
                     {text: pvetkGettext('Open native Storage'), iconCls: 'fa fa-database',
                         disabled: !me.nativeStorageAccess(),
                         handler: () => me.openNativeStorage()},

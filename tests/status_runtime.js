@@ -15,7 +15,7 @@ module.exports = (requestOnce) => {
     vm.runInNewContext(i18n + core, context);
     if (requestOnce) { window.PVEToolkit.requestOnce = requestOnce; }
     const {apiStatus, failure, isFresh, overallState, staleTimer, staleText, staleMs, statusHtml, alive} = window.PVEToolkit;
-    return {mapLimit: window.PVEToolkit.mapLimit, nodeRequest: window.PVEToolkit.nodeRequest,
+    return {guestStorage: window.PVEToolkit.guestStorage, mapLimit: window.PVEToolkit.mapLimit, nodeRequest: window.PVEToolkit.nodeRequest,
         setTimeout: window.setTimeout, clearTimeout: window.clearTimeout,
         formatBytes: window.PVEToolkit.formatBytes, pct: window.PVEToolkit.pct,
         isConnectionStorage: window.PVEToolkit.isConnectionStorage,

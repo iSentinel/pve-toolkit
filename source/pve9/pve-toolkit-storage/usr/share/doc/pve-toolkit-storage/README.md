@@ -126,6 +126,29 @@ Other nodes, pending changes, snapshots, arbitrary QEMU arguments, host paths
 and indirect dependencies are outside this check. An empty result cannot
 establish that a storage is safe to disconnect or remove.
 
+## Disk dependencies of one guest
+
+In **Storage inventory**, choose **Disk dependencies** and enter the ID of
+a visible VM or container on this node. Running and stopped guests use the
+same read-only procedure. **Refresh** returns to the node overview.
+
+- Current slots, pending references and removals are separate. Storage IDs
+  come from the visible configuration. For LVM the arrow follows an explicit
+  base volume on a visible connection. Host paths and hidden references stay
+  unverified. A shared VG name alone cannot identify a transport.
+- The snapshot counter shows how many configurations were read out of the
+  total listed. Only the newest 16 are considered. Busy or unreadable entries
+  leave gaps. The detail groups use an ordinal and UTC time. Snapshot names,
+  volume IDs and host paths are omitted. An unavailable list is unverified.
+- At most four GETs run together. Each has an eight-second timeout and the
+  whole observation has 45 seconds. The page checks guest placement, guest
+  revision and visible storage again before showing data. A changed scope,
+  permission denial or expiry clears the result.
+
+Coverage is always partial. These references do not establish a complete
+path to a physical LUN or namespace, account for host consumers, HA,
+replication and jobs, or establish that a disk is safe to remove.
+
 ## Connect storage over RDMA
 
 PVE itself connects NVMe over TCP and iSCSI over TCP. This package adds two storage types that use an RDMA network, for example RoCE (RDMA over Ethernet):
