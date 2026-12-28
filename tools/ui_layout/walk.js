@@ -13,7 +13,7 @@ const PAGES = [
     ...['root', 'performance', 'ups'].map(id => datacenter('pve-toolkit-' + id)),
     ...['root', 'maintenance', 'disk-health', 'performance', 'initiator', 'sriov', 'timesync', 'virtual-nvme', 'support', 'ups']
         .map(id => node('pve-toolkit-' + id)),
-    ...['virtual-nvme', 'sriov-vm-settings'].map(guest),
+    ...['pve-toolkit-vm-manager', 'virtual-nvme', 'sriov-vm-settings'].map(guest),
 ];
 
 // Windows that buttons of a page open: page, tabs to choose, button icons.

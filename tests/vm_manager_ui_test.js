@@ -1,0 +1,234 @@
+/* Offline QEMU inventory, access and lifecycle tests. No Proxmox host. */
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const vm = require('node:vm');
+const i18n = require('./i18n_runtime');
+const core = require('./core_ui_source');
+const {answer} = require('../tools/ui_layout/answers');
+const guest = {node: 'node1', vmid: 229};
+const digest = 'a'.repeat(40);
+const storages = ['source', 'destination'].map(storage => ({storage, digest: 'b'.repeat(40)}));
+
+function load(lang = 'en') {
+    const requests = [], timers = new Map(), classes = {};
+    const caps = {vms: {'VM.Audit': 1}};
+    let id = 0;
+    const PVE = {panel: {Config: function () {}}};
+    PVE.panel.Config.prototype.initComponent = function () {};
+    const window = {PVE, setTimeout(run, delay) { timers.set(++id, {run, delay}); return id; },
+        clearTimeout(key) { timers.delete(key); }};
+    const Ext = {define(name, def) { classes[name] = def; }, isArray: Array.isArray, apply: Object.assign,
+        state: {Manager: {get: () => caps}}, Array: {each: (rows, run) => rows.forEach(run)},
+        String: {htmlEncode: s => s.replaceAll('<', '&lt;')},
+        grid: {Panel: {prototype: {initComponent() {}}}}, create: (name, def) => def};
+    vm.runInNewContext(i18n + core, {window, Ext, PVE, performance, gettext: String,
+        Proxmox: {NodeName: 'node1', defaultLang: lang, Utils: {}},
+        get PVEToolkitI18n() { return window.PVEToolkitI18n; }});
+    const S = window.PVEToolkit;
+    S.nodeRequest = S.requestOnce = opts => requests.push(opts);
+    return {V: S.vmManager, S, PVE, caps, timers, requests, grid: classes['PVEToolkit.VMManager']};
+}
+
+function sample() {
+    const current = {digest, cores: 4, machine: 'type=q35', memory: 'size=2048', template: 0, lock: 'backup',
+        hostpci0: 'mapping=private-device', hostpci1: '0000:01:00.0', scsi0: 'source:private-disk',
+        efidisk0: 'hidden:private-efi', unused0: 'source:private-unused', args: 'private-args', cipassword: 'private-password'};
+    const next = {...current, memory: 4096, scsi0: 'file=destination:private-next,discard=on'};
+    delete next.unused0;
+    const changes = [{key: 'memory', value: current.memory, pending: next.memory},
+        {key: 'scsi0', value: current.scsi0, pending: next.scsi0}, {key: 'unused0', value: current.unused0, delete: 2},
+        {key: 'cipassword', pending: 'private-new'}];
+    const runtime = {vmid: 229, status: 'running', 'running-machine': 'pc-q35-9.2', 'running-qemu': '10.1'};
+    const packages = [{Package: 'qemu-server', CurrentState: 'Installed', OldVersion: '9.3.1', Version: '99.1'},
+        {Package: 'pve-manager', CurrentState: 'NotInstalled', Version: '99.1'}];
+    return [[current, storages], [next, changes, runtime, packages, {'/vms/229': {'VM.Audit': 0}}], [current, storages]];
+}
+const row = (rows, key) => rows.find(item => item.key === key);
+const ok = (request, data) => request.success({result: {data}});
+
+test('only the QEMU VM.Audit menu gets one entry regardless of module availability', () => {
+    const {S, caps, PVE} = load();
+    S.installMenu();
+    const panel = new PVE.panel.Config();
+    panel.items = [];
+    panel.pveSelNode = {data: {...guest, type: 'qemu'}};
+    panel.hstateid = 'lxctab';
+    panel.initComponent();
+    panel.hstateid = 'kvmtab';
+    caps.vms = {};
+    panel.initComponent();
+    assert.equal(panel.items.length, 0);
+    caps.vms['VM.Audit'] = 1;
+    panel.pveSelNode.data.type = 'lxc';
+    panel.initComponent();
+    assert.equal(panel.items.length, 0);
+    panel.pveSelNode.data.type = 'qemu';
+    panel.initComponent();
+    panel.initComponent();
+    assert.equal(panel.items.length, 1);
+    assert.equal(panel.items[0].vmid, 229);
+    assert.equal(panel.items[0].itemId, 'pve-toolkit-vm-manager');
+});
+
+test('current, pending, runtime, installed version and local-only privilege stay distinct', () => {
+    const rows = load().V.project(guest, ...sample());
+    assert.equal(row(rows, 'memory').current, '2048 MiB');
+    assert.equal(row(rows, 'memory').next, '4096 MiB');
+    assert.equal(row(rows, 'machine').current, 'q35');
+    assert.equal(row(rows, 'Running machine').current, 'pc-q35-9.2');
+    assert.equal(row(rows, 'lock').current, 'backup');
+    assert.equal(row(rows, 'template').current, '0');
+    assert.equal(row(rows, 'qemu-server').current, '9.3.1');
+    assert.equal(row(rows, 'pve-manager').current, 'Not verified');
+    assert.equal(row(rows, 'VM.Audit').current, 'Granted');
+    assert.equal(row(rows, 'VM.Config.Disk').current, 'Not verified');
+    assert.equal(row(rows, 'Pending changes').current, '4');
+});
+
+test('slots show visible IDs only, including pending moves, mapped PCI and forced deletion', () => {
+    const rows = load().V.project(guest, ...sample());
+    assert.equal(row(rows, 'scsi0').current, 'source');
+    assert.equal(row(rows, 'scsi0').next, 'destination');
+    assert.equal(row(rows, 'unused0').note, 'Force removal pending');
+    assert.equal(row(rows, 'hostpci0').current, 'PCI mapping');
+    assert.equal(row(rows, 'hostpci1').current, 'PCI passthrough');
+    assert.equal(row(rows, 'efidisk0').current, 'Not verified');
+    assert.doesNotMatch(JSON.stringify(rows), /private-|hidden:|cipassword|0000:01|99\.1|aaaaaaaaaa/);
+});
+
+test('storage ACL loss, filtered list or changed revision removes every old storage ID', () => {
+    for (const data of [null, [], storages.slice(1), storages.map(s => ({...s, digest: 'e'.repeat(40)}))]) {
+        const evidence = sample();
+        evidence[2][1] = data;
+        const rows = load().V.project(guest, ...evidence);
+        assert.equal(row(rows, 'scsi0').current, 'Not verified');
+        assert.equal(row(rows, 'scsi0').next, 'Not verified');
+        assert.equal(row(rows, 'cores').current, '4');
+    }
+});
+
+test('revision drift, conflicting changes, malformed pending rows and a moved guest discard the batch', () => {
+    const {V} = load();
+    for (const mutate of [
+        ([a, b, c]) => { c[0] = {...c[0], digest: 'c'.repeat(40)}; },
+        ([a, b]) => { b[0].digest = 'e'.repeat(40); },
+        ([a, b]) => { b[1][0].pending = 8192; },
+        ([a, b]) => { b[1].push(b[1][0]); },
+        ([a, b]) => { b[1][0].delete = 1; },
+        ([a, b]) => { b[2].node = 'node2'; },
+        ([a, b]) => { b[2].vmid = 123; },
+        ([a, b]) => { b[0].cores = 16; },
+    ]) {
+        const evidence = sample();
+        mutate(evidence);
+        assert.equal(V.project(guest, ...evidence), null);
+    }
+});
+
+test('direct read is independent of guest-list limits with at most four active requests', () => {
+    const {V, requests, timers} = load();
+    let result;
+    V.read(guest, rows => { result = rows; });
+    assert.equal(requests[0].url, '/nodes/node1/qemu/229/config?current=1');
+    const inputs = sample().flat();
+    for (let i = 0; i < inputs.length; i++) {
+        assert.ok(requests.length - i <= 4);
+        ok(requests[i], inputs[i]);
+    }
+    assert.equal(row(result, 'scsi0').next, 'destination');
+    assert.equal(timers.size, 0);
+    assert.equal(requests.length, 9);
+    assert.equal(requests.filter(r => r.url.endsWith('/config?current=1')).length, 2);
+    assert.ok(requests.every(r => r.method === 'GET' && r.timeout === 8000 && !r.url.startsWith('/cluster')));
+});
+
+test('permission loss during recheck clears the VM and no late response restores data', () => {
+    const {V, requests} = load();
+    const replies = [];
+    V.read(guest, (...args) => replies.push(args));
+    sample().flat().slice(0, 7).forEach((data, i) => ok(requests[i], data));
+    requests[7].failure({status: 403, htmlStatus: 'private-error'});
+    ok(requests[8], storages);
+    assert.deepEqual(replies, [[null, 'No permission']]);
+});
+
+test('invalid route, cancellation or time limit stop new requests', () => {
+    const {V, requests, timers} = load();
+    const messages = [];
+    const done = (rows, message) => messages.push(message);
+    V.read({...guest, node: '../another'}, done);
+    V.read({...guest, vmid: '100/1'}, done);
+    assert.equal(requests.length, 0);
+    const stop = V.read(guest, done);
+    stop();
+    V.read(guest, done);
+    [...timers.values()].find(t => t.delay === 45000).run();
+    requests.forEach(req => ok(req, {digest}));
+    assert.equal(requests.length, 4);
+    assert.deepEqual(messages, ['Invalid server response', 'Invalid server response', 'Timed out']);
+});
+
+test('browser fixtures render the selected VM in both languages and expire on time', () => {
+    for (const lang of ['en', 'ru']) {
+        const {grid, requests, timers} = load(lang);
+        let shown = [];
+        const parent = {hstateid: 'kvmtab', savedItems: {'virtual-nvme': {}}, selectById(id) { this.selected = id; }};
+        const disabled = {};
+        const page = Object.assign({}, grid, {nodename: 'pve1', vmid: 101, ownerCt: parent,
+            getStore: () => ({loadData: rows => { shown = rows; }}),
+            down: key => ({setDisabled: value => { disabled[key] = value; }})});
+        page.initComponent();
+        page.listeners.afterrender();
+        for (const request of requests) {
+            const url = new URL(request.url, 'https://example.invalid');
+            ok(request, answer('GET', url.pathname, url.searchParams));
+        }
+        assert.equal(row(shown, 'memory').next, '16384 MiB');
+        assert.equal(shown[0].group, lang === 'en' ? 'VM Manager' : 'Управление ВМ');
+        assert.equal(disabled['#open-virtual-nvme'], false);
+        assert.equal(disabled['#open-sriov-vm-settings'], true);
+        page.tbar.items[1].handler();
+        assert.equal(parent.selected, 'virtual-nvme');
+        [...timers.values()][0].run();
+        assert.equal(shown.length, 1);
+        assert.equal(disabled['#open-virtual-nvme'], true);
+        page.listeners.beforedestroy();
+    }
+});
+
+test('a stale pending digest invalidates a matching effective configuration', () => {
+    const data = sample();
+    data[1][1].push({key: 'digest', value: 'e'.repeat(40)});
+    assert.equal(load().V.project(guest, ...data), null);
+});
+
+test('missing package and privilege answers leave a stopped template readable', () => {
+    const {V, requests} = load();
+    let rows;
+    V.read(guest, result => { rows = result; });
+    const data = sample();
+    data[0][0].template = 1;
+    data[1][0].template = 1;
+    data[1][2].status = 'stopped';
+    data.flat().forEach((item, i) => {
+        if (i === 5 || i === 6) { requests[i].failure({status: 403}); }
+        else { ok(requests[i], item); }
+    });
+    assert.equal(row(rows, 'template').current, '1');
+    assert.equal(row(rows, 'qemu-server').current, 'Not verified');
+    assert.equal(row(rows, 'VM.Audit').current, 'Not verified');
+    assert.ok(!row(rows, 'Running QEMU'));
+});
+
+test('changing the selected VM while requests are in flight removes the old projection', () => {
+    const {grid, requests} = load();
+    let result;
+    const panel = Object.assign({}, grid, {vmid: guest.vmid, nodename: guest.node,
+        pveSelNode: {data: {...guest}}, replace: (rows, error) => { result = {rows, error}; }});
+    panel.reload();
+    panel.pveSelNode.data.vmid = 230;
+    sample().flat().forEach((data, i) => ok(requests[i], data));
+    assert.equal(result.rows, null);
+    assert.match(result.error, /Stale/);
+});

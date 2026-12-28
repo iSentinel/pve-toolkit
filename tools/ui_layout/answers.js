@@ -417,9 +417,22 @@ function answer(method, path, query) {
     if (path === '/cluster/resources') {
         return resources().filter(row => !query.get('type') || row.type === query.get('type'));
     }
+    if (path === '/storage') { return STORAGES.map(item => ({...item, digest: 'b'.repeat(40)})); }
+    if (path === '/access/permissions' && query.get('path') === '/vms/101') {
+        return {'/vms/101': {'VM.Audit': 0, 'VM.Config.CPU': 1}};
+    }
     if (path === '/nodes') { return NODES.map(nodeRow); }
     const [, node, rest] = /^\/nodes\/([^/]+)\/(.*)$/.exec(path) || [];
     if (!node) { return PVE[path]; }
+    if (rest === 'apt/versions') {
+        return ['pve-manager', 'qemu-server', 'pve-qemu-kvm'].map(Package =>
+            ({Package, CurrentState: 'Installed', OldVersion: '9.3.1-1'}));
+    }
+    if (rest === 'qemu/101/config') {
+        return {digest: 'a'.repeat(40), cores: 4, memory: query.get('current') ? 8192 : 16384,
+            machine: 'pc-q35-10.1', bios: 'ovmf', scsi0: 'local-lvm-thin-pool:vm-101-disk-0', hostpci0: 'mapping=demo'};
+    }
+    if (rest === 'qemu/101/pending') { return [{key: 'memory', value: 8192, pending: 16384}]; }
     if (rest.startsWith('toolkit/')) { return toolkit(node, rest.slice(8), query); }
     if (rest.startsWith('san/')) { return san(rest.slice(4)); }
     if (maintenance(rest)) { return maintenance(rest); }

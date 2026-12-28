@@ -67,6 +67,9 @@ Later operations still require their own qualification. The order:
      evidence, MTU, policy, thin metadata, backup and snapshot checks.
 3. VM Manager, read-only: inventory, device views, diff engine (VM-01 to
    VM-03), then the creation planner (VM-04).
+   - [ ] VM-01 started. Select a QEMU guest for current and pending settings,
+     runtime, visible storage slots, installed versions and VM permissions.
+     Schema-specific capability checks and destination evidence remain open.
 4. Storage connect preflight and backend coverage (ST-06 to ST-10).
 5. Changes: VM creation and edits, VF assignment (VM-05 to VM-09) and
    storage maintenance (ST-12), each after its own lab qualification.

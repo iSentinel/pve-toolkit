@@ -8,6 +8,13 @@
         var proto=PVE.panel.Config.prototype;if(proto.pveToolkitMenuPatched){return;}var original=proto.initComponent;
         proto.initComponent=function(){
             var me=this,caps=Ext.state.Manager.get('GuiCap')||{},nodeCaps=caps.nodes||{},upsNode=null,upsKnown=false,upsCluster=false;
+            const guest = me.pveSelNode?.data;
+            if (me.hstateid === 'kvmtab' && caps.vms?.['VM.Audit'] && guest?.type === 'qemu' &&
+                S.vmManager.validGuest(guest.node, guest.vmid) && Ext.isArray(me.items) &&
+                !me.items.some(item => item.itemId === 'pve-toolkit-vm-manager')) {
+                me.items.push({xtype: 'pveToolkitVMManager', itemId: 'pve-toolkit-vm-manager',
+                    title: pvetkGettext('VM Manager'), iconCls: 'fa fa-sliders', nodename: guest.node, vmid: guest.vmid});
+            }
             if (caps.dc && caps.dc['Sys.Audit'] && me.hstateid === 'dctab' && Ext.isArray(me.items)) {
                 var hasDcSuite = Ext.Array.some(me.items, function (item) { return item.itemId === 'pve-toolkit-root'; });
                 if (!hasDcSuite) {
