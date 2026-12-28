@@ -42,3 +42,28 @@ an eight-second request timeout and a 45-second batch deadline. A change
 of VM revision or conflicting projected settings discards the observation.
 A failed storage recheck hides the storage IDs. Expired results are cleared.
 This page does not yet plan a new guest or assess a migration destination.
+
+### Inspect devices
+
+Click **Inspect devices** for a fresh inventory with two extra GETs to
+the Virtual NVMe layout and the VM's SR-IOV page. Opening VM Manager
+and using **Refresh** skip these provider requests.
+
+- A normal disk shows the visible storage type and any explicit LVM
+  connection. SAN storage alone says nothing about the guest controller.
+- Virtual NVMe shows each reported namespace, logical and physical block
+  sizes when available, and warnings for an unlinked namespace, a missing
+  path or an operation lock. Its current unused slot must name the exact
+  volume from the layout on visible storage. A match does not test I/O.
+- SR-IOV counts reported and assigned VFs. The PF number is the position
+  in this response. The VF index comes from the adapter. Only VFs reported
+  for the selected VM have detail rows. A single direct hostpci address
+  can match or disagree. Mappings and groups stay unverified. Conflicting
+  ownership is flagged without displaying the other owners. Other PCI
+  devices remain unclassified, including possible physical controllers.
+
+Each provider is checked against the selected VM and observed run state.
+Missing, denied, malformed or inconsistent answers leave that section
+unverified or unavailable. Device details describe current observations.
+Check pending edits before drawing conclusions. The view never changes a
+VF assignment, edits QEMU arguments or releases a recovery lock.

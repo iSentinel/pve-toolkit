@@ -121,6 +121,23 @@ async function walk(page, visit) {
     for (const target of PAGES) {
         await openPage(page, target);
         await visitTabs(page, target.name, visit);
+        if (target.tab === 'pve-toolkit-vm-manager') {
+            await page.evaluate(() => window.layoutWalk.pressButton('fa-microchip'));
+            await settle(page);
+            await page.waitForFunction(() => {
+                const rows = window.layoutWalk.card().getStore().getRange();
+                return rows.some(r => r.get('current') === 'unused0 · local-lvm-thin-pool') &&
+                    rows.some(r => r.get('current') === 'PF #1 · VF 1');
+            });
+            await visit(target.name + ' / devices');
+        }
+        if (target.tab === 'pve-toolkit-initiator') {
+            await page.evaluate(() => window.layoutWalk.card().down('pveToolkitNativeSan').traceGuest('101'));
+            await settle(page);
+            await page.waitForFunction(() => window.layoutWalk.card().down('pveToolkitNativeSan')
+                .getStore().getById('trace:4')?.get('value') === 'local-lvm-thin-pool');
+            await visit(target.name + ' / dependencies');
+        }
     }
     for (const target of WINDOWS) { await visitWindow(page, target, visit); }
 }

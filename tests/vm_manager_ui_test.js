@@ -232,3 +232,122 @@ test('changing the selected VM while requests are in flight removes the old proj
     assert.equal(result.rows, null);
     assert.match(result.error, /Stale/);
 });
+
+function withDevices() {
+    const input = sample();
+    const stores = [{...storages[0], type: 'lvm', base: 'destination:private-lun'}, {...storages[1], type: 'iscsi'}];
+    input[0][1] = input[2][1] = stores;
+    const nvme = {index: 1, linked: true, slot: 'unused0', volid: 'source:private-unused', nsid: '5', state: 'ok',
+        path: '/private-path', serial: 'private-serial', path_exists: true, logical_block_size: '512', physical_block_size: '4096'};
+    const vf = {pf_pci: '81:00.0', vf_pci: '01:00.0', vf_index: 2, assigned_to_current: true, selected: true,
+        conflict: false, locked: false, hostpci: 'hostpci1', locked_reason: 'private-owner', vf_mac: 'private-mac'};
+    input[1].push({status: 'ok', action: 'layout', vmid: '229', data: {status: 'running', devices: [nvme]}},
+        {data: {schema: 1, ...guest, vm_status: 'running', read_only: true, modifiable: false, actions: {apply: true},
+            execution_rechecks_permissions: true, adapters: [{pf_pci: vf.pf_pci, active_vfs: 1, vfs: [vf]}]}});
+    return {input, vf, nvme};
+}
+const byGroup = (rows, group) => rows.filter(item => item.group === group);
+
+test('device view distinguishes an emulated namespace, a SAN-backed disk and a direct VF', () => {
+    const {input} = withDevices();
+    const rows = load().V.project(guest, ...input);
+    const disk = row(rows, '#1 · NSID 5');
+    assert.equal(disk.current, 'unused0 · source');
+    assert.match(disk.note, /lvm → destination · iscsi.*Pending change.*512 \/ 4096 B/);
+    assert.match(row(rows, 'scsi0').note, /source · lvm → destination · iscsi/);
+    assert.equal(row(byGroup(rows, 'SR-IOV'), 'hostpci1').note, 'PCI address matches');
+    assert.equal(row(rows, 'Assigned / reported VFs').current, '1 / 1');
+    assert.doesNotMatch(JSON.stringify(rows), /01:00|81:00|private|"hidden"/);
+});
+
+test('path and lock warnings survive a backing volume mismatch and loss of visibility', () => {
+    const {input, nvme} = withDevices();
+    const {V} = load();
+    nvme.path_exists = false;
+    input[1][5].data.operation_recovery = {vmid: 229, read_only: true, blocked: true};
+    for (const change of [() => { nvme.volid = 'source:private-moved'; }, () => {
+        nvme.volid = 'source:private-unused';
+        input[2][1] = [];
+    }, () => { nvme.linked = false; }]) {
+        change();
+        const rows = V.project(guest, ...input), disk = row(rows, '#1 · NSID 5');
+        assert.equal(disk.current, 'Not verified');
+        assert.match(disk.note, /Backing path missing/);
+        assert.match(disk.note, nvme.linked ? /Backing disk not verified/ : /Unlinked namespace/);
+        assert.match(row(rows, 'Namespaces reported').note, /Blocked/);
+        if (!input[2][1].length) { assert.doesNotMatch(JSON.stringify(rows), /source|destination|iscsi/); }
+    }
+});
+
+test('mapped, mismatching and conflicting assignments do not assert a direct match or reveal owners', () => {
+    const {input, vf} = withDevices();
+    vf.conflict = vf.locked = true;
+    vf.other_owners = [{name: 'private-other', vmid: 666}];
+    vf.vf_pci = '02:00.1';
+    const {V} = load();
+    for (const slot of ['hostpci1', 'hostpci0']) {
+        vf.hostpci = slot;
+        const rows = byGroup(V.project(guest, ...input), 'SR-IOV');
+        assert.match(row(rows, slot).note, /Conflicting ownership/);
+        assert.match(row(rows, slot).note, slot === 'hostpci0' ? /not verified/ : /mismatch/);
+        assert.doesNotMatch(JSON.stringify(rows), /matches|private|666/);
+    }
+});
+
+test('wrong identity, runtime, schema and duplicate devices invalidate only their provider', () => {
+    const {V} = load();
+    for (const change of [
+        (n, v) => { n.vmid = 230; v.node = 'node2'; },
+        (n, v) => { n.data.status = v.vm_status = 'unknown'; },
+        (n, v) => { n.action = 'other'; v.read_only = false; },
+        (n, v) => { n.data.devices.push(n.data.devices[0]); v.adapters.push(v.adapters[0]); },
+        (n, v) => { n.data.devices[0].linked = 'false'; v.adapters[0].vfs[0].hostpci = 'private'; },
+    ]) {
+        const {input} = withDevices();
+        change(input[1][5], input[1][6].data);
+        const rows = V.project(guest, ...input);
+        assert.equal(row(rows, 'memory').current, '2048 MiB');
+        for (const group of ['Virtual NVMe', 'SR-IOV']) {
+            assert.equal(byGroup(rows, group).length, 1);
+            assert.equal(byGroup(rows, group)[0].current, 'Not verified');
+        }
+    }
+});
+
+test('opt-in reads use existing provider GETs and retain native data on absent or denied endpoints', () => {
+    const {V, requests} = load();
+    let rows;
+    V.read(guest, data => { rows = data; }, true);
+    withDevices().input.flat().forEach((data, i) => {
+        if (i === 7 || i === 8) { requests[i].failure({status: i === 7 ? 501 : 403, message: 'private'}); }
+        else { ok(requests[i], data); }
+    });
+    assert.equal(requests.length, 11);
+    assert.equal(requests[7].url, '/nodes/node1/toolkit/virtual-nvme/layout?vmid=229');
+    assert.equal(requests[8].url, '/nodes/node1/toolkit/sriov/vms/229/sriov');
+    assert.ok(requests.every(r => r.method === 'GET' && r.timeout === 8000));
+    assert.equal(row(rows, 'memory').current, '2048 MiB');
+    assert.equal(byGroup(rows, 'Virtual NVMe')[0].current, 'Provider unavailable');
+    assert.equal(byGroup(rows, 'SR-IOV')[0].current, 'No permission');
+    assert.doesNotMatch(JSON.stringify(rows), /private/);
+});
+
+test('device toolbar button uses the packaged browser fixtures and refresh clears all provider results', () => {
+    for (const lang of ['en', 'ru']) {
+        const {grid, requests} = load(lang);
+        let rows;
+        const page = Object.assign({}, grid, {nodename: 'pve1', vmid: 101,
+            getStore: () => ({loadData: data => { rows = data; }}), down: () => null});
+        page.initComponent();
+        page.tbar.items.find(button => button.iconCls === 'fa fa-microchip').handler();
+        for (const request of requests) {
+            const url = new URL(request.url, 'https://example.invalid');
+            ok(request, answer('GET', url.pathname, url.searchParams));
+        }
+        assert.equal(row(rows, '#0 · NSID 1').current, 'unused0 · local-lvm-thin-pool');
+        assert.equal(row(byGroup(rows, 'SR-IOV'), 'hostpci0').current, 'PF #1 · VF 1');
+        page.tbar.items[0].handler();
+        assert.equal(rows.length, 1);
+        assert.equal(byGroup(rows, 'SR-IOV').length, 0);
+    }
+});

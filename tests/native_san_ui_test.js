@@ -1082,3 +1082,145 @@ test('advisor never equates no findings with maintenance clearance', () => {
     assert.equal(rows.get('advisor').state, 'Partial');
     assert.match(rows.get('advisor').content, /cannot confirm/);
 });
+
+const traceRevision = 'a'.repeat(40);
+const traceStores = ['pool', 'san', 'archive'].map((storage, i) => ({storage, digest: 'b'.repeat(40),
+    type: ['lvm', 'nvmeof', 'dir'][i], base: i ? undefined : 'san:private-namespace'}));
+function traceAnswers(kind = 'qemu') {
+    const config = kind === 'qemu' ?
+        {digest: traceRevision, scsi0: 'file=pool:private-volume,cache=none', unused1: 'archive:private-spare',
+            efidisk0: 'hidden:private-boot'} :
+        {digest: traceRevision, rootfs: 'volume=pool:private-root,size=8G', mp0: '/private-mount,mp=/inside',
+            mp1: 'mp=/data,volume=archive:private-data'};
+    const changes = kind === 'qemu' ?
+        [{key: 'scsi0', value: config.scsi0, pending: 'archive:private-new'},
+            {key: 'unused1', value: config.unused1, delete: 2}] :
+        [{key: 'mp1', value: config.mp1, delete: 1}];
+    return {
+        '/cluster/resources?type=vm': [guest(229, kind)], '/storage': traceStores,
+        '/config?current=1': config, '/pending': changes,
+        '/snapshot': [{name: 'current', digest: traceRevision}, {name: 'private_backup', snaptime: 100}],
+        '/snapshot/private_backup/config': {snaptime: 100, [kind === 'qemu' ? 'virtio0' : 'mp2']: 'archive:private-old'},
+    };
+}
+
+function traceWith(data, modify = () => false, kind = 'qemu') {
+    const view = fixture();
+    view.panel.traceGuest('229');
+    const hits = new Map();
+    let count = 0;
+    for (const req of view.requests) {
+        const url = req.url.replace('/nodes/pve-01/' + kind + '/229', '');
+        hits.set(url, (hits.get(url) || 0) + 1);
+        assert.ok(view.requests.length - count++ <= 4);
+        assert.equal(req.method, 'GET');
+        assert.equal(req.timeout, 8000);
+        if (modify(req, url, hits.get(url))) { continue; }
+        assert.ok(Object.hasOwn(data, url), url);
+        respond(req, data[url]);
+    }
+    return view;
+}
+
+test('trace keeps a stopped VM, pending, forced removal and snapshot references separate', () => {
+    const {rows, requests} = traceWith(traceAnswers());
+    assert.equal(requests.length, 9);
+    assert.equal(rows.get('trace').section, 'VM 229 · Stopped');
+    assert.equal(rows.get('trace').state, 'Partial');
+    assert.equal(rows.get('trace').value, 'Pending changes: 2 · Snapshots: 1 / 1');
+    assert.equal(rows.get('trace:1').value, 'Not verified');
+    assert.equal(rows.get('trace:2').content, 'lvm → san · nvmeof');
+    assert.equal(rows.get('trace:4').group, 'Pending change');
+    assert.equal(rows.get('trace:4').value, 'archive');
+    assert.equal(rows.get('trace:5').group, 'Force removal pending');
+    assert.match(rows.get('trace:6').group, /^Snapshot #1 · 1970-/);
+    assert.equal(rows.get('trace:6').section, 'virtio0');
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|hidden|aaaaaaa/);
+});
+
+test('container mount and rootfs slots mask host paths and invisible LVM bases', () => {
+    const data = traceAnswers('lxc');
+    data['/storage'] = traceStores.filter(s => s.storage !== 'san');
+    const {rows} = traceWith(data, undefined, 'lxc');
+    assert.equal(rows.get('trace').section, 'CT 229 · Running');
+    assert.equal(rows.get('trace:1').value, 'Not verified');
+    assert.equal(rows.get('trace:2').value, 'archive');
+    assert.equal(rows.get('trace:3').content, 'lvm → Not verified');
+    assert.equal(rows.get('trace:3').state, 'Not verified');
+    assert.equal(rows.get('trace:4').group, 'Removal pending');
+    assert.equal(rows.get('trace:5').section, 'mp2');
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /private|inside|san/);
+});
+
+test('lost permissions, a changed revision, moved guest or filtered inventory discards the entire trace', () => {
+    for (const [route, value] of [['/storage', traceStores.slice(1)], ['/config?current=1', {digest: 'd'.repeat(40)}],
+        ['/cluster/resources?type=vm', [guest(229, 'qemu', 'pve-02')]], ['/storage', null],
+        ['/snapshot/private_backup/config', null]]) {
+        const {rows} = traceWith(traceAnswers(), (req, url, count) => {
+            if (url !== route || (count !== 2 && !url.startsWith('/snapshot/'))) { return false; }
+            if (value) { respond(req, value); }
+            else { req.failure({status: 403, message: 'private'}); }
+            return true;
+        });
+        assert.equal(rows.size, 1);
+        assert.equal(rows.get('trace').state, 'Unavailable');
+        assert.match(rows.get('trace').value, /Stale|No permission/);
+    }
+});
+
+test('malformed snapshot names and inconsistent pending records cannot imply full coverage', () => {
+    const data = traceAnswers();
+    data['/snapshot'][1].name = '../private';
+    data['/pending'][0].value = 'archive:changed';
+    const {rows, requests} = traceWith(data);
+    assert.equal(requests.length, 8);
+    assert.equal(rows.get('trace').value, 'Pending changes: Not verified · Snapshots: Not verified');
+    assert.equal(rows.size, 4);
+});
+
+test('only the newest sixteen snapshots are considered, with busy and failed reads counted as gaps', () => {
+    const data = traceAnswers();
+    data['/snapshot'] = [data['/snapshot'][0], ...Array.from({length: 22}, (_, i) =>
+        ({name: 's' + i, snaptime: i, snapstate: i === 17 ? 'prepare' : undefined}))];
+    const {requests, rows} = traceWith(data, (req, url) => {
+        const match = /^\/snapshot\/s(\d+)\/config$/.exec(url);
+        if (!match) { return false; }
+        if (Number(match[1]) === 16) { req.failure({status: 504}); }
+        else { respond(req, {virtio0: 'pool:private-disk'}); }
+        return true;
+    });
+    assert.equal(requests.length, 23);
+    assert.match(requests[5].url, /snapshot\/s21\/config/);
+    assert.match(requests.at(-4).url, /snapshot\/s6\/config/);
+    assert.match(rows.get('trace').value, /Snapshots: 14 \/ 22$/);
+});
+
+test('invalid guest, deadline, refresh and expired observation never leave previous references', () => {
+    const {panel, requests, timers, rows} = fixture();
+    panel.traceGuest('229/../');
+    assert.equal(requests.length, 0);
+    panel.traceGuest(229);
+    [...timers.values()][0]();
+    assert.equal(rows.get('trace').value, 'Timed out');
+    panel.traceGuest(229);
+    const late = requests.slice();
+    panel.refreshSan();
+    late.forEach(req => respond(req, traceAnswers()[req.url]));
+    assert.equal(requests.length, 14);
+    assert.ok(!rows.has('trace'));
+    const ready = traceWith(traceAnswers());
+    [...ready.timers.values()][0]();
+    assert.doesNotMatch(JSON.stringify([...ready.rows.values()]), /archive|pool/);
+});
+
+test('browser dependency fixture includes current and historical PVE references', () => {
+    const {answer} = require('../tools/ui_layout/answers');
+    const {panel, rows, requests} = fixture('pve1');
+    panel.traceGuest('101');
+    for (const req of requests) {
+        const url = new URL(req.url, 'https://example.invalid');
+        respond(req, answer('GET', url.pathname, url.searchParams));
+    }
+    assert.equal(rows.get('trace:4').value, 'local-lvm-thin-pool');
+    assert.match(rows.get('trace:4').group, /Snapshot #1/);
+});
