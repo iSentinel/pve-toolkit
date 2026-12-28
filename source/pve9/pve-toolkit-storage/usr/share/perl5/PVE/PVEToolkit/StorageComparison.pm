@@ -166,7 +166,7 @@ my sub scsi_paths($scfg, $class) {
     return { paths => $paths, sessions => \%live };
 }
 
-my sub scsi_volumes($sessions) {
+my sub scsi_volumes($sessions, $policy) {
     my (%volumes, %legs);
     my $count = 0;
     for my $session (values %$sessions) {
@@ -189,14 +189,14 @@ my sub scsi_volumes($sessions) {
     }
     if (keys(%volumes) <= 256 && $count <= 2048) {
         for my $id (keys %volumes) {
-            my $access = eval { PVE::PVEToolkit::StorageMultipath::scsi($SYSFS, $id, $legs{$id}) };
-            $volumes{$id}->{access} = $access if $access;
+            my $details = eval { PVE::PVEToolkit::StorageMultipath::scsi($SYSFS, $id, $legs{$id}, $policy) };
+            $volumes{$id} = { $volumes{$id}->%*, %$details } if $details;
         }
     }
     return \%volumes;
 }
 
-my sub observe($base, $scfg, $class) {
+my sub observe($base, $scfg, $class, $dm) {
     my $nvme = $scfg->{type} eq 'nvmeof' || $scfg->{type} eq 'pvetk-nvme-rdma';
     my $read = sub { return $nvme ? nvme_paths($scfg) : scsi_paths($scfg, $class) };
     my $before = $read->();
@@ -204,7 +204,8 @@ my sub observe($base, $scfg, $class) {
     if (!$before->{ambiguous} && $base->{config_digest} &&
         grep { $_->{state} eq 'live' } $before->{paths}->@*) {
         my $policy = timeouts($before);
-        my $volumes = eval { $nvme ? nvme_volumes($scfg, $before->{controllers}) : scsi_volumes($before->{sessions}) };
+        my $volumes = eval { $nvme ? nvme_volumes($scfg, $before->{controllers})
+            : scsi_volumes($before->{sessions}, $dm) };
         $data = evidence($base->{storage}, $scfg, $volumes);
         my $check = timeouts($before);
         my $after = $read->();
@@ -224,12 +225,21 @@ my sub observe($base, $scfg, $class) {
     return \@rows;
 }
 
+my sub verify_policy($node, $dm, $rows) {
+    my $again = eval { PVE::PVEToolkit::StorageMultipath::policy($node) };
+    return if $again && $JSON->encode($dm) eq $JSON->encode($again);
+    for my $row (@$rows) {
+        delete $_->{dm_policy} for @{ $row->{layout} // [] };
+    }
+}
+
 # Plugin registration is local. Do not ask third-party plugins to execute
 # any methods to establish presence. Isolate failures to one storage.
-sub report($allowed) {
+sub report($allowed, $audit = 0) {
     my $config = PVE::Storage::config();
     my $node = PVE::INotify::nodename();
     my %plugins = map { $_ => 1 } PVE::Storage::Plugin->lookup_types()->@*;
+    my ($dm, $checked);
     my @rows;
     for my $id (sort keys $config->{ids}->%*) {
         my $scfg = $config->{ids}->{$id};
@@ -245,11 +255,16 @@ sub report($allowed) {
             if ($type eq 'pvetk-iser' && !$class->is_enabled()) {
                 [{ %$base, observation => 'disabled' }];
             } else {
-                observe($base, $scfg, $class);
+                if ($audit && !$checked && ($type eq 'iscsi' || $type eq 'pvetk-iser')) {
+                    $checked = 1;
+                    $dm = eval { PVE::PVEToolkit::StorageMultipath::policy($node) };
+                }
+                observe($base, $scfg, $class, $dm);
             }
         };
         push @rows, @{ $report // [{ %$base, observation => 'unknown' }] };
     }
+    verify_policy($node, $dm, \@rows) if $dm;
     return \@rows;
 }
 

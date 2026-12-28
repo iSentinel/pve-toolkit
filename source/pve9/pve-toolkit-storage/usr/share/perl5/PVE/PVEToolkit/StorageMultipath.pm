@@ -19,11 +19,21 @@ my %ALUA = (
 
 # Ignore a partial sample, including a path that changes membership or state
 # during the read. Keep the geometry and identity in the caller independent.
-my sub sample($kind, $read) {
+my sub sample($kind, $read, $details = undef) {
     my $first = $read->();
     return undef if !$first || !@$first || @$first > 64;
     my $second = $read->();
+    return undef if !$second;
+    my @timers = map { delete $_->{timeout} } @$first;
+    my @again = map { delete $_->{timeout} } @$second;
     return undef if $JSON->encode($first) ne $JSON->encode($second);
+    if ($details) {
+        $details->{uuid} = $first->[0]->{map}->[1];
+        if ($JSON->encode(\@timers) eq $JSON->encode(\@again)) {
+            my @valid = sort { $a <=> $b } grep { defined($_) } @timers;
+            $details->{timeouts} = \@valid if @valid;
+        }
+    }
     my $counts = { kind => $kind, map { $_ => 0 } qw(optimized nonoptimized standby unavailable changing unknown) };
     $counts->{$_->{state}}++ for @$first;
     return $counts;
@@ -90,8 +100,11 @@ my sub dm_paths($sys, $id, $devices) {
         $map //= $holders->[0];
         return undef if $map ne $holders->[0];
         my $state = scsi_state("$base/device");
+        my $seconds = eval { file_read_firstline("$base/device/timeout") } // '';
         return undef if (file_read_firstline("$base/device/wwid") // '') ne $id;
-        push @rows, { state => $state };
+        my $timeout = $seconds =~ /\A(?:0|[1-9][0-9]{0,9})\z/ && $seconds <= 2147483647
+            ? int($seconds) : undef;
+        push @rows, { state => $state, timeout => $timeout };
     }
     my $uuid = file_read_firstline("$sys/block/$map/dm/uuid") // return undef;
     return undef if $uuid !~ /\Ampath-[!-~]{1,512}\z/;
@@ -101,10 +114,36 @@ my sub dm_paths($sys, $id, $devices) {
     return \@rows;
 }
 
-sub scsi($sys, $id, $legs) {
+# Match the configured map WWID to the kernel DM UUID. SCSI device WWIDs
+# can have a different representation. Never export either key or the alias.
+sub policy($node) {
+    require PVE::Multipath::Config;
+    my $cfg = PVE::Multipath::Config::read_config();
+    return undef if keys($cfg->{ids}->%*) > 4096;
+    my $entries = {};
+    for my $wwid (PVE::Multipath::Config::wwids_for_node($cfg, $node)->@*) {
+        my $config = $cfg->{ids}->{$wwid};
+        my $expected = $config->{'paths-expected'} // '';
+        my $retry = $config->{'no-path-retry'} // '';
+        my $entry = {};
+        $entry->{expected} = int($expected) if $expected =~ /\A[1-9][0-9]{0,8}\z/;
+        $entry->{retry} = "$retry" if $retry =~ /\A(?:fail|queue|[0-9]{1,9})\z/;
+        $entries->{"mpath-$wwid"} = $entry if keys(%$entry);
+    }
+    return $entries;
+}
+
+sub scsi($sys, $id, $legs, $policy = undef) {
     return undef if !$legs || !@$legs || @$legs > 64;
     my @devices = sort @$legs;
-    return sample('dm', sub { return dm_paths($sys, $id, \@devices) });
+    my $details = {};
+    my $access = sample('dm', sub { return dm_paths($sys, $id, \@devices) }, $details) // return undef;
+    my $result = { access => $access };
+    $result->{command_seconds} = $details->{timeouts} if $details->{timeouts};
+    if ($policy && (my $config = $policy->{$details->{uuid}})) {
+        $result->{dm_policy} = $config;
+    }
+    return $result;
 }
 
 1;

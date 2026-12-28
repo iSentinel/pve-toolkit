@@ -1413,3 +1413,25 @@ test('multipath shows only bounded timer samples and allowlisted NVMe policy', (
     assert.equal(multipath(dm).get('paths:3').value, '0 s');
     assert.equal(multipath(accessPaths('dm')).get('paths:3').value, 'Not verified');
 });
+
+test('DM policy and SCSI timers use LUN members independently of session count and ALUA state', () => {
+    const report = accessPaths('dm');
+    const lun = report[0].layout[0];
+    lun.dm_policy = {expected: 4, retry: 'queue'};
+    lun.command_seconds = [60, 30];
+    const entry = () => multipath(report).get('paths:2');
+    assert.match(entry().content, /DM members \/ expected: 2 \/ 4.*no_path_retry: queue.*Missing: 2/);
+    assert.match(entry().content, /Timeouts differ.*SCSI command timeout: 30–60 s \(2 \/ 2\)/);
+    assert.equal(entry().level, 'warning');
+    lun.command_seconds = [0, 0];
+    lun.dm_policy = {expected: 2, retry: '0'};
+    assert.match(entry().content, /no_path_retry: 0.*timeout: 0 s/);
+    assert.equal(entry().level, 'neutral');
+    lun.dm_policy = {expected: 'private-wwid', retry: 'private-alias'};
+    lun.command_seconds = [0, 0, 90];
+    assert.doesNotMatch(entry().content, /private|90 s/);
+    assert.match(entry().content, /no_path_retry: Not verified.*timeout: Not verified/);
+    Object.assign(lun.access, {unavailable: 2, optimized: 0, nonoptimized: 0});
+    lun.dm_policy = {expected: 4, retry: 'fail'};
+    assert.equal(entry().level, 'error');
+});

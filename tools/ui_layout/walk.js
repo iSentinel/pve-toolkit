@@ -11,7 +11,7 @@ const guest = tab => ({name: 'vm ' + tab, select: 'qemu/101', tab});
 
 const PAGES = [
     ...['root', 'performance', 'ups'].map(id => datacenter('pve-toolkit-' + id)),
-    ...['root', 'maintenance', 'disk-health', 'performance', 'initiator', 'sriov', 'timesync', 'virtual-nvme', 'support', 'ups']
+    ...['root', 'maintenance', 'disk-health', 'vm-planner', 'performance', 'initiator', 'sriov', 'timesync', 'virtual-nvme', 'support', 'ups']
         .map(id => node('pve-toolkit-' + id)),
     ...['pve-toolkit-vm-manager', 'virtual-nvme', 'sriov-vm-settings'].map(guest),
 ];
@@ -140,6 +140,32 @@ async function visitProposal(page, visit, name) {
     await visit(name + ' / preview');
 }
 
+async function visitCreation(page, visit, name) {
+    await page.evaluate(() => window.layoutWalk.pressButton('fa-plus-circle'));
+    await page.waitForFunction(() => window.layoutWalk.windows().some(w => w.itemId === 'vmCreatePlan'));
+    await page.evaluate(() => {
+        const win = window.layoutWalk.windows().find(w => w.itemId === 'vmCreatePlan');
+        win.down('#preset').setValue('win11');
+        const apply = win.down('#suggest');
+        apply.handler(apply);
+        win.down('#pool').setValue('lab');
+        win.down('#storage').setValue('local-lvm-thin-pool');
+        win.down('#bridge').setValue('vmbr0');
+        win.down('#vlan').setValue('120');
+    });
+    await settle(page);
+    await visit(name + ' / input');
+    await page.evaluate(() => window.layoutWalk.windows().find(w => w.itemId === 'vmCreatePlan')
+        .down('#preview').handler());
+    await settle(page);
+    await page.waitForFunction(() => {
+        const rows = window.layoutWalk.card().getStore().getRange();
+        return ['305', 'Windows 11', '80 GiB', 'vmbr0 · VLAN 120', '90112 MiB'].every(value =>
+            rows.some(r => r.get('current') === value));
+    });
+    await visit(name + ' / preview');
+}
+
 // Call visit(name) for every page, every tab and every listed window.
 async function walk(page, visit) {
     // "GuiCap" holds the rights of the user. PVE stores them after the login.
@@ -149,6 +175,7 @@ async function walk(page, visit) {
     for (const target of PAGES) {
         await openPage(page, target);
         await visitTabs(page, target.name, visit);
+        if (target.tab === 'pve-toolkit-vm-planner') { await visitCreation(page, visit, target.name); }
         if (target.tab === 'pve-toolkit-vm-manager') {
             await page.evaluate(() => window.layoutWalk.pressButton('fa-microchip'));
             await settle(page);
