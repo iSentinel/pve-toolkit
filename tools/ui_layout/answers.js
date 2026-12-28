@@ -387,9 +387,10 @@ function comparedPaths() {
     const path = {...plugin, storage: 'san-rdma-01', type: 'pvetk-nvme-rdma', volumes: 1, state: 'live',
         wwid_set: 'c'.repeat(64)};
     const access = {kind: 'nvme', optimized: 1, nonoptimized: 0, unavailable: 1, standby: 0, changing: 0, unknown: 0};
-    const layout = [{address: 7, sectors: '8192', logical: 512, physical: 4096, access}];
+    const layout = [{address: 7, sectors: '8192', logical: 512, physical: 4096, access, iopolicy: 'round-robin'}];
+    const timeouts = [60, 120].map(n => ({ctrl_loss_tmo: String(n), fast_io_fail_tmo: 'off', reconnect_delay: '10'}));
     return [{...plugin, storage: 'local-lvm-thin-pool', type: 'lvmthin'},
-        {...path, portal: '192.0.2.10:4420', layout}, {...path, portal: '198.51.100.10:4420'}];
+        {...path, portal: '192.0.2.10:4420', layout, timeouts}, {...path, portal: '198.51.100.10:4420'}];
 }
 
 function toolkit(node, path, query) {
@@ -402,6 +403,8 @@ function toolkit(node, path, query) {
         logs: () => ({ok: true, lines: LOG_LINES.map(line => JSON.stringify(line))}), ups: () => ups(node, query),
         'ssh-trust': () => sshTrust(node), 'disk-health': diskHealth, 'disk-health-history': diskHistory,
         'performance-network-inventory': () => network(node), 'storage-paths': query.get('compare') ? comparedPaths : storagePaths,
+        'numa-memory': () => ({schema: 1, node, supports2: 1, supports1024: 1,
+            nodes: [{id: 0, vfs: 1, pages1024: {free: 9, total: 16}}]}),
         'virtual-nvme': () => virtualNvme(rest, vmid),
         sriov: () => deeper(sriov(node, rest)), timesync: () => deeper(timesync(node, rest)),
     }[module]?.();
@@ -449,7 +452,7 @@ function answer(method, path, query) {
             not_allowed_nodes: {'pve-storage-02': {'unavailable-resources': ['hostpci0']}}};
     }
     if (rest === 'qemu/101/config') {
-        return {digest: 'a'.repeat(40), cores: 4, memory: query.get('current') ? 8192 : 16384,
+        return {digest: 'a'.repeat(40), cores: 4, numa: 1, hugepages: '1024', memory: query.get('current') ? 8192 : 16384,
             machine: 'pc-q35-10.1', bios: 'ovmf', scsi0: 'local-lvm-thin-pool:vm-101-disk-2', hostpci0: 'mapping=demo',
             unused0: 'local-lvm-thin-pool:vm-101-disk-0', unused1: 'local-lvm-thin-pool:vm-101-disk-1'};
     }

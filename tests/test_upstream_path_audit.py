@@ -16,7 +16,7 @@ class UpstreamAuditTests(unittest.TestCase):
 
     def test_observed_host(self):
         report = compare(ROOT, self.data)
-        self.assertEqual(report['candidate_files'], 402)
+        self.assertEqual(report['candidate_files'], 404)
         self.assertTrue(report['observed_clear'])
         self.assertFalse(report['installation_qualified'])
 
@@ -27,6 +27,8 @@ class UpstreamAuditTests(unittest.TestCase):
         self.assertIn('/usr/share/perl5/PVE/PVEToolkit/StorageMultipath.pm', files)
         self.assertIn('/usr/share/pve-toolkit/ui/core/88-san-paths.js', files)
         self.assertIn('/usr/share/pve-toolkit/ui/core/89-vm-destination.js', files)
+        self.assertIn('/usr/share/pve-toolkit/ui/core/89-vm-numa.js', files)
+        self.assertIn('/usr/share/perl5/PVE/PVEToolkit/NumaMemory.pm', files)
         self.assertIn('/usr/share/pve-toolkit/ui/core/88-guest-services.js', files)
         self.assertIn('/usr/share/pve-toolkit/ui/core/88-guest-storage.js', files)
         self.assertIn('/usr/share/pve-toolkit/ui/core/89-vm-plan.js', files)

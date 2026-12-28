@@ -1387,3 +1387,29 @@ test('the browser multipath fixture shows partial ANA access and no raw portal',
     assert.equal(rows.get('paths:2').level, 'warning');
     assert.doesNotMatch(JSON.stringify([...rows.values()]), /192\.0|198\.51|cccccccc/);
 });
+
+test('multipath shows only bounded timer samples and allowlisted NVMe policy', () => {
+    const report = accessPaths();
+    report[0].timeouts = ['60', '120'].map(ctrl_loss_tmo =>
+        ({ctrl_loss_tmo, fast_io_fail_tmo: 'off', reconnect_delay: '10'}));
+    report[0].layout[0].iopolicy = 'round-robin';
+    const rows = multipath(report);
+    assert.match(rows.get('paths:2').content, /I\/O policy: round-robin/);
+    assert.equal(rows.get('paths:3').value, '60 s / 120 s');
+    assert.equal(rows.get('paths:3').level, 'warning');
+    assert.match(rows.get('paths:3').content, /Timeouts differ/);
+    assert.equal(rows.get('paths:4').value, 'Off');
+    assert.equal(rows.get('paths:5').value, '10 s');
+    report[0].layout[0].iopolicy = 'private-policy';
+    report[0].timeouts[0].ctrl_loss_tmo = 'private-number';
+    report[0].timeouts[1].ctrl_loss_tmo = '2147483648';
+    const bad = multipath(report);
+    assert.doesNotMatch(JSON.stringify([...bad.values()]), /private|2147483648/);
+    assert.equal(bad.get('paths:3').value, 'Not verified');
+    report[0].timeouts.pop();
+    assert.equal(multipath(report).get('paths:4').value, 'Not verified');
+    const dm = accessPaths('dm');
+    dm[0].timeouts = [{recovery_tmo: '0'}, {recovery_tmo: '0'}];
+    assert.equal(multipath(dm).get('paths:3').value, '0 s');
+    assert.equal(multipath(accessPaths('dm')).get('paths:3').value, 'Not verified');
+});

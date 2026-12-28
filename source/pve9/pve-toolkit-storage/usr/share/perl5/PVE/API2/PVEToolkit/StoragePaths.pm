@@ -38,8 +38,15 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
             portal => { type => 'string', optional => 1, description => 'Path address or session label.' },
             plugin => { type => 'string', optional => 1, enum => ['registered', 'missing'] },
             observation => { type => 'string', optional => 1, enum => ['empty', 'unknown', 'disabled'] },
+            timeouts => { type => 'array', optional => 1,
+                description => 'Live controller or session samples in seconds or off, without portal ordering.',
+                items => { type => 'object', properties => {
+                    map { $_ => { type => 'string', optional => 1 } }
+                        qw(ctrl_loss_tmo fast_io_fail_tmo reconnect_delay recovery_tmo),
+                } } },
             layout => { type => 'array', optional => 1, description => 'Volume layout in WWID order.',
                 items => { type => 'object', properties => {
+                    iopolicy => { type => 'string', optional => 1, enum => ['numa', 'round-robin', 'queue-depth'] },
                     access => { type => 'object', optional => 1,
                         description => 'Observed per-volume kernel access states on the attributed paths.',
                         properties => {

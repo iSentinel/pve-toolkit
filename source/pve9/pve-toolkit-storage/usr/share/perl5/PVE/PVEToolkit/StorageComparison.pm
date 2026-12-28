@@ -74,6 +74,44 @@ my sub nvme_paths($scfg) {
     return { paths => \@paths, controllers => \%controllers, ambiguous => $ambiguous ? 1 : 0 };
 }
 
+# Keep observations independent of the identity comparison. One anonymous
+# sample per live controller or session, never joined to iSER by portal order.
+my sub timeouts($snapshot) {
+    my $nvme = $snapshot->{controllers};
+    my $items = $nvme // $snapshot->{sessions};
+    return undef if !keys(%$items) || keys(%$items) > 64;
+    my @fields = $nvme ? qw(ctrl_loss_tmo fast_io_fail_tmo reconnect_delay) : qw(recovery_tmo);
+    my @samples;
+    for my $key (sort keys %$items) {
+        next if $nvme && $items->{$key}->{state} ne 'live';
+        return undef if $nvme && $key !~ /\Anvme[0-9]{1,10}\z/;
+        my $dir = $nvme ? "$SYSFS/class/nvme-fabrics/ctl/$key" : "$SYSFS/class/iscsi_session/session$key";
+        my $sample = {};
+        for my $field (@fields) {
+            my $value = eval { file_read_firstline("$dir/$field") } // next;
+            if ($field ne 'reconnect_delay' && ($value eq 'off' || $value eq '-1')) {
+                $sample->{$field} = 'off';
+            } elsif ($value =~ /\A(?:0|[1-9][0-9]{0,9})\z/ && $value <= 2147483647) {
+                $sample->{$field} = "$value" if $value || $field ne 'reconnect_delay';
+            }
+        }
+        push @samples, $sample;
+    }
+    return @samples ? \@samples : undef;
+}
+
+my sub io_policy($dev, $nqn) {
+    my ($number) = $dev =~ /\Anvme([0-9]{1,10})n[0-9]+\z/;
+    return undef if !defined($number);
+    my $base = "$SYSFS/class/nvme-subsystem/nvme-subsys$number";
+    return undef if (file_read_firstline("$base/subsysnqn") // '') ne $nqn;
+    my $policy = file_read_firstline("$base/iopolicy") // '';
+    return undef if $policy !~ /\A(?:numa|round-robin|queue-depth)\z/;
+    return undef if (file_read_firstline("$base/iopolicy") // '') ne $policy;
+    return undef if (file_read_firstline("$base/subsysnqn") // '') ne $nqn;
+    return $policy;
+}
+
 my sub nvme_volumes($scfg, $controllers) {
     my $namespaces = PVE::NVMeOF::namespaces($scfg->{subsysnqn});
     return undef if keys(%$namespaces) > 4096;
@@ -91,6 +129,8 @@ my sub nvme_volumes($scfg, $controllers) {
                 PVE::PVEToolkit::StorageMultipath::nvme($SYSFS, $dev, $id, $info->{address}, $controllers);
             };
             $info->{access} = $access if $access;
+            my $policy = $info->{address} ? eval { io_policy($dev, $scfg->{subsysnqn}) } : undef;
+            $info->{iopolicy} = $policy if defined($policy);
         }
         # A namespace head can be reused while reading the queue limits.
         my $current = PVE::NVMeOF::namespace_wwid($dev);
@@ -163,15 +203,23 @@ my sub observe($base, $scfg, $class) {
     my $data = {};
     if (!$before->{ambiguous} && $base->{config_digest} &&
         grep { $_->{state} eq 'live' } $before->{paths}->@*) {
+        my $policy = timeouts($before);
         my $volumes = eval { $nvme ? nvme_volumes($scfg, $before->{controllers}) : scsi_volumes($before->{sessions}) };
         $data = evidence($base->{storage}, $scfg, $volumes);
+        my $check = timeouts($before);
         my $after = $read->();
-        $data = {} if $JSON->encode($before) ne $JSON->encode($after);
+        if ($JSON->encode($before) ne $JSON->encode($after)) {
+            $data = {};
+        } elsif ($policy && $check && $JSON->encode($policy) eq $JSON->encode($check)) {
+            $data->{timeouts} = $policy;
+        }
         $before = $after;
     }
+    my $timeouts = delete $data->{timeouts};
     my $layout = delete $data->{layout};
     my @rows = map { { %$base, %$_, %$data } } $before->{paths}->@*;
     return [{ %$base, observation => 'empty' }] if !@rows;
+    $rows[0]->{timeouts} = $timeouts if $timeouts;
     $rows[0]->{layout} = $layout if $layout;
     return \@rows;
 }
