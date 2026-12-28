@@ -200,7 +200,7 @@
                 success: reply => { if (alive()) { next(reply?.result?.data); } },
                 failure: reply => {
                     if (!alive()) { return; }
-                    if (url === base + '/migrate') {
+                    if (url === base + '/migrate' || url.endsWith('/toolkit/numa-memory')) {
                         next(S.failure(reply).reason === 'forbidden' ? S.vmDestination.denied : null);
                         return;
                     }

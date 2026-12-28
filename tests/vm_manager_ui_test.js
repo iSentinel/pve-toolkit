@@ -524,7 +524,7 @@ function destinationData() {
     data[0].push([member]);
     data[2].push([{...member}]);
     data[1].push(migration, ['pool', 'local'].map(storage => ({node: 'node2', storage, status: 'available'})),
-        reports, structuredClone(reports));
+        reports, structuredClone(reports), hostNuma());
     return data;
 }
 
@@ -594,14 +594,18 @@ test('only a visible online target is contacted, with optional VM.Migrate and no
         for (const [i, value] of data.flat().entries()) {
             if (mode === 'cancel' && i === 4) { break; }
             assert.ok(requests.length - i <= 4);
-            if (requests[i].url.endsWith('/migrate')) { requests[i].failure({status: 403, message: 'private'}); }
+            if (/\/(migrate|numa-memory)$/.test(requests[i].url)) {
+                requests[i].failure({status: 403, message: 'private'});
+            }
             else { ok(requests[i], value); }
         }
         const urls = requests.map(r => r.url);
         assert.ok(requests.every(r => r.method === 'GET' && !r.params && !r.url.includes('12345')));
         assert.equal(urls.includes('/nodes/node2/toolkit/storage-paths?compare=1'), mode === 'online');
+        assert.equal(urls.includes('/nodes/node2/toolkit/numa-memory'), mode === 'online');
         if (mode === 'online') {
             assert.equal(row(result, 'PVE migration check').note, 'No permission');
+            assert.equal(row(result, 'Host NUMA nodes').note, 'No permission');
             assert.equal(row(result, 'pool').current, 'Available');
         }
         if (mode === 'offline') { assert.equal(row(result, 'node2').current, 'Blocked'); }
@@ -624,10 +628,74 @@ test('browser destination preview uses target memory and native refusals in both
             const url = new URL(req.url, 'https://example.invalid');
             ok(req, answer('GET', url.pathname, url.searchParams));
         }
-        assert.equal(requests.length, 20);
+        assert.equal(requests.length, 21);
         assert.ok(rows.some(item => item.current === '12288 / 10240'));
+        assert.equal(row(rows, 'NUMA 0 · 1024 MiB').current, '12 / 9');
         assert.equal(row(rows, 'memory').proposal, '12288 MiB');
         assert.equal(row(rows, 'memory').next, '16384 MiB');
         if (lang === 'en') { assert.match(row(rows, 'PVE migration check').note, /Missing resource mapping/); }
     }
+});
+
+function hostNuma() {
+    return {node: 'node2', schema: 1, supports2: 1, supports1024: 1, nodes: [
+        {id: 0, vfs: 0, pages1024: {free: 32, total: 32}, pages2: {free: 6144, total: 8192}},
+        {id: 1, vfs: 1, pages1024: {free: 3, total: 8}, pages2: {free: 2048, total: 4096}}]};
+}
+
+function numaResult(config, data = hostNuma(), draft = {memory: 12288}) {
+    const input = destinationData();
+    Object.assign(input[1][0], {numa: 1, hugepages: '1024', sockets: 2}, config);
+    Object.assign(input[0][0], input[1][0]);
+    Object.assign(input[2][0], input[1][0]);
+    input[1][9] = data;
+    const rows = load().V.project(guest, ...input, draft, 'node2');
+    assert.doesNotMatch(JSON.stringify(rows), /private|0000:12/);
+    return byGroup(rows, 'Destination check');
+}
+
+test('automatic page demand names the limiting host node without pooling free pages or promising VF availability', () => {
+    const rows = numaResult({});
+    assert.equal(row(rows, 'NUMA 1').current, '1');
+    assert.equal(row(rows, 'NUMA 0 · 1024 MiB').current, '6 / 32');
+    assert.equal(row(rows, 'NUMA 1 · 1024 MiB').current, '6 / 3');
+    assert.match(row(rows, 'NUMA 1 · 1024 MiB').note, /Shortfall: 3072 MiB.*placement/);
+    assert.equal(row(rows, 'node2').current, 'Not verified');
+    assert.equal(row(numaResult({}, hostNuma(), {sockets: 1}), 'NUMA 0 · 1024 MiB').current, '8 / 32');
+});
+
+test('explicit bindings charge each guest chunk once and choose any by alignment before aggregation', () => {
+    const config = {hugepages: 'any', numa0: 'cpus=0-1,hostnodes=1,memory=4096,policy=bind',
+        numa1: 'cpus=2-3,hostnodes=1,memory=8192,policy=preferred'};
+    assert.equal(row(numaResult(config), 'NUMA 1 · 1024 MiB').current, '12 / 3');
+    const data = hostNuma();
+    data.supports1024 = 0;
+    for (const node of data.nodes) { delete node.pages1024; }
+    assert.equal(row(numaResult(config, data), 'NUMA 1 · 2 MiB').current, '6144 / 2048');
+    config.numa0 = 'hostnodes=1,memory=4608';
+    config.numa1 = 'hostnodes=1,memory=7680';
+    assert.equal(row(numaResult(config), 'NUMA 1 · 2 MiB').current, '6144 / 2048');
+    const mismatch = numaResult(config, hostNuma(), {memory: 8192});
+    assert.equal(row(mismatch, 'Huge pages').current, 'Blocked');
+    assert.equal(row(mismatch, 'node2').current, 'Blocked');
+    assert.equal(row(numaResult({numa: 0}), 'Huge pages').current, 'Blocked');
+    assert.equal(row(numaResult({sockets: 5}), 'Huge pages').current, 'Blocked');
+    assert.equal(row(numaResult({numa0: 'hostnodes=4,memory=12288'}), 'NUMA 4 · 1024 MiB').current, 'Blocked');
+});
+
+test('ambiguous, denied and unsupported NUMA evidence never falls back to another host or leaks config', () => {
+    for (const data of [null, {...hostNuma(), node: 'private'}, {...hostNuma(), schema: 2},
+        {...hostNuma(), nodes: [{id: 1}, {id: 1}]}]) {
+        assert.equal(row(numaResult({}, data), 'Host NUMA nodes').current, 'Not verified');
+    }
+    for (const config of [{numa0: 'hostnodes=0-1,memory=12288'}, {hotplug: 'disk,memory'},
+        {numa0: 'hostnodes=0,memory=12288,hostnodes=1'}, {numa0: 'private'}, {hugepages: ['1024']}]) {
+        assert.equal(row(numaResult(config), 'Huge pages').current, 'Not verified');
+    }
+    const data = hostNuma();
+    data.nodes[1].vfs = '0000:12:00.0';
+    data.nodes[1].pages1024.free = 99;
+    assert.equal(row(numaResult({}, data), 'NUMA 1 · 1024 MiB').current, 'Not verified');
+    delete data.supports1024;
+    assert.equal(row(numaResult({hugepages: 'any'}, data), 'Huge pages').current, 'Not verified');
 });

@@ -41,7 +41,8 @@ Refresh starts a new observation. Up to four requests run together with
 an eight-second request timeout and a 45-second batch deadline. A change
 of VM revision or conflicting projected settings discards the observation.
 A failed storage recheck hides the storage IDs. Expired results are cleared.
-This page does not yet plan a new guest or assess a migration destination.
+To evaluate a different host, use the destination preview below. New
+guest creation remains separate work.
 
 ### Inspect devices
 
@@ -114,8 +115,8 @@ continue to block the plan. The native check always concerns the existing VM.
   checks its state and membership before display. The view compares
   virtual CPU capacity with host threads and requested memory with total
   minus used memory. A current shortfall can change. A request larger than
-  physical RAM blocks this plan. CPU model, overcommit, NUMA placement and
-  huge pages require separate checks.
+  physical RAM blocks this plan. CPU model, overcommit and actual CPU
+  placement require separate checks.
 - The native GET of migration preconditions requires VM.Migrate. Look for
   storage, mapping, identity and HA restrictions. A listed node still
   requires checks for local resources, disk copying and device support.
@@ -128,5 +129,31 @@ continue to block the plan. The native check always concerns the existing VM.
   target's volumes collectively. It cannot establish the physical extent
   of a VM disk. Open **Storage inventory > Multipath** on each node for
   details. Older workers may lack per-volume evidence.
-- The check adds up to six GETs to the normal preview. It cannot approve
+- The check adds up to seven GETs to the normal preview. It cannot approve
   migration, reserve capacity, change configuration or run a migration.
+
+### Read the destination NUMA budget
+
+The destination preview uses GET `/nodes/{node}/toolkit/numa-memory`
+with Sys.Audit on that node. The request contains no guest or proposal
+data. The response reports up to 128 host NUMA nodes, supported page
+sizes, stable total and free page counts, and observed PCI virtual
+functions by node. It omits PCI addresses. Missing permission, an older
+worker or a response from the wrong node leaves the result unverified.
+An unplaced VF or a changed PCI inventory invalidates the VF counts.
+They cannot identify the VM's device, ownership or assignment eligibility.
+
+For static huge pages, the preview splits memory evenly across sockets
+by default. With explicit `numaN` entries it requires a single host node
+per guest domain and compares their memory sum with the preview. The
+`any` mode selects 1 GiB pages for each aligned guest chunk if the host
+supports them. Other chunks use 2 MiB pages when supported. Demands of
+the same size on the same host node are added before comparison. Memory
+hotplug and complex bindings require separate sizing.
+
+For example, a 6 GiB demand on NUMA 1 with three free 1 GiB pages shows
+a 3,072 MiB shortfall even if NUMA 0 has room. Review the binding, host
+or page size. Free counters can include reservations, and PVE may allocate
+pages at start. No pages are reserved and a shortfall alone does not
+block the preview. A missing required node, unsupported page size or
+inconsistent static memory layout blocks the proposal.

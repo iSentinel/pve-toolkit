@@ -87,6 +87,16 @@ visible configuration and node state again before displaying the rows.
   multipath holder with exactly the attributed SCSI devices as slaves.
   A different holder, additional legs, a missing handler or unreadable
   access state cannot confirm optimized access.
+- An NVMe namespace shows the kernel I/O policy when its subsystem NQN
+  matches. The timeout rows summarize controller loss, fast I/O fail and
+  reconnect delay for live controllers. For iSCSI and iSER the recovery
+  timer covers live sessions of the matching target and transport.
+  Samples are anonymous and independent of the portal display order.
+- Durations are in seconds. **Off** is distinct from zero or an unreadable
+  setting. The worker samples up to 64 controllers or sessions twice.
+  Unstable samples are discarded. The view shows verification counts,
+  flags differing values and displays up to four distinct values per
+  timer. A timing difference alone does not invalidate a volume identity.
 - **Active** counts only optimized and non-optimized paths in the
   per-volume sample. Standby, unavailable, changing and unknown paths
   are separate. A pair of connected sessions or controllers cannot
@@ -99,7 +109,8 @@ visible configuration and node state again before displaying the rows.
 
 No scan, device activation, multipath daemon command, I/O test or tuning
 is performed. A state reported by the kernel cannot prove I/O success.
-Controller timeout and failover policy checks remain separate work.
+DM checker, selector, queuing, failback, retry policy and shared physical
+failure domains still need independent checks.
 
 ## Configuration advisor
 

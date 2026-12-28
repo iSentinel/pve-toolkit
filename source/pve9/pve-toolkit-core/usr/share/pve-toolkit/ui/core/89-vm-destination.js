@@ -25,6 +25,7 @@
         if (G.scope(storage)?.ids.length) {
             for (const node of [vm.node, target]) { jobs.push('/nodes/' + node + '/toolkit/storage-paths?compare=1'); }
         }
+        jobs.push('/nodes/' + target + '/toolkit/numa-memory');
         return jobs;
     };
 
@@ -145,7 +146,7 @@
         if (!last) { return [{group, key: tr('Destination'), current: unknown(), note: tr('No visible entry')}]; }
         const rows = last.status === 'offline' ? [line(tr('Destination'), tr('Blocked'), tr('Node is offline'), true)] :
             [native(target, answers[0], runtime), ...resources(last, effective, draft),
-                ...storage(context, settings, answers.slice(1))];
+                ...S.vmNuma.rows(context, answers.at(-1)), ...storage(context, settings, answers.slice(1, -1))];
         const blocked = rows.some(r => r.blocked) || context.blocked;
         rows.unshift(line(target, blocked ? tr('Blocked') : unknown(), tr('No migration or resource reservation')));
         return rows.map(({key, current, note}) => ({group, key, current, note}));

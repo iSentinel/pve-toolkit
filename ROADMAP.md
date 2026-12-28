@@ -72,8 +72,10 @@ Later operations still require their own qualification. The order:
      exclusions. Physical paths, host consumers, actual sync results and
      backup jobs remain open.
    - [ ] ST-05 started. Multipath separates observed DM/ALUA and native
-     NVMe ANA access by volume from controller and session counts. Policy,
-     timeout and shared failure domain checks remain open.
+     NVMe ANA access by volume from controller and session counts. It now
+     shows NVMe I/O policy, controller timers and iSCSI/iSER recovery
+     timers. DM policy, additional SCSI timers and shared failure domains
+     remain open.
 3. VM Manager, read-only: inventory, device views, diff engine (VM-01 to
    VM-03), then the creation planner (VM-04).
    - [ ] VM-01 started. Select a QEMU guest for current and pending settings,
@@ -86,8 +88,10 @@ Later operations still require their own qualification. The order:
      and proposed values locally. It checks locks, templates, vcpus and
      balloon limits and shows HA and replication dependencies. An optional
      destination now adds native migration preconditions, CPU and memory
-     figures, visible storage and SAN comparison. Installed schema, hotplug,
-     NUMA, huge page budgets and lifecycle qualification remain open.
+     figures, visible storage and SAN comparison. Static huge page budgets
+     use per-node free counts and display observed VF counts. Installed
+     schema, hotplug, reservations, actual device placement and lifecycle
+     qualification remain open.
 4. Storage connect preflight and backend coverage (ST-06 to ST-10).
 5. Changes: VM creation and edits, VF assignment (VM-05 to VM-09) and
    storage maintenance (ST-12), each after its own lab qualification.

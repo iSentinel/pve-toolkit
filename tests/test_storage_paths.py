@@ -233,7 +233,12 @@ class IserTests(StoragePathCase):
             self.assertEqual(answer['commands'], [])
             return answer['result']
 
+        for i, value in enumerate(('120', '-1', '900'), 1):
+            self.write(f'sys/devices/host{i}/session{i}/recovery_tmo', value)
         rows = read()
+        self.assertEqual(rows[0]['timeouts'], [
+            {'recovery_tmo': '120'}, {'recovery_tmo': 'off'}])
+        self.assertNotIn('timeouts', rows[1])
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]['volumes'], 1)
         self.assertEqual(rows[0]['layout'][0]['address'], 0)
@@ -493,6 +498,32 @@ class NativeStorageTests(StoragePathCase):
             {'address': 7, 'sectors': '4096', 'logical': 512, 'physical': 4096}])
         self.assertNotIn('uuid.', json.dumps(row))
         self.assertNotIn(NQN, json.dumps(row))
+
+    def test_policy_is_bound_to_live_controllers_and_subsystem(self) -> None:
+        """Reject unrelated policies and malformed timers independently."""
+        self.block('nvme0n0', 4096, 512, 21)
+        base = 'sys/class/nvme-fabrics/ctl/nvme3'
+        self.write(f'{base}/ctrl_loss_tmo', '600')
+        self.write(f'{base}/fast_io_fail_tmo', 'off')
+        self.write(f'{base}/reconnect_delay', '10')
+        system = 'sys/class/nvme-subsystem/nvme-subsys0'
+        self.write(f'{system}/subsysnqn', NQN)
+        self.write(f'{system}/iopolicy', 'queue-depth')
+        controllers = {'nvme3': controller('192.0.2.1'),
+                       'nvme7': controller('198.51.100.1', 'connecting')}
+        rows = self.compare(NVME, controllers=controllers)
+        self.assertEqual(rows[0]['timeouts'], [{'ctrl_loss_tmo': '600',
+                         'fast_io_fail_tmo': 'off', 'reconnect_delay': '10'}])
+        self.assertNotIn('timeouts', rows[1])
+        self.assertEqual(rows[0]['layout'][0]['iopolicy'], 'queue-depth')
+        self.write(f'{system}/subsysnqn', 'other')
+        self.write(f'{base}/ctrl_loss_tmo', '2147483648')
+        self.write(f'{base}/fast_io_fail_tmo', 'private')
+        self.write(f'{base}/reconnect_delay', '0')
+        row = self.compare(NVME, controllers=controllers)[0]
+        self.assertEqual(row['timeouts'], [{}])
+        self.assertNotIn('iopolicy', row['layout'][0])
+        self.assertEqual(row['wwid_set'], rows[0]['wwid_set'])
 
     def test_ana_binds_each_live_path_to_wwid_and_nsid(self) -> None:
         """A live controller need not expose the expected namespace."""

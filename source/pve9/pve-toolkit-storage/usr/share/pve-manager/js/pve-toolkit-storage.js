@@ -727,12 +727,13 @@
                 const group = store.id + ' · ' + store.type;
                 const kind = ['iscsi', 'pvetk-iser'].includes(store.type) ? 'DM / ALUA' : 'NVMe / ANA';
                 const detail = !report.devices.length ? pvetkGettext('Kernel path state not verified') : note;
-                if (rows.length + report.devices.length >= 4096) {
+                const details = [...report.devices, ...(report.timeouts || [])];
+                if (rows.length + details.length >= 4096) {
                     add(group, kind, pvetkGettext('Partial'), pvetkGettext('Display limit reached'), 'warning');
                     break;
                 }
                 add(group, kind, reply?.error || report.value, detail, report.level);
-                for (const device of report.devices) {
+                for (const device of details) {
                     add(group, device.label, device.value, device.note, device.level);
                 }
             }

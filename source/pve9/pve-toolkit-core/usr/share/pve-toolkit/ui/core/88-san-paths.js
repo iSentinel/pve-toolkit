@@ -47,11 +47,41 @@
             const label = (scsi(type) ? 'LUN ' : 'NSID ') + n;
             const info = access(type, item.access, live);
             const state = info || {level: 'warning', value: unknown(), note: tr('Kernel path state not verified')};
+            if (!scsi(type)) {
+                const policy = ['numa', 'round-robin', 'queue-depth'].includes(item.iopolicy) ? item.iopolicy : unknown();
+                state.note += ' · ' + tr('I/O policy') + ': ' + policy;
+            }
             devices.push({label, ...state});
             identity.push([n, geometry(item)]);
         }
         // Compare in the server's WWID order. Never render the fingerprint.
         return {devices, identity};
+    }
+
+    function timers(type, rows, live) {
+        const data = rows[0].timeouts;
+        const valid = Array.isArray(data) && data.length === live && data.length <= 64 &&
+            !rows.slice(1).some(row => row.timeouts !== undefined);
+        const fields = scsi(type) ? [['recovery_tmo', tr('Session recovery')]] :
+            [['ctrl_loss_tmo', tr('Controller loss')], ['fast_io_fail_tmo', tr('Fast I/O fail')],
+                ['reconnect_delay', tr('Reconnect delay')]];
+        return fields.map(([field, label]) => {
+            const values = new Set();
+            let count = 0;
+            for (const sample of valid ? data : []) {
+                const v = sample?.[field];
+                if (v === 'off' && field !== 'reconnect_delay') { values.add(tr('Off')); }
+                else if (typeof v === 'string' && /^(0|[1-9][0-9]{0,9})$/.test(v) && Number(v) <= 2147483647 &&
+                    (field !== 'reconnect_delay' || v !== '0')) { values.add(v + ' s'); }
+                else { continue; }
+                count++;
+            }
+            const note = [tr('Verified samples') + ': ' + count + ' / ' + live];
+            if (values.size > 1) { note.push(tr('Timeouts differ')); }
+            if (values.size > 4) { note.push(tr('Display limit reached')); }
+            return {label, note: note.join(' · '), value: [...values].slice(0, 4).join(' / ') || unknown(),
+                level: count !== live || values.size > 1 ? 'warning' : 'neutral'};
+        });
     }
 
     P.inspect = function (store, rows) {
@@ -74,15 +104,16 @@
         const value = title + ': ' + live + ' / ' + rows.length + ' · ' + tr('Waiting') + ': ' + waiting +
             ' · ' + tr('Missing') + ': ' + (rows.length - live - waiting);
         if (!live) { return {...missing(value), level: 'error'}; }
+        const timeouts = timers(store.type, rows, live);
         const {wwid_set: fingerprint, volumes: count, layout} = rows[0];
         if (!Number.isSafeInteger(count) || count < 1 || count > 4096 || typeof fingerprint !== 'string' ||
             !/^[0-9a-f]{64}$/.test(fingerprint) || rows.some(r => r.wwid_set !== fingerprint || r.volumes !== count) ||
-            rows.slice(1).some(r => r.layout !== undefined)) { return missing(value); }
+            rows.slice(1).some(r => r.layout !== undefined)) { return {...missing(value), timeouts}; }
         const info = volumes(store.type, layout, count, live);
-        if (!info) { return {...missing(value), fingerprint}; }
+        if (!info) { return {...missing(value), fingerprint, timeouts}; }
         const level = info.devices.reduce((state, device) => severity(state, device.level),
             live < rows.length || live < 2 ? 'warning' : 'neutral');
-        return {value, level, fingerprint, ...info};
+        return {value, level, fingerprint, timeouts, ...info};
     };
 
     P.compare = function (store, source, target) {

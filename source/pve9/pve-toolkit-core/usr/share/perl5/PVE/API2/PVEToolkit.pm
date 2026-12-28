@@ -124,6 +124,31 @@ __PACKAGE__->register_method({
     code => sub { my ($p) = @_; return _node_execution_capabilities($p->{node}); },
 });
 
+__PACKAGE__->register_method({
+    name => 'pve_toolkit_suite_numa_memory', path => 'numa-memory',
+    method => 'GET', protected => 1, proxyto => 'node',
+    permissions => { check => ['perm', '/nodes/{node}', ['Sys.Audit']] },
+    parameters => { additionalProperties => 0, properties => { node => _node() } },
+    description => 'Observe per-node huge pages and VF counts for a destination preview.',
+    returns => { type => 'object', properties => {
+        node => { type => 'string' },
+        schema => { type => 'integer' },
+        supports2 => { type => 'integer', optional => 1 },
+        supports1024 => { type => 'integer', optional => 1 },
+        nodes => { type => 'array', items => { type => 'object', properties => {
+            id => { type => 'integer' },
+            vfs => { type => 'integer', optional => 1 },
+            map { $_ => { type => 'object', optional => 1, properties => {
+                total => { type => 'integer' }, free => { type => 'integer' },
+            } } } qw(pages2 pages1024),
+        } } },
+    } },
+    code => sub {
+        require PVE::PVEToolkit::NumaMemory;
+        return PVE::PVEToolkit::NumaMemory::report();
+    },
+});
+
 sub _with_module_capabilities {
     my ($data) = @_;
     for my $row (@{ $data->{modules} // [] }) {
@@ -758,7 +783,7 @@ __PACKAGE__->register_method({
         properties => { name => { type => 'string' } } },
         links => [{ rel => 'child', href => '{name}' }] },
     code => sub {
-        my @names = (qw(node-capabilities modules doctor logs ssh-trust disk-health), @REGISTERED_MODULES);
+        my @names = (qw(node-capabilities numa-memory modules doctor logs ssh-trust disk-health), @REGISTERED_MODULES);
         return [map { { name => $_ } } @names];
     },
 });
