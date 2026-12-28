@@ -143,11 +143,29 @@ same read-only procedure. **Refresh** returns to the node overview.
 - At most four GETs run together. Each has an eight-second timeout and the
   whole observation has 45 seconds. The page checks guest placement, guest
   revision and visible storage again before showing data. A changed scope,
-  permission denial or expiry clears the result.
+  denial of required guest or storage data, or expiry clears the result.
+
+### Guest services
+
+The trace checks the selected guest twice in the HA service list and
+the replication configuration. It matches the exact VM or CT service
+and counts enabled, disabled and removal-pending jobs separately. A job
+being removed is counted only once. The HA service may report another
+node or a recovery state. Other guests, comments and targets are omitted.
+A permission failure, malformed response or changed dependency makes
+only that optional service unverified. No visible entry is not proof
+that a guest has no dependencies.
+
+The two sources are GET /cluster/ha/status/current and GET /cluster/replication.
+The second lists visible configuration. The node replication status handler
+can reconcile placement, so this check avoids it. It does not check the
+last sync, destination capacity or which volumes a job replicated. Explicit
+replication and backup exclusions on visible disk references are shown.
+A missing exclusion does not establish that a disk was copied.
 
 Coverage is always partial. These references do not establish a complete
-path to a physical LUN or namespace, account for host consumers, HA,
-replication and jobs, or establish that a disk is safe to remove.
+path to a physical LUN or namespace, account for all host consumers and
+jobs, or establish that a disk is safe to remove.
 
 ## Connect storage over RDMA
 

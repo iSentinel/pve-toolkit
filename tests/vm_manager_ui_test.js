@@ -27,7 +27,7 @@ function load(lang = 'en') {
         get PVEToolkitI18n() { return window.PVEToolkitI18n; }});
     const S = window.PVEToolkit;
     S.nodeRequest = S.requestOnce = opts => requests.push(opts);
-    return {V: S.vmManager, S, PVE, caps, timers, requests, grid: classes['PVEToolkit.VMManager']};
+    return {V: S.vmManager, S, PVE, Ext, caps, timers, requests, grid: classes['PVEToolkit.VMManager']};
 }
 
 function sample() {
@@ -349,5 +349,160 @@ test('device toolbar button uses the packaged browser fixtures and refresh clear
         page.tbar.items[0].handler();
         assert.equal(rows.length, 1);
         assert.equal(byGroup(rows, 'SR-IOV').length, 0);
+    }
+});
+
+function previewSample(config = {}, state = 'running') {
+    const current = {digest, cores: 4, memory: 'current=8192,custom=private-option', ...config};
+    const status = {status: state, vmid: 229, node: 'node1'};
+    const access = {'/vms/229': {'VM.Audit': 0, 'VM.Config.CPU': 0, 'VM.Config.Memory': 1}};
+    const ha = [{type: 'service', sid: 'vm:229', node: 'node1', crm_state: 'started', request_state: 'started'}];
+    const jobs = [{guest: 229, id: '229-0', type: 'local', target: 'private-peer', comment: 'private-note'}];
+    return [[current, storages, ha, jobs], [{...current}, [], status, [], access],
+        [{...current}, storages, [...ha], [...jobs], {...status}]];
+}
+
+test('preview compares scalar proposals without changing unrelated memory settings or making a patch', () => {
+    const data = previewSample({sockets: 2, hostpci0: 'mapping=private-pci', args: 'private-args'});
+    const before = JSON.stringify(data), draft = {memory: '4096', cores: 3};
+    const rows = load().V.project(guest, ...data, draft);
+    const values = byGroup(rows, 'Change preview');
+    assert.equal(row(values, 'memory').current, '8192 MiB');
+    assert.equal(row(values, 'memory').next, '—');
+    assert.equal(row(values, 'memory').proposal, '4096 MiB');
+    assert.equal(row(values, 'cores').note, 'Local proposal');
+    assert.equal(row(values, 'CPU capacity').current, '8');
+    assert.equal(row(values, 'CPU capacity').proposal, '6');
+    assert.equal(row(rows, 'Activation').current, 'Plan a shutdown');
+    assert.equal(row(rows, 'High availability').current, 'started');
+    assert.equal(row(rows, 'Replication').current, 'Enabled: 1 / 1');
+    assert.match(row(rows, 'Migration').note, /PCI/);
+    assert.match(row(rows, 'Backup and restore').note, /Virtual NVMe/);
+    assert.equal(row(rows, 'Plan status').current, 'Not verified');
+    assert.doesNotMatch(row(rows, 'Plan status').note, /VM.Config/);
+    assert.doesNotMatch(JSON.stringify(rows), /private|current=8192|229-0/);
+    assert.equal(JSON.stringify(data), before);
+    assert.deepEqual(draft, {memory: '4096', cores: 3});
+});
+
+test('pending edits, deletion and disk-only changes block a plan and preserve all three values', () => {
+    const {V} = load();
+    for (const mode of ['edit', 'delete', 'disk']) {
+        const data = previewSample({scsi0: 'source:private-current'});
+        const key = mode === 'disk' ? 'scsi0' : 'memory';
+        const record = {key, value: data[0][0][key]};
+        if (mode === 'delete') { delete data[1][0][key]; record.delete = 1; }
+        else { record.pending = data[1][0][key] = mode === 'edit' ? '16384' : 'destination:private-next'; }
+        data[1][1].push(record);
+        const rows = V.project(guest, ...data, {memory: 12288});
+        assert.equal(row(rows, 'Plan status').current, 'Blocked');
+        assert.match(row(rows, 'Plan status').note, /pending changes/);
+        const change = row(rows, 'memory');
+        assert.equal(change.proposal, '12288 MiB');
+        assert.equal(change.current, '8192 MiB');
+        assert.equal(change.next, mode === 'edit' ? '16384 MiB' : '—');
+        if (mode !== 'disk') { assert.match(change.note, /Pending value preserved/); }
+        if (mode === 'disk') { assert.equal(row(rows, 'scsi0').next, 'destination'); }
+    }
+});
+
+test('balloon and vcpu limits, lock and template are blockers, unknown host evidence never grants permission', () => {
+    const {V} = load();
+    const input = previewSample({balloon: 6144, vcpus: 4, hugepages: '1024', numa0: 'private-topology'});
+    input[1][4] = null;
+    const rows = V.project(guest, ...input, {cores: 2, memory: 2048});
+    const plan = row(rows, 'Plan status');
+    assert.equal(plan.current, 'Blocked');
+    for (const part of ['vcpus', 'Balloon', 'huge page', 'NUMA', 'VM.Config.CPU', 'VM.Config.Memory']) {
+        assert.ok(plan.note.includes(part), part);
+    }
+    assert.doesNotMatch(JSON.stringify(rows), /private/);
+    for (const change of [{lock: 'backup'}, {template: 1}]) {
+        const locked = V.project(guest, ...previewSample(change, 'stopped'), {sockets: 2});
+        assert.equal(row(locked, 'Plan status').current, 'Blocked');
+        assert.equal(row(locked, 'Activation').current, 'VM is stopped');
+    }
+    const stopped = V.project(guest, ...previewSample({}, 'stopped'), {cores: 4});
+    assert.equal(row(stopped, 'Plan status').current, 'No change');
+    assert.equal(row(stopped, 'Activation').current, 'No change');
+});
+
+test('proposal input rejects unknown fields, ambiguous numbers, overflow and blank forms before any read', () => {
+    const {S, V, requests, timers} = load();
+    for (const draft of [{}, {cores: ''}, {memory: '0'}, {memory: 15}, {cores: -1}, {cores: 1.5}, {cores: []},
+        {cores: true}, {sockets: '2e3'}, {cores: '0x10'}, {args: 'private', memory: 4096}, {cpu: 'host'},
+        {memory: 'current=1024'}, {cores: 2147483647, sockets: 2147483647}, {cores: 2147483648}]) {
+        let error = '';
+        V.read(guest, (rows, message) => { error = message; }, false, draft);
+        assert.equal(error, 'Invalid server response');
+    }
+    assert.equal(requests.length, 0);
+    assert.equal(timers.size, 0);
+    assert.equal(S.vmPlan.parse({sockets: '', cores: '1', memory: 16}).memory, 16);
+    assert.equal(S.vmPlan.memory('current=4096,size=1024'), null);
+    assert.equal(S.vmPlan.memory('private-option=private-value,current=4096'), 4096);
+});
+
+test('a plan takes only bounded GETs and drops changed runtime, VM identity and stale access', () => {
+    for (const mode of ['ok', 'state', 'guest', 'lock', 'acl', 'services']) {
+        const {V, requests} = load();
+        const data = previewSample(), draft = {sockets: 2};
+        if (mode === 'state') { data[2][4].status = 'stopped'; }
+        if (mode === 'guest') { data[2][4].vmid = 230; }
+        if (mode === 'lock') { data[2][4].lock = 'backup'; }
+        if (mode === 'services') { data[2][2] = []; }
+        let result;
+        V.read(guest, (rows, message) => { result = {rows, message}; }, false, draft);
+        draft.sockets = 8;
+        data.flat().forEach((value, i) => {
+            assert.ok(requests.length - i <= 4);
+            if (mode === 'acl' && i === 13) { requests[i].failure({status: 403}); }
+            else { ok(requests[i], value); }
+        });
+        assert.equal(requests.length, 14);
+        assert.ok(requests.every(r => r.method === 'GET' && !r.params && !r.url.includes('sockets')));
+        assert.equal(requests.filter(r => r.url === '/cluster/replication').length, 2);
+        if (mode === 'ok' || mode === 'services') {
+            assert.equal(row(result.rows, 'CPU capacity').proposal, '8');
+            if (mode === 'services') { assert.equal(row(result.rows, 'High availability').note, 'Changed during check'); }
+        } else {
+            assert.equal(result.rows, null);
+            assert.match(result.message, /Stale|No permission/);
+        }
+    }
+});
+
+test('the preview dialog never sends input, rejects empty fields and expires with its proposal', () => {
+    for (const language of ['en', 'ru']) {
+        const {grid, requests, Ext, timers} = load(language);
+        let dialog, rows, column, invalid = false;
+        const fields = {cores: '', sockets: '', memory: ''};
+        const page = Object.assign({}, grid, {nodename: 'pve1', vmid: 101,
+            getStore: () => ({loadData: data => { rows = data; }}),
+            down: id => id === '#vmProposal' ? {setVisible: visible => { column = visible; }} : null});
+        page.initComponent();
+        Ext.create = (_, config) => Object.assign(config, {show() { dialog = this; }, close() { dialog = null; },
+            down: key => key === '#problem' ? {show() { invalid = true; }} : {getRawValue: () => fields[key.slice(1)]}});
+        page.tbar.items.find(button => button.iconCls === 'fa fa-calculator').handler();
+        const preview = dialog.buttons.find(button => button.itemId === 'preview');
+        preview.handler();
+        assert.equal(invalid, true);
+        assert.equal(requests.length, 0);
+        fields.memory = '12288';
+        preview.handler();
+        assert.equal(dialog, null);
+        for (const request of requests) {
+            const url = new URL(request.url, 'https://example.invalid');
+            assert.equal(request.method, 'GET');
+            assert.ok(!url.href.includes('12288'));
+            ok(request, answer('GET', url.pathname, url.searchParams));
+        }
+        assert.equal(column, true);
+        assert.equal(row(rows, 'memory').proposal, '12288 MiB');
+        assert.equal(row(rows, 'memory').next, '16384 MiB');
+        assert.equal(row(rows, 'memory').current, '8192 MiB');
+        [...timers.values()][0].run();
+        assert.equal(column, false);
+        assert.equal(rows.length, 1);
     }
 });

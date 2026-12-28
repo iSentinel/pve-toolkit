@@ -14,7 +14,7 @@
     const tracked = key => fields.includes(key) || disk.test(key) || pci.test(key);
     const unknown = () => tr('Not verified');
 
-    const G = S.guestStorage;
+    const G = S.guestStorage, services = S.guestServices;
     V.validGuest = G.validGuest;
 
     function storageId(value, visible) {
@@ -34,8 +34,8 @@
                 ? tr('PCI passthrough') : unknown();
         }
         if (['memory', 'balloon', 'sockets', 'cores', 'vcpus', 'numa', 'template'].includes(key)) {
-            const number = key === 'memory' ? /^(?:size=)?([0-9]{1,12})(?:,|$)/.exec(text)?.[1] : text;
-            if (!number || !/^[0-9]{1,12}$/.test(number)) { return unknown(); }
+            const number = key === 'memory' ? S.vmPlan.memory(text) : text;
+            if (number === null || !/^[0-9]{1,12}$/.test(number)) { return unknown(); }
             return number + (['memory', 'balloon'].includes(key) ? ' MiB' : '');
         }
         const token = text.split(',')[0].replace(/^(?:type|cputype)=/, '');
@@ -84,6 +84,13 @@
         return typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9.+:~_-]{0,95}$/.test(value) ? value : unknown();
     }
 
+    function hasPrivilege(access, vmid, key) {
+        const permissions = access?.['/vms/' + vmid];
+        // A zero propagation bit still grants the privilege on this path.
+        return object(permissions) && own(permissions, key) &&
+            [0, 1, false, true, '0', '1'].includes(permissions[key]);
+    }
+
     function capabilities(versions, access, vmid) {
         const rows = [];
         for (const key of ['pve-manager', 'qemu-server', 'pve-qemu-kvm']) {
@@ -92,12 +99,9 @@
             // PVE calls the currently installed version OldVersion. Version may be a candidate.
             rows.push({group: tr('Installed packages'), key, current: installed ? version(found[0].OldVersion) : unknown()});
         }
-        const permissions = access?.['/vms/' + vmid];
         for (const key of ['VM.Audit', 'VM.Config.CPU', 'VM.Config.Memory', 'VM.Config.Disk',
             'VM.Config.Network', 'VM.Config.HWType', 'VM.Migrate']) {
-            // A zero propagation bit still grants the privilege on this path.
-            const present = object(permissions) && own(permissions, key) &&
-                [0, 1, false, true, '0', '1'].includes(permissions[key]);
+            const present = hasPrivilege(access, vmid, key);
             rows.push({group: tr('VM permissions'), key, current: present ? tr('Granted') : unknown()});
         }
         return rows;
@@ -136,7 +140,21 @@
         }
     }
 
-    V.project = function (vm, first, middle, last) {
+    function planRows(vm, draft, first, middle, last, changes, settings) {
+        const current = first[0], [effective, , status] = middle, recheck = last[4];
+        const guest = {...vm, type: 'qemu'};
+        if (!object(recheck) || String(recheck.vmid) !== String(vm.vmid) ||
+            (recheck.node !== undefined && recheck.node !== vm.node) ||
+            recheck.status !== status.status || recheck.qmpstatus !== status.qmpstatus ||
+            recheck.lock !== status.lock) { return null; }
+        const before = services.sample(guest, first.slice(2, 4));
+        const after = services.sample(guest, last.slice(2, 4));
+        const can = key => hasPrivilege(middle[4], vm.vmid, key);
+        const context = {current, effective, draft, changes, can, runtime: status.status, runtimeLock: status.lock};
+        return S.vmPlan.rows(context, settings, services.rows(guest, before, after));
+    }
+
+    V.project = function (vm, first, middle, last, input = null) {
         const [current, storage] = first, [effective, pending, status, versions, access] = middle;
         const [final, finalStorage] = last;
         if (![current, effective, final].every(c => object(c) && revision(c.digest) && Object.keys(c).length <= 2048) ||
@@ -156,14 +174,48 @@
             const context = {vm, scope: verified, current, changes, runtime: status.status};
             rows.push(...S.vmDevices.project(context, middle[5], middle[6]));
         }
-        return [...overview(vm, current, status, changes, verified), ...rows, ...capabilities(versions, access, vm.vmid)]
-            .map((row, order) => ({next: '—', note: '—', ...row, order}));
+        const grants = capabilities(versions, access, vm.vmid);
+        let plan = [];
+        if (input !== null) {
+            const draft = S.vmPlan.parse(input);
+            if (!draft) { return null; }
+            plan = planRows(vm, draft, first, middle, last, changes, rows);
+            if (!plan) { return null; }
+        }
+        return [...overview(vm, current, status, changes, verified), ...plan, ...rows, ...grants]
+            .map((row, order) => ({next: '—', note: '—', proposal: '—', ...row, order}));
     };
 
     // Requests have separate timeouts and share the Toolkit queue. No raw error
     // body, disk options, guest name or QEMU command line is passed to the grid.
-    V.read = function (vm, done, devices = false) {
+    function reader(node, base, alive, finish) {
+        function request(url, next) {
+            const send = url.startsWith('/nodes/') ? S.nodeRequest : S.requestOnce;
+            send({url, method: 'GET', timeout: 8000,
+                success: reply => { if (alive()) { next(reply?.result?.data); } },
+                failure: reply => {
+                    if (!alive()) { return; }
+                    if (services.urls.includes(url)) { next(services.failure(reply)); return; }
+                    if (url.startsWith(node + '/toolkit/')) { next(S.vmDevices.failure(reply)); return; }
+                    if (!url.startsWith(base + '/')) { next(null); return; }
+                    const reason = S.failure(reply).reason;
+                    finish(null, reason === 'forbidden' ? tr('No permission') :
+                        reason === 'timeout' ? tr('Timed out') : tr('No answer'));
+                }});
+        }
+        return (urls, next) => S.mapLimit(urls, request, next, alive);
+    }
+
+    V.read = function (vm, done, devices = false, input = null) {
         let active = true;
+        const stop = () => { active = false; window.clearTimeout(timer); };
+        const finish = (rows, error) => { if (active) { stop(); done(rows, error); } };
+        const timer = window.setTimeout(() => finish(null, tr('Timed out')), 45000);
+        const draft = input === null ? null : S.vmPlan.parse(input);
+        if (!V.validGuest(vm.node, vm.vmid) || (input !== null && !draft)) {
+            finish(null, tr('Invalid server response'));
+            return stop;
+        }
         const node = '/nodes/' + vm.node, base = node + '/qemu/' + vm.vmid;
         const edges = [base + '/config?current=1', '/storage'];
         const middle = [base + '/config', base + '/pending', base + '/status/current',
@@ -172,28 +224,13 @@
             middle.push(node + '/toolkit/virtual-nvme/layout?vmid=' + vm.vmid,
                 node + '/toolkit/sriov/vms/' + vm.vmid + '/sriov');
         }
-        const stop = () => { active = false; window.clearTimeout(timer); };
-        const finish = (rows, error) => { if (active) { stop(); done(rows, error); } };
-        const timer = window.setTimeout(() => finish(null, tr('Timed out')), 45000);
-        function request(url, next) {
-            const send = url.startsWith('/nodes/') ? S.nodeRequest : S.requestOnce;
-            send({url, method: 'GET', timeout: 8000,
-                success: reply => { if (active) { next(reply?.result?.data); } },
-                failure: reply => {
-                    if (!active) { return; }
-                    if (url.startsWith(node + '/toolkit/')) { next(S.vmDevices.failure(reply)); return; }
-                    if (!url.startsWith(base + '/')) { next(null); return; }
-                    const reason = S.failure(reply).reason;
-                    finish(null, reason === 'forbidden' ? tr('No permission') :
-                        reason === 'timeout' ? tr('Timed out') : tr('No answer'));
-                }});
-        }
-        const batch = (urls, next) => S.mapLimit(urls, request, next, () => active);
-        if (!V.validGuest(vm.node, vm.vmid)) { finish(null, tr('Invalid server response')); return stop; }
+        if (draft) { edges.push(...services.urls); }
+        const lastReads = draft ? [...edges, base + '/status/current'] : edges;
+        const batch = reader(node, base, () => active, finish);
         batch(edges, first => {
             if (!revision(first[0]?.digest)) { finish(null, tr('Invalid server response')); return; }
-            batch(middle, results => batch(edges, last => {
-                const rows = V.project(vm, first, results, last);
+            batch(middle, results => batch(lastReads, last => {
+                const rows = V.project(vm, first, results, last, draft);
                 finish(rows, rows ? null : tr('Stale snapshot. Refresh to verify current state.'));
             }));
         });
@@ -225,7 +262,7 @@
             me.expire = S.staleTimer(me, () => me.replace(null, S.staleText()));
             Ext.apply(me, {
                 store: Ext.create('Ext.data.Store', {
-                    fields: ['group', 'key', 'current', 'next', 'note', 'order'],
+                    fields: ['group', 'key', 'current', 'next', 'proposal', 'note', 'order'],
                     grouper: {property: 'group', sortProperty: 'order'},
                     sorters: [{property: 'order', direction: 'ASC'}],
                 }),
@@ -233,11 +270,14 @@
                     startCollapsed: false, enableGroupingMenu: false}],
                 viewConfig: {enableTextSelection: true, markDirty: false},
                 columns: [column(tr('Setting'), 'key', 2), column(tr('Current'), 'current', 2),
-                    column(tr('After pending changes'), 'next', 2), column(tr('Details'), 'note', 3)],
+                    column(tr('After pending changes'), 'next', 2),
+                    {...column(tr('Proposal'), 'proposal', 2), itemId: 'vmProposal', hidden: true},
+                    column(tr('Details'), 'note', 3)],
                 tbar: {enableOverflow: true, items: [
                     {text: tr('Refresh'), iconCls: 'fa fa-refresh', handler: () => me.reload()},
                     link(me, 'virtual-nvme', 'Virtual NVMe'), link(me, 'sriov-vm-settings', 'SR-IOV'),
                     {text: tr('Inspect devices'), iconCls: 'fa fa-microchip', handler: () => me.reload(true)},
+                    {text: tr('Preview CPU and memory'), iconCls: 'fa fa-calculator', handler: () => S.vmPlan.open(me)},
                 ]},
                 bbar: [{xtype: 'component', flex: 1, html: S.escape(tr('Read only. Disk slots show visible storage IDs. A reference does not verify access to the volume.'))}],
                 listeners: {afterrender: () => me.reload(), beforedestroy: () => { me.cancelRead?.(); me.expire(false); }},
@@ -245,13 +285,14 @@
             Ext.grid.Panel.prototype.initComponent.call(me);
         },
         replace: function (rows, reason) {
+            this.down('#vmProposal')?.setVisible?.(!!rows?.some(row => row.proposal !== '—'));
             this.getStore().loadData(rows || [{group: tr('VM Manager'), key: tr('Status'), current: reason}]);
             this.expire(Boolean(rows));
             for (const id of ['virtual-nvme', 'sriov-vm-settings']) {
                 this.down('#open-' + id)?.setDisabled(!rows || !provider(this, id));
             }
         },
-        reload: function (devices = false) {
+        reload: function (devices = false, draft = null) {
             this.cancelRead?.();
             const vm = {node: this.nodename, vmid: this.vmid};
             this.replace(null, tr('Loading...'));
@@ -264,7 +305,7 @@
                     return;
                 }
                 this.replace(rows, message);
-            }, devices);
+            }, devices, draft);
         },
     });
 }());

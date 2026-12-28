@@ -2,7 +2,7 @@
 (function () {
     'use strict';
     const S = window.PVEToolkit;
-    const G = S.guestStorage = {};
+    const G = S.guestStorage = {}, P = S.guestServices;
     const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
     const revision = value => typeof value === 'string' && /^[a-f0-9]{40,64}$/.test(value);
     const slots = {
@@ -62,8 +62,16 @@
     function binding(scope, kind, slot, value, section) {
         const storage = G.volume(kind, value)?.storage;
         const visible = !!storage && own(scope.stores, storage);
+        const details = [visible ? G.backend(scope, storage) : tr('Not verified')];
+        if (visible && !/^unused|^vmstate/.test(slot)) {
+            const flags = value.split(',');
+            for (const [key, label] of [['replicate', tr('Replication excluded')], ['backup', tr('Backup excluded')]]) {
+                const values = flags.filter(field => field.startsWith(key + '='));
+                if (values.length === 1 && /=(0|no|off|false)$/.test(values[0])) { details.push(label); }
+            }
+        }
         return {section, slot, storage: visible ? storage : tr('Not verified'),
-            backend: visible ? G.backend(scope, storage) : tr('Not verified'),
+            backend: details.join(' · '),
             verified: visible && !!scope.stores[storage].type && scope.stores[storage].base !== null};
     }
 
@@ -148,7 +156,7 @@
             String(g.vmid) === String(vmid));
         const guest = matches[0];
         if (matches.length !== 1 || guest.node !== node || !['qemu', 'lxc'].includes(guest.type)) { return null; }
-        return {type: guest.type, vmid, status: guest.status};
+        return {type: guest.type, vmid, node, status: guest.status};
     }
 
     function observe(run, node, vmid) {
@@ -159,17 +167,20 @@
             if (!guest || !run.scope) { run.fail(tr('Not verified')); return; }
             run.base = '/nodes/' + node + '/' + guest.type + '/' + vmid;
             const url = run.base + '/config?current=1';
-            run.batch([url, run.base + '/pending', run.base + '/snapshot'], ([config, changes, list]) => {
+            const reads = [url, run.base + '/pending', run.base + '/snapshot', ...P.urls];
+            run.batch(reads, ([config, changes, list, ...services]) => {
+                const before = P.sample(guest, services);
                 if (!revision(config?.digest)) { run.fail(tr('Not verified')); return; }
                 collect(run, guest, config, changes, list, result => {
-                    run.batch([...edges, url], ([members, latest, final]) => {
+                    run.batch([...edges, url, ...P.urls], ([members, latest, final, ...recheck]) => {
                         const now = identify(members, node, vmid);
                         if (now?.type !== guest.type || final?.digest !== config.digest ||
                             JSON.stringify(run.scope) !== JSON.stringify(G.scope(latest))) {
                             run.fail(tr('Stale snapshot. Refresh to verify current state.'));
                             return;
                         }
-                        run.finish({...result, guest: now});
+                        const after = P.sample(now, recheck);
+                        run.finish({...result, guest: now, services: P.rows(now, before, after)});
                     });
                 });
             });
@@ -188,6 +199,7 @@
                 success: reply => { if (active) { next(reply?.result?.data); } },
                 failure: reply => {
                     if (!active) { return; }
+                    if (P.urls.includes(url)) { next(P.failure(reply)); return; }
                     const reason = S.failure(reply).reason;
                     if (reason === 'forbidden') { run.fail(tr('No permission')); return; }
                     if (run.base && (url === run.base + '/pending' || url === run.base + '/snapshot' ||
