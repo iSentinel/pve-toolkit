@@ -9,6 +9,7 @@ use JSON::PP;
 use PVE::INotify;
 use PVE::ISCSI::Topology;
 use PVE::NVMeOF;
+use PVE::PVEToolkit::StorageMultipath;
 use PVE::Tools qw(file_read_firstline);
 
 our $SYSFS = '/sys';
@@ -73,7 +74,7 @@ my sub nvme_paths($scfg) {
     return { paths => \@paths, controllers => \%controllers, ambiguous => $ambiguous ? 1 : 0 };
 }
 
-my sub nvme_volumes($scfg) {
+my sub nvme_volumes($scfg, $controllers) {
     my $namespaces = PVE::NVMeOF::namespaces($scfg->{subsysnqn});
     return undef if keys(%$namespaces) > 4096;
     my %volumes;
@@ -85,6 +86,12 @@ my sub nvme_volumes($scfg) {
         my $nsid = file_read_firstline("$SYSFS/block/$dev/nsid");
         $info->{address} = int($nsid) if defined($nsid) && $nsid =~ /\A[1-9][0-9]{0,9}\z/
             && $nsid < 4294967295;
+        if (keys(%$namespaces) <= 256 && keys(%$namespaces) * keys(%$controllers) <= 2048) {
+            my $access = eval {
+                PVE::PVEToolkit::StorageMultipath::nvme($SYSFS, $dev, $id, $info->{address}, $controllers);
+            };
+            $info->{access} = $access if $access;
+        }
         # A namespace head can be reused while reading the queue limits.
         my $current = PVE::NVMeOF::namespace_wwid($dev);
         return undef if !defined($current) || $current ne $id;
@@ -120,7 +127,7 @@ my sub scsi_paths($scfg, $class) {
 }
 
 my sub scsi_volumes($sessions) {
-    my %volumes;
+    my (%volumes, %legs);
     my $count = 0;
     for my $session (values %$sessions) {
         my $devices = $session->{devices};
@@ -137,6 +144,13 @@ my sub scsi_volumes($sessions) {
                 return undef;
             }
             $volumes{$id} = $info;
+            push $legs{$id}->@*, $dev;
+        }
+    }
+    if (keys(%volumes) <= 256 && $count <= 2048) {
+        for my $id (keys %volumes) {
+            my $access = eval { PVE::PVEToolkit::StorageMultipath::scsi($SYSFS, $id, $legs{$id}) };
+            $volumes{$id}->{access} = $access if $access;
         }
     }
     return \%volumes;
@@ -149,7 +163,7 @@ my sub observe($base, $scfg, $class) {
     my $data = {};
     if (!$before->{ambiguous} && $base->{config_digest} &&
         grep { $_->{state} eq 'live' } $before->{paths}->@*) {
-        my $volumes = eval { $nvme ? nvme_volumes($scfg) : scsi_volumes($before->{sessions}) };
+        my $volumes = eval { $nvme ? nvme_volumes($scfg, $before->{controllers}) : scsi_volumes($before->{sessions}) };
         $data = evidence($base->{storage}, $scfg, $volumes);
         my $after = $read->();
         $data = {} if $JSON->encode($before) ne $JSON->encode($after);

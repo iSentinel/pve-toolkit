@@ -41,6 +41,8 @@
         return !own(config, 'smp') && Number.isSafeInteger(n) && n > 0 ? n : null;
     }
 
+    P.capacity = capacity;
+
     function scalar(key, config) {
         if (!own(config, key)) { return null; }
         return key === 'memory' ? P.memory(config[key]) : numeric(config[key]);
@@ -84,6 +86,8 @@
         }
         return {reasons, checks};
     }
+
+    P.blocked = context => guards(context).reasons.length > 0;
 
     function comparison(context, settings) {
         const {current, changes, draft, effective} = context;
@@ -145,15 +149,22 @@
             title: tr('Change preview') + ' · VM ' + S.escape(String(vmid)), modal: true, layout: 'anchor',
             width: Math.min(490, window.innerWidth - 32), bodyPadding: 14, itemId: 'vmPreview',
             items: [{xtype: 'component', margin: '0 0 12', html: S.escape(tr('Leave fields blank to keep settings. This preview never applies changes.'))},
-                ...inputs, {xtype: 'component', itemId: 'problem', hidden: true,
-                    html: S.escape(tr('Enter a positive integer for at least one setting. Minimum memory is 16 MiB.'))}],
+                ...inputs, {xtype: 'textfield', itemId: 'target', fieldLabel: tr('Destination node'),
+                    labelWidth: 180, anchor: '100%', emptyText: tr('Optional node name'), maxLength: 63},
+                {xtype: 'component', itemId: 'problem', hidden: true,
+                    html: S.escape(tr('Enter positive integers or another node name. Minimum memory is 16 MiB.'))}],
             buttons: [{text: tr('Cancel'), handler: () => win.close()},
                 {text: tr('Preview'), itemId: 'preview', handler: () => {
                     const input = Object.fromEntries(fields.map(key => [key, win.down('#' + key).getRawValue().trim()]));
                     const draft = P.parse(input);
-                    if (!draft) { win.down('#problem').show(); return; }
+                    const target = win.down('#target').getRawValue().trim();
+                    if ((!draft && (!target || Object.values(input).some(Boolean))) ||
+                        (target && !S.vmDestination.valid({node}, target))) {
+                        win.down('#problem').show();
+                        return;
+                    }
                     win.close();
-                    if (S.alive(panel) && panel.vmid === vmid && panel.nodename === node) { panel.reload(false, draft); }
+                    if (S.alive(panel) && panel.vmid === vmid && panel.nodename === node) { panel.reload(false, draft, target); }
                 }}],
         });
         win.show();

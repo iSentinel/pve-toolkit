@@ -498,8 +498,11 @@
             }
             const layout = this.volumeLayout(store, paths, volumes);
             const complete = layout.addresses && layout.blocks && counts.live === paths.length;
-            return {value: value + (layout.preview ? ' · ' + layout.preview : ''), fingerprint,
-                ...layout, ...coverage, volumes, level: complete ? 'good' : 'warning'};
+            const health = Array.isArray(paths[0].layout) && paths[0].layout.some(item => item?.access) &&
+                window.PVEToolkit.sanPaths?.inspect(store, paths);
+            const kernelRisk = health && health.level !== 'neutral' ? health.level : null;
+            return {value: value + (layout.preview ? ' · ' + layout.preview : ''), fingerprint, kernelRisk,
+                ...layout, ...coverage, volumes, level: kernelRisk || (complete ? 'good' : 'warning')};
         },
 
         // Keep the native capacity reading independent of the Toolkit node
@@ -637,9 +640,12 @@
             if (item.pressure) {
                 notes.push(pvetkGettext('Space is low. Review growth and free space before allocating disks.'));
             }
+            if (item.kernelRisk) {
+                notes.push(pvetkGettext('Review multipath details'));
+            }
             if (item.live === 0) {
                 notes.push(pvetkGettext('No live path. Check connectivity before using this target.'));
-            } else if (store.paths && level === 'error') {
+            } else if (store.paths && level === 'error' && item.kernelRisk !== 'error') {
                 notes.push(pvetkGettext('Volume mismatch. Check target mappings before migration.'));
             }
             if (item.volumes === 0) {
@@ -699,8 +705,38 @@
                     if (config.error || nodes.error) { run.stop(config.error || nodes.error); return; }
                     const scope = this.comparisonScope(config.rows, nodes.rows, run.advise);
                     if (!scope) { run.stop(pvetkGettext('Invalid server response')); return; }
+                    if (run.paths) {
+                        scope.stores = scope.stores.filter(store => store.paths && !store.disabled &&
+                            (!store.assigned || store.assigned.includes(run.node)));
+                        scope.nodes = scope.nodes.filter(([name]) => name === run.node);
+                    }
                     done(scope);
                 }, run.alive);
+        },
+
+        multipathRows: function (run, stores, reply) {
+            const rows = [];
+            const add = (group, section, value, content, level) => {
+                rows.push({id: 'paths:' + rows.length, order: rows.length, group, section, value, content,
+                    level, state: this.stateLabel(level, 'storage_status')});
+            };
+            const note = pvetkGettext('Path states do not establish independent routes or successful I/O.');
+            add(pvetkGettext('Multipath'), run.node, pvetkGettext('Partial'), note, 'neutral');
+            for (const store of stores) {
+                const report = run.core.sanPaths.inspect(store, reply?.index?.get(store.id));
+                const group = store.id + ' · ' + store.type;
+                const kind = ['iscsi', 'pvetk-iser'].includes(store.type) ? 'DM / ALUA' : 'NVMe / ANA';
+                const detail = !report.devices.length ? pvetkGettext('Kernel path state not verified') : note;
+                if (rows.length + report.devices.length >= 4096) {
+                    add(group, kind, pvetkGettext('Partial'), pvetkGettext('Display limit reached'), 'warning');
+                    break;
+                }
+                add(group, kind, reply?.error || report.value, detail, report.level);
+                for (const device of report.devices) {
+                    add(group, device.label, device.value, device.note, device.level);
+                }
+            }
+            return rows;
         },
 
         collectNodes: function (run, scope) {
@@ -718,8 +754,14 @@
                 run.row.set({value: pvetkGettext('Progress') + ': ' + (++progress) + ' / ' + jobs.length});
                 next(true);
             }), () => this.readScope(run, latest => {
-                if (JSON.stringify(latest) !== JSON.stringify(scope)) {
+                if (this.nodename !== run.node || JSON.stringify(latest) !== JSON.stringify(scope)) {
                     run.stop(pvetkGettext('Stale snapshot. Refresh to verify current state.'));
+                    return;
+                }
+                if (run.paths) {
+                    const rows = this.multipathRows(run, stores, reports.get(run.node));
+                    this.cancelComparison();
+                    this.getStore().loadData(rows);
                     return;
                 }
                 const rows = [];
@@ -738,17 +780,18 @@
             this.comparison = null;
         },
 
-        compareNodes: function (advise = false) {
+        compareNodes: function (advise = false, paths = false) {
             if (this.destroyed || this.destroying || this.comparison) { return; }
             this.cancelGuestRead();
             this.sanGeneration = (this.sanGeneration || 0) + 1;
             const core = window.PVEToolkit, store = this.getStore();
             this.shown = this.shown || core.staleTimer(this, () => this.markStale());
             this.shown(true);
-            const title = advise ? pvetkGettext('Configuration advisor') : pvetkGettext('All nodes');
+            const title = paths ? pvetkGettext('Multipath') :
+                advise ? pvetkGettext('Configuration advisor') : pvetkGettext('All nodes');
             store.loadData([{id: 'compare', group: title, order: 0, content: '—',
                 section: pvetkGettext('Storage'), state: pvetkGettext('Loading...'), value: '—'}]);
-            const run = {core, advise, row: store.getById('compare')};
+            const run = {core, advise, paths, node: this.nodename, row: store.getById('compare')};
             this.comparison = run;
             run.alive = () => this.comparison === run && !this.destroyed && !this.destroying;
             run.stop = value => {
@@ -756,10 +799,11 @@
                 this.cancelComparison();
                 run.row.set({state: pvetkGettext('Unavailable'), level: 'warning', value});
             };
-            if (!core.mapLimit || !core.nodeRequest) { run.stop(pvetkGettext('Not available')); return; }
+            if (!core.mapLimit || !core.nodeRequest || (paths && !core.sanPaths)) { run.stop(pvetkGettext('Not available')); return; }
             run.timer = window.setTimeout(() => run.stop(pvetkGettext('Timed out')), 45000);
             this.readScope(run, scope => {
                 if (!scope.stores.length) { run.stop(pvetkGettext('No observations available.')); return; }
+                if (paths && scope.nodes[0]?.[1] !== 'online') { run.stop(pvetkGettext('Not verified')); return; }
                 this.collectNodes(run, scope);
             });
         },
@@ -1108,6 +1152,7 @@
                     {text: pvetkGettext('Refresh'), handler: () => me.refreshSan()},
                     {text: pvetkGettext('All nodes'), iconCls: 'fa fa-exchange',
                         tooltip: pvetkGettext('Node storage status'), handler: () => me.compareNodes()},
+                    {text: pvetkGettext('Multipath'), iconCls: 'fa fa-random', handler: () => me.compareNodes(false, true)},
                     {text: pvetkGettext('Configuration advisor'), iconCls: 'fa fa-stethoscope',
                         handler: () => me.compareNodes(true)},
                     {text: pvetkGettext('Inspect visible guests'), iconCls: 'fa fa-search',

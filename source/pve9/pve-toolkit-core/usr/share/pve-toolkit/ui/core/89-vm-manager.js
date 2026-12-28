@@ -140,7 +140,7 @@
         }
     }
 
-    function planRows(vm, draft, first, middle, last, changes, settings) {
+    function planRows(vm, draft, first, middle, last, changes, settings, scope, target) {
         const current = first[0], [effective, , status] = middle, recheck = last[4];
         const guest = {...vm, type: 'qemu'};
         if (!object(recheck) || String(recheck.vmid) !== String(vm.vmid) ||
@@ -151,10 +151,15 @@
         const after = services.sample(guest, last.slice(2, 4));
         const can = key => hasPrivilege(middle[4], vm.vmid, key);
         const context = {current, effective, draft, changes, can, runtime: status.status, runtimeLock: status.lock};
-        return S.vmPlan.rows(context, settings, services.rows(guest, before, after));
+        const plan = S.vmPlan.rows(context, settings, services.rows(guest, before, after));
+        if (!target) { return plan; }
+        const config = S.vmDestination.placement(first[1], last[1], scope);
+        const destination = S.vmDestination.rows({...context, target, scope, config, disk,
+            blocked: S.vmPlan.blocked(context)}, settings, first[4], last[5], middle.slice(5));
+        return destination && [...destination, ...plan];
     }
 
-    V.project = function (vm, first, middle, last, input = null) {
+    V.project = function (vm, first, middle, last, input = null, target = '') {
         const [current, storage] = first, [effective, pending, status, versions, access] = middle;
         const [final, finalStorage] = last;
         if (![current, effective, final].every(c => object(c) && revision(c.digest) && Object.keys(c).length <= 2048) ||
@@ -169,17 +174,17 @@
         const verified = JSON.stringify(scope) === JSON.stringify(G.scope(finalStorage)) ? scope : null;
         const rows = settingRows(current, effective, changes, new Set(verified?.ids));
         if (!rows) { return null; }
-        if (middle.length === 7) {
+        if (!target && middle.length === 7) {
             annotateDisks(rows, verified);
             const context = {vm, scope: verified, current, changes, runtime: status.status};
             rows.push(...S.vmDevices.project(context, middle[5], middle[6]));
         }
         const grants = capabilities(versions, access, vm.vmid);
         let plan = [];
-        if (input !== null) {
-            const draft = S.vmPlan.parse(input);
-            if (!draft) { return null; }
-            plan = planRows(vm, draft, first, middle, last, changes, rows);
+        if (input !== null || target) {
+            const draft = input === null ? {} : S.vmPlan.parse(input);
+            if (!draft || (target && !S.vmDestination.valid(vm, target))) { return null; }
+            plan = planRows(vm, draft, first, middle, last, changes, rows, verified, target);
             if (!plan) { return null; }
         }
         return [...overview(vm, current, status, changes, verified), ...plan, ...rows, ...grants]
@@ -195,6 +200,10 @@
                 success: reply => { if (alive()) { next(reply?.result?.data); } },
                 failure: reply => {
                     if (!alive()) { return; }
+                    if (url === base + '/migrate') {
+                        next(S.failure(reply).reason === 'forbidden' ? S.vmDestination.denied : null);
+                        return;
+                    }
                     if (services.urls.includes(url)) { next(services.failure(reply)); return; }
                     if (url.startsWith(node + '/toolkit/')) { next(S.vmDevices.failure(reply)); return; }
                     if (!url.startsWith(base + '/')) { next(null); return; }
@@ -206,13 +215,14 @@
         return (urls, next) => S.mapLimit(urls, request, next, alive);
     }
 
-    V.read = function (vm, done, devices = false, input = null) {
+    V.read = function (vm, done, devices = false, input = null, target = '') {
         let active = true;
         const stop = () => { active = false; window.clearTimeout(timer); };
         const finish = (rows, error) => { if (active) { stop(); done(rows, error); } };
         const timer = window.setTimeout(() => finish(null, tr('Timed out')), 45000);
         const draft = input === null ? null : S.vmPlan.parse(input);
-        if (!V.validGuest(vm.node, vm.vmid) || (input !== null && !draft)) {
+        if (!V.validGuest(vm.node, vm.vmid) || (input !== null && !draft) ||
+            (target !== '' && (devices || !S.vmDestination.valid(vm, target)))) {
             finish(null, tr('Invalid server response'));
             return stop;
         }
@@ -224,13 +234,15 @@
             middle.push(node + '/toolkit/virtual-nvme/layout?vmid=' + vm.vmid,
                 node + '/toolkit/sriov/vms/' + vm.vmid + '/sriov');
         }
-        if (draft) { edges.push(...services.urls); }
-        const lastReads = draft ? [...edges, base + '/status/current'] : edges;
+        if (draft || target) { edges.push(...services.urls); }
+        const lastReads = draft || target ? [...edges, base + '/status/current'] : [...edges];
+        if (target) { edges.push('/nodes'); lastReads.push('/nodes'); }
         const batch = reader(node, base, () => active, finish);
         batch(edges, first => {
             if (!revision(first[0]?.digest)) { finish(null, tr('Invalid server response')); return; }
+            if (target) { middle.push(...S.vmDestination.reads(vm, target, first[4], first[1])); }
             batch(middle, results => batch(lastReads, last => {
-                const rows = V.project(vm, first, results, last, draft);
+                const rows = V.project(vm, first, results, last, draft, target);
                 finish(rows, rows ? null : tr('Stale snapshot. Refresh to verify current state.'));
             }));
         });
@@ -292,7 +304,7 @@
                 this.down('#open-' + id)?.setDisabled(!rows || !provider(this, id));
             }
         },
-        reload: function (devices = false, draft = null) {
+        reload: function (devices = false, draft = null, target = '') {
             this.cancelRead?.();
             const vm = {node: this.nodename, vmid: this.vmid};
             this.replace(null, tr('Loading...'));
@@ -305,7 +317,7 @@
                     return;
                 }
                 this.replace(rows, message);
-            }, devices, draft);
+            }, devices, draft, target);
         },
     });
 }());

@@ -40,6 +40,13 @@ __PACKAGE__->register_method(PVE::PVEToolkit::Bridge::limit_protected({
             observation => { type => 'string', optional => 1, enum => ['empty', 'unknown', 'disabled'] },
             layout => { type => 'array', optional => 1, description => 'Volume layout in WWID order.',
                 items => { type => 'object', properties => {
+                    access => { type => 'object', optional => 1,
+                        description => 'Observed per-volume kernel access states on the attributed paths.',
+                        properties => {
+                            kind => { type => 'string', enum => ['nvme', 'dm'] },
+                            map { $_ => { type => 'integer', minimum => 0, maximum => 64 } }
+                                qw(optimized nonoptimized standby unavailable changing unknown),
+                        } },
                     address => { type => 'integer', optional => 1, description => 'NSID or LUN.' },
                     sectors => { type => 'string', optional => 1, description => 'Size in 512-byte sectors.' },
                     logical => { type => 'integer', optional => 1, description => 'Logical block bytes.' },

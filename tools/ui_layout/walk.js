@@ -119,6 +119,7 @@ async function visitProposal(page, visit, name) {
         const win = window.layoutWalk.windows().find(w => w.itemId === 'vmPreview');
         win.down('#cores').setValue('6');
         win.down('#memory').setValue('12288');
+        win.down('#target').setValue('pve-storage-02');
     });
     await settle(page);
     await visit(name + ' / input');
@@ -129,7 +130,9 @@ async function visitProposal(page, visit, name) {
     await settle(page);
     await page.waitForFunction(() => {
         const grid = window.layoutWalk.card();
-        return grid.down('#vmProposal').isVisible() && grid.getStore().getRange().some(row =>
+        const rows = grid.getStore().getRange();
+        return grid.down('#vmProposal').isVisible() && rows.some(row => row.get('current') === '12288 / 10240') &&
+            rows.some(row =>
             row.get('key') === 'memory' && row.get('current') === '8192 MiB' &&
             row.get('next') === '16384 MiB' && row.get('proposal') === '12288 MiB');
     });
@@ -165,6 +168,11 @@ async function walk(page, visit) {
                     store.getById('service:1')?.get('value').includes('1 / 2');
             });
             await visit(target.name + ' / dependencies');
+            await page.evaluate(() => window.layoutWalk.card().down('pveToolkitNativeSan').compareNodes(false, true));
+            await settle(page);
+            await page.waitForFunction(() => window.layoutWalk.card().down('pveToolkitNativeSan')
+                .getStore().getById('paths:2')?.get('section') === 'NSID 7');
+            await visit(target.name + ' / multipath');
         }
     }
     for (const target of WINDOWS) { await visitWindow(page, target, visit); }

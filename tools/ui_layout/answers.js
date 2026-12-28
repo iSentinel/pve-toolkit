@@ -382,6 +382,16 @@ function storagePaths() {
         {...path, portal: '198.51.100.10:4420', state: 'missing', error: 'this node has no RDMA device'}];
 }
 
+function comparedPaths() {
+    const plugin = {config_digest: 'b'.repeat(40), plugin: 'registered'};
+    const path = {...plugin, storage: 'san-rdma-01', type: 'pvetk-nvme-rdma', volumes: 1, state: 'live',
+        wwid_set: 'c'.repeat(64)};
+    const access = {kind: 'nvme', optimized: 1, nonoptimized: 0, unavailable: 1, standby: 0, changing: 0, unknown: 0};
+    const layout = [{address: 7, sectors: '8192', logical: 512, physical: 4096, access}];
+    return [{...plugin, storage: 'local-lvm-thin-pool', type: 'lvmthin'},
+        {...path, portal: '192.0.2.10:4420', layout}, {...path, portal: '198.51.100.10:4420'}];
+}
+
 function toolkit(node, path, query) {
     const [, module, rest] = /^([^/]+)(.*)$/.exec(path);
     const vmid = Number(query.get('vmid'));
@@ -391,7 +401,7 @@ function toolkit(node, path, query) {
         modules: modules, 'node-capabilities': () => ({...CAPABILITIES, node}), doctor: () => doctor(node),
         logs: () => ({ok: true, lines: LOG_LINES.map(line => JSON.stringify(line))}), ups: () => ups(node, query),
         'ssh-trust': () => sshTrust(node), 'disk-health': diskHealth, 'disk-health-history': diskHistory,
-        'performance-network-inventory': () => network(node), 'storage-paths': storagePaths,
+        'performance-network-inventory': () => network(node), 'storage-paths': query.get('compare') ? comparedPaths : storagePaths,
         'virtual-nvme': () => virtualNvme(rest, vmid),
         sriov: () => deeper(sriov(node, rest)), timesync: () => deeper(timesync(node, rest)),
     }[module]?.();
@@ -420,7 +430,10 @@ function answer(method, path, query) {
         const type = query.get('type');
         return resources().filter(row => !type || row.type === type || (type === 'vm' && ['qemu', 'lxc'].includes(row.type)));
     }
-    if (path === '/storage') { return STORAGES.map(item => ({...item, digest: 'b'.repeat(40)})); }
+    if (path === '/storage') {
+        const san = {storage: 'san-rdma-01', type: 'pvetk-nvme-rdma', nodes: 'pve1,pve-storage-02'};
+        return [...STORAGES, san].map(item => ({...item, digest: 'b'.repeat(40)}));
+    }
     if (path === '/access/permissions' && query.get('path') === '/vms/101') {
         return {'/vms/101': {'VM.Audit': 0, 'VM.Config.CPU': 1}};
     }
@@ -430,6 +443,10 @@ function answer(method, path, query) {
     if (rest === 'apt/versions') {
         return ['pve-manager', 'qemu-server', 'pve-qemu-kvm'].map(Package =>
             ({Package, CurrentState: 'Installed', OldVersion: '9.3.1-1'}));
+    }
+    if (rest === 'qemu/101/migrate') {
+        return {running: 0, allowed_nodes: [], local_disks: [{}], local_resources: ['hostpci0'],
+            not_allowed_nodes: {'pve-storage-02': {'unavailable-resources': ['hostpci0']}}};
     }
     if (rest === 'qemu/101/config') {
         return {digest: 'a'.repeat(40), cores: 4, memory: query.get('current') ? 8192 : 16384,

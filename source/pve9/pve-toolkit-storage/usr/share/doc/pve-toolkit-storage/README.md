@@ -72,6 +72,35 @@ and 45 seconds overall. This is an observation across separate reads.
 It does not qualify an array or authorize maintenance. Hardware iSCSI offload,
 userspace iSCSI and Fibre Channel require separate evidence.
 
+## Multipath on one node
+
+Choose **Multipath** in **Storage inventory** for a fresh, passive check
+of enabled SAN connections assigned to that node. The page confirms the
+visible configuration and node state again before displaying the rows.
+
+- NVMe/TCP and NVMe/RDMA show live, waiting and missing connections
+  against configured paths. Each namespace uses its NSID and WWID to
+  match hidden controller disks. The kernel ANA state distinguishes
+  optimized, non-optimized, changing and inaccessible paths.
+- iSCSI and iSER show observed paths. The number of sessions does not
+  establish the expected path count. ALUA details require a single DM
+  multipath holder with exactly the attributed SCSI devices as slaves.
+  A different holder, additional legs, a missing handler or unreadable
+  access state cannot confirm optimized access.
+- **Active** counts only optimized and non-optimized paths in the
+  per-volume sample. Standby, unavailable, changing and unknown paths
+  are separate. A pair of connected sessions or controllers cannot
+  establish redundancy. Check independent NICs, routes and switches.
+- The worker compares two samples. Changing evidence is discarded.
+  Limits per storage are 256 volumes, 2,048 candidate path associations
+  and 64 legs per volume. Larger or older reports can lack path details.
+  The page displays at most 4,096 rows. Names of kernel devices, DM
+  identifiers, portals and WWIDs are omitted from this view.
+
+No scan, device activation, multipath daemon command, I/O test or tuning
+is performed. A state reported by the kernel cannot prove I/O success.
+Controller timeout and failover policy checks remain separate work.
+
 ## Configuration advisor
 
 Choose **Configuration advisor** in Storage inventory for a fresh read
