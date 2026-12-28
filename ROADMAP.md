@@ -49,8 +49,8 @@ The plans [#99](https://github.com/iSentinel/pve-toolkit/issues/99),
 [#106](https://github.com/iSentinel/pve-toolkit/issues/106) (VM-01–12) are
 all accepted. The goal is a strong add-on for the management of storage
 and virtual machines that adds useful functions which Proxmox VE does not
-have. Items 2 to 5 are a plan only: their work starts when the owner
-says so. The order:
+have. The owner started the read-only storage and VM work on 2026-12-28.
+Later operations still require their own qualification. The order:
 
 1. Disk health history (#99, part of ST-08).
    - [x] The page "Disk health" of a node reads the files that smartd of
@@ -60,6 +60,11 @@ says so. The order:
      smartd does not start. Used life of SATA disks is not in the files.
 2. Storage, read-only: dashboard and node comparison (ST-01, ST-02), then
    advisor, dependencies and multipath (ST-03 to ST-05).
+   - [x] #109 and #110 provide the first node dashboard, guest references
+     and cross-node comparison. Guest coverage and SAN identity are partial.
+   - [ ] ST-03 started. Configuration advisor covers literal alias candidates,
+     capacity, placement, plugin and SAN findings. Continue with dependency
+     evidence, MTU, policy, thin metadata, backup and snapshot checks.
 3. VM Manager, read-only: inventory, device views, diff engine (VM-01 to
    VM-03), then the creation planner (VM-04).
 4. Storage connect preflight and backend coverage (ST-06 to ST-10).

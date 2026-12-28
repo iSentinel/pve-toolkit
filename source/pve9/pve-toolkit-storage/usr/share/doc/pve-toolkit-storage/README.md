@@ -72,6 +72,29 @@ and 45 seconds overall. This is an observation across separate reads.
 It does not qualify an array or authorize maintenance. Hardware iSCSI offload,
 userspace iSCSI and Fibre Channel require separate evidence.
 
+## Configuration advisor
+
+Choose **Configuration advisor** in Storage inventory for a fresh read
+with the same permissions, limits and final revision check as **All nodes**.
+The first row counts affected storage and node pairs. Critical findings
+come first. Each row shows the observed values and a suggested check.
+Use **Open native Storage** to inspect the configuration in Datacenter.
+
+- Compare active assignments on the same node for identical directory,
+  Btrfs, volume group, thin pool, ZFS pool, NFS, CIFS and PBS settings.
+  Matching iSCSI targets across TCP and iSER or matching NVMe subsystem
+  names across TCP and RDMA also merit review. A match is a possible alias.
+  It cannot establish that two IDs own the same data. Only a visible
+  peer ID is shown. The check never resolves paths, hostnames or exports.
+- Check assigned node availability, plugin registration, reported space
+  (warning at 85%, critical at 95%), path loss, a single live path,
+  missing volumes and differences in identity, addressing or block format.
+  Two live connections alone cannot establish independent failure domains.
+- Coverage is always **Partial**, including a zero count. Disabled and
+  unassigned pairs are excluded. Missing reports and restricted reads can
+  hide problems. Pool utilization cannot establish thin metadata health.
+  Backup readiness, snapshots, MTU and active consumers require other checks.
+
 ## Inspect storage references of VMs and containers
 
 Select a node, open **PVE Toolkit > Storage inventory** and click **Inspect visible guests**.

@@ -395,7 +395,7 @@
 
         // Keep only placement, types and the PVE revision. The second read
         // must see the same visible IDs, assignments, revision and node states.
-        comparisonScope: function (config, nodes) {
+        comparisonScope: function (config, nodes, advise) {
             const stores = [], members = new Map(), ids = new Set();
             const valid = name => typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/.test(name);
             for (const row of nodes) {
@@ -418,6 +418,7 @@
                     disabled: Boolean(Number(row.disable)), paths: ['pvetk-nvme-rdma', 'pvetk-iser', 'nvmeof', 'iscsi'].includes(row.type)});
             }
             if (members.size > 64 || stores.length * members.size > 4096) { return null; }
+            if (advise) { this.findAliases(config, stores, members); }
             stores.sort((a, b) => a.id.localeCompare(b.id));
             return {stores, nodes: Array.from(members).sort(([a], [b]) => a.localeCompare(b))};
         },
@@ -484,18 +485,21 @@
             if (!counts || counts.invalid) { return bad; }
             const label = store.type === 'iscsi' ? pvetkGettext('Sessions') : pvetkGettext('Connected Paths');
             const value = label + ': ' + counts.live + ' / ' + paths.length;
-            if (!counts.live) { return {value, level: 'error'}; }
+            const coverage = {live: counts.live, total: paths.length};
+            if (!counts.live) { return {value, level: 'error', ...coverage}; }
             const {wwid_set: fingerprint, volumes} = paths[0];
             if (paths.some(p => p.wwid_set !== fingerprint || p.volumes !== volumes)) { return bad; }
-            if (volumes === 0) { return {value: value + ' · ' + pvetkGettext('No volumes'), level: 'warning'}; }
+            if (volumes === 0) {
+                return {value: value + ' · ' + pvetkGettext('No volumes'), volumes, ...coverage, level: 'warning'};
+            }
             if (!Number.isSafeInteger(volumes) || volumes < 1 || volumes > 4096 ||
                 typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
-                return {value, level: 'warning'};
+                return {value, ...coverage, level: 'warning'};
             }
             const layout = this.volumeLayout(store, paths, volumes);
             const complete = layout.addresses && layout.blocks && counts.live === paths.length;
             return {value: value + (layout.preview ? ' · ' + layout.preview : ''), fingerprint,
-                ...layout, volumes, level: complete ? 'good' : 'warning'};
+                ...layout, ...coverage, volumes, level: complete ? 'good' : 'warning'};
         },
 
         // Keep the native capacity reading independent of the Toolkit node
@@ -509,7 +513,8 @@
             }
             const usage = this.storageUsage({type: store.type, total: item.maxdisk, used: item.disk});
             const value = pvetkGettext('Available') + (usage.text ? ' · ' + usage.text : '');
-            return {value, level: usage.level};
+            return {value, level: usage.level, pressure: ['warning', 'error'].includes(usage.level) && item.maxdisk > 0 &&
+                Number.isSafeInteger(item.disk) && item.disk >= 0 && item.disk <= item.maxdisk && Number.isSafeInteger(item.maxdisk)};
         },
 
         comparisonNode: function (store, node, status, resources, reports) {
@@ -520,27 +525,28 @@
             if (status !== 'online') {
                 const value = status === 'offline' ? pvetkGettext('Node is offline') :
                     status === 'missing' ? pvetkGettext('Not seen') : pvetkGettext('Node status is unknown');
-                return {value, level: 'warning'};
+                return {value, level: 'warning', unreachable: true};
             }
             const reply = reports.get(node);
             const rows = reply?.index?.get(store.id);
-            let problem = null;
+            let problem = null, missing = false;
             if (!rows?.length) { problem = reply?.error || pvetkGettext('Not seen'); }
             else if (rows.some(r => r.config_digest !== store.digest)) { problem = pvetkGettext('Stale'); }
             else if (rows.length === 1 && rows[0].type === store.type && rows[0].plugin === 'missing') {
                 problem = pvetkGettext('Missing');
+                missing = true;
             } else if ((!store.paths && rows.length !== 1) ||
                 rows.some(r => r.type !== store.type || r.plugin !== 'registered')) {
                 problem = pvetkGettext('Not verified');
             }
             const plugin = pvetkGettext('Plugin') + ': ' + (problem || pvetkGettext('Available'));
             if (store.paths) {
-                if (problem) { return {value: problem, level: 'warning', plugin}; }
+                if (problem) { return {value: problem, level: 'warning', plugin, missing}; }
                 return {...this.comparisonPaths(store, rows), plugin};
             }
             const pool = this.poolObservation(store, node, resources);
             if (problem && pool.level !== 'error') { pool.level = 'warning'; }
-            return {...pool, plugin};
+            return {...pool, plugin, missing};
         },
 
         // Compare address and geometry only between identical WWID sets.
@@ -575,18 +581,114 @@
             return {content: lines.join(' · '), level};
         },
 
-        comparisonRows: function (store, nodes, resources, reports, offset) {
+        // Compare only literal, nonempty backend keys on the same assigned node.
+        // Keep endpoints and paths local. The scope retains only visible peer IDs.
+        findAliases: function (config, stores, members) {
+            const fields = new Map([
+                ['dir', ['path']], ['btrfs', ['path']], ['lvm', ['vgname']],
+                ['lvmthin', ['vgname', 'thinpool']], ['zfspool', ['pool']],
+                ['nfs', ['server', 'export']], ['cifs', ['server', 'share', 'subdir']],
+                ['pbs', ['server', 'port', 'datastore', 'namespace']],
+                ['nvmeof', ['subsysnqn']], ['pvetk-nvme-rdma', ['subsysnqn']],
+                ['iscsi', ['target']], ['pvetk-iser', ['target']],
+            ]);
+            const groups = new Map();
+            config.forEach((row, i) => {
+                const keys = fields.get(row.type), store = stores[i];
+                if (!keys || store.disabled) { return; }
+                const parts = keys.map(k => row[k] ?? ({port: 8007, namespace: '/', subdir: '/'})[k]);
+                if (parts.some(v => !['string', 'number'].includes(typeof v) || !String(v).trim() ||
+                    String(v).length > 1024)) { return; }
+                const family = ({'pvetk-iser': 'iscsi', 'pvetk-nvme-rdma': 'nvmeof'})[row.type] || row.type;
+                const key = JSON.stringify([family, ...parts.map(String)]);
+                if (!groups.has(key)) { groups.set(key, new Map()); }
+                for (const node of store.assigned || Array.from(members.keys()).sort()) {
+                    const nodes = groups.get(key);
+                    if (!nodes.has(node)) { nodes.set(node, []); }
+                    nodes.get(node).push(store);
+                }
+            });
+            for (const nodes of groups.values()) {
+                for (const [node, peers] of nodes) {
+                    if (peers.length < 2) { continue; }
+                    const ids = peers.map(peer => peer.id).sort();
+                    for (const peer of peers) {
+                        peer.aliases = peer.aliases || Object.create(null);
+                        peer.aliases[node] = ids[0] === peer.id ? ids[1] : ids[0];
+                    }
+                }
+            }
+        },
+
+        // Derive recommendations from typed evidence, never from translated text.
+        advice: function (store, item, level, expected) {
+            const notes = [];
+            const alias = store.aliases?.[item.node];
+            if (typeof alias === 'string') {
+                notes.push(pvetkGettext('Same backend settings as {0}. Check ownership before allocating space.')
+                    .replace('{0}', alias));
+            }
+            if (item.unreachable) {
+                notes.push(pvetkGettext('Assigned node unavailable. Check cluster membership before moving guests.'));
+            }
+            if (item.missing) {
+                notes.push(pvetkGettext('Plugin missing. Check package versions on this node before migration.'));
+            }
+            if (item.pressure) {
+                notes.push(pvetkGettext('Space is low. Review growth and free space before allocating disks.'));
+            }
+            if (item.live === 0) {
+                notes.push(pvetkGettext('No live path. Check connectivity before using this target.'));
+            } else if (store.paths && level === 'error') {
+                notes.push(pvetkGettext('Volume mismatch. Check target mappings before migration.'));
+            }
+            if (item.volumes === 0) {
+                notes.push(pvetkGettext('Connected but no volumes. Check target exports and access rules.'));
+            }
+            if (item.live > 0 && (item.live < item.total || item.live === 1)) {
+                notes.push(pvetkGettext('Path redundancy is at risk. Check independent network paths.'));
+            }
+            if (store.paths && item.fingerprint && (expected.length < 2 || expected.some(p =>
+                !p.fingerprint || !p.addresses || !p.blocks || p.volumes !== item.volumes))) {
+                notes.push(pvetkGettext('Peer layout is unverified. Check volume identity on each assigned node.'));
+            }
+            if (!notes.length && level !== 'good') {
+                notes.push(pvetkGettext('Incomplete evidence. Check permissions and refresh before making changes.'));
+            }
+            return notes;
+        },
+
+        comparisonRows: function (store, nodes, resources, reports, offset, advise) {
             const observations = nodes.map(([node, status]) =>
                 ({node, ...this.comparisonNode(store, node, status, resources, reports)}));
             const expected = observations.filter(row => !row.skip);
-            return observations.map((item, i) => {
+            return (advise ? expected : observations).map((item, i) => {
                 const {level, content} = store.paths && !item.skip ? this.identityResult(item, expected) :
                     {level: item.level, content: '—'};
+                if (advise) {
+                    const notes = this.advice(store, item, level, expected);
+                    if (!notes.length) { return null; }
+                    const severity = level === 'error' ? level : 'warning';
+                    const evidence = [item.value, item.plugin, content].filter(v => v && v !== '—');
+                    return {id: 'advice:' + store.id + ':' + item.node, order: offset + i, section: store.id + ' · ' + item.node,
+                        group: this.stateLabel(severity, 'storage_status'), level: severity,
+                        state: this.stateLabel(severity, 'storage_status'), value: evidence.join(' · '),
+                        content: notes.join(' ')};
+                }
                 return {id: 'compare:' + (offset + i), order: offset + i, section: item.node,
                     group: pvetkGettext('Storage') + ': ' + store.id + ' · ' + store.type,
                     state: this.stateLabel(level, 'storage_status'), level, value: item.value,
                     content: item.plugin ? [item.plugin, content].filter(v => v !== '—').join(' · ') : content};
-            });
+            }).filter(Boolean);
+        },
+
+        advisorSummary: function (rows) {
+            rows.sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error'));
+            rows.forEach((row, i) => { row.order = i + 1; });
+            rows.unshift({id: 'advisor', order: 0, group: pvetkGettext('Configuration advisor'),
+                section: pvetkGettext('Visible storage configurations'), state: pvetkGettext('Partial'),
+                level: 'neutral', value: pvetkGettext('Findings') + ': ' + rows.length,
+                content: pvetkGettext('Use Open native Storage to review settings. This check cannot confirm safe migration or removal.')});
         },
 
         // Re-read both sides of the scope after the live reads. An ACL
@@ -595,7 +697,7 @@
             run.core.mapLimit(['/storage', '/nodes'], (url, next) => this.comparisonGet(url, next),
                 ([config, nodes]) => {
                     if (config.error || nodes.error) { run.stop(config.error || nodes.error); return; }
-                    const scope = this.comparisonScope(config.rows, nodes.rows);
+                    const scope = this.comparisonScope(config.rows, nodes.rows, run.advise);
                     if (!scope) { run.stop(pvetkGettext('Invalid server response')); return; }
                     done(scope);
                 }, run.alive);
@@ -622,8 +724,9 @@
                 }
                 const rows = [];
                 for (const store of stores) {
-                    rows.push(...this.comparisonRows(store, nodes, reports.get(null), reports, rows.length));
+                    rows.push(...this.comparisonRows(store, nodes, reports.get(null), reports, rows.length, run.advise));
                 }
+                if (run.advise) { this.advisorSummary(rows); }
                 this.cancelComparison();
                 this.getStore().loadData(rows);
             }), run.alive);
@@ -635,16 +738,17 @@
             this.comparison = null;
         },
 
-        compareNodes: function () {
+        compareNodes: function (advise = false) {
             if (this.destroyed || this.destroying || this.comparison) { return; }
             this.cancelGuestRead();
             this.sanGeneration = (this.sanGeneration || 0) + 1;
             const core = window.PVEToolkit, store = this.getStore();
             this.shown = this.shown || core.staleTimer(this, () => this.markStale());
             this.shown(true);
-            store.loadData([{id: 'compare', group: pvetkGettext('All nodes'), order: 0, content: '—',
+            const title = advise ? pvetkGettext('Configuration advisor') : pvetkGettext('All nodes');
+            store.loadData([{id: 'compare', group: title, order: 0, content: '—',
                 section: pvetkGettext('Storage'), state: pvetkGettext('Loading...'), value: '—'}]);
-            const run = {core, row: store.getById('compare')};
+            const run = {core, advise, row: store.getById('compare')};
             this.comparison = run;
             run.alive = () => this.comparison === run && !this.destroyed && !this.destroying;
             run.stop = value => {
@@ -939,16 +1043,18 @@
                     {text: pvetkGettext('Observed value'), dataIndex: 'value', flex: 2, renderer: Ext.String.htmlEncode},
                     {text: pvetkGettext('Content'), dataIndex: 'content', flex: 2, renderer: Ext.String.htmlEncode},
                 ]},
-                tbar: [
+                tbar: {enableOverflow: true, items: [
                     {text: pvetkGettext('Refresh'), handler: () => me.refreshSan()},
                     {text: pvetkGettext('All nodes'), iconCls: 'fa fa-exchange',
                         tooltip: pvetkGettext('Node storage status'), handler: () => me.compareNodes()},
+                    {text: pvetkGettext('Configuration advisor'), iconCls: 'fa fa-stethoscope',
+                        handler: () => me.compareNodes(true)},
                     {text: pvetkGettext('Inspect visible guests'), iconCls: 'fa fa-search',
                         handler: () => me.refreshSan(true)},
                     {text: pvetkGettext('Open native Storage'), iconCls: 'fa fa-database',
                         disabled: !me.nativeStorageAccess(),
                         handler: () => me.openNativeStorage()},
-                ],
+                ]},
                 // A component wraps the long note; a toolbar text would be cut off.
                 bbar: [{xtype: 'component', flex: 1, html: pvetkGettext('Read-only inventory. Results depend on API permissions and the serving node. Missing entries do not prove absence. Manage storage, also NVMe/RDMA and iSER, in native Datacenter > Storage. Ownership and compatibility are not verified.')}],
                 listeners: {afterrender: () => me.refreshSan(), beforedestroy: () => {

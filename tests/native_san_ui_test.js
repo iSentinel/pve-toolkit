@@ -788,9 +788,9 @@ const pathReport = (token = '1', extra = {}) => [toolkitPath('private', 'live', 
     layout: [{address: 1, sectors: '8192', logical: 512, physical: 4096}], ...extra,
 })];
 
-function compare(stores = [sanStore], nodes = peers) {
+function compare(stores = [sanStore], nodes = peers, advise = false) {
     const view = fixture();
-    view.panel.compareNodes();
+    view.panel.compareNodes(advise);
     assert.deepEqual(view.requests.map(r => r.url), ['/storage', '/nodes']);
     respond(view.requests[1], nodes);
     respond(view.requests[0], stores);
@@ -1009,4 +1009,76 @@ test('contradictory volume counts cannot confirm identity even with equal finger
         assert.match(row.content, /WWID · Not verified/);
         assert.doesNotMatch(row.content, /· OK/);
     }
+});
+
+test('advisor keeps lost paths ahead of incomplete evidence and ignores disabled placements', () => {
+    const stores = [sanStore, {...sanStore, storage: 'disabled', disable: 1}];
+    const {requests, rows, finish} = compare(stores, [...peers, member('node3', 'offline')], true);
+    respond(requests[2], pathReport('1', {volumes: 0}));
+    respond(requests[3], pathReport('1', {state: 'missing'}));
+    finish();
+    assert.equal(rows.get('advisor').value, 'Findings: 3');
+    assert.equal(rows.get('advisor').state, 'Partial');
+    assert.equal(rows.get('advice:san1:node2').order, 1);
+    assert.equal(rows.get('advice:san1:node2').state, 'Critical');
+    assert.match(rows.get('advice:san1:node1').content, /no volumes.*redundancy/);
+    assert.match(rows.get('advice:san1:node3').content, /Assigned node/);
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /disabled|private|111111111/);
+});
+
+test('advisor reports mapping drift without losing a second node with no access', () => {
+    const {requests, rows, finish} = compare([sanStore], [...peers, member('node3')], true);
+    respond(requests[2], pathReport());
+    respond(requests[3], pathReport('1', {layout: [{address: 2, sectors: '8192', logical: 512, physical: 4096}]}));
+    requests[4].failure({status: 403});
+    finish();
+    const row = rows.get('advice:san1:node1');
+    assert.equal(row.level, 'error');
+    assert.match(row.value, /Namespace \/ LUN differs.*node2/);
+    assert.match(row.content, /Volume mismatch/);
+    assert.match(rows.get('advice:san1:node3').value, /No permission/);
+});
+
+test('advisor compares only common nodes and never displays backend keys', () => {
+    const template = {digest: revision, type: 'nfs', server: 'hidden-host', export: '/secret'};
+    const stores = [{...template, storage: 'one'}, {...template, storage: 'two', nodes: 'node2'},
+        {...template, storage: 'three', nodes: 'node1', export: '/elsewhere'}];
+    const {requests, rows, finish} = compare(stores, peers, true);
+    const plugins = stores.map(s => ({type: s.type, storage: s.storage, config_digest: revision, plugin: 'registered'}));
+    respond(requests[2], plugins);
+    respond(requests[3], plugins);
+    respond(requests[4], peers.flatMap(p => stores.map(s => ({plugintype: s.type, storage: s.storage,
+        node: p.node, status: 'available', disk: s.storage === 'three' ? 96 : 3, maxdisk: 100}))));
+    finish(stores.slice().reverse(), peers.slice().reverse());
+    assert.equal(rows.get('advisor').value, 'Findings: 3');
+    assert.equal(rows.size, 4);
+    assert.equal(rows.has('advice:one:node1'), false);
+    assert.match(rows.get('advice:one:node2').content, /Same backend settings as two/);
+    assert.match(rows.get('advice:two:node2').content, /Same backend settings as one/);
+    assert.match(rows.get('advice:three:node1').content, /Space is low/);
+    assert.doesNotMatch(JSON.stringify([...rows.values()]), /hidden-host|secret|elsewhere/);
+});
+
+test('advisor cannot retain recommendations after a changed scope, cancellation or stale access', () => {
+    for (const mode of ['scope', 'acl', 'refresh']) {
+        const {requests, rows, finish, panel} = compare([sanStore], peers, true);
+        respond(requests[2], pathReport());
+        respond(requests[3], pathReport('2'));
+        if (mode === 'scope') { finish([]); }
+        if (mode === 'acl') { requests[4].failure({status: 403}); respond(requests[5], peers); }
+        if (mode === 'refresh') { panel.refreshSan(); respond(requests[4], [sanStore]); respond(requests[5], peers); }
+        assert.ok(!rows.has('advisor'));
+        assert.doesNotMatch(JSON.stringify([...rows.values()]), /san1|mismatch/);
+    }
+});
+
+test('advisor never equates no findings with maintenance clearance', () => {
+    const {requests, rows, finish} = compare([sanStore], peers, true);
+    for (const req of requests.slice(2)) {
+        respond(req, [...pathReport(), ...pathReport('1', {portal: 'other', layout: undefined})]);
+    }
+    finish();
+    assert.equal(rows.get('advisor').value, 'Findings: 0');
+    assert.equal(rows.get('advisor').state, 'Partial');
+    assert.match(rows.get('advisor').content, /cannot confirm/);
 });
