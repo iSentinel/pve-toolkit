@@ -9,3 +9,36 @@ The page **Disk health** of a node shows how its local disks change over time: o
 The source code is at https://github.com/iSentinel/pve-toolkit. How to find the source of an installed version: docs/SOURCE_AND_RIGHTS.md in that repository. The licence is AGPL-3.0-or-later; its text is in the file AGPL-3 in this folder.
 
 PVE Toolkit 0.1.0 is the first public version. It is not qualified for production use: install it on lab nodes only. The QA package is internal and is not published. ROADMAP.md in the source repository says what was tested and what was not.
+
+## VM Manager
+
+Select a QEMU VM or template in the PVE tree and open **VM Manager**.
+The entry needs VM.Audit. It reads this one guest directly, even if the
+Storage inventory's optional guest scan did not include it. No VM
+configuration, storage or device is changed.
+
+- **Current** uses the current configuration. **After pending changes**
+  shows the normal PVE configuration for changed slots. A dash can mean
+  no proposed value. The details distinguish a deletion, a forced deletion
+  and a pending edit. Unlisted settings count toward the pending total.
+- Runtime and the running machine and QEMU versions come from the status
+  endpoint. Configuration alone cannot show which options are active.
+  Memory is in MiB. PCI mappings and direct host devices are distinct.
+  A host PCI assignment alone cannot identify a virtual function.
+- Disk rows show only storage IDs visible in both storage reads.
+  Hidden IDs, local paths and ambiguous references stay unverified.
+  Two values may look identical if only the volume or options changed.
+  The view omits paths, guest names, command lines and credentials.
+- Package versions use installed versions from the node, which require
+  Sys.Audit. VM permissions are reported for this VM. A local grant with
+  propagation disabled still applies. Neither permissions nor package
+  versions establish feature compatibility or authorize an operation.
+- **Virtual NVMe** and **SR-IOV** open the existing VM pages when their
+  menu entries are present. Their guards and permissions still apply.
+  Custom QEMU arguments are never treated as proof of an NVMe device.
+
+Refresh starts a new observation. Up to four requests run together with
+an eight-second request timeout and a 45-second batch deadline. A change
+of VM revision or conflicting projected settings discards the observation.
+A failed storage recheck hides the storage IDs. Expired results are cleared.
+This page does not yet plan a new guest or assess a migration destination.
