@@ -1,7 +1,8 @@
-# PVE Toolkit 0.1.0 — checkpoint, 2026-12-26
+# PVE Toolkit 0.1.0 — checkpoint, 2026-12-31
 
-State of `stage96bb3` after pull requests 1 to 52 (28 was closed without
-merging, 50 is open).
+State of `stage96bb3` after pull requests 1 to 111 (28 was closed without
+merging). PR 112 to 117 are open and build on each other: merge them in
+this order, each after its own review.
 
 - Version 0.1.0 is the first public version, published on 2026-12-27 (tag
   `v0.1.0`). It holds the
@@ -46,12 +47,24 @@ Merged since 2026-12-15:
 - Storage over NVMe/RDMA and, experimental and off by default, iSER
   (docs/RDMA_STORAGE.md). The run on the lab nodes passed with software
   RDMA; real adapters are open.
+- Smaller source files and one status format for all pages (PR 47, 51,
+  54, 58, 60, 94, DEV-05, DEV-06).
+- Corrections of the audits of 2026-12-27 (PR 93, 96) and a package
+  version that grows with every commit (PR 100).
+- UPS recording continues by itself after an interrupted reading (PR 102).
+- The pages Maintenance check (PR 101, 108) and Disk health (PR 107).
+- Storage, read-only: use of storages on a node, comparison of nodes and
+  the first part of the configuration advisor (PR 109, 110, 111).
+
+PR 107 to 111 were not run on lab nodes. Merged after version 0.1.0 and
+not published: everything from PR 96 on, except PR 97 and 98, which
+change only documents.
 
 Next, without hardware (details: ROADMAP.md, "Product development
 review"):
 
-1. Smaller source modules and one status contract for all pages (DEV-05,
-   DEV-06).
+1. Review of PR 112 to 117 (VM Manager and the next parts of the storage
+   views, read-only), then a lab run of PR 107 to 117.
 2. The owner's decision on the switched-off tools of the QA add-on, and
    the code that only tests call.
 3. The release audits of source and packages.
@@ -64,10 +77,8 @@ adapters stay unverified. A SAN with several paths is built on the lab from
 test VMs with targets. A lab where nodes and power may be cut is still
 needed for quorum and power-loss tests.
 
-Waits for a decision of the owner: whether the UPS collector may continue
-by itself after a sudden stop (PR 44 only checks the reading before a
-resume by hand), and the open REVIEW items of the lab run of 2026-12-23. Of
-these, `--reinstall`, status 400 for VM ID mistakes and the SR-IOV button
+Waits for a decision of the owner: the open REVIEW items of the lab run of
+2026-12-23. Of these, `--reinstall`, status 400 for VM ID mistakes and the SR-IOV button
 hint are done (PR 16). The rest is listed in
 docs/LAB_QUALIFICATION_2026-12-23.md.
 
