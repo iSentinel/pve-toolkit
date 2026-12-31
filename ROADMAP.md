@@ -11,16 +11,20 @@ Follow [tracker #75](https://github.com/iSentinel/pve-toolkit/issues/75),
 These stages extend DEV-01 through DEV-09. Keep the optional UPS work
 under [#64](https://github.com/iSentinel/pve-toolkit/issues/64).
 
-- [ ] DEV-10 — Fix skipped checks (#76), inconsistent shared capacity
+- [x] DEV-10 — Fix skipped checks (#76), inconsistent shared capacity
   alerts (#77), chrony recovery (#78) and stalled reads (#79).
-  Verify the existing SSH Trust repair in PR #62.
+  Verify the existing SSH Trust repair in PR #62. Merged in PR 62 and
+  PR 93, offline tests only.
 - [ ] DEV-11 — Fix inventory invalidation (#80), SR-IOV cluster and
   restore reporting (#81, #82), clock observations (#83) and disk
-  scan accounting (#84). Share coverage and freshness rules.
+  scan accounting (#84). These are merged in PR 93, 94 and 96. Still
+  open: share coverage and freshness rules.
 - [ ] DEV-12 — Compare per-node observations, retain keyboard focus
   on refresh and explain unavailable actions in each workspace.
-- [ ] DEV-13 — Count unique RRD contributors (#87). Measure request
-  fan-out and translation overhead on 2, 8, 32 and 64 simulated nodes.
+- [ ] DEV-13 — Unique RRD contributors (#87) are closed as not planned:
+  in the simulated Proxmox VE data only one of two rows with the same
+  time has values. Still open: measure request fan-out and translation
+  overhead on 2, 8, 32 and 64 simulated nodes.
 - [x] DEV-14 — Core build differences are shown during rolling updates
   (#86). The package version grows with every commit, also with equal
   commit times or a clock that was set back, and a build can be compared
@@ -91,6 +95,7 @@ hold stays (VM-10). ST-16 needs real hardware.
   - [x] SR-IOV: lab install of that change (2026-12-27, af8dcd1, two PVE 9.3.1 nodes, no adapter). Upgrade over the earlier packages, `dpkg --audit`, absence of the removed files, import of all 42 modules, the daemon and the boot restore service after a reboot, the read-only commands of `pve-toolkit-sriovctl`, the read-only API routes and all pages in a real browser in English and Russian: PASS. The old command answers that it is retired when an adapter or `--interactive` is given; without arguments it prints its usage hint and exits with code 2, as before. Work with a real adapter: NOT_RUN. Nodes were rolled back and the snapshots deleted.
   - [x] SR-IOV, found in that run and present before the change, now fixed: a request for a snapshot that does not exist answers 404 instead of 500; missing IOMMU parameters or kernel modules no longer show "Host reboot required", because a reboot does not add them. The notice still appears when configured boot parameters are not active yet and after the preflight repair has changed the boot files. Offline tests.
   - [x] Lab repeat of both fixes (2026-12-27, af8dcd1 with the two fixes, two PVE 9.3.1 nodes, no adapter, real browser, English and Russian). No notice while IOMMU parameters and modules are missing, and the Preflight tab still lists them: PASS on both nodes. After the preflight repair on one node the notice appears with its reasons and is gone after the reboot: PASS. Readiness and plan of a snapshot that does not exist answer 404: PASS on both nodes; with an existing backup folder checked on one node. No traceback in the daemon journal. Reboot reasons of adapter firmware and a restore with an unknown snapshot id: NOT_RUN. Nodes were rolled back and the snapshots deleted.
+  - [ ] SR-IOV: add a test for a snapshot that disappears between the confirmation and the start of the queued restore (review of PR 92).
   - [ ] SR-IOV: `JobManager.recovery_observation()` is called only by tests. Fields of result records that only the API output carries were left alone. The browser files of the package were not scanned; they are being changed for the status contract.
   - [ ] QA add-on: reviewed (2026-12-26), nothing removed. Its command line tools answer `QA_MIGRATION_PENDING` before any work, so most of their helper functions cannot be reached (about 260 names in 30 files, 6300 lines). Removing them or keeping them for the planned migration is the owner's decision.
 - [ ] Validate all bundled code rights, licenses and third-party notices before any distribution. Owner statement, licence choice and package `copyright` files are recorded under PRV-4; the final review before distribution is still open.
@@ -741,7 +746,8 @@ reproductions and acceptance checks. Follow [issue #64](https://github.com/iSent
 for progress. These are proposed stages, with hardware qualification tracked
 separately from code review.
 
-- [ ] UPS-09 — Correct the nine audit findings.
+- [x] UPS-09 — Correct the nine audit findings. Eight are corrected in
+  PR 93 and PR 96, offline tests only; #69 is closed as not planned.
 - [ ] UPS-10 — Share one status contract.
 - [ ] UPS-11 — Redesign the read-only overview.
 - [ ] UPS-12 — Recover missing journal intervals.
