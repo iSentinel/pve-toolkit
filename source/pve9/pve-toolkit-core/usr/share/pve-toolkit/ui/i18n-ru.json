@@ -2150,5 +2150,18 @@
   "No path works to these NVMe/RDMA or iSER storages": "К этим хранилищам NVMe/RDMA или iSER не работает ни один путь",
   "Check the storage system and the network to it. The page Storage inventory of the node shows the reason": "Проверьте систему хранения и сеть до неё. Причину показывает страница «Инвентаризация хранилищ» узла",
   "The paths of the NVMe/RDMA and iSER storages are not known for these nodes or storages": "Пути хранилищ NVMe/RDMA и iSER для этих узлов или хранилищ неизвестны",
-  "Open the page Storage inventory of these nodes": "Откройте страницу «Инвентаризация хранилищ» этих узлов"
+  "Open the page Storage inventory of these nodes": "Откройте страницу «Инвентаризация хранилищ» этих узлов",
+  "Configuration advisor": "Проверка конфигурации",
+  "Same backend settings as {0}. Check ownership before allocating space.": "Настройки совпадают с {0}. Перед выделением места проверьте, кто управляет хранилищем.",
+  "Assigned node unavailable. Check cluster membership before moving guests.": "Назначенный узел недоступен. Перед переносом гостей проверьте состав кластера.",
+  "Plugin missing. Check package versions on this node before migration.": "Модуль отсутствует. Перед миграцией проверьте версии пакетов на узле.",
+  "Space is low. Review growth and free space before allocating disks.": "Мало места. Перед выделением дисков проверьте запас места и рост данных.",
+  "No live path. Check connectivity before using this target.": "Нет рабочих путей. Проверьте подключение к цели.",
+  "Volume mismatch. Check target mappings before migration.": "Тома различаются. Перед миграцией проверьте сопоставление томов на цели.",
+  "Connected but no volumes. Check target exports and access rules.": "Есть подключение, но нет томов. Проверьте экспорт томов и правила доступа на цели.",
+  "Path redundancy is at risk. Check independent network paths.": "Резервирование путей под вопросом. Проверьте независимые сетевые пути.",
+  "Peer layout is unverified. Check volume identity on each assigned node.": "Сопоставление томов не подтверждено. Проверьте идентификаторы томов на всех назначенных узлах.",
+  "Incomplete evidence. Check permissions and refresh before making changes.": "Данные неполные. Перед изменениями проверьте права и обновите данные.",
+  "Findings": "Замечания",
+  "Use Open native Storage to review settings. This check cannot confirm safe migration or removal.": "Проверьте настройки в штатном разделе хранилищ. Эта проверка не подтверждает безопасность миграции или удаления."
 }
