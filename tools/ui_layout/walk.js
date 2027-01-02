@@ -19,7 +19,7 @@ const PAGES = [
 // Windows that buttons of a page open: page, tabs to choose, button icons.
 // Some buttons are still switched off for users; their windows are checked too.
 const WINDOWS = [
-    ['datacenter pve-toolkit-root', ['overviewAlerts'], ['fa-info-circle']],
+    ['datacenter pve-toolkit-root', ['overviewAlerts'], ['fa-info-circle', 'fa-eye-slash']],
     ['node pve-toolkit-maintenance', [], ['fa-info-circle']],
     ['node pve-toolkit-disk-health', [], ['fa-line-chart']],
     ['node pve-toolkit-sriov', ['2', '1'], ['fa-wrench']],

@@ -53,7 +53,8 @@
     S.buildSnapshot = function (resources, inventories, san) {
         var nodes = [], vms = [], observations = [], inventory = {}, alerts = [], moduleVersions = {}, coreBuilds = {},
             maxCpu = 0, usedCpu = 0, maxMem = 0, usedMem = 0, maxDisk = 0, usedDisk = 0,
-            down = {}, statesComplete = true, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0;
+            down = {}, statesComplete = true, cpuComplete = true, memComplete = true, diskComplete = true, observedNodes = 0, readyNodes = 0, unknownModules = 0,
+            cpuNodes = 0, memNodes = 0, sizedStorages = 0, knownStorages = 0;
         Ext.Array.each(inventories || [], function (row) { inventory[row.node] = row; });
         Ext.Array.each(resources || [], function (row) {
             if (!row) { return; }
@@ -66,8 +67,8 @@
                 cores = S.rrdNumber(node.maxcpu), total = S.rrdNumber(node.maxmem), inv = inventory[node.node],
                 cpu = online && rawCpu !== null && cores > 0 ? rawCpu * 100 : null,
                 mem = online && rawMem !== null && total > 0 ? S.pct(rawMem, total) : null;
-            if (cpu === null) { cpuComplete = false; } else { maxCpu += cores; usedCpu += rawCpu * cores; }
-            if (mem === null) { memComplete = false; } else { maxMem += total; usedMem += rawMem; }
+            if (cpu === null) { cpuComplete = false; } else { cpuNodes += 1; maxCpu += cores; usedCpu += rawCpu * cores; }
+            if (mem === null) { memComplete = false; } else { memNodes += 1; maxMem += total; usedMem += rawMem; }
             function problem(severity, source, message, value, tab, advice) {
                 alerts.push(S.alert(severity, source, node.node, message, value, S.nodeStep(node.node, tab, advice)));
             }
@@ -150,10 +151,11 @@
                 alerts.push(S.alert('warning', 'Storage', storage.storage || storage.id, 'Storage is not available on the node', 'Unavailable',
                     {node: storage.node, advice: 'Check the disk or the connection of this storage on the node', open: {select: storage.id}}));
             }
-            if (storage.status === 'available' && S.isConnectionStorage(storage)) { return; }
+            if (S.isConnectionStorage(storage) && storage.status === 'available') { return; }
+            if (!S.isConnectionStorage(storage)) { sizedStorages += 1; }
             if (used === null || !(size > 0) || storage.status !== 'available') { diskComplete = false; return; }
             // Nobody knows which of different sizes is right: leave them out.
-            if (!storage.differs) { maxDisk += size; usedDisk += used; }
+            if (!storage.differs) { knownStorages += 1; maxDisk += size; usedDisk += used; }
             var pct = Math.max(S.pct(used, size), storage.highest || 0);
             if (pct >= 85) { alerts.push(S.alert(pct >= 95 ? 'critical' : 'warning', 'Storage', storage.storage || storage.id, 'Storage utilization is high', S.formatPct(pct),
                 {node: storage.shared && !storage.partial ? '' : storage.node,
@@ -188,6 +190,11 @@
             cpu: nodes.length && cpuComplete && maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null,
             ram: nodes.length && memComplete && maxMem > 0 ? S.pct(usedMem, maxMem) : null,
             storage: storages.length && diskComplete && maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null,
+            // The same three values from the data that could be read, and how
+            // many nodes or storages they stand for.
+            known: {cpu: {value: maxCpu > 0 ? S.pct(usedCpu, maxCpu) : null, seen: cpuNodes, total: nodes.length},
+                ram: {value: maxMem > 0 ? S.pct(usedMem, maxMem) : null, seen: memNodes, total: nodes.length},
+                storage: {value: maxDisk > 0 ? S.pct(usedDisk, maxDisk) : null, seen: knownStorages, total: sizedStorages}},
             usedMem: usedMem, maxMem: maxMem, usedDisk: usedDisk, maxDisk: maxDisk,
             runningVms: Ext.Array.filter(vms, function (v) { return v.status === 'running'; }).length};
     };

@@ -23,33 +23,92 @@ function fixture(document) {
     return {S: window.PVEToolkit, classes, deferred, window, Ext, context};
 }
 function snapshot(overrides = {}) {
-    return {state: 'Partial', nodes: [{}, {}], observedNodes: 1, cpu: 25, ram: 40, storage: 50, ...overrides};
+    const known = value => ({value, seen: 1, total: 2});
+    return {state: 'Partial', nodes: [{node: 'a', status: 'online'}, {node: 'b', status: 'offline'}], inventory: {a: {api: true}},
+        observedNodes: 1, known: {cpu: known(25), ram: known(40), storage: known(50)}, ...overrides};
 }
-test('workspace summarizes scope and observations without legacy identity', () => {
+const noProblems = {all: 0, critical: 0, warning: 0, info: 0, hidden: 0};
+test('the head shows partial values together with their coverage', () => {
     const {S} = fixture();
-    const html = S.workspaceSummary('Datacenter', snapshot(), 2, 'pve-01');
-    assert.match(html, /PVE Toolkit/);
-    assert.match(html, /Observation status: Partial/);
-    assert.match(html, /Nodes observed<\/span><strong>1 \/ 2/);
-    assert.match(html, /CPU<\/span><strong>25%/);
-    assert.match(html, /Opened from node: pve-01/);
-    assert.equal((html.match(/class="pvt-workspace-metric"/g) || []).length, 5);
+    const html = S.workspaceSummary(snapshot(), {...noProblems, critical: 1, warning: 2, hidden: 3});
+    assert.match(html, /<strong>Some data is missing<\/strong><small>Critical: 1 · Warnings: 2 · Hidden: 3</);
+    assert.match(html, /Nodes observed<\/span><strong>1 \/ 2<\/strong><small>No data: b</);
+    assert.match(html, /CPU<\/span><strong>25%.*?<small>Nodes: 1 \/ 2</);
+    assert.match(html, /Storages: 1 \/ 2/);
     assert.doesNotMatch(html, /Suite/i);
+    const full = {value: 25, seen: 2, total: 2};
+    assert.doesNotMatch(S.workspaceSummary(snapshot({known: {cpu: full, ram: full, storage: full}}), noProblems), /2 \/ 2/);
 });
 test('missing invalid or out of range metrics remain unknown', () => {
     const {S} = fixture();
-    const html = S.workspaceSummary('Node', snapshot({cpu: null, ram: -1, storage: 101, observedNodes: 3}), NaN);
-    assert.equal((html.match(/<strong>Unknown<\/strong>/g) || []).length, 5);
-    assert.doesNotMatch(html, /0%|100%/);
+    const html = S.workspaceSummary(snapshot({known: {cpu: {value: null}, ram: {value: -1}, storage: {value: 101}}}), noProblems);
+    assert.equal((html.match(/<strong>Unknown<\/strong>/g) || []).length, 3);
+    assert.doesNotMatch(html, /%/);
 });
-test('zero is a valid observation and labels are encoded', () => {
+test('zero is a valid value, an unknown state and names are encoded', () => {
     const {S} = fixture();
-    const html = S.workspaceSummary('<img>', snapshot({state: '<script>', cpu: 0}), 0, 'a&b');
-    assert.match(html, /&lt;img&gt;/);
-    assert.match(html, /&lt;script&gt;/);
-    assert.match(html, /a&amp;b/);
+    const html = S.workspaceSummary(snapshot({state: '<script>', nodes: ['<img>', 'b', 'c', 'd'].map(node => ({node, status: 'offline'})),
+        known: {cpu: {value: 0, seen: 1, total: 1}}}), noProblems);
+    assert.match(html, /The state is not known/);
+    assert.match(html, /No data: &lt;img&gt;, b, c \+1/);
     assert.match(html, /CPU<\/span><strong>0%/);
     assert.doesNotMatch(html, /<img>|<script>/);
+});
+
+// The list of problems with a browser setting that starts empty.
+function problemPage() {
+    const page = fixture(), saved = {};
+    page.context.Proxmox = {UserName: 'user@pve'};
+    page.Ext.state = {Manager: {get: key => saved[key], set: (key, value) => { saved[key] = value; }}};
+    page.Ext.Date = {format: () => 'date'};
+    const {S} = page;
+    const alerts = [S.alert('warning', 'Storage', 'nfs', 'Storage utilization is high', '86%', {node: 'a'}),
+        S.alert('critical', 'Proxmox', 'b', 'Node is offline', 'offline', {node: 'b'}),
+        S.alert('info', 'PVE Toolkit', 'core', 'Notice', '', {})];
+    return {...page, saved, alerts, rows: () => S.problemRows(alerts)};
+}
+test('the node with the most serious problem comes first', () => {
+    const {S, rows} = problemPage();
+    const order = rows().map(row => ({get: key => row[key]})).sort(S.compareProblemNodes).map(row => row.get('node'));
+    assert.deepEqual(order, ['b', 'a', 'All nodes']);
+});
+test('a hidden warning leaves the list and is still counted', () => {
+    const {S, rows, saved} = problemPage();
+    S.hideProblem(rows()[0].id, 'disk is ordered', 7);
+    assert.deepEqual(Object.keys(saved), ['pvetk-hidden-problems-user@pve']);
+    assert.deepEqual({...S.problemCounts(rows())}, {all: 2, critical: 1, warning: 0, info: 1, hidden: 1});
+    assert.match(rows()[0].message, /86% — Hidden until date: disk is ordered/);
+    const shown = (show, search = '') => rows().filter(row => S.problemMatches(row, show, search)).map(row => row.node);
+    assert.deepEqual([shown('all'), shown('critical'), shown('warning'), shown('hidden')], [['b', 'All nodes'], ['b'], [], ['a']]);
+    assert.deepEqual(shown('all', ' OFFLINE '), ['b']);
+    S.unhideProblem(rows()[0].id);
+    assert.equal(S.problemCounts(rows()).hidden, 0);
+});
+test('a critical problem is never hidden', () => {
+    const {S, rows, alerts} = problemPage();
+    rows().forEach(row => S.hideProblem(row.id, 'known', 30));
+    assert.deepEqual(rows().map(row => !!row.hidden), [true, false, true]);
+    alerts[0].severity = 'critical';
+    assert.equal(rows()[0].hidden, null);
+});
+test('an expired, too long or damaged entry hides nothing', () => {
+    const {S, rows, saved} = problemPage();
+    const key = 'pvetk-hidden-problems-user@pve', id = rows()[0].id, day = 86400000;
+    for (const entry of [{reason: 'x', until: Date.now() - 1}, {reason: 'x', until: Date.now() + 40 * day}, {until: Date.now() + day}, null]) {
+        saved[key] = JSON.stringify({[id]: entry});
+        assert.equal(rows()[0].hidden, null);
+    }
+    for (const text of ['{', 'null', '5']) { saved[key] = text; assert.equal(S.problemCounts(rows()).hidden, 0); }
+});
+test('an empty list does not look healthy because of a filter', () => {
+    const {S} = fixture();
+    const text = (counts, show, search, complete) => S.problemEmptyText({...noProblems, ...counts}, show, search, complete);
+    assert.equal(text({}, 'all', '', true), 'No problems found');
+    assert.equal(text({}, 'all', '', false), 'No problems found, but some data is missing');
+    assert.equal(text({all: 2}, 'critical', '', true), 'No problem matches the filter');
+    assert.equal(text({hidden: 1}, 'all', '', true), 'All problems that were found are hidden');
+    assert.equal(text({hidden: 1}, 'hidden', 'x', true), 'No problem matches the filter');
+    assert.equal(text({all: 2}, 'hidden', '', true), 'No problem is hidden');
 });
 test('generated Core asset contains exact tested workspace source', () => {
     assert.ok(generated.includes(core + attention));
@@ -408,6 +467,15 @@ test('a healthy cluster has no problems', () => {
     assert.equal(snapshot.alerts.length, 0);
     assert.equal(snapshot.state, 'Healthy');
     assert.equal(snapshot.complete, true);
+});
+
+test('known values stay visible when one node is offline', () => {
+    const {S} = overviewFixture();
+    const nfs = {type: 'storage', id: 'storage/a/nfs', storage: 'nfs', node: 'a', status: 'unknown'};
+    const {cpu, known} = S.buildSnapshot([onlineNode, {type: 'node', node: 'b', status: 'offline'}, localStorage, nfs], [readyInventory]);
+    assert.equal(cpu, null);
+    assert.deepEqual(JSON.parse(JSON.stringify(known)), {cpu: {value: 10, seen: 1, total: 2}, ram: {value: 10, seen: 1, total: 2},
+        storage: {value: 10, seen: 1, total: 2}});
 });
 
 test('data without any visible storage is not complete', () => {

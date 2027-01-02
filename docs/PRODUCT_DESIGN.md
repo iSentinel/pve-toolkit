@@ -12,11 +12,17 @@ any distribution; the product identity does not establish distribution rights.
 
 ## Workspace overview
 
-- Overview header with product version, scope, observation state and a responsive
-  five-metric grid: nodes observed, observation count, CPU, memory, storage.
+- Overview header on a neutral surface; only its left edge and the headline take
+  the colour of the state. It shows the number of problems, the nodes observed
+  and CPU, memory and storage. If a node is silent, a value covers the rest and
+  says how many nodes or storages it stands for. Version, scope and the age of
+  the data are in the last line.
 - Native theme tokens for light/dark mode, compact spacing and readable typography.
 - The first tab, Requires attention, lists problems with the node, the next step
-  and a jump to the native page. Nodes, Capabilities and Storage visibility follow.
+  and a jump to the native page, grouped by node, with a search field and
+  buttons for the severity. A warning can be hidden for 1, 7 or 30 days with a
+  reason; a critical problem cannot. Hidden lines are a setting of the user in
+  this browser (`ui/core/78-problems.js`) and are always counted. Nodes, Capabilities and Storage visibility follow.
   The page refreshes itself every 30 seconds while it is visible.
 - The same list shows problems inside the modules: UPS, SR-IOV and Time Sync.
   `ui/suite-attention.js` holds these checks. A check must use an answer that a
