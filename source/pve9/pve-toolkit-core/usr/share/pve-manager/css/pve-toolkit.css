@@ -752,3 +752,24 @@ html .x-btn.pvetk-btn-danger.x-btn-disabled .x-btn-inner, html .x-btn.pvetk-btn-
 
 /* A long column title continues on the next line instead of being cut off. */
 .pvetk-wrapped-title .x-column-header-text { white-space: normal; }
+
+/* Head of the overview: a neutral surface, the colour only at the edge. */
+.pvetk-overview-head {
+    display: grid; grid-template-columns: minmax(150px, 1.5fr) repeat(4, minmax(0, 1fr));
+    background: var(--pvetk-token-surface); border: 1px solid var(--pvetk-token-border); border-left: 4px solid var(--pvetk-token-info-icon);
+}
+.pvetk-overview-head-success { border-left-color: var(--pvetk-token-success-icon); }
+.pvetk-overview-head-warning { border-left-color: var(--pvetk-token-warning-icon); }
+.pvetk-overview-head-critical { border-left-color: var(--pvetk-token-critical-icon); }
+.pvetk-overview-head-muted { border-left-color: var(--pvetk-token-neutral-icon); }
+.pvetk-overview-state, .pvetk-overview-tile { padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; color: var(--pvetk-token-text); }
+.pvetk-overview-tile { border-left: 1px solid var(--pvetk-token-border); }
+.pvetk-overview-state strong { display: block; font-size: 16px; line-height: 1.3; font-weight: 600; }
+.pvetk-overview-head-warning .pvetk-overview-state strong { color: var(--pvetk-token-warning-fg); }
+.pvetk-overview-head-critical .pvetk-overview-state strong { color: var(--pvetk-token-critical-fg); }
+.pvetk-overview-tile span, .pvetk-overview-head small { display: block; font-size: 12px; line-height: 1.35; color: var(--pvetk-token-text-muted); }
+.pvetk-overview-tile strong { display: block; margin-top: 4px; font-size: 20px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pvetk-overview-head small { margin-top: 4px; }
+.pvetk-overview-bar { height: 4px; margin-top: 4px; background: var(--pvetk-token-track); }
+.pvetk-overview-bar i { display: block; height: 4px; background: var(--pvetk-token-accent); }
+.pvetk-overview-note { grid-column: 1 / -1; padding: 4px 12px; border-top: 1px solid var(--pvetk-token-border); font-size: 12px; color: var(--pvetk-token-text-muted); }

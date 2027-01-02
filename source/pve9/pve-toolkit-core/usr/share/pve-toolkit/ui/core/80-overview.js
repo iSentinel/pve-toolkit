@@ -3,27 +3,40 @@
     'use strict';
     function pvetkGettext(message) { return window.PVEToolkitI18n ? window.PVEToolkitI18n.translate(message) : gettext(message); }
     var S = window.PVEToolkit;
-    // Observation-first workspace: values are not readiness or write admission.
-    S.workspaceSummary = function (scope, snapshot, count, origin) {
-        function metric(value) {
-            return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
-                ? S.formatPct(value) : pvetkGettext('Unknown');
-        }
-        function card(label, value) {
-            return '<div class="pvt-workspace-metric"><span>' + S.escape(pvetkGettext(label)) +
-                '</span><strong>' + S.escape(value) + '</strong></div>';
-        }
-        var coverage = Number.isSafeInteger(snapshot.observedNodes) && snapshot.observedNodes >= 0 &&
-            Array.isArray(snapshot.nodes) && snapshot.observedNodes <= snapshot.nodes.length
-            ? snapshot.observedNodes + ' / ' + snapshot.nodes.length : pvetkGettext('Unknown');
-        var observations = Number.isSafeInteger(count) && count >= 0 ? count : pvetkGettext('Unknown');
-        return '<div class="pvt-workspace-header"><div><strong>PVE Toolkit</strong>' +
-            '<span>' + S.escape(scope) + (origin ? ' · ' + S.escape(pvetkGettext('Opened from node')) + ': ' + S.escape(origin) : '') +
-            '</span></div><span class="pvt-workspace-version">' + S.escape(S.version) + '</span></div>' +
-            '<div class="pvt-workspace-state">' + S.escape(pvetkGettext('Observation status')) + ': ' +
-            S.escape(pvetkGettext(snapshot.state || 'Unknown')) + '</div><div class="pvt-workspace-metrics">' +
-            card('Nodes observed', coverage) + card('Requires attention', observations) + card('CPU', metric(snapshot.cpu)) +
-            card('Memory', metric(snapshot.ram)) + card('Storage', metric(snapshot.storage)) + '</div>';
+    // The state of the cluster in one sentence.
+    S.overviewHeadlines = {Healthy: 'No problems found', 'Action required': 'There are warnings', Degraded: 'There are critical problems',
+        Partial: 'Some data is missing', Unavailable: 'No node gives data', Unknown: 'The state is not known'};
+
+    function overviewTile(label, value, note, bar) {
+        return '<div class="pvetk-overview-tile"><span>' + S.escape(pvetkGettext(label)) + '</span><strong>' + S.escape(value) + '</strong>' +
+            (bar === undefined ? '' : '<div class="pvetk-overview-bar"><i style="width:' + bar.toFixed(1) + '%"></i></div>') +
+            (note ? '<small>' + S.escape(note) + '</small>' : '') + '</div>';
+    }
+    // A value of a part of the cluster says how large this part is.
+    function metricTile(label, metric, note) {
+        var row = metric || {}, valid = typeof row.value === 'number' && row.value >= 0 && row.value <= 100;
+        return overviewTile(label, valid ? S.formatPct(row.value) : pvetkGettext('Unknown'),
+            valid && row.seen < row.total ? PVEToolkitI18n.format(note, [row.seen, row.total]) : '', valid ? row.value : undefined);
+    }
+    // The nodes without an answer. A long list ends with their number.
+    function silentNodes(snapshot) {
+        var names = snapshot.nodes.filter(function (node) {
+            return node.status !== 'online' || !(snapshot.inventory[node.node] || {}).api;
+        }).map(function (node) { return node.node; }).sort();
+        if (!names.length) { return ''; }
+        return PVEToolkitI18n.format('No data: {0}', [names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : '')]);
+    }
+
+    // The head of the overview. Values are observations, not a permission to
+    // change something. "counts" comes from S.problemCounts.
+    S.workspaceSummary = function (snapshot, counts) {
+        var words = [['Critical', counts.critical], ['Warnings', counts.warning], ['Notices', counts.info], ['Hidden', counts.hidden]];
+        var found = words.filter(function (word) { return word[1] > 0; }).map(function (word) { return pvetkGettext(word[0]) + ': ' + word[1]; });
+        return '<div class="pvetk-overview-state"><strong>' + S.escape(pvetkGettext(S.overviewHeadlines[snapshot.state] || 'The state is not known')) +
+            '</strong><small>' + S.escape(found.join(' · ')) + '</small></div>' +
+            overviewTile('Nodes observed', snapshot.observedNodes + ' / ' + snapshot.nodes.length, silentNodes(snapshot)) +
+            metricTile('CPU', snapshot.known.cpu, 'Nodes: {0} / {1}') + metricTile('Memory', snapshot.known.ram, 'Nodes: {0} / {1}') +
+            metricTile('Storage', snapshot.known.storage, 'Storages: {0} / {1}');
     };
 
     // The full version of the Core package, so that two builds of one version
@@ -55,21 +68,24 @@
             function fixed(width, config) { return Object.assign(config, {flex: null, width: width, minWidth: 95}); }
             function growing(width, config) { return Object.assign(config, {flex: width, minWidth: width}); }
             // Rows have a fixed "id", so a refresh keeps the selected row.
-            function grid(id, title, fields, columns) {
-                return {xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
+            function grid(id, title, fields, columns, more) {
+                return Object.assign({xtype: 'grid', itemId: id, title: pvetkGettext(title), border: false,
                     store: Ext.create('Ext.data.Store', {fields: fields, sorters: [{property: 'node', direction: 'ASC'}]}),
                     columns: columns, viewConfig: {emptyText: pvetkGettext('No observations available'), deferEmptyText: false, preserveScrollOnRefresh: true},
                     listeners: {itemdblclick: function (view, record) { me.showDetails(record); }, selectionchange: function () { me.updateDetails(); },
-                        itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}};
+                        itemkeydown: function (view, record, item, index, event) { if (event.getKey() === event.ENTER) { me.showDetails(record); } }}}, more);
             }
-            var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'node', 'kind', 'severity', 'object', 'message', 'advice', 'open', 'raw'], [
-                fixed(145, stateColumn('Severity', 'severity')), fixed(100, column('Node', 'node')), fixed(115, column('Object', 'object')),
+            var problems = grid('overviewAlerts', 'Requires attention', ['id', 'rank', 'nodeRank', 'level', 'hidden', 'node', 'kind', 'severity', 'object', 'message', 'advice', 'open', 'raw'], [
+                fixed(145, stateColumn('Severity', 'severity')), fixed(115, column('Object', 'object')),
                 growing(136, column('Problem', 'message')), growing(124, column('What to do', 'advice')),
                 // Focus on this cell would scroll the list under the mouse, and the
                 // click would be lost. The button "Go to" works with the keyboard.
                 {xtype: 'actioncolumn', width: 40, align: 'center', menuDisabled: true, cellFocusable: false, items: [{iconCls: 'fa fa-chevron-right', tooltip: pvetkGettext('Open the page for this problem'),
-                    handler: function (view, row, col, item, event, record) { me.openRecord(record); }}]}]);
-            problems.store.sort([{property: 'rank', direction: 'ASC'}, {property: 'node', direction: 'ASC'}]);
+                    handler: function (view, row, col, item, event, record) { me.openRecord(record); }}]}], {
+                features: [{ftype: 'grouping', enableGroupingMenu: false, groupHeaderTpl: '{name:htmlEncode} ({rows.length})'}],
+                dockedItems: [S.problemTools(function () { me.filterProblems(); })]});
+            problems.store.setGrouper({property: 'node', sorterFn: S.compareProblemNodes});
+            problems.store.sort([{property: 'rank', direction: 'ASC'}]);
             me.summary = Ext.create('Ext.Component', {region: 'north', padding: 10, ariaRole: 'status', html: '<div role="status" aria-live="polite">' + S.escape(pvetkGettext('Loading')) + '</div>'});
             me.tabs = Ext.create('Ext.tab.Panel', {region: 'center', border: false, listeners: {tabchange: function () { me.updateDetails(); }}, items: [
                 problems,
@@ -82,20 +98,33 @@
                 handler: function () { me.showDetails(me.selectedRecord()); }});
             me.openButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Go to'), iconCls: 'fa fa-chevron-right', disabled: true,
                 tooltip: pvetkGettext('Open the page for this problem'), handler: function () { me.openRecord(me.selectedRecord()); }});
-            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton, me.openButton, '->',
-                {xtype: 'tbtext', text: S.escape(pvetkGettext('Updates automatically'))}, S.sourceButton()]};
+            me.hideButton = Ext.create('Ext.button.Button', {text: pvetkGettext('Hide'), iconCls: 'fa fa-eye-slash', disabled: true,
+                tooltip: pvetkGettext('Hide a known warning for some days. A critical problem cannot be hidden.'), handler: function () { me.toggleHidden(me.selectedRecord()); }});
+            me.updatedText = Ext.create('Ext.toolbar.TextItem', {text: S.escape(pvetkGettext('Updates automatically'))});
+            me.tbar = {enableOverflow: true, items: [me.refreshButton, me.detailsButton, me.openButton, me.hideButton, '->', me.updatedText, S.sourceButton()]};
             me.items = [me.summary, me.tabs];
             me.listeners = {afterrender: function () { me.reload(); me.freshnessTask = Ext.TaskManager.start({run: function () { me.tick(); }, interval: 1000}); },
                 beforedestroy: function () { me.generation += 1; if (me.freshnessTask) { Ext.TaskManager.stop(me.freshnessTask); } }};
             Ext.panel.Panel.prototype.initComponent.call(me);
         },
         scopeText: function () { return !this.clusterScope && this.nodename ? pvetkGettext('Node') + ': ' + this.nodename : pvetkGettext('Datacenter'); },
+        scopeLine: function () {
+            var me = this, origin = me.clusterScope && me.nodename ? pvetkGettext('Opened from node') + ': ' + me.nodename : '';
+            return ['PVE Toolkit ' + S.version, me.scopeText(), origin].filter(Boolean).join(' · ');
+        },
         selectedRecord: function () { return this.tabs.getActiveTab().getSelectionModel().getSelection()[0]; },
         updateDetails: function () {
             var me = this; if (!me.openButton || !me.tabs.getActiveTab()) { return; }
             var record = me.selectedRecord();
             me.detailsButton.setDisabled(!record);
             me.openButton.setDisabled(!record || !record.get('open'));
+            me.hideButton.setDisabled(!record || !['warning', 'info'].includes(record.get('level')));
+            me.hideButton.setText(pvetkGettext(record && record.get('hidden') ? 'Show again' : 'Hide'));
+        },
+        toggleHidden: function (record) {
+            var me = this;
+            if (!record.get('hidden')) { S.askHideProblem(record, function () { if (S.alive(me)) { me.showProblems(); } }); return; }
+            S.unhideProblem(record.get('id')); me.showProblems();
         },
         openRecord: function (record) {
             var me = this, target = record && record.get('open');
@@ -121,7 +150,8 @@
         updateFreshness: function () {
             var me = this; if (me.sampleAt === null) { return; }
             var stale = !S.isFresh(me.sampleAt, S.overviewStaleMs);
-            var html = '<div role="status" aria-live="polite" class="pvetk-overview-summary pvetk-overview-summary-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvt-workspace-freshness">' + S.escape(stale ? S.staleText() : pvetkGettext(me.freshText)) + '</div></div>';
+            var html = '<div role="status" aria-live="polite" class="pvetk-overview-head pvetk-overview-head-' + S.escape(stale ? 'muted' : me.summaryKind || 'info') + '">' + me.summaryHtml + '<div class="pvetk-overview-note">' +
+                S.escape(me.scopeLine() + ' · ' + (stale ? S.staleText() : pvetkGettext(me.freshText))) + '</div></div>';
             if (html !== me.shownHtml) { me.shownHtml = html; me.summary.update(html); }
         },
         // An empty list of problems must not look healthy without the data.
@@ -130,7 +160,7 @@
         },
         renderPage: function (snapshot) {
             var me = this; if (me.nodename && !me.clusterScope) { snapshot = S.scopeSnapshot(snapshot, me.nodename); }
-            var rows = [], modules = [], visibility = [], counts = S.severityCounts(snapshot.alerts);
+            var rows = [], modules = [], visibility = [];
             function metric(value) { return value === null ? pvetkGettext('Unknown') : S.formatPct(value); }
             Ext.Array.each(snapshot.nodes, function (node) {
                 var inv = snapshot.inventory[node.node], online = node.status === 'online', cpu = S.rrdNumber(node.cpu), used = S.rrdNumber(node.mem), size = S.rrdNumber(node.maxmem), state = !online ? node.status === 'offline' ? 'Unavailable' : 'Unknown' : !inv || !inv.api ? 'Unavailable' : !inv.core ? 'Unknown' : 'Healthy';
@@ -150,24 +180,39 @@
             });
             me.down('#overviewNodes').store.loadData(rows); me.down('#overviewModules').store.loadData(modules);
             me.down('#overviewStorage').store.loadData(visibility);
-            me.setProblemText(snapshot.complete ? 'No problems found' : 'No problems found, but some data is missing');
-            // Only numbers and versions add something to the problem text.
-            function problemText(row) { return pvetkGettext(row.message) + (/\d/.test(row.value) ? ': ' + row.value : ''); }
-            me.down('#overviewAlerts').store.loadData(Ext.Array.map(snapshot.alerts, function (row) {
-                return {id: [row.source, row.node, row.resource, row.message].join('|'), rank: S.severityRank[row.severity], kind: S.overviewKind(row.severity), severity: pvetkGettext(row.severity),
-                    node: row.node || pvetkGettext('All nodes'), object: row.resource === row.node ? pvetkGettext(row.source) : row.resource,
-                    message: problemText(row), advice: pvetkGettext(row.advice), open: row.open, raw: row};
-            }));
             me.summaryKind = S.overviewKind(snapshot.state);
             me.freshText = snapshot.complete ? 'Fresh snapshot of readiness, resources and module states.' : 'Fresh snapshot, but some data is missing.';
-            me.summaryHtml = S.workspaceSummary(me.scopeText(), snapshot, counts.total,
-                me.clusterScope ? me.nodename : null);
-            me.sampleAt = performance.now(); me.updateFreshness(); me.updateDetails();
+            me.snapshot = snapshot; me.sampleAt = performance.now();
+            me.updatedText.setText(S.escape(PVEToolkitI18n.format('Updated at {0}', [Ext.Date.format(new Date(), 'H:i:s')])));
+            me.showProblems();
+        },
+        // Fill the list of problems, its buttons and the head of the page.
+        showProblems: function () {
+            var me = this; if (!me.snapshot) { return; }
+            var rows = S.problemRows(me.snapshot.alerts), counts = me.problemCounts = S.problemCounts(rows);
+            Ext.Array.each(me.down('#problemShow').items.items, function (button) {
+                button.setText(S.escape(pvetkGettext(button.baseText)) + ': ' + counts[button.value]);
+            });
+            me.filterProblems(); me.down('#overviewAlerts').store.loadData(rows); me.dropLostSelection();
+            me.summaryHtml = S.workspaceSummary(me.snapshot, counts); me.updateFreshness(); me.updateDetails();
+        },
+        filterProblems: function () {
+            var me = this; if (!me.snapshot) { return; }
+            var show = me.down('#problemShow').getValue(), search = me.down('#problemSearch').getValue();
+            me.setProblemText(S.problemEmptyText(me.problemCounts, show, search, me.snapshot.complete));
+            me.down('#overviewAlerts').store.addFilter({id: 'shown', filterFn: function (record) { return S.problemMatches(record.data, show, search); }});
+            me.dropLostSelection();
+        },
+        // ExtJS keeps a filtered line selected. The buttons must not work on a
+        // line that nobody sees.
+        dropLostSelection: function () {
+            var grid = this.down('#overviewAlerts'), model = grid.getSelectionModel();
+            model.deselect(model.getSelection().filter(function (record) { return grid.store.indexOfId(record.id) === -1; }));
         },
         // Remove all values: they must not look current while the page loads or
         // when the cluster gives no answer.
         clearPage: function (message) {
-            var me = this; me.sampleAt = null; me.shownHtml = null;
+            var me = this; me.sampleAt = null; me.shownHtml = null; me.snapshot = null;
             me.setProblemText('No observations available');
             Ext.Array.each(me.tabs.items.items, function (grid) { grid.store.removeAll(); });
             me.summary.update(S.escape(me.scopeText() + ' · ' + message)); me.updateDetails();

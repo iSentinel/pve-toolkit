@@ -4,7 +4,7 @@ The overview reports observations and their scope. Unknown and unavailable value
 
 ## Requires attention
 
-The first tab lists the problems, critical ones first. Every line names the node, the object, the problem and what to do. The arrow at the end of the line, or the button **Go to** for the selected line, opens the page of Proxmox VE where the problem can be checked. The overview itself changes nothing.
+The first tab lists the problems by node. The node with the most serious problem comes first, and its critical lines are at the top. Every line names the object, the problem and what to do. The arrow at the end of the line, or the button **Go to** for the selected line, opens the page of Proxmox VE where the problem can be checked. The overview itself changes nothing.
 
 | Problem | Opens |
 | --- | --- |
@@ -17,6 +17,22 @@ The first tab lists the problems, critical ones first. Every line names the node
 | Different module versions in the cluster | Tab "Capabilities" of the overview |
 
 An offline node is one line. Its storages and modules are not listed again.
+
+### Find a line
+
+The search field looks in the node, the object, the problem and the advice. The buttons beside it show all lines, only the critical ones, only the warnings or the hidden ones, each with its number.
+
+### Hide a known warning
+
+Select the line and press **Hide**. Enter a reason and choose 1, 7 or 30 days. The button **Hidden** shows these lines with the reason and the end date; **Show again** brings a line back earlier.
+
+- A critical problem cannot be hidden. A hidden warning that becomes critical appears again at once.
+- The state at the top does not change: it still says that there are warnings, and the number of hidden lines stays visible.
+- The choice is kept in this browser for this user. Other administrators still see the line. Resetting the layout in "My Settings" of Proxmox VE also removes it.
+
+## Values at the top
+
+CPU, memory and storage count only what could be read. If something is missing, the text below the value says so: "Nodes: 2 / 3" means that one of three nodes is not part of the value.
 
 ### Lost paths to SAN volumes
 
@@ -64,7 +80,7 @@ These checks read only what a node can answer quickly. Firmware, guests that use
 
 A needed restart is listed only after a change made by PVE Toolkit. The page SR-IOV also asks for one if the node was never prepared for SR-IOV.
 
-"No problems found" covers only these three tables. If you have no permission to read a node or a module, this is not listed as a problem. The state above the list is then "Partial" if there is no other problem, or if a whole node cannot be read, and the text below it says that some data is missing. With a critical problem in the list the state is always red, also when data is missing. "Healthy" is shown only when all data was read: without the values of processor, memory or storage the state is "Partial".
+"No problems found" covers only these three tables. If you have no permission to read a node or a module, this is not listed as a problem. The headline is then "Some data is missing" if there is no other problem, or if a whole node cannot be read. With a critical problem in the list the headline is always red, also when data is missing. The headline "No problems found" is shown only when all data was read: without the values of processor, memory or storage it is "Some data is missing".
 
 ## Automatic refresh
 
